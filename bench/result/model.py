@@ -19,7 +19,7 @@ class Model:
     def __init__(self, folder: str, device: str, dtype: torch.dtype, rank: int, alpha: int, seed: int = 1):
         c = json.loads(Path(folder, "config.json").read_text())
         assert c["model_type"] == "qwen2" and not c.get("use_sliding_window"), "only the Qwen2 shape is written here"
-        self.w = {}
+        self.w, self.merged = {}, {}
         for f in sorted(Path(folder).glob("*.safetensors")):
             self.w.update({k: v.to(device, dtype) for k, v in load_file(f).items()})
         self.layers, self.heads, self.kv, self.eps = c["num_hidden_layers"], c["num_attention_heads"], c["num_key_value_heads"], c["rms_norm_eps"]
@@ -57,6 +57,8 @@ class Model:
 
     def _lin(self, x, i, part, n):
         k = f"model.layers.{i}.{part}.{n}"
+        if self.merged:
+            return F.linear(x, self.merged[k], self.w.get(k + ".bias"))
         a, b = self.lora[f"{i}.{n}.a"].to(x.dtype), self.lora[f"{i}.{n}.b"].to(x.dtype)
         return F.linear(x, self.w[k + ".weight"], self.w.get(k + ".bias")) + F.linear(F.linear(x, a), b) * self.scale
 
@@ -157,57 +159,85 @@ class Model:
             out.append(kv)
         return out
 
+    def _merge(self) -> None:
+        """The adapter added into the weights, for as long as nothing is learned: a third of the work a token."""
+        for k in self.lora:
+            if k.endswith(".a"):
+                i, n, _ = k.split(".")
+                name = f"model.layers.{i}.{'mlp' if n in PARTS['mlp'] else 'self_attn'}.{n}"
+                self.merged[name] = (self.w[name + ".weight"].float() + self.lora[k[:-1] + "b"] @ self.lora[k] * self.scale).to(self.dtype)
+
+    def _read_tasks(self, tasks: list, guide: list, P: int) -> tuple:
+        """The last hidden state, keys and values of some tasks, and which places are real. A task shorter than the longest is filled up behind."""
+        d, wide = self.device, max(map(len, tasks))
+        size, ids = torch.tensor([len(t) for t in tasks], device=d), torch.tensor([t + [0] * (wide - len(t)) for t in tasks], device=d)
+        real, tril = torch.arange(wide, device=d)[None] < size[:, None], torch.ones(wide, wide, dtype=torch.bool, device=d).tril()[None]
+        x, turn, own = F.embedding(ids, self.w["model.embed_tokens.weight"]), self._turn(P + torch.arange(wide, device=d)[None]), []
+        for i in range(self.layers):
+            x, kv = self._step(x, i, turn, guide[i], None, tril & real[:, None])
+            own.append(kv)
+        return x[torch.arange(len(tasks), device=d), size - 1], own, real, size
+
     @torch.no_grad()
-    def sample(self, prefix: list, tasks: list, each: int, stop: set, most: int, temperature: float, top_p: float, rng: torch.Generator) -> list:
-        """`each` answers to every task: [[(tokens, finished), ...], ...]."""
-        d, guide, P = self.device, self.read(prefix), len(prefix)
-        rows, wide = len(tasks), max(map(len, tasks))
-        size = torch.tensor([len(t) for t in tasks], device=d)
-        ids = torch.tensor([t + [0] * (wide - len(t)) for t in tasks], device=d)
-        real = torch.arange(wide, device=d)[None] < size[:, None]
-        tril, turn, last, own = torch.ones(wide, wide, dtype=torch.bool, device=d).tril()[None], self._turn(P + torch.arange(wide, device=d)[None]), [], []
-        for part in torch.arange(rows, device=d).split(8):  # every token of a task looks at the whole guide, so a few tasks at a time
-            x, kvs = F.embedding(ids[part], self.w["model.embed_tokens.weight"]), []
-            for i in range(self.layers):
-                x, kv = self._step(x, i, turn, guide[i], None, tril & real[part][:, None])
-                kvs.append(kv)
-            last.append(x[torch.arange(len(part), device=d), size[part] - 1])
-            own.append(kvs)
-        own = [tuple(torch.cat([o[i][j] for o in own]) for j in (0, 1)) for i in range(self.layers)]
-        many = lambda t: t.repeat_interleave(each, 0)
-        own, real, size, x = [(many(k), many(v)) for k, v in own], many(real), many(size), many(torch.cat(last))
-        live, out = torch.arange(rows * each, device=d), [[[], False] for _ in range(rows * each)]
-        history = []
-        ends = torch.tensor(sorted(stop), device=d)
-        over = torch.zeros(len(live), dtype=torch.bool, device=d)
-        flush = lambda: [out[r][0].extend(col) for r, col in zip(live.tolist(), torch.stack(history, 1).tolist())] if history else None
-        for step in range(most):
+    def sample(self, prefix: list, tasks: list, each: int, stop: set, most: int, temperature: float, top_p: float, rng: torch.Generator, at_once: int = 10 ** 9) -> list:
+        """`each` answers to every task: [[(tokens, finished), ...], ...]. At most `at_once` are written together, and a finished one gives its place to the next task."""
+        try:
+            self._merge()
+            return self._sample(prefix, tasks, each, stop, most, temperature, top_p, rng, max(at_once, each))
+        finally:
+            self.merged = {}
+
+    def _sample(self, prefix, tasks, each, stop, most, temperature, top_p, rng, at_once):
+        d, guide, P, ends = self.device, self.read(prefix), len(prefix), torch.tensor(sorted(stop), device=self.device)
+        out, todo, history, step = [[] for _ in range(len(tasks) * each)], list(range(len(tasks))), [], 0
+        live = torch.zeros(0, dtype=torch.long, device=d)
+        while True:
+            if step % 16 == 0:  # asking the GPU who is done costs time, so not at every token
+                if history:
+                    for r, col in zip(live.tolist(), torch.stack(history, 1).tolist()):
+                        out[r].extend(col)
+                    history = []
+                    gone = over | (wrote >= most)
+                    if int(gone.sum()) * 8 >= len(live) or (todo and int(gone.sum()) >= each) or bool(gone.all()):
+                        keep = (~gone).nonzero()[:, 0]
+                        live, over, wrote, size, x, real = live[keep], over[keep], wrote[keep], size[keep], x[keep], real[keep]
+                        first = int(real.any(0).int().argmax()) if len(keep) else real.shape[1]  # places no row looks at any more
+                        real, own = real[:, first:], [(k[keep][:, :, first:], v[keep][:, :, first:]) for k, v in own]
+                while todo and len(live) + each <= at_once:
+                    now = todo[: min(8, (at_once - len(live)) // each)]  # every token of a task looks at the whole guide, so a few tasks at a time
+                    todo = todo[len(now):]
+                    nx, nown, nreal, nsize = self._read_tasks([tasks[t] for t in now], guide, P)
+                    many = lambda t: t.repeat_interleave(each, 0)
+                    nx, nown, nreal, nsize = many(nx), [(many(k), many(v)) for k, v in nown], many(nreal), many(nsize)
+                    rows = torch.tensor([t * each + e for t in now for e in range(each)], device=d)
+                    none = lambda like: torch.zeros(len(rows), dtype=like, device=d)
+                    if len(live) == 0:
+                        x, own, real, size, live, over, wrote = nx, nown, nreal, nsize, rows, none(torch.bool), none(torch.long)
+                        continue
+                    wide = max(real.shape[1], nreal.shape[1])  # filled up in front, so that all rows go on at the same place
+                    fill = lambda t: F.pad(t, (0, 0, wide - t.shape[2], 0))
+                    front = lambda t: F.pad(t, (wide - t.shape[1], 0), value=False)
+                    own = [(torch.cat((fill(k), fill(a))), torch.cat((fill(v), fill(b)))) for (k, v), (a, b) in zip(own, nown)]
+                    x, real, size = torch.cat((x, nx)), torch.cat((front(real), front(nreal))), torch.cat((size, nsize))
+                    live, over, wrote = torch.cat((live, rows)), torch.cat((over, none(torch.bool))), torch.cat((wrote, none(torch.long)))
+                if len(live) == 0:
+                    break
             logits = F.linear(self._norm(x, "model.norm.weight"), self.head).float() / temperature
             top, idx = logits.topk(min(1024, logits.shape[-1]), -1)  # the nucleus of a peaked distribution lies well inside
             p = (top - logits.logsumexp(-1, keepdim=True)).exp()
             p = p.masked_fill(p.cumsum(-1) - p > top_p, 0)
             new = idx.gather(1, torch.multinomial(p, 1, generator=rng))[:, 0]
             history.append(new)
-            over |= torch.isin(new, ends)
-            if step % 16 == 15 or step == most - 1:  # asking the GPU how many are done costs time, so not at every token
-                done = int(over.sum())
-                if done == len(live) or done * 4 >= len(live):
-                    flush()
-                    history, keep = [], (~over).nonzero()[:, 0]
-                    if not len(keep):
-                        break
-                    live, new, over, size, real = live[keep], new[keep], over[keep], size[keep], real[keep]
-                    own = [(k[keep], v[keep]) for k, v in own]
+            over, wrote, step = over | torch.isin(new, ends), wrote + 1, step + 1
             real = torch.cat((real, torch.ones(len(live), 1, dtype=torch.bool, device=d)), 1)
-            turn = self._turn((P + size)[:, None])
-            size = size + 1
+            turn, size = self._turn((P + size)[:, None]), size + 1
             x = F.embedding(new[:, None], self.w["model.embed_tokens.weight"])
             for i in range(self.layers):
                 x, own[i] = self._step(x, i, turn, guide[i], own[i], real[:, None])
             x = x[:, 0]
-        else:
-            flush()
-        for o in out:  # what was written after the end, while others in the batch went on, is not part of the answer
-            cut = next((j for j, t in enumerate(o[0]) if t in stop), None)
-            o[:] = (o[0], False) if cut is None else (o[0][: cut + 1], True)
-        return [[tuple(o) for o in out[r * each: (r + 1) * each]] for r in range(rows)]
+        done = []
+        for o in out:  # what was written after the end or past the limit, while others went on, is not part of the answer
+            o = o[:most]
+            cut = next((j for j, t in enumerate(o) if t in stop), None)
+            done.append((o, False) if cut is None else (o[: cut + 1], True))
+        return [done[r * each: (r + 1) * each] for r in range(len(tasks))]

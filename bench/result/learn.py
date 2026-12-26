@@ -115,18 +115,15 @@ class Learner:
 
 def answers(tasks: list, each: int, rng: torch.Generator, at_once: int) -> list:
     """`each` answers to every task, at most `at_once` being written together."""
-    got, n, size = [], 0, max(1, at_once // each)
-    while n < len(tasks):
+    while True:
         try:
-            got += m.sample(guide, [t["ids"] for t in tasks[n:n + size]], each, END, S["max_tokens"], S["temperature"], S["top_p"], rng)
-            n += size
+            return m.sample(guide, [t["ids"] for t in tasks], each, END, S["max_tokens"], S["temperature"], S["top_p"], rng, at_once)
         except torch.OutOfMemoryError:
-            torch.cuda.empty_cache()
-            if size == 1:
+            if at_once <= each:
                 raise
-            size //= 2
-            say(f"out of memory: {size} tasks at once from here on")
-    return got
+            at_once //= 2
+        torch.cuda.empty_cache()
+        say(f"out of memory: {at_once} answers at once this time")
 
 
 def sit(who: str) -> None:
@@ -190,7 +187,7 @@ def practising(seconds: float, log: list, order: random.Random) -> list:
         written += [{"step": step, **a, "verdict": v} for a, v in zip(flat, said)]
         why = {v: said.count(v) for v in sorted(set(said))}
         log.append({"step": step, "seconds": round(time.time() - t0, 1), "write": round(t1 - t0 - gone, 1), "grade": round(t2 - t1, 1), "learn": round(time.time() - t2, 1), "mixed": mixed,
-                    "tokens": sum(len(ids) for xs in got for ids, _ in xs), "verdicts": why, "lost": learner.lost})
+                    "tokens": sum(len(ids) for xs in got for ids, _ in xs), "verdicts": why, "lost": learner.lost, "peak_gb": round(torch.cuda.max_memory_allocated() / 1e9, 1) if gpu else 0})
         say("practising", log[-1])
     pay.stdin.close()
     pay.wait()
