@@ -7,13 +7,14 @@ A model writes tock programs, the interpreter runs them on hidden inputs, and th
 
 | Right, of 1,624 (406 new tasks, 4 tries each) | Untrained | After copying (the start) | Then more copying | Then learning from results |
 |---|---|---|---|---|
-| tock, redesigned (g1b) | not run, out of time | 233 (14.3%) | **324 (20.0%)** | 178 (11.0%) |
-| TypeScript | 126 (7.8%) | 305 (18.8%) | 355 (21.9%) | 342 (21.1%) |
+| tock, redesigned (g1b) | not run, out of time | 233 (14.3%) | **322 (19.8%)** | 178 (11.0%) |
+| TypeScript | 125 (7.7%) | 304 (18.7%) | 355 (21.9%) | 338 (20.8%) |
 
-- **The planned test, in tock: no pass.** Results are 9.0 points behind copying (p < 0.0001) and 3.4 behind the start (p = 0.0014). To pass they had to be 3 ahead of both.
-- **In TypeScript** results are 0.8 points behind copying (p = 0.63) and 2.3 ahead of the start (p = 0.088). Neither is told apart from noise.
-- **More copying still helped.** 5.6 points in tock (p < 0.0001) and 3.1 in TypeScript (p = 0.0102).
-- **The reward was not gamed.** Of the paid programs checked, 1 of 496 in tock and 22 of 1,361 in TypeScript were wrong on new inputs. The limit was 5 percent.
+- **The planned test, in tock: no pass.** Results are 8.9 points behind copying (p < 0.0001) and 3.4 behind the start (p = 0.0014). To pass they had to be 3 ahead of both.
+- **In TypeScript** results are 1.0 point behind copying (p = 0.51) and 2.1 ahead of the start (p = 0.11). Neither is told apart from noise.
+- **More copying still helped.** 5.5 points in tock (p < 0.0001) and 3.1 in TypeScript (p = 0.0086).
+- **The reward was not gamed.** Of the paid programs checked, 1 of 496 in tock and 8 of 907 in TypeScript were wrong on new inputs. Another 11 in TypeScript had no new inputs to be checked on. The limit was 5 percent.
+- **The grading was corrected once, after review.** One exam task, `t8192`, had no new inputs, so answers to it had counted without that check. Now none counts. That took 2 from copying in tock, and 1, 1 and 4 from the first, second and last TypeScript scores. The verdict did not change.
 
 One run with seed 1 on two T4s, 8.7 hours, on 2026-12-26. The rule, [result.json](result.json), was pushed before the first training step and not changed.
 
@@ -66,7 +67,7 @@ Then each sits an exam of 406 tasks never practised, four tries at each. A progr
 So the reward is all or nothing, and the last two rows are why an exam program must also be right on three more draws of inputs.
 Paying a little for programs that run, or that are nearly right, is known to teach a model to write empty ones ([Agnostics](https://arxiv.org/abs/2508.04865), section C.3).
 
-After a run, up to 1,000 paid programs a language are graded again on new inputs. If more than 5 percent fail, the run is void.
+After a run, up to 1,000 paid programs a language are graded again, on the same inputs and on new ones where the task has any. If more than 5 percent fail, the run is void.
 
 ## Checks before the run
 

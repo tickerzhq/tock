@@ -11,7 +11,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ### Learning from its own programs
 
-- `bench/result`: Qwen2.5-Coder-1.5B copied right programs, then went on by more copying or by learning from which of its own programs were right, for the same GPU time. In tock results lost, 11.0% of new tasks against 20.0%, and fell below the start at 14.3%. In TypeScript the two were level. The pass mark was pushed before any training.
+- `bench/result`: Qwen2.5-Coder-1.5B copied right programs, then went on by more copying or by learning from which of its own programs were right, for the same GPU time. In tock results lost, 11.0% of new tasks against 19.8%, and fell below the start at 14.3%. In TypeScript the two were level. The pass mark was pushed before any training.
 
 ### One object a page
 

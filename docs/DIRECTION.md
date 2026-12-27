@@ -38,7 +38,7 @@ signal means something?
 | Can a loop with no person in it improve it? | Not shown. Nine rounds with two small open models as designers gave a version level with the one it started from | [bench/loop](../bench/loop/README.md) |
 | How does it do against other languages? | On that model it is level with Go, Rust and Ruby within noise, and behind Python and TypeScript | [bench/loop](../bench/loop/README.md) |
 | Does a model trained on it do better? | Yes, and it still trails TypeScript. After the same practice in each, one open model went from 532 to 757 of 1,592 new problems in tock, and from 737 to 869 in TypeScript. Twice the practice raised neither score beyond noise and did not close the gap | [bench/train](../bench/train/README.md) |
-| Does it learn more from the result of its own programs than from more copying? | Not in the one run made. A small model went from 233 of 1,624 to 178 by learning from results and to 324 by copying more, for the same GPU time. In TypeScript the two were level | [bench/result](../bench/result/README.md) |
+| Does it learn more from the result of its own programs than from more copying? | Not in the one run made. A small model went from 233 of 1,624 to 178 by learning from results and to 322 by copying more, for the same GPU time. In TypeScript the two were level | [bench/result](../bench/result/README.md) |
 | Can it be fast? | On programs that model wrote, compiled tock took 0.76 microseconds an input, Rust 0.93, Go 1.11 and TypeScript 1.43, over 14 tasks. Rust was faster on 5 of them | [bench/compiler](../bench/compiler/README.md) |
 
 ## The parts

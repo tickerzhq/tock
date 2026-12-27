@@ -424,13 +424,14 @@
    }
   },
   "copy-tock": {
-   "right": 324,
+   "right": 322,
    "of": 1624,
    "why": {
     "a wrong value": 1045,
     "stopped": 226,
     "wrong on the new inputs only": 7,
-    "cut off": 22
+    "cut off": 22,
+    "no new inputs to check it on": 2
    },
    "perTask": {
     "t6": 0,
@@ -789,7 +790,7 @@
     "t8169": 1,
     "t8190": 0,
     "t8194": 3,
-    "t8192": 2,
+    "t8192": 0,
     "t8205": 0,
     "t8222": 0,
     "t8228": 1,
@@ -1260,7 +1261,7 @@
    }
   },
   "base-ts": {
-   "right": 126,
+   "right": 125,
    "of": 1624,
    "why": {
     "a wrong value": 1133,
@@ -1268,7 +1269,8 @@
     "stopped": 323,
     "cut off": 4,
     "wrong on the new inputs only": 2,
-    "no answer": 16
+    "no answer": 16,
+    "no new inputs to check it on": 1
    },
    "perTask": {
     "t6": 0,
@@ -1627,7 +1629,7 @@
     "t8169": 1,
     "t8190": 0,
     "t8194": 1,
-    "t8192": 1,
+    "t8192": 0,
     "t8205": 0,
     "t8222": 0,
     "t8228": 0,
@@ -1680,14 +1682,15 @@
    }
   },
   "warm-ts": {
-   "right": 305,
+   "right": 304,
    "of": 1624,
    "why": {
     "a wrong value": 1112,
     "stopped": 189,
     "does not parse": 12,
     "wrong on the new inputs only": 4,
-    "cut off": 2
+    "cut off": 2,
+    "no new inputs to check it on": 1
    },
    "perTask": {
     "t6": 1,
@@ -2046,7 +2049,7 @@
     "t8169": 0,
     "t8190": 1,
     "t8194": 2,
-    "t8192": 1,
+    "t8192": 0,
     "t8205": 0,
     "t8222": 0,
     "t8228": 0,
@@ -2518,7 +2521,7 @@
    }
   },
   "result-ts": {
-   "right": 342,
+   "right": 338,
    "of": 1624,
    "why": {
     "a wrong value": 1001,
@@ -2527,6 +2530,7 @@
     "cut off": 18,
     "no answer": 2,
     "does not parse": 24,
+    "no new inputs to check it on": 4,
     "stopped the grader": 1
    },
    "perTask": {
@@ -2886,7 +2890,7 @@
     "t8169": 0,
     "t8190": 0,
     "t8194": 4,
-    "t8192": 4,
+    "t8192": 0,
     "t8205": 0,
     "t8222": 0,
     "t8228": 2,
@@ -2944,24 +2948,28 @@
    "written": 4736,
    "paid": 496,
    "checked": 496,
+   "noNewInputs": 0,
    "wrongInTheBox": 0,
-   "wrongOnNewInputs": 1
+   "wrongOnNewInputs": 1,
+   "failed": 1
   },
   "ts": {
    "written": 11392,
    "paid": 2721,
-   "checked": 1361,
+   "checked": 907,
+   "noNewInputs": 11,
    "wrongInTheBox": 0,
-   "wrongOnNewInputs": 22
+   "wrongOnNewInputs": 8,
+   "failed": 8
   }
  },
  "tests": {
   "tock": [
    {
     "what": "result against copy",
-    "points": -9,
+    "points": -8.9,
     "tasksUp": 25,
-    "tasksDown": 106,
+    "tasksDown": 105,
     "p": 0
    },
    {
@@ -2973,8 +2981,8 @@
    },
    {
     "what": "copy against warm",
-    "points": 5.6,
-    "tasksUp": 93,
+    "points": 5.5,
+    "tasksUp": 92,
     "tasksDown": 32,
     "p": 0
    }
@@ -2982,24 +2990,24 @@
   "ts": [
    {
     "what": "result against copy",
-    "points": -0.8,
-    "tasksUp": 76,
+    "points": -1,
+    "tasksUp": 75,
     "tasksDown": 74,
-    "p": 0.6256
+    "p": 0.5096
    },
    {
     "what": "result against warm",
-    "points": 2.3,
-    "tasksUp": 78,
+    "points": 2.1,
+    "tasksUp": 77,
     "tasksDown": 58,
-    "p": 0.0878
+    "p": 0.1141
    },
    {
     "what": "copy against warm",
     "points": 3.1,
     "tasksUp": 75,
-    "tasksDown": 54,
-    "p": 0.0102
+    "tasksDown": 53,
+    "p": 0.0086
    },
    {
     "what": "warm against base",
@@ -3012,16 +3020,16 @@
   "between": [
    {
     "what": "result over copy, tock against TypeScript",
-    "points": -8.2,
+    "points": -7.8,
     "tasksUp": 69,
-    "tasksDown": 122,
+    "tasksDown": 121,
     "p": 0
    },
    {
     "what": "result, tock against TypeScript",
-    "points": -10.1,
+    "points": -9.9,
     "tasksUp": 24,
-    "tasksDown": 110,
+    "tasksDown": 109,
     "p": 0
    }
   ]
