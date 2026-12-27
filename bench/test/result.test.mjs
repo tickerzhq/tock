@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { made } from "../result/prep.mjs";
 import { ATTACK, DATA, EMPTY, HERE, lines } from "../result/holes.mjs";
-import { pay } from "../result/reward.mjs";
+import { check, pay } from "../result/reward.mjs";
+import { earned, judge } from "../result/grade.mjs";
 
 const { practice, exam, programs } = made(), byId = new Map(practice.map((t) => [t.id, t]));
 const verdict = async (lang, t, a) => (await pay(lang, new Map([[t.id, t]]), [{ ...a, task: t.id }], 1))[0];
@@ -45,6 +46,15 @@ test("the reward and the exam's grader agree on programs already graded", async 
     const rows = tries.filter((r) => r.lang === lang).filter((_, i) => i % 61 === 0), got = await pay(lang, byId, rows.map((r) => said(byId.get(r.task), r.program)), 4);
     assert.deepEqual(rows.filter((r, i) => (got[i] === "right") !== r.solved).map((r) => `${r.task} ${r.why}`), [], lang); assert.ok(rows.some((r) => r.solved) && rows.some((r) => !r.solved));
   }
+});
+test("the pass mark is applied before anything is rounded", () => {
+  // 406 tasks, 4 tries: 49 more right is 3.02 points, 48 is 2.96, which prints as 3.0 and is not a pass.
+  const cells = (up) => { const none = exam.map(() => 1), more = none.map((v, i) => v + (i < up)); return Object.fromEntries(["tock", "ts"].flatMap((l) => [[`warm-${l}`, none], [`copy-${l}`, none], [`result-${l}`, more]])); };
+  const at = (up) => judge(cells(up), exam, 4); assert.equal(at(49).pass.tock, true); assert.equal(at(48).tests.tock[0].points, 3); assert.equal(at(48).pass.tock, false);
+});
+test("a paid program that fails twice is one failure, and no program is right on no inputs", async () => {
+  assert.equal(earned(50, 1000), true); assert.equal(earned(51, 1000), false); assert.equal(earned(0, 0), true);
+  await assert.rejects(check([{ lang: "ts", program: "function solve(){return 1}", cases: [] }], 1), /no inputs/);
 });
 test("the rule is as it was frozen", () => {
   const R = JSON.parse(readFileSync(join(HERE, "result.json"), "utf8")); assert.equal(R.protocol, "tock-result/1"); assert.equal(R.copied.practice, practice.length); assert.equal(R.copied.exam, exam.length);

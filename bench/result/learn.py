@@ -137,12 +137,12 @@ def sit(who: str) -> None:
 
 
 def copying(seconds: float, passes: float, log: list, order: random.Random) -> None:
-    """Right programs, a few to an update, never two of one task in it."""
+    """Right programs, a few to an update. A task can meet itself only in an update where one turn ends and the next begins."""
     t0, learner, step, seen = time.time(), Learner(), 0, 0
     whole, queue = sum(len(r["programs"]) for r in practice), []
     while (gone := time.time() - t0) < seconds and seen < whole * passes:
         if len(queue) < L["copies"]:
-            for k in range(3):  # every task's first program, then the second ones: a task never meets itself in one update
+            for k in range(3):  # every task's first program, then the second ones, so two of one task are seldom together
                 turn = [(r, r["programs"][k]) for r in practice if len(r["programs"]) > k]
                 order.shuffle(turn)
                 queue += turn

@@ -15,7 +15,7 @@ export async function many(jobs, size = 40) {
   const one = (j) => boxed([j]).then((r) => r[0], () => ({ solved: false, why: "stopped the grader" }));
   return (await Promise.all(parts.map((p) => boxed(p).catch(async () => { const out = []; for (const j of p) out.push(await one(j)); return out; })))).flat();
 }
-/** Inputs of a task that neither the reward nor any earlier test used: its own generator with other seeds. */
+/** Inputs of a task that neither the reward nor any earlier test used: its own generator with other seeds. A draw the maker refuses gives none, so a list can be empty, and a program is never right on an empty one. */
 export async function fresh(tasks, draws = 3) {
   const jobs = tasks.flatMap((t) => Array.from({ length: draws }, (_, k) => ({ make: t.code, seed: 7_000_000 * (k + 1) + Number(t.id.slice(1)) }))), got = await many(jobs, 60);
   return Object.fromEntries(tasks.map((t, i) => { const seen = new Set(t.cases.map((c) => JSON.stringify(c[0]))); return [t.id, got.slice(i * draws, (i + 1) * draws).flatMap((g) => g.cases ?? []).filter((c) => { const k = JSON.stringify(c[0]); if (seen.has(k)) return false; seen.add(k); return true; })]; }));

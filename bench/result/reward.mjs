@@ -36,6 +36,7 @@ const TOCK = base("g1b").source;
 export async function check(rows, atOnce) {
   const out = [], open = [];
   rows.forEach(({ lang, program: p, cases }, i) => {
+    if (!cases.length) throw new Error("a program cannot be right on no inputs");
     if (!p?.trim()) return (out[i] = "no answer");
     if (lang === "ts") try { p = stripTypeScriptTypes(p.replace(/^export (default )?/gm, "")); } catch { return (out[i] = "does not parse"); }
     const inputs = cases.map((c) => c[0]); open.push({ i, cases, job: lang === "ts" ? { source: p, call: "solve(JSON.parse(__i))", program: "", inputs } : { source: TOCK, call: "run(__p,JSON.parse(__i))", program: p, inputs } });
