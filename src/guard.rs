@@ -1,7 +1,7 @@
 //! The checks that guard money.
 //!
-//! typeshi's other errors are jokes with real line numbers. These are not: each one is a bug class
-//! that has drained real programs. Every check has a stable code, `typeshi explain <code>` prints
+//! tock's other errors are jokes with real line numbers. These are not: each one is a bug class
+//! that has drained real programs. Every check has a stable code, `tock explain <code>` prints
 //! what it catches, the exploit behind it and the fix, and `docs/checks/<code>.md` is that text,
 //! tested: its failing example must raise the code and its fixed example must compile clean.
 
@@ -132,6 +132,11 @@ pub const CHECKS: &[Check] = &[
         code: "SHI009",
         title: "a counting rule whose words and code disagree",
         doc: include_str!("../docs/checks/SHI009.md"),
+    },
+    Check {
+        code: "SHI010",
+        title: "a market that settles on a number that can still change",
+        doc: include_str!("../docs/checks/SHI010.md"),
     },
 ];
 
@@ -1051,10 +1056,10 @@ fn render(l: &Linear) -> String {
     out
 }
 
-/// What typeshi can't follow in one instruction.
+/// What tock can't follow in one instruction.
 #[derive(Default)]
 struct Flows {
-    /// tickers changed where typeshi can't sum them (a loop, a `match`, a closure)
+    /// tickers changed where tock can't sum them (a loop, a `match`, a closure)
     unknown: HashSet<String>,
     /// a transfer whose amount has no ticker: nothing can be checked
     untyped_move: bool,

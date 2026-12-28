@@ -1,5 +1,6 @@
 "use client";
 import Glyph from "./Glyph";
+import { Drawer } from "./Plate";
 import { useState } from "react";
 
 type Change = { mask: number; code: string; from: number; to: number };
@@ -46,7 +47,7 @@ const actions: Record<string, string> = {
 };
 const prediction = { up: "more correct answers", down: "fewer correct answers", tie: "the same score" };
 const fmt = (n: number) => n.toLocaleString("en-US");
-const origin = "https://typeshi.tickerz.com/api/";
+const origin = "https://tock.tickerz.com/api/";
 const optimize = (mask: number) => origin + "optimize?mask=" + mask.toString(16).padStart(8, "0");
 
 export default function Evolution({ research, failed }: { research?: Research; failed: boolean }) {
@@ -59,12 +60,9 @@ export default function Evolution({ research, failed }: { research?: Research; f
       new URLSearchParams({ seed: String(trial.seed), design: JSON.stringify(trial.design), parent: trial.parent })
     : "";
   return (
-    <section className="tk-sec tk-rule tk-rs" id="evolution" aria-labelledby="evolution-title">
+    <Drawer id="evolution" title="Who chooses the next experiment?">
       <div className="split">
         <div>
-          <h2 className="tk-h2" id="evolution-title">
-            What did the AI try?
-          </h2>
           <p className="copy">
             Two agents try to predict a pattern of lights. IBM Granite designs a test, predicts the outcome and gets
             the result before its next turn.
@@ -165,9 +163,9 @@ export default function Evolution({ research, failed }: { research?: Research; f
       {research && (
         <div className="split learned">
           <div>
-            <h2 className="tk-h2">What did typeshi keep?</h2>
+            <h3>What did tock keep?</h3>
             <p className="copy">
-              {fmt(research.active)} shortcuts are available to the typeshi Genesis code generator. Each has to give
+              {fmt(research.active)} shortcuts are available to the tock Genesis code generator. Each has to give
               the same answer as the old program on all 256 possible inputs.
             </p>
             <p className="copy">
@@ -198,7 +196,7 @@ export default function Evolution({ research, failed }: { research?: Research; f
                     href={"data:text/plain;charset=utf-8," + encodeURIComponent(example.source)}
                     download="predict.shi"
                   >
-                    typeshi <Glyph name="download"/>
+                    tock <Glyph name="download"/>
                   </a>
                   <a
                     href={"data:text/plain;charset=utf-8," + encodeURIComponent(example.proof)}
@@ -212,6 +210,6 @@ export default function Evolution({ research, failed }: { research?: Research; f
           )}
         </div>
       )}
-    </section>
+    </Drawer>
   );
 }

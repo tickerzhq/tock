@@ -61,27 +61,6 @@ thead{color:var(--tk-text-2)}
 .tk-home .split.learned{margin-top:var(--tk-space-7);border-top:1px solid var(--tk-line);padding-top:var(--tk-space-6)}
 .tk-home .learned-code{margin-top:var(--tk-space-4);white-space:pre-wrap;overflow-wrap:anywhere;background:var(--tk-panel-2);border-radius:var(--tk-radius-card);padding:var(--tk-space-4);font:400 var(--tk-size-small)/1.65 var(--font-mono)}
 .tk-home .learned details[open]{max-width:100%}
-.tk-home .lab-results{padding-top:var(--tk-section)}
-.tk-home .lab-results .copy a{color:var(--tk-text);text-decoration:underline;text-underline-offset:3px}
-.lab-ledger{margin-top:var(--tk-space-6);border-top:1px solid var(--tk-line-strong)}
-.lab-ledger>li{display:grid;grid-template-columns:repeat(var(--tk-grid-cols),minmax(0,1fr));gap:var(--tk-space-3) var(--tk-grid-gap);padding-block:var(--tk-space-6);border-bottom:1px solid var(--tk-line)}
-.lab-ledger-name{display:block;font-family:var(--font-mono);font-size:var(--tk-size-label);color:var(--tk-text-2)}
-.lab-ledger h3{margin-top:var(--tk-space-2);font-size:var(--tk-size-h3);line-height:1.2;font-weight:500}
-.lab-ledger h3 a:hover{color:var(--tk-plum-text)}
-.lab-ledger-q p,.lab-ledger-r p{margin-top:var(--tk-space-3);color:var(--tk-text-2);line-height:1.5}
-.lab-ledger-r strong{display:block;font-family:var(--font-mono);font-weight:450;font-size:var(--tk-size-display);line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
-.lab-ledger-r span{display:block;margin-top:var(--tk-space-2)}
-.lab-ledger-r a{display:inline-flex;align-items:center;min-height:44px;font-family:var(--font-mono);font-size:var(--tk-size-small);color:var(--tk-plum-text)}
-@media(max-width:900px){.tk-home .lab-results{padding-top:var(--tk-section)}.lab-ledger>li{grid-template-columns:1fr}.lab-ledger-q,.lab-ledger-r{grid-column:1/-1}}
-/* One grid with the rest of the page: the question takes the left half and the number starts where every other
-section's right column starts. From 1280px the meaning sits beside the number; below that, under it. */
-.lab-ledger-q{grid-column:1/span 6;grid-row:span 2;min-width:0}
-.lab-ledger-r,.lab-ledger-m{grid-column:7/span 6;min-width:0}
-.lab-ledger-m{color:var(--tk-text);line-height:1.5}
-@media(min-width:1280px){.lab-ledger-q{grid-row:auto}.lab-ledger-r{grid-column:7/span 3}.lab-ledger-m{grid-column:10/span 3}}
-.lab-ledger>li:last-child{border-bottom:0}
-@media(min-width:901px) and (max-width:1099px){.lab-ledger-q{grid-column:1/span 4;grid-row:span 2}.lab-ledger-r,.lab-ledger-m{grid-column:5/span 4}}
-@media(max-width:900px){.lab-ledger-q,.lab-ledger-r,.lab-ledger-m{grid-column:1/-1;grid-row:auto}}
 /* Section links stack with a fixed step instead of running into each other on one line. */
 .tk-home .split .tk-sec-more{display:flex;width:fit-content}
 .tk-home .split .tk-sec-more+.tk-sec-more{margin-top:var(--tk-space-2)}
@@ -103,9 +82,43 @@ section's right column starts. From 1280px the meaning sits beside the number; b
 .lab-fig[data-state=armed] span{opacity:0;transform:translateY(4px)}
 .lab-fig[data-state=drawn] i::after{transition:transform 1.2s cubic-bezier(.22,1,.36,1) calc(var(--i) * 90ms)}
 .lab-fig[data-state=drawn] span{transition:opacity .4s ease-out calc(var(--i) * 35ms),transform .4s cubic-bezier(.22,1,.36,1) calc(var(--i) * 35ms)}
-.lab-ledger-r .lab-fig span{margin-top:0}
 /* Icons through Glyph.tsx, as on tickerz.com: inline after a link's words they sit on the text, not the baseline. */
 .tk-glyph{vertical-align:-.2em}
 .lab-back{display:inline-flex;align-items:center;gap:var(--tk-space-1);min-height:44px}
 /* The bar's way back to Tickerz is a control: tickerz's control height. */
 .lab-to-tickerz{height:var(--tk-space-control)}
+/* A command to run, with its copy button. */
+.command{display:flex;align-items:center;gap:var(--tk-space-3);max-width:65ch;margin-top:var(--tk-space-4);padding:var(--tk-space-2) var(--tk-space-2) var(--tk-space-2) var(--tk-space-4);background:var(--tk-panel);border:1px solid var(--tk-line-strong);border-radius:var(--tk-radius-card)}
+.command pre{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font:400 var(--tk-size-small)/1.6 var(--font-mono);color:var(--tk-text)}
+/* /proven. One tool in three joined parts: the rule, the program it becomes and the answer. */
+.proven{max-width:1100px}
+.proven button{min-height:44px;cursor:pointer;border:1px solid var(--tk-line-strong);border-radius:var(--tk-radius-control);background:var(--tk-panel);color:var(--tk-text);font-size:var(--tk-size-ui)}
+.proven button[aria-pressed=true]{border-color:var(--tk-plum-text);color:var(--tk-plum-text);font-weight:500}
+.proven button[aria-disabled=true]{color:var(--tk-text-2);cursor:default;border-color:var(--tk-line)}
+.proven :focus-visible{outline:2px solid var(--tk-text);outline-offset:2px}
+.proven-tool{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:var(--tk-space-6);background:var(--tk-panel);border:1px solid var(--tk-line-strong);border-radius:var(--tk-radius-card)}
+.proven-tool section{min-width:0;padding:var(--tk-space-5)}
+.proven-tool section+section{border-left:1px solid var(--tk-line)}
+.proven-tool h2{margin-top:0;font-size:var(--tk-size-h3);line-height:1.2;font-weight:500}
+.proven-tool p{margin-top:var(--tk-space-2);font-size:var(--tk-size-ui)}
+.proven-tool canvas{display:block;width:100%;margin-top:var(--tk-space-4);color:var(--tk-text);image-rendering:pixelated}
+.proven-tool code{display:block;margin-top:var(--tk-space-4);font:400 var(--tk-size-small)/1.6 var(--font-mono);color:var(--tk-text);overflow-wrap:anywhere}
+.proven-days{margin-top:var(--tk-space-4)}
+.proven-days legend{font-size:var(--tk-size-small);color:var(--tk-text-2)}
+.proven-days div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));margin-top:var(--tk-space-1)}
+.proven .proven-days button{padding:0;border-color:transparent;border-radius:var(--tk-radius-inner);font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.proven .proven-days button:hover{border-color:var(--tk-line-strong)}
+.proven .proven-days button[aria-pressed=true]{border-color:var(--tk-plum-text)}
+.proven-answer{min-height:10.5rem}
+.proven-answer strong{display:block;margin-top:var(--tk-space-4);font-family:var(--font-mono);font-weight:450;font-size:var(--tk-size-display);line-height:1.05;font-variant-numeric:tabular-nums}
+.proven-file{display:block;max-width:65ch;margin-top:var(--tk-space-4);color:var(--tk-text-2);line-height:1.5}
+.proven textarea,.proven>pre{display:block;width:100%;margin-top:var(--tk-space-4);padding:var(--tk-space-3);font:400 var(--tk-size-prose)/1.6 var(--font-mono);color:var(--tk-text);background:var(--tk-panel);border:1px solid var(--tk-line-strong);border-radius:var(--tk-radius-card)}
+.proven textarea{resize:vertical}
+.proven>pre{font-size:var(--tk-size-small);white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto}
+.proven-actions{display:flex;flex-wrap:wrap;gap:var(--tk-space-2);margin-top:var(--tk-space-3)}
+.proven-actions button,.command button{padding-inline:var(--tk-space-4)}
+.proven b{font-weight:500;color:var(--tk-text)}
+.proven .proven-note{font-size:var(--tk-size-small)}
+.proven p a{display:inline;margin:0;padding-block:var(--tk-space-1);text-decoration:underline;text-underline-offset:3px}
+.proven p a svg{display:inline;margin-inline-start:var(--tk-space-1);vertical-align:-0.15em}
+@media(max-width:900px){.proven-tool{grid-template-columns:1fr}.proven-tool section{padding:var(--tk-space-4)}.proven-tool section+section{border-left:0;border-top:1px solid var(--tk-line)}.proven-answer{min-height:0}}

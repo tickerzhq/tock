@@ -31,13 +31,23 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --all-targets -- -D warnings
-      # Node 22 before cargo test: tests/rule.rs runs the TypeScript counters typeshi writes beside
+      # Node 22 before cargo test: tests/rule.rs runs the TypeScript counters tock writes beside
       # the Rust one, and the node test runs $LAYOFFS's on the Labor Department's file.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
       - run: cargo test --locked
       - run: node --experimental-strip-types tests/rules/count.test.mts
+      # Node 26 last: its --permission also denies the network, which a model-written interpreter must not have.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: node --test bench/test/wordless.test.mjs bench/test/nested.test.mjs bench/test/families.test.mjs bench/test/unfenced.test.mjs bench/test/unknown.test.mjs bench/test/depth.test.mjs bench/test/grammar.test.mjs bench/test/woven.test.mjs
+      # The harder test of the language loop: every committed raw answer graded again gives the committed results. No model is asked.
+      - run: |
+          npm ci --prefix site --ignore-scripts
+          node bench/solve/run.mjs regrade
+          node --test bench/test/solve.test.mjs
 
   lean-replay:
     name: lean row replay
@@ -61,7 +71,7 @@ jobs:
           echo '2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb  lean.tar.zst' | sha256sum --check
           tar --zstd -xf lean.tar.zst
       - run: |
-          export TYPESHI_LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean"
+          export TOCK_LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean"
           cargo test --locked --test rule lean_replay_checks_every_closed_period
           node site/scripts/check-lean-sample.mjs
       # Every committed .lean file (the models, the labs, the production replays in replays/ and the
@@ -70,6 +80,70 @@ jobs:
       - run: |
           LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean" ./scripts/lean-check.sh
           git diff --exit-code replays/checks.json
+      # The intent loop: $HOURS70's receipt is what its proof agent finds today, the wrong intent is
+      # refuted, and every proposal in proposals/ledger.json still passes or fails the gates it did (time aside).
+      - run: |
+          export LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean" TOCK_LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean"
+          cargo build --locked --release
+          ./target/release/tock intent rules/hours70.intent --locked
+          cargo test --locked --test intent
+          ./target/release/tock evolve proposals --locked
+      # The teaching loop: every committed raw answer graded again gives the committed ledger. No model is asked.
+      - run: |
+          # bench/teach/lib.mjs is hashed in its protocol, so it still asks for the binary by its old variable.
+          # The answers are graded with the compiler they were written for, pinned in bench/teach/compiler.sh.
+          TYPESHI_BIN="$(bench/teach/compiler.sh)"
+          export LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean" TYPESHI_BIN
+          npm ci --prefix site --ignore-scripts
+          node bench/teach/loop.mjs regrade
+          node --test bench/test/teach-loop.test.mjs
+
+  # The open-model learners (bench/gpu): no model and no GPU. Prompts and rules are as frozen, the committed CPU run
+  # grades to its results, and programs a model wrote stay in bubblewrap, which Ubuntu's AppArmor stops by default.
+  gpu-grading:
+    name: open-model learners (grading only)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          npm ci --prefix site --ignore-scripts
+          node --test --test-concurrency=1 bench/test/gpu.test.mjs bench/test/bedrock.test.mjs # one at a time: each may fetch the pinned commit
+          # The compiler of the redesigned language does what its interpreter does, on programs written to be hard.
+          node --test bench/test/loop.test.mjs
+          node bench/compiler/check.mjs cases
+          # Training from a program's own result: the reward cannot be had without the solution, and the exam is not practised.
+          node --test bench/test/result.test.mjs
+          node --test bench/test/quick.test.mjs
+
+  blood:
+    name: blood counter (pre-alpha)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (2026-11-14)
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # Blood 0.0.22 (src/rule/blood.rs, BLOOD_VERSION) with its std-store, checked against the release's
+      # SHA256SUMS.txt. It builds with the runner's Clang. The Blood counter is for checking, never for settling.
+      - run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-linux-x86_64.tar.gz \
+            -o blood.tar.gz
+          echo 'f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b  blood.tar.gz' | sha256sum --check
+          mkdir blood && tar -xzf blood.tar.gz -C blood
+          blood/blood --version
+      - run: TOCK_BLOOD="$RUNNER_TEMP/blood/blood" cargo test --locked --test blood
 
   msrv:
     name: msrv (1.85)
@@ -97,13 +171,13 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: examples/trenches
-      # The Rust typeshi writes for every example, checked against the real Anchor 1.2 crates, so
+      # The Rust tock writes for every example, checked against the real Anchor 1.2 crates, so
       # "compiles to plain Anchor" is tested on every pull request (the vault covers send_it!).
       - run: cargo check --locked --manifest-path examples/trenches/Cargo.toml
       # The settlement program a no_cap rule compiles to: its own tests build feed bytes and check
       # it settles only on a final print under the rule it was written against.
-      - run: cargo test --locked --manifest-path examples/trenches/Cargo.toml -p layoffs_settle
-      # The paper record's rules in typeshi, run on the golden tables tickerz's rules.ts wrote.
+      - run: cargo test --locked --manifest-path examples/trenches/Cargo.toml -p layoffs_settle -p jobs_first_settle -p jobs_as_of_2026_12_13_settle
+      # The paper record's rules in tock, run on the golden tables tickerz's rules.ts wrote.
       - run: cargo test --locked --manifest-path examples/trenches/Cargo.toml -p paper_rules
 
   site:

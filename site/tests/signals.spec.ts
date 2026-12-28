@@ -6,11 +6,11 @@ import { readFile } from "node:fs/promises";
 
 test("train, swap and translate in the browser, then verify the exported tables", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/");
+  await page.goto("/#language");
   await page.getByRole("link", { name: "Run the experiment" }).click();
   await expect(page).toHaveURL(/\/lab$/);
   await expect(page.getByRole("heading", { name: "Eight lights. No dictionary.", exact: true })).toBeVisible();
-  const lab = page.getByRole("region", { name: "Eight lights. No dictionary." });
+  const lab = page.locator("#signals");
   const score = lab.getByRole("status");
   const proof = lab.getByRole("link", { name: "Lean proof" });
   const press = (name: string) => lab.getByRole("button", { name, exact: true }).click();
@@ -69,11 +69,12 @@ test("train, swap and translate in the browser, then verify the exported tables"
   const convert = learnTranslation(chosen.map(x => [encode(a.sender, x), encode(b.sender, x)]));
   const expected = signalProof(entries.map(x => encode(a.sender, x)), entries.map(convert), entries.map(x => decode(b.receiver, x)));
   const [file] = await Promise.all([page.waitForEvent("download"), proof.click()]);
-  expect(file.suggestedFilename()).toBe("typeshi-signals-1-0-4.lean");
+  expect(file.suggestedFilename()).toBe("tock-signals-1-0-4.lean");
   expect(await readFile(await file.path(), "utf8")).toBe(expected);
   await press("New pairs");
   await press("Translate");
   await method("4 chosen", 62);
+  await page.getByRole("heading", { name: "How it works" }).click();
   await page.getByRole("link", { name: "Compare 380 pairings" }).click();
   await expect(page).toHaveURL(/\/scoreboard#signals$/);
   await expect(page.locator("#signals")).toBeInViewport();
