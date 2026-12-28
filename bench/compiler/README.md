@@ -28,6 +28,9 @@ What this does and does not say:
 - Building this way takes longer than for Rust: 4.5 seconds a program against 1.1, because the runtime is built again each time. `quick` below does not.
 - One machine, a shared one with 4 cores. Programs took turns over five rounds and the best round of each counts.
 
+This table is from before the compiler was changed on 2026-12-28 and has not been timed again since. Programs written by hand, with Blood among the languages, are
+in [hand/](hand/README.md): there Blood and Rust are well ahead of tock.
+
 `node bench/compiler/time.mjs 0 1` measures it again and `time.mjs table` prints it from `runs/`.
 
 ## Building sooner
@@ -43,9 +46,10 @@ A compiled program must give the interpreter's answer, and must stop where the i
 or by calls too deep (400).
 
 - 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same.
-- 147 programs written to be hard, 16,634 results: the same.
+- 163 programs written to be hard, 16,696 results: the same. One of them found a wrong answer in the first compiler: a function that changes a list, given by name to a
+  built-in inside a loop over that list. It is fixed.
 
-- Miri, Rust's checker of memory use, found no fault in 165 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart.
+- Miri, Rust's checker of memory use, found no fault in 180 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart.
 
 `node bench/compiler/check.mjs models` and `check.mjs cases` run both again. This is testing, not a proof. The differences known:
 
@@ -57,9 +61,12 @@ or by calls too deep (400).
 
 `compile.mjs` reads a program with the interpreter's own parser and writes Rust. `rt.rs` is what the program runs on.
 
-- A value is 16 bytes and is copied. Lists, maps and texts live in one arena, so nothing is counted or collected during a run.
+- A value is two whole words, its kind and its content, so it stays in registers. It is copied. Lists, maps and texts live in one arena, so nothing is counted or collected during a run.
 - A text is a view: taking a part of one copies nothing, and adding to the last one made extends it in place.
-- Steps are added up when the program is compiled, for each stretch of code that always runs whole, so the limit falls where the interpreter's does.
+- Steps are added up when the program is compiled, for each stretch of code that always runs whole, and taken from the limit at each pass of a loop and at the end of a function.
+  A program that runs out may do a little more work first, and then stops as the interpreter does.
+- A loop copies its list first, unless nothing in the loop, or in the functions it calls, can change a list in place.
+- Short texts are held against each other by the word, small maps are searched in order, and sorting sets its items aside once.
 - A program with several attempts at `main` runs its own examples once, when it starts, to choose the order. The interpreter did that for every input.
 
 ```sh

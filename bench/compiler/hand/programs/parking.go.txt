@@ -1,0 +1,53 @@
+package main
+
+import (
+	"slices"
+)
+
+type Event struct {
+	At   int
+	What string
+	Car  string
+}
+
+type In struct {
+	Places int
+	Events []Event
+}
+
+type Out struct {
+	Earned  int      `json:"earned"`
+	Refused int      `json:"refused"`
+	Inside  []string `json:"inside"`
+}
+
+type parked struct {
+	car   string
+	since int
+}
+
+func solve(x *In) Out {
+	var inside []parked
+	earned, refused := 0, 0
+	for _, e := range x.Events {
+		i := slices.IndexFunc(inside, func(p parked) bool { return p.car == e.Car })
+		if e.What == "in" {
+			if i >= 0 || len(inside) >= x.Places {
+				refused++
+			} else {
+				inside = append(inside, parked{e.Car, e.At})
+			}
+		} else if i >= 0 {
+			stay := e.At - inside[i].since
+			if stay > 15 {
+				earned += min(12, 2*((stay+59)/60))
+			}
+			inside = slices.Delete(inside, i, i+1)
+		}
+	}
+	cars := make([]string, 0, len(inside))
+	for _, p := range inside {
+		cars = append(cars, p.car)
+	}
+	return Out{earned, refused, cars}
+}

@@ -1,0 +1,67 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Guess {
+    letters: str
+    black: i64
+    white: i64
+}
+
+@derive(std.Json)
+pub struct In {
+    colors: str
+    guesses: Vec<Guess>
+}
+
+@derive(std.Json)
+pub struct Out {
+    left: i64
+    first: Option<str>
+}
+
+fn fits(letters: Vec<u8>, secret: [u8; 3], turn: Guess) -> bool {
+    let guess: [u8] = turn.letters
+    let exact: i64 = 0
+    for i in 0..3 {
+        if guess[i] == secret[i] { exact += 1 }
+    }
+    if exact != turn.black { return false }
+    let shared: i64 = 0
+    for c in letters {
+        let g: i64 = 0
+        let s: i64 = 0
+        for i in 0..3 {
+            if guess[i] == c { g += 1 }
+            if secret[i] == c { s += 1 }
+        }
+        shared += std.num.min(g, s)
+    }
+    shared - exact == turn.white
+}
+
+pub fn solve(x: In) -> Out {
+    let letters = std.bytes.of_str(x.colors)
+    letters.sort()
+    let left: i64 = 0
+    let first: Option<str> = .None
+    for a in letters {
+        for b in letters {
+            for c in letters {
+                let secret: [u8; 3] = [a, b, c]
+                let ok = true
+                for g in x.guesses {
+                    if !fits(letters, secret, g) {
+                        ok = false
+                        break
+                    }
+                }
+                if !ok { continue }
+                left += 1
+                if first is .None {
+                    first = .Some(std.bytes.to_str(secret) ?? "")
+                }
+            }
+        }
+    }
+    Out { left, first }
+}

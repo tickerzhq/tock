@@ -1,0 +1,34 @@
+fn main(input) {
+  let cards = copy(input["cards"])
+  for step in input["do"] {
+    let what, arg = split(step, " ")
+    let size = len(cards)
+    if what == "cut" {
+      let n = int(arg)
+      let cut = n < 0 ? size + n : n
+      cards = cards[cut:] + cards[:cut]
+    } else if what == "deal" {
+      let n = int(arg)
+      let out = []
+      for pile in range(0, min(n, size)) {
+        for i in range(pile + (size - 1 - pile) / n * n, -1, -n) {
+          push(out, cards[i])
+        }
+      }
+      cards = out
+    } else if what == "flip" {
+      cards = reverse(cards)
+    } else if what == "burn" {
+      if size > 0 { shift(cards) }
+    } else {
+      let half = (size + 1) / 2
+      let out = []
+      for i in range(0, half) {
+        push(out, cards[i])
+        if half + i < size { push(out, cards[half + i]) }
+      }
+      cards = out
+    }
+  }
+  return cards
+}

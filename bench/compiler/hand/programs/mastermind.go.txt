@@ -1,0 +1,78 @@
+package main
+
+import (
+	"slices"
+)
+
+type Guess struct {
+	Letters string
+	Black   int
+	White   int
+}
+
+type In struct {
+	Colors  string
+	Guesses []Guess
+}
+
+type Out struct {
+	Left  int     `json:"left"`
+	First *string `json:"first"`
+}
+
+func fits(letters []byte, secret *[3]byte, turn *Guess) bool {
+	guess := turn.Letters
+	exact := 0
+	for i := 0; i < 3; i++ {
+		if guess[i] == secret[i] {
+			exact++
+		}
+	}
+	if exact != turn.Black {
+		return false
+	}
+	shared := 0
+	for _, c := range letters {
+		g, s := 0, 0
+		for i := 0; i < 3; i++ {
+			if guess[i] == c {
+				g++
+			}
+			if secret[i] == c {
+				s++
+			}
+		}
+		shared += min(g, s)
+	}
+	return shared-exact == turn.White
+}
+
+func solve(x *In) Out {
+	letters := []byte(x.Colors)
+	slices.Sort(letters)
+	left := 0
+	var first *string
+	for _, a := range letters {
+		for _, b := range letters {
+			for _, c := range letters {
+				secret := [3]byte{a, b, c}
+				ok := true
+				for i := range x.Guesses {
+					if !fits(letters, &secret, &x.Guesses[i]) {
+						ok = false
+						break
+					}
+				}
+				if !ok {
+					continue
+				}
+				left++
+				if first == nil {
+					s := string(secret[:])
+					first = &s
+				}
+			}
+		}
+	}
+	return Out{left, first}
+}

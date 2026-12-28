@@ -1,0 +1,55 @@
+package main
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
+
+type In struct {
+	Cards []int
+	Steps []string
+}
+
+type Out = []int
+
+func solve(x *In) Out {
+	cards := slices.Clone(x.Cards)
+	for _, step := range x.Steps {
+		what, arg, _ := strings.Cut(step, " ")
+		size := len(cards)
+		if what == "cut" {
+			at, _ := strconv.Atoi(arg)
+			if at < 0 {
+				at += size
+			}
+			cards = slices.Concat(cards[at:], cards[:at])
+		} else if what == "deal" {
+			n, _ := strconv.Atoi(arg)
+			out := []int{}
+			for pile := 0; pile < min(n, size); pile++ {
+				for i := pile + (size-1-pile)/n*n; i >= 0; i -= n {
+					out = append(out, cards[i])
+				}
+			}
+			cards = out
+		} else if what == "flip" {
+			slices.Reverse(cards)
+		} else if what == "burn" {
+			if size > 0 {
+				cards = cards[1:]
+			}
+		} else {
+			half := (size + 1) / 2
+			out := []int{}
+			for i := 0; i < half; i++ {
+				out = append(out, cards[i])
+				if half+i < size {
+					out = append(out, cards[half+i])
+				}
+			}
+			cards = out
+		}
+	}
+	return cards
+}

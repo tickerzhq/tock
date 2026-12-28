@@ -1,0 +1,65 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Link {
+    a: str
+    b: str
+    minutes: i64
+}
+
+@derive(std.Json)
+pub struct In {
+    links: Vec<Link>
+    start: str
+    off: Vec<str>
+}
+
+@derive(std.Json)
+pub struct Reached {
+    name: str
+    at: i64
+}
+
+@derive(std.Json)
+pub struct Out {
+    times: Vec<Reached>
+    missed: Vec<str>
+}
+
+fn pass(mut times: Map<str, i64>, x: In, a: str, b: str, minutes: i64) -> bool {
+    let .Some(at) = times.lookup(a) else { return false }
+    if a != x.start && x.off.contains(a) { return false }
+    if times.lookup(b) is .Some(known) && known <= at + minutes { return false }
+    times.insert(b.clone(), at + minutes)
+    true
+}
+
+pub fn solve(x: In) -> Out {
+    let times: Map<str, i64> = Map.new()
+    times.insert(x.start.clone(), 0)
+    let changed = true
+    while changed {
+        changed = false
+        for l in x.links {
+            if pass(mut times, x, l.a, l.b, l.minutes) { changed = true }
+            if pass(mut times, x, l.b, l.a, l.minutes) { changed = true }
+        }
+    }
+    let missed: Vec<str> = []
+    for l in x.links {
+        if !times.contains(l.a) && !missed.contains(l.a) { missed.push(l.a.clone()) }
+        if !times.contains(l.b) && !missed.contains(l.b) { missed.push(l.b.clone()) }
+    }
+    let reached: Vec<Reached> = []
+    for e in move times.into_entries() {
+        reached.push(Reached { name: e.0, at: e.1 })
+    }
+    reached.sort_by { p, q =>
+        match p.at.cmp(q.at) {
+            .Equal => p.name.cmp(q.name),
+            o => o,
+        }
+    }
+    missed.sort()
+    Out { times: reached, missed }
+}

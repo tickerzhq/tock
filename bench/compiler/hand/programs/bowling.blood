@@ -1,0 +1,19 @@
+namespace prog
+
+pub fn solve(balls: Vec<i64>) -> Vec<i64> {
+    let totals: Vec<i64> = []
+    let i: u64 = 0
+    let total: i64 = 0
+    for _ in 0..10 {
+        let strike = i < balls.len() && balls[i] == 10
+        let spare = !strike && i + 1 < balls.len() && balls[i] + balls[i + 1] == 10
+        let n: u64 = if strike || spare { 3 } else { 2 }
+        if i + n > balls.len() { break }
+        for j in i..(i + n) {
+            total += balls[j]
+        }
+        totals.push(total)
+        i += if strike { 1 } else { 2 }
+    }
+    totals
+}

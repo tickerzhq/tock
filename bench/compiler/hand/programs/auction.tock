@@ -1,0 +1,27 @@
+fn main(input) {
+  let reserve = input["reserve"]
+  let bids = input["bids"]
+  let last = {}
+  for bid at i in bids {
+    last[bid[0]] = i
+  }
+  let winner = null
+  let best = 0
+  let second = reserve
+  for bid at i in bids {
+    let who, amount = bid
+    if amount < reserve or last[who] != i { continue }
+    if winner == null {
+      winner = who
+      best = amount
+    } else if amount > best {
+      second = best
+      winner = who
+      best = amount
+    } else if amount > second {
+      second = amount
+    }
+  }
+  if winner == null { return null }
+  return {"winner": winner, "pays": second}
+}

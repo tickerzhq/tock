@@ -1,0 +1,31 @@
+fn search(coins, i, left, n, used, best) {
+  if best[0] >= 0 and n >= best[0] { return }
+  if left == 0 {
+    best[0] = n
+    best[1] = copy(used)
+    return
+  }
+  if i == len(coins) { return }
+  let value, have = coins[i]
+  for k in range(min(have, left / value), -1, -1) {
+    used[i] = k
+    search(coins, i + 1, left - k * value, n + k, used, best)
+  }
+}
+
+fn main(input) {
+  let coins = []
+  for value, have in input["coins"] {
+    push(coins, [int(value), have])
+  }
+  coins = sort(coins, c => -c[0])
+  let best = [-1, []]
+  search(coins, 0, input["pay"], 0, map(coins, c => 0), best)
+  if best[0] < 0 { return null }
+  let out = []
+  for coin at i in coins {
+    let count = best[1][i]
+    if count > 0 { push(out, [coin[0], count]) }
+  }
+  return out
+}

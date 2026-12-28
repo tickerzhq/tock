@@ -1,0 +1,41 @@
+namespace prog
+
+@derive(std.Json)
+pub struct In {
+    debt: i64
+    percent: i64
+    pay: i64
+    extra: Map<str, i64>
+}
+
+@derive(std.Json)
+pub struct Plan {
+    years: i64
+    interest: i64
+    last: i64
+}
+
+pub fn solve(x: In) -> Option<Plan> {
+    let extra: Map<i64, i64> = Map.new()
+    let last_extra: i64 = 0
+    x.extra.for_each { text, amount =>
+        let year = std.num.parse_i64(text) ?? 0
+        extra.insert(year, amount)
+        last_extra = std.num.max(last_extra, year)
+    }
+    let debt = x.debt
+    let years: i64 = 0
+    let interest: i64 = 0
+    let last: i64 = 0
+    while debt > 0 {
+        let before = debt
+        years += 1
+        let added = (debt * x.percent * 2 + 100) / 200
+        interest += added
+        debt += added
+        last = std.num.min(debt, x.pay + (extra.lookup(years) ?? 0))
+        debt -= last
+        if debt >= before && last_extra <= years { return .None }
+    }
+    .Some(Plan { years, interest, last })
+}

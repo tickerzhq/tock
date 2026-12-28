@@ -1,0 +1,45 @@
+// Runs one program on many inputs: main <inputs.json> <repeats>, writes out.json. Making the inputs is not timed. A fifth of the repeats run first, untimed.
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"strconv"
+	"time"
+)
+
+var sink Out
+
+func main() {
+	text, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	reps, _ := strconv.Atoi(os.Args[2])
+	var raw []In
+	if err := json.Unmarshal(text, &raw); err != nil {
+		panic(err)
+	}
+	rows := make([]Out, len(raw))
+	for i := range raw {
+		rows[i] = solve(&raw[i])
+	}
+	var ns int64
+	warm := reps / 5
+	for k := 0; k < reps+warm; k++ {
+		var xs []In
+		json.Unmarshal(text, &xs)
+		t := time.Now()
+		for i := range xs {
+			sink = solve(&xs[i])
+		}
+		if k >= warm {
+			ns += time.Since(t).Nanoseconds()
+		}
+	}
+	b, err := json.Marshal(map[string]any{"ns": ns, "rows": rows})
+	if err != nil {
+		panic(err)
+	}
+	os.WriteFile("out.json", b, 0o644)
+}

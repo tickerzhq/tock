@@ -1,0 +1,71 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Cost {
+    by: str
+    amount: i64
+    shared: Option<Vec<str>>
+}
+
+@derive(std.Json)
+pub struct In {
+    people: Vec<str>
+    costs: Vec<Cost>
+}
+
+@derive(std.Json)
+pub struct Payment {
+    payer: str
+    payee: str
+    cents: i64
+}
+
+fn split_cost(mut balance: Map<str, i64>, shared: Vec<str>, amount: i64) {
+    let each = amount / shared.len().to_i64()
+    let extra = (amount % shared.len().to_i64()).to_u64()
+    for i in 0..shared.len() {
+        let due = each + (if i < extra { 1 } else { 0 })
+        let _ = balance.modify(shared[i]) { mut b => b -= due }
+    }
+}
+
+pub fn solve(x: In) -> Vec<Payment> {
+    let balance: Map<str, i64> = Map.new()
+    for name in x.people {
+        balance.insert(name.clone(), 0)
+    }
+    for cost in x.costs {
+        let _ = balance.modify(cost.by) { mut b => b += cost.amount }
+        if cost.shared is .Some(list) {
+            split_cost(mut balance, list, cost.amount)
+        } else {
+            split_cost(mut balance, x.people, cost.amount)
+        }
+    }
+    let names = x.people.clone()
+    names.sort()
+    let payments: Vec<Payment> = []
+    while true {
+        let payer: u64 = 0
+        let payee: u64 = 0
+        let owes: i64 = 0
+        let owed: i64 = 0
+        for i in 0..names.len() {
+            let b = balance.lookup(names[i]) ?? 0
+            if b < owes {
+                payer = i
+                owes = b
+            }
+            if b > owed {
+                payee = i
+                owed = b
+            }
+        }
+        if owes == 0 || owed == 0 { break }
+        let cents = std.num.min(-owes, owed)
+        balance.insert(names[payer].clone(), owes + cents)
+        balance.insert(names[payee].clone(), owed - cents)
+        payments.push(Payment { payer: names[payer].clone(), payee: names[payee].clone(), cents })
+    }
+    payments
+}
