@@ -1090,7 +1090,9 @@ impl<'a> Cx<'a> {
             s.push_str(match *h {
                 "bps" => "/// bps!(amount, rate): amount * rate / 10_000, overflow checked.\n\
                     #[allow(dead_code)]\n\
-                    fn __tock_bps(amount: u64, rate: u64) -> Result<u64> {\n\
+                    fn __tock_bps(amount: impl TryInto<u64>, rate: impl TryInto<u64>) -> Result<u64> {\n\
+                        let amount = amount.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;\n\
+                        let rate = rate.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;\n\
                         u64::try_from((amount as u128) * (rate as u128) / 10_000u128).map_err(|_| error!(Cope::FundsAreNotSafu))\n\
                     }\n",
                 "bonding_curve" => "/// bonding_curve!(supply, base, slope): price = base + slope * supply, overflow checked.\n\
@@ -2005,7 +2007,7 @@ impl<'a> Cx<'a> {
                 self.helpers.insert("bps");
                 let a = self.rw_s(args.first().map(|v| &v[..]).unwrap_or(&[]), fx);
                 let r = self.rw_s(args.get(1).map(|v| &v[..]).unwrap_or(&[]), fx);
-                format!("__tock_bps(({a}) as u64, ({r}) as u64)?")
+                format!("__tock_bps({a}, {r})?")
             }
             "bonding_curve" => {
                 self.helpers.insert("bonding_curve");

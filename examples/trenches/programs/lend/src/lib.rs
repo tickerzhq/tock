@@ -145,7 +145,7 @@ pub mod lend {
                 .pow(
                     SOL_DECIMALS as u32 + SOL_USDC_DECIMALS as u32 - USDC_DECIMALS as u32,
                 )) as u64;
-        let max: USDC = __tock_bps((value) as u64, (MAX_LTV_BPS) as u64)?;
+        let max: USDC = __tock_bps(value, MAX_LTV_BPS)?;
         require!(
             ctx.accounts.loan.debt + amount <= max,
             Cope::ThatSMoreThanYourCollateralCovers
@@ -216,7 +216,9 @@ pub enum Cope {
 }
 /// bps!(amount, rate): amount * rate / 10_000, overflow checked.
 #[allow(dead_code)]
-fn __tock_bps(amount: u64, rate: u64) -> Result<u64> {
+fn __tock_bps(amount: impl TryInto<u64>, rate: impl TryInto<u64>) -> Result<u64> {
+    let amount = amount.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;
+    let rate = rate.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;
     u64::try_from((amount as u128) * (rate as u128) / 10_000u128)
         .map_err(|_| error!(Cope::FundsAreNotSafu))
 }

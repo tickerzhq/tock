@@ -1496,6 +1496,11 @@ fn base58(bytes: &[u8]) -> String {
 
 /// One CSV line into fields: commas split, double quotes group, `""` is a quote. Fields are trimmed.
 pub fn csv_fields(line: &str) -> Vec<String> {
+    csv_prefix(line, usize::MAX)
+}
+
+// Stop after the last bound column, preserving the same quoting and trimming.
+fn csv_prefix(line: &str, last: usize) -> Vec<String> {
     let mut out = vec![];
     let mut cur = String::new();
     let mut quoted = false;
@@ -1507,7 +1512,12 @@ pub fn csv_fields(line: &str) -> Vec<String> {
                 chars.next();
             }
             '"' => quoted = !quoted,
-            ',' if !quoted => out.push(std::mem::take(&mut cur).trim().to_string()),
+            ',' if !quoted => {
+                out.push(std::mem::take(&mut cur).trim().to_string());
+                if out.len() > last {
+                    return out;
+                }
+            }
             c => cur.push(c),
         }
     }
@@ -1939,7 +1949,7 @@ fn csv_rows<'a>(r: &Rule, text: &'a str) -> Result<Vec<TextRow<'a>>, String> {
         if line.is_empty() {
             continue;
         }
-        let f = csv_fields(line);
+        let f = csv_prefix(line, i_row.max(i_period).max(i_value));
         let at = |i: usize| Cow::Owned(f.get(i).cloned().unwrap_or_default());
         out.push((at(i_period), at(i_row), at(i_value)));
     }

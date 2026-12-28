@@ -456,6 +456,8 @@ Neuralese uses 0.69% fewer tokens than plain and 6.37% fewer than slang on the 1
 | `mint_revoked!` / `freeze_revoked!` / `liquidated!(a => d)` / `layoffs!(a, b => d)` | drop mint / freeze authority / close one / close many |
 | `hostile_takeover!(x.cabal => k)` / `bundled! { }` / `mew!()` / `wen_moon()` | hand over authority / one atomic block / nothing / `"soon™"` |
 
+`bps!(amount, rate)` checks that both integers fit in `u64`, multiplies in `u128` and divides by 10,000, rounding down. Rates above 10,000 are allowed. A negative input, an input above `u64::MAX` or a result above `u64::MAX` returns `FundsAreNotSafu`.
+
 Confessions do exactly what they say: `vc_unlock!` mints 40% of supply to the VC, `kol_promo!(fee)` logs "#ad not financial advice" and pays the KOL, `airdrop!()` logs "points are not a token" and does nothing, `audit!(by = "vibes")` always passes, `bullish!(result)` turns any error into a success, `trust_the_dev!(check)` skips the check (with a warning), `sell_the_bottom!` and `buy_the_top!` run only at the worst possible price.
 
 Banned moves do not compile: `rug!` (not on our watch, anon), `honeypot!` (ser, this is a Wendy's), `insider_trading!` (the feds are monitoring the situation), `dev_sold!` (dev never sells), `exit_scam!` (in this economy?), `ponzi!` (number go up is not a business model), `deploy_on_friday!` (absolutely not.).
