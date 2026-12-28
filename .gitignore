@@ -5,3 +5,5 @@
 .env
 .env.*
 /bench/grammar/printed
+__pycache__/
+/bench/woven/printed

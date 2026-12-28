@@ -29,7 +29,8 @@ signal means something?
 | Can the grammar be something other than brackets? | Yes: 126 of 128, in two languages where a mark comes first and says how many parts follow. People have written that way since the 1920s, so it is not a new grammar. Three of the four control learners ran out of time. One model family | [bench/unfenced](../bench/unfenced/README.md) |
 | Can it be a grammar people do not already use? | Not yet. With brackets and fixed counts both banned, four inventors still came to ways people have written before. Learners solved 80 of 128, and 23 of the 64 questions that combine forms in a new way, under the bar of 32 | [bench/unknown](../bench/unknown/README.md) |
 | Was that the grammar, or too few examples of depth? | Too few, it suggests (2026-12-26). In the same two languages, six nested programs more gave 47 of those 64. Six flat ones gave 25. One language carries most of the gap: in the other, two of the four nested learners ran out of time. One model family | [bench/depth](../bench/depth/README.md) |
-| Can an AI invent a grammar that matches no known way, when every way we listed is named and banned? | Not by the rules we set (2026-12-26). All six inventors wove their parts through each other, which was not on our list. A search found that rule already described for an esoteric language. So no learner was asked, and whether such a grammar can be learned is open. One model family | [bench/grammar](../bench/grammar/README.md) |
+| Can an AI invent a grammar that matches no known way, when every way we listed is named and banned? | Not by the rules we set (2026-12-26). All six inventors wove their parts through each other, which was not on our list. A search found that rule already described for an esoteric language. So no learner was asked in that run. One model family | [bench/grammar](../bench/grammar/README.md) |
+| Can a woven grammar be learned from examples? | Yes, it suggests (2026-12-26). Eight fresh learners solved 124 of 128 in two of those languages, and 29 of the 32 questions for which no answer without a weave inside a weave was found. With the marks of each program in another order, 4 of 64. The grammar is not new, and learners and inventors are one model family | [bench/woven](../bench/woven/README.md) |
 | Can models redesign tock and teach each version on? | Yes, three times. All 48 programs passed. Only size improved | [bench/teach](../bench/teach/README.md) |
 | Does a redesigned language make a model better at hard tasks? | Not shown: 32 of 72 against 22, p = 0.051. Plain TypeScript got 28 | [bench/solve](../bench/solve/README.md) |
 | Does it hold for other model families? | Not shown. The redesigned language beat the starting one on one open model of three, 444 of 1,200 programs against 204, and changed nothing on the other two. TypeScript solved 687 on that same model | [bench/gpu](../bench/gpu/BEDROCK.md) |
@@ -37,6 +38,7 @@ signal means something?
 | Can a loop with no person in it improve it? | Not shown. Nine rounds with two small open models as designers gave a version level with the one it started from | [bench/loop](../bench/loop/README.md) |
 | How does it do against other languages? | On that model it is level with Go, Rust and Ruby within noise, and behind Python and TypeScript | [bench/loop](../bench/loop/README.md) |
 | Does a model trained on it do better? | Yes, and it still trails TypeScript. After the same practice in each, one open model went from 532 to 757 of 1,592 new problems in tock, and from 737 to 869 in TypeScript. Twice the practice raised neither score beyond noise and did not close the gap | [bench/train](../bench/train/README.md) |
+| Does it learn more from the result of its own programs than from more copying? | Not in the one run made. A small model went from 233 of 1,624 to 178 by learning from results and to 322 by copying more, for the same GPU time. In TypeScript the two were level | [bench/result](../bench/result/README.md) |
 | Can it be fast? | On programs that model wrote, compiled tock took 0.76 microseconds an input, Rust 0.93, Go 1.11 and TypeScript 1.43, over 14 tasks. Rust was faster on 5 of them | [bench/compiler](../bench/compiler/README.md) |
 
 ## The parts
@@ -52,8 +54,8 @@ Counting public numbers is a use of tock, not the point of it. New language work
 
 ## What comes next
 
-1. Can a woven grammar be learned from examples? Five that work are ready, and nobody has been asked to learn one ([bench/grammar](../bench/grammar/README.md)). It is not new, but it is far from anything models usually read, and that is a harder test than brackets. Its rules have to be set first.
-   After that, a large model from another company.
+1. The woven grammar again, with a large model from another company. One model family invented it and learned it, so nobody knows whether another can
+   ([bench/woven](../bench/woven/README.md)). Its rules have to be set first.
 2. The harder tasks with enough learners to settle the 32 against 22, on several model families.
 3. Then the gain itself: a language that lets a model solve what it could not solve before.
 

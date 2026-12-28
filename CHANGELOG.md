@@ -6,8 +6,12 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ### A month counts every row or none
 
-- `count rows;` with `period month` or `period week ending ...` now refuses a file with a row dated any other day than the one that names the period, with `source_row_on_another_day`. Before, it skipped those rows in silence: over a file of daily dates it printed the rows of the 1st as the month's count. The Rust, TypeScript and Blood counters all refuse, and RULE.md says so. Files keyed by month or week give the same numbers, every committed rule keeps its rule hash and code hash, and `sum over` rules are unchanged.
+- A rule with `period month` or `period week ending ...`, whether it counts rows or sums over members, now refuses a file with a row dated any other day than the one that names the period, with `source_row_on_another_day`. Before, it skipped those rows in silence: over a file of daily dates it printed the 1st as the whole month. The Rust, TypeScript and Blood counters all refuse, and RULE.md says so. Files keyed by month or week give the same numbers, and every committed rule keeps its rule hash and code hash. $LAYOFFS counts the same: all 113,074 rows of the Labor Department's file, 1984 to 2026-12-19, are dated on a Saturday.
 - The teaching loop's answers were written for the rule as it was, so `bench/teach/compiler.sh` pins the compiler that grades them. Its ledger is unchanged.
+
+### Learning from its own programs
+
+- `bench/result`: Qwen2.5-Coder-1.5B copied right programs, then went on by more copying or by learning from which of its own programs were right, for the same GPU time. In tock results lost, 11.0% of new tasks against 19.8%, and fell below the start at 14.3%. In TypeScript the two were level. The pass mark was pushed before any training.
 
 ### One object a page
 
@@ -22,6 +26,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ### Native speed for the redesigned language
 
+- `bench/compiler/tock.mjs quick` keeps the runtime between builds. On six tasks a program built in 230 to 374 milliseconds in place of about 2,200, and ran 5 to 34% slower. `run` uses it.
 - `bench/compiler` compiles the language a model redesigned to native code through Rust. On programs gpt-oss-20b wrote for 14 tasks it took 0.76 microseconds an input, against 246 in the interpreter, 0.93 for Rust and 1.43 for TypeScript. 217,427 results of 3,370 programs are the same as the interpreter's. It covers the experimental language in `bench/`, not `.shi`.
 - `bench/loop`: on 24 new tasks gpt-oss-20b solved 134 of 384 programs in the redesigned language against 60 in the starting one, and 253 against 192 with more thinking. TypeScript got 200 and 294. Python 185, Ruby 171, Rust 162 and Go 131, all at low effort. A loop that redesigns the language with no person in it ran for nine rounds and did not improve it.
 

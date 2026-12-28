@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - run: node --test bench/test/wordless.test.mjs bench/test/nested.test.mjs bench/test/families.test.mjs bench/test/unfenced.test.mjs bench/test/unknown.test.mjs bench/test/depth.test.mjs bench/test/grammar.test.mjs
+      - run: node --test bench/test/wordless.test.mjs bench/test/nested.test.mjs bench/test/families.test.mjs bench/test/unfenced.test.mjs bench/test/unknown.test.mjs bench/test/depth.test.mjs bench/test/grammar.test.mjs bench/test/woven.test.mjs
       # The harder test of the language loop: every committed raw answer graded again gives the committed results. No model is asked.
       - run: |
           npm ci --prefix site --ignore-scripts
@@ -119,6 +119,9 @@ jobs:
           node --test bench/test/loop.test.mjs
           node --test bench/test/learn.test.mjs
           node bench/compiler/check.mjs cases
+          # Training from a program's own result: the reward cannot be had without the solution, and the exam is not practised.
+          node --test bench/test/result.test.mjs
+          node --test bench/test/quick.test.mjs
 
   blood:
     name: blood counter (pre-alpha)
