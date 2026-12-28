@@ -13,6 +13,7 @@ node bench/run.mjs tools        # which comparison toolchains exist on this mach
 node bench/run.mjs fixrate  [--live] [--budget 1]   # one-try fixes from the error message alone
 node bench/run.mjs verify   [--live] [--budget 1]   # AlgoVeri and VerifyThisBench
 node bench/run.mjs evolve   [--live] [--budget 1]   # the syntax evolution loop
+node bench/evolve/teach.mjs plan # the teaching loop: a model changes the language and a cold model is examined on it
 node bench/publish.mjs          # newest publishable run of each suite to site/src/app/scoreboard/runs.json
 node --test bench/test/*.test.mjs   # the harness's own tests
 ```
@@ -73,6 +74,37 @@ The gate is `lossless(view, check)` in `evolve.mjs`. `check` is any checker from
 Every generation is logged to `bench/generations/gen-NNN.json`, dry or live, with its mode, seed, commit and spend.
 
 ## The teaching loop
+
+### Scripted teaching harness
+
+`evolve/teach.mjs` puts a model in both seats: one changes tock, and one that has never seen it learns the result. **It has not been run with a model.** No key was set on 2026-12-24, so there is no score to report. Its tests use a scripted model and show only that the machinery works.
+
+Each generation:
+
+1. **Propose.** A model sees the current words, what they mean and why earlier proposals failed, and changes up to 8 of them. It may invent words.
+2. **Keep the meaning.** The compiler must emit byte-identical Rust for every corpus program it accepts and the same codes for every one it refuses. A failed proposal goes back with its reason, three tries at most.
+3. **Write the primer.** A model writes it from the word table and one example program that is not a task.
+4. **Examine a cold model.** Each of the 6 held-out tasks is its own call that holds the primer and the task, nothing else. An answer passes if it compiles to the task's exact Rust, ignoring comments and the text of error messages.
+5. **Decide.** The change ships if it passes at least as many tasks as its parent and scores more correct answers per 1,000 tokens.
+6. **Record.** Shipped or not, the generation is saved with its parent's hash, every proposal, the primer, every reply and the scores.
+
+```
+node bench/evolve/teach.mjs plan
+node bench/evolve/teach.mjs run --live --budget 1
+node bench/evolve/teach.mjs verify bench/generations/teach-<date>.json   # replays gates, grades and decisions, no key
+```
+
+Three generations make at most 37 calls. `plan` prints the most they can cost: $11.09 at the bench's deliberately high default prices, so set `BENCH_PRICE_IN` and `BENCH_PRICE_OUT` to the model's real ones or a $1 run stops early. A stop keeps the finished generations. Without a key nothing runs and no file is written.
+
+What it does not do yet:
+
+- It changes words and Rust forms, not grammar. A new construct needs a Lean statement of its meaning first.
+- It has no plain Rust or TypeScript baseline. The grader compares against tock's own Rust output, which would be unfair to hand-written Rust. The comparison is each generation against its parent and against tock as it ships.
+- Six tasks asked once is a small exam. `--repeats` asks more, and costs more.
+- A shipped generation is a record. It does not edit the compiler's own table or make a commit.
+- `verify` proves the arithmetic and the grades. It cannot prove which model wrote the replies.
+
+### Model-based teaching experiments
 
 [`teach/`](teach/README.md) runs the loop with models: one proposes any change to the counting rules' language, another writes a primer, and a fresh one with no tools learns it from the primer alone. It uses Claude Code agents, so it needs no API key. Three generations ran on 2026-12-24. All 48 programs written in the evolved versions passed first try, at 123.0 tokens each in the last one against 268.7 for tock as it is and 561.9 for TypeScript. Its limits, and what failed, are in its README.
 
