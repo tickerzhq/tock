@@ -51,7 +51,9 @@ export function write(tree, table) {
 
 /** What two answers must share: the Rust, without comments, line breaks (a longer name wraps a line) and without the text of error messages, which no task
  *  gives. The compiler drops `#[iou]`, so the marks on money owed are counted in the source. */
-const meaning = (rust) => rust.replace(/\/\/.*$/gm, "").replace(/#\[error_code[\s\S]*$/, "").replace(/Cope::\w+/g, "Cope").replace(/\s+/g, "");
+// Match quoted text before comments or layout. In particular, a seed's bytes include its spaces.
+const meaning = (rust) => rust.replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*|#\[error_code[\s\S]*$|Cope::\w+|\s+/g,
+  (part) => part.startsWith('"') ? part : part.startsWith("Cope::") ? "Cope" : "");
 const owed = (src, table) => {
   const words = ["iou", "owed", ...table.words.filter(([, s, p]) => s === "iou" && p === "Attr").map(([w]) => w)];
   return (src.match(/#\[\s*\w+\s*\]/g) ?? []).filter((a) => words.includes(a.replace(/\W/g, ""))).length;
@@ -195,13 +197,15 @@ export async function run({ client, generations = 3, repeats = 1, onLink = () =>
     if (!(e instanceof BudgetExceeded)) throw e;
     stopped = e.message;
   }
-  return { links, stopped };
+  return { links, stopped, repeats };
 }
 
 /** Replay a run without a model: links, hashes, gates, every grade, every score and every decision. The token counts
  *  and the replies are the provider's word; nothing here can prove which model wrote them. */
 export function verify(record) {
   const bad = [];
+  const repeats = record.repeats;
+  if (!Number.isSafeInteger(repeats) || repeats < 1) return { ok: false, bad: ["invalid repeat count"] };
   let current = null, before = null;
   for (const l of record.links ?? []) {
     const { hash, ...body } = l;
@@ -218,8 +222,14 @@ export function verify(record) {
       if (ok) table = next;
     }
     let shipped = l.generation === 0;
+    if (Boolean(table) !== Boolean(l.exam)) say("exam does not match the accepted proposal");
     if (l.exam) {
+      const seen = new Set();
+      if (l.exam.rows.length !== repeats * TASKS.length) say("incomplete exam");
       for (const r of l.exam.rows) {
+        const key = JSON.stringify([r.repeat, r.task]);
+        if (!Number.isInteger(r.repeat) || r.repeat < 0 || r.repeat >= repeats || seen.has(key)) say("duplicate task or invalid repeat");
+        seen.add(key);
         const t = TASKS.find((x) => x.name === r.task);
         if (!t || !table || grade(codeOf(r.reply), t, table).pass !== r.pass) say(`${r.task} grades differently`);
       }

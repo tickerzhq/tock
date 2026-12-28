@@ -110,3 +110,18 @@ test("without --live and a key nothing runs and no file is written", () => {
   assert.match(r.stderr, /nothing ran and nothing was written/);
   assert.equal(files(), before);
 });
+
+test("changing a seed changes the program", () => {
+  const vault = TASKS[0];
+  const changed = write(vault, SHIPPED).replaceAll('b"vault"', 'b"v ault"');
+  assert.equal(grade(changed, vault, SHIPPED).pass, false);
+});
+
+test("a replay needs every task once per requested repeat", async () => {
+  const r = await run({ client: scripted([]), generations: 0, repeats: 2 });
+  assert.equal(verify(r).ok, true);
+  assert.equal(verify({ ...r, repeats: 3 }).ok, false);
+  const rows = r.links[0].exam.rows;
+  rows[1] = rows[0];
+  assert.ok(verify(r).bad.some(x => x.includes("duplicate task")));
+});
