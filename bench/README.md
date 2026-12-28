@@ -77,7 +77,7 @@ Every generation is logged to `bench/generations/gen-NNN.json`, dry or live, wit
 
 ### Scripted teaching harness
 
-`evolve/teach.mjs` puts a model in both seats: one changes typeshi, and one that has never seen it learns the result. **It has not been run with a model.** No key was set on 2026-12-24, so there is no score to report. Its tests use a scripted model and show only that the machinery works.
+`evolve/teach.mjs` puts a model in both seats: one changes tock, and one that has never seen it learns the result. **It has not been run with a model.** No key was set on 2026-12-24, so there is no score to report. Its tests use a scripted model and show only that the machinery works.
 
 Each generation:
 
@@ -99,7 +99,7 @@ Three generations make at most 37 calls. `plan` prints the most they can cost: $
 What it does not do yet:
 
 - It changes words and Rust forms, not grammar. A new construct needs a Lean statement of its meaning first.
-- It has no plain Rust or TypeScript baseline. The grader compares against typeshi's own Rust output, which would be unfair to hand-written Rust. The comparison is each generation against its parent and against typeshi as it ships.
+- It has no plain Rust or TypeScript baseline. The grader compares against tock's own Rust output, which would be unfair to hand-written Rust. The comparison is each generation against its parent and against tock as it ships.
 - Six tasks asked once is a small exam. `--repeats` asks more, and costs more.
 - A shipped generation is a record. It does not edit the compiler's own table or make a commit.
 - `verify` proves the arithmetic and the grades. It cannot prove which model wrote the replies.

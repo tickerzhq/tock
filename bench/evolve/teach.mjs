@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The teaching loop: a model changes typeshi, gates decide, the language writes its own primer, and a model that
+// The teaching loop: a model changes tock, gates decide, the language writes its own primer, and a model that
 // has seen nothing but the primer is examined on held-out tasks.
 //
 //   node bench/evolve/teach.mjs plan                                    # the calls a run makes and their worst cost
@@ -11,7 +11,7 @@
 //   2. meaning  the compiler must emit byte-identical Rust for all 17 corpus programs it accepts or refuse them
 //               with the same codes (bench/native/neuralese.mjs, `evaluate`); a failure goes back to step 1
 //   3. primer   a model writes the primer from the word table and one example program that is not a task
-//   4. exam     a fresh call per task holds only the primer and the task; no earlier message, no typeshi docs
+//   4. exam     a fresh call per task holds only the primer and the task; no earlier message, no tock docs
 //   5. win      it ships only if it passes at least as many tasks as its parent and more per 1,000 tokens
 //   6. record   accepted or not, the generation is a link: parent hash, change, gates, primer, every reply, scores
 //
@@ -26,13 +26,13 @@ import { BudgetExceeded, codeOf, createClient, keyStatus } from "../lib/model.mj
 import { CORPUS, PROGRAM_ID, SPEC_TREE, intent } from "./tree.mjs";
 import { codeView, renderCode } from "../native/tree.mjs";
 import { Judge, OPT_IN, RUST_FORMS, WORDS, corpus, evaluate } from "../native/neuralese.mjs";
-import { rewrite_with, transpile, transpile_with } from "../../site/src/wasm/typeshi_wasm.js";
+import { rewrite_with, transpile, transpile_with } from "../../site/src/wasm/tock_wasm.js";
 
 export const TASKS = CORPUS;
 export const MAX_CHANGES = 8;
 export const TRIES = 3;
 const MAX_REPLY = 3000;
-/** Generation 0 is typeshi as it ships: every word the slang, no Rust form changed. */
+/** Generation 0 is tock as it ships: every word the slang, no Rust form changed. */
 export const SHIPPED = { words: [], rust: [] };
 
 const VIEW = codeView("n0");
@@ -103,7 +103,7 @@ export function meaningGate(table) {
 
 const wordList = (table) => [...KEYS].map(([k, { slang, place, means }]) => `${k}  now ${JSON.stringify(table.words.find(([, s, p]) => s === slang && p === place)?.[0] ?? slang)}  means ${means}`).join("\n");
 
-export const proposePrompt = (table, rejected) => `You are changing the vocabulary of typeshi, a language for programs that move money. Other AI models learn it from a short primer and are scored on writing correct programs per 1,000 tokens, primer included. The words need not be human words. Meaning cannot change: a compiler checks that every existing program still produces identical output.
+export const proposePrompt = (table, rejected) => `You are changing the vocabulary of tock, a language for programs that move money. Other AI models learn it from a short primer and are scored on writing correct programs per 1,000 tokens, primer included. The words need not be human words. Meaning cannot change: a compiler checks that every existing program still produces identical output.
 
 Keys, their current word and what each means:
 ${wordList(table)}
@@ -164,7 +164,7 @@ export async function run({ client, generations = 3, repeats = 1, onLink = () =>
   let stopped = null;
   try {
     const first = await teach(SHIPPED, client, repeats);
-    push({ generation: 0, parent: null, shipped: true, table: SHIPPED, proposals: [], exam: first, reason: "typeshi as it ships" });
+    push({ generation: 0, parent: null, shipped: true, table: SHIPPED, proposals: [], exam: first, reason: "tock as it ships" });
     let current = { table: SHIPPED, score: first.score };
     for (let g = 1; g <= generations; g++) {
       const proposals = [];
@@ -265,7 +265,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       const dir = join(BENCH, "generations");
       mkdirSync(dir, { recursive: true });
       const file = join(dir, `teach-${from.date.replace(/[:.]/g, "-")}.json`);
-      const save = (links, stopped = null) => writeFileSync(file, JSON.stringify({ loop: "typeshi-teach/1", ...from, model: client.state.model, ...opts, spend: { ...client.state }, stopped, links }, null, 2) + "\n");
+      const save = (links, stopped = null) => writeFileSync(file, JSON.stringify({ loop: "tock-teach/1", ...from, model: client.state.model, ...opts, spend: { ...client.state }, stopped, links }, null, 2) + "\n");
       // Saved after every link, so a stop at the budget keeps what was paid for.
       const { links, stopped } = await run({ client, ...opts, onLink: (l) => save(l) });
       save(links, stopped);

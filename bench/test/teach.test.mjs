@@ -1,5 +1,5 @@
 // node --test bench/test/teach.test.mjs (needs `npm ci` in site/ for the tokenizer). The model here is a script: these
-// tests show the loop's machinery works. They say nothing about whether a real model can learn typeshi.
+// tests show the loop's machinery works. They say nothing about whether a real model can learn tock.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
