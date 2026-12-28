@@ -11,6 +11,7 @@ import { type Dialect, type Memo, rewrite, storedDialect, storeDialect } from "@
 import { SLIDE_KEY } from "@/lib/head";
 import type { CompileResult, EditorWords } from "@/lib/types";
 import type { Lesson } from "@/lib/types-tour";
+import { tile } from "@/lib/tile";
 import { wbr } from "@/lib/wbr";
 import BootCode from "./BootCode";
 import DialectSwitch from "./DialectSwitch";
@@ -28,8 +29,8 @@ const slide = (dir: "nav-forward" | "nav-back") => () => {
   } catch {}
 };
 
-const DONE_KEY = "typeshi:tour:done";
-const codeKey = (slug: string) => `typeshi:tour:code:${slug}`;
+const DONE_KEY = "tock:tour:done";
+const codeKey = (slug: string) => `tock:tour:code:${slug}`;
 
 const store = {
   get(k: string) {
@@ -224,6 +225,7 @@ export default function TourLesson({
   return (
     <div className={s.layout}>
       <article className={s.text} aria-labelledby="lesson-title">
+        <i aria-hidden="true" className="tile" style={{ backgroundPosition: tile(lesson.n) }} />
         <p className={s.count}>
           <Link href="/tour">tour</Link> · {lesson.chapter} · lesson {lesson.n} of {total}
         </p>
@@ -309,7 +311,7 @@ export default function TourLesson({
             ) : (
               <>
                 {notice && <pre className={s.warn}>{notice}</pre>}
-                <pre className={s.dim}>$ typeshi check</pre>
+                <pre className={s.dim}>$ tock check</pre>
                 {result.diags.map((d, i) => (
                   <pre key={i} className={d.severity === "error" ? s.err : s.warn}>
                     {d.rendered.trimEnd()}

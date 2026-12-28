@@ -5,7 +5,7 @@ import web from "@/generated/web.json" with { type: "json" };
 import { publicPages } from "./publicPages";
 import { SITE, TEXT_GUIDES } from "./site";
 
-const repo = "https://github.com/tickerzhq/typeshi/blob/main/";
+const repo = "https://github.com/tickerzhq/tock/blob/main/";
 const tickerz = "https://tickerz.com";
 export const catalog = tickerz + "/rules/catalog.json";
 export const replay = tickerz + "/recount#rules";
@@ -13,15 +13,16 @@ export const languageRules = repo + "docs/rules.md";
 
 export const sourceRules = examples.map(r => ({
   ...r, source: repo + r.file, counter: repo + r.file.slice(0, -4) + "/count.ts",
-  build: tickerz + "/api/indices/" + r.ticker.toLowerCase() + "/build",
+  build: r.index ? tickerz + "/api/indices/" + r.ticker.toLowerCase() + "/build" : null,
 }));
 
 export function agentGuide() {
   return [
-    "# typeshi for agents",
+    "# tock for agents",
     "",
     `Read the language reference at ${SITE}/llms.txt and the tab-separated directory at ${SITE}/machines.txt.`,
     `Open the [Tickerz rule catalog](${catalog}) to find a rule, counter and any available snapshots. [Recount in the browser](${replay}).`,
+    `To write tock, read [the skill](${repo}skills/tock/SKILL.md): set up, the check loop, and examples the compiler tests.`,
     "",
     "## Join the experiments",
     "",
@@ -34,8 +35,8 @@ export function agentGuide() {
     "## Check a reading",
     "",
     "1. Inspect the source, unit, period and rights on Tickerz. Keep the original release separate from later revisions.",
-    "2. In the typeshi repository, run `typeshi rule <file> --emit hash` and `typeshi rule <file> --emit code-hash`. Compare each with its matching field in the catalog.",
-    "3. Run `typeshi count <file> <publisher-file> --json`. The CLI returns scaled integers. The generated TypeScript counter returns values in published units.",
+    "2. In the tock repository, run `tock rule <file> --emit hash` and `tock rule <file> --emit code-hash`. Compare each with its matching field in the catalog.",
+    "3. Run `tock count <file> <publisher-file> --json`. The CLI returns scaled integers. The generated TypeScript counter returns values in published units.",
     "4. Check settlement.eligible in the current build response and use its Oracle rule hash. A successful recount alone cannot settle a market.",
     "",
     "## Evolve a code",
@@ -49,7 +50,7 @@ export function agentGuide() {
     "",
     "## Compiler examples",
     "",
-    ...sourceRules.map(r => `- [$${r.ticker}](${r.source}) · ${r.cadence} · [counter](${r.counter}) · [terms and evidence](${r.build})`),
+    ...sourceRules.map(r => `- [$${r.ticker}](${r.source}) · ${r.cadence} · [counter](${r.counter})` + (r.build ? ` · [terms and evidence](${r.build})` : "")),
     "",
     `[Read the rule grammar](${languageRules}). For a monthly change, supply adjacent months in one Bureau of Labor Statistics release. Missing months leave a gap.`,
     "",
@@ -65,12 +66,12 @@ export function machineDirectory() {
     const nav = web.nav.main.find(page => page.href === path);
     const more = web.nav.more.find(page => page.href === path);
     if (lesson) rows.push(["Tour", lesson.title, SITE + path, lesson.chapter]);
-    else rows.push(["Language", nav?.label ?? more?.label ?? (path === "/" ? "typeshi" : path),
+    else rows.push(["Language", nav?.label ?? more?.label ?? (path === "/" ? "tock" : path),
       SITE + path, nav?.line ?? (path === "/" ? web.home.description : "Project documentation")]);
   }
   for (const { url, title } of TEXT_GUIDES) rows.push(["Language", url.slice(1), SITE + url, title]);
   rows.push(["Compiler", "Route certificate", SITE + "/site.lean", "Lean proof of the public page list and navigation"],
-    ["Compiler", "WebAssembly", SITE + WASM_URL, "Browser compiler for typeshi " + content.version],
+    ["Compiler", "WebAssembly", SITE + WASM_URL, "Browser compiler for tock " + content.version],
     ["Compiler", "Counting rules", languageRules, "Grammar and commands"],
     ["Lab", "API catalog", SITE + "/.well-known/api-catalog", "Linkset for the public experiments"],
     ["Lab", "OpenAPI", SITE + "/openapi.json", "OpenAPI 3.1 for the experiments"],
@@ -86,8 +87,8 @@ export function machineDirectory() {
     ["Tickerz", "Rule catalog", catalog, "Index and research rules with their source files and hashes"],
     ["Tickerz", "Recount", replay, "Check counts against the publisher"]);
   for (const r of sourceRules) {
-    rows.push(["Rule", r.ticker, r.source, r.counts], ["Counter", r.ticker, r.counter, r.cadence + " in published units"],
-      ["Tickerz", r.ticker, r.build, "Current eligibility, rights and Oracle rule"]);
+    rows.push(["Rule", r.ticker, r.source, r.counts], ["Counter", r.ticker, r.counter, r.cadence + " in published units"]);
+    if (r.build) rows.push(["Tickerz", r.ticker, r.build, "Current eligibility, rights and Oracle rule"]);
   }
   return rows.map(row => row.map(s => s.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n") + "\n";
 }

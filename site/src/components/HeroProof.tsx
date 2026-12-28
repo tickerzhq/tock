@@ -7,7 +7,7 @@ import { compiler } from "@/lib/compiler";
 import type { RuleResult } from "@/lib/types";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const SOURCE = "https://github.com/tickerzhq/typeshi/blob/main";
+const SOURCE = "https://github.com/tickerzhq/tock/blob/main";
 
 // The initial verdict is from the build. Edit only the sentence in a local copy of the real rule.
 // The period binding stays fixed, so a different day produces the compiler's own SHI009.
@@ -90,7 +90,7 @@ export function RuleDemo({ rule, report }: { rule: SiteContent["rule"]; report: 
 
 export default function HeroProof({ examples }: { examples: { tab: string; body: ReactNode }[] }) {
   return (
-    <Tabs.Root defaultValue={0} className="min-w-0 overflow-hidden rounded-card border border-line-strong bg-terminal">
+    <Tabs.Root defaultValue={0} className="min-w-0 stage">
       <Tabs.List
         aria-label="what the compiler does"
         activateOnFocus

@@ -1,5 +1,5 @@
-// Draws typeshi's pictures from what the compiler really says: the GitHub social preview and the README header
-// (light and dark). It runs `typeshi check` on tests/fixtures/rug.shi, keeps the error and the verdict, writes them
+// Draws tock's pictures from what the compiler really says: the GitHub social preview and the README header
+// (light and dark). It runs `tock check` on tests/fixtures/rug.shi, keeps the error and the verdict, writes them
 // to brand/preview.txt, and sets them in the site's look: the fn tile (site/scripts/icons.mjs), Geist and Geist
 // Mono (site/src/fonts), and the site's token colors (site/scripts/tokens.mjs). tests/brand.rs fails when the
 // compiler's words change and these pictures still show the old ones, so they can't go stale.
@@ -22,8 +22,8 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 
 // 1. What the compiler says today.
-const bin = join(root, "target/release/typeshi");
-const dir = mkdtempSync(join(tmpdir(), "typeshi-brand-"));
+const bin = join(root, "target/release/tock");
+const dir = mkdtempSync(join(tmpdir(), "tock-brand-"));
 copyFileSync(join(root, "tests/fixtures/rug.shi"), join(dir, "rug.shi"));
 let stdout = "", stderr = "";
 try {
@@ -36,7 +36,7 @@ try {
 const block = stderr.split("\n").slice(0, stderr.split("\n").indexOf(""));
 const verdict = stdout.trim().split("\n").at(-1);
 if (!block[0]?.startsWith("error:") || verdict !== "ngmi") {
-  throw new Error(`typeshi said something unexpected:\n${stderr}\n${stdout}`);
+  throw new Error(`tock said something unexpected:\n${stderr}\n${stdout}`);
 }
 const lines = [...block, verdict];
 writeFileSync(join(here, "preview.txt"), lines.join("\n") + "\n");
@@ -55,7 +55,7 @@ function paint(line) {
   if (carets) return `<span class="gut">${esc(num)}|</span>${esc(carets[1])}<span class="err">${carets[2]}${esc(carets[3])}</span>`;
   return `<span class="gut">${esc(num)}|</span>${esc(rest)}`;
 }
-const term = [`<span class="gut">$</span> typeshi check`, ...lines.map(paint)].join("\n");
+const term = [`<span class="gut">$</span> tock check`, ...lines.map(paint)].join("\n");
 
 // Inlined: a page made with setContent can't read file:// fonts, and a fallback face would break the caret alignment.
 const font = (file) => `data:font/woff2;base64,${readFileSync(join(root, "site/src/fonts", file)).toString("base64")}`;
@@ -77,7 +77,7 @@ function page({ theme, w, h, tile, name, title, code, pad, gap, card }) {
   // The README header is plain lines on GitHub's page; the social preview is the site's share card: a lede,
   // the output in a terminal with its verdict, and the home's stage light behind it.
   const out = card
-    ? `<p>slang over Rust that compiles to real Solana programs.</p><div class="term"><div class="cap"><span>$ typeshi check</span><b class="err">ngmi</b></div><pre>${lines.slice(0, -1).map(paint).join("\n")}</pre></div>`
+    ? `<p>slang over Rust that compiles to real Solana programs.</p><div class="term"><div class="cap"><span>$ tock check</span><b class="err">ngmi</b></div><pre>${lines.slice(0, -1).map(paint).join("\n")}</pre></div>`
     : `<pre>${term}</pre>`;
   return `<!doctype html><meta charset="utf-8"><style>
   @font-face { font-family: S; src: url(${font("Geist-Latin.woff2")}); font-weight: 100 900; }
@@ -86,13 +86,13 @@ function page({ theme, w, h, tile, name, title, code, pad, gap, card }) {
   /* rustc prints -->, not an arrow: no ligatures */
   * { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
   body { box-sizing: border-box; padding: ${pad}px; display: flex; flex-direction: column; justify-content: center; gap: ${gap}px; }
-  body.card { background: radial-gradient(ellipse 760px 280px at 50% 80%, color-mix(in oklch, ${t["accent-fill"]} 14%, transparent), transparent), ${bg}; }
+  body.card { background: radial-gradient(ellipse 760px 280px at 50% 80%, color-mix(in oklch, ${t["mark-fill"]} 14%, transparent), transparent), ${bg}; }
   header { display: flex; align-items: center; gap: ${tile * 0.36}px; }
   header img { width: ${tile}px; height: ${tile}px; }
   header span { font: 700 ${name}px/1 M; letter-spacing: -0.02em; }
   header small { font: 400 ${name * 0.5}px/1 M; color: ${t["text-tertiary"]}; margin-left: -${tile * 0.14}px; align-self: flex-end; padding-bottom: ${name * 0.12}px; }
   h1 { margin: 0; font: 700 ${title}px/0.95 S; letter-spacing: -0.045em; }
-  h1 code { font: 700 0.92em/1 M; letter-spacing: -0.06em; color: ${t["accent-text"]}; }
+  h1 code { font: 700 0.92em/1 M; letter-spacing: -0.06em; color: ${t["mark-fill"]}; }
   p { margin: -${gap * 0.4}px 0 0; font: 400 ${name * 0.66}px/1.3 S; color: ${t["text-secondary"]}; }
   pre { margin: 0; font: 400 ${code}px/1.42 M; white-space: pre; }
   .term { border: 1px solid ${t["border-strong"]}; border-radius: 18px; background: ${t["surface-terminal"]}; overflow: hidden; }
@@ -100,7 +100,7 @@ function page({ theme, w, h, tile, name, title, code, pad, gap, card }) {
   .term pre { padding: 16px 28px 18px; }
   b { font-weight: 600; } .err { color: ${t["state-error"]}; } .gut { color: ${t["text-tertiary"]}; }
   .cap .err, .verdict { font-weight: 700; } .verdict { display: inline-block; margin-top: 0.35em; }
-</style><body class="${card ? "card" : ""}"><header><img src="${TILE}" alt=""><span>typeshi</span>${card ? `<small>v${version}</small>` : ""}</header><h1>lock in <code>fn</code>.</h1>${out}</body>`;
+</style><body class="${card ? "card" : ""}"><header><img src="${TILE}" alt=""><span>tock</span>${card ? `<small>v${version}</small>` : ""}</header><h1>lock in <code>fn</code>.</h1>${out}</body>`;
 }
 
 const SHOTS = [

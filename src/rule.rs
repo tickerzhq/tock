@@ -7,12 +7,12 @@
 //! for all four:
 //!
 //! - `--emit json`: the rule as canonical JSON (`tickerz-rule/1`), and `--emit hash` its sha256,
-//!   the hash the Solana feed holds and every signed report names;
+//!   the hash the Solana feed holds and a signed report names, itself or inside its own rule (`typeshi_rule_sha256`);
 //! - `--emit text`: the rule in plain English, for an auditor or a venue's rulebook;
 //! - `--emit ts`: the counter, a dependency-free TypeScript module, for the site and the recount;
 //! - `--emit anchor`: an Anchor program that settles a market on the feed only while the feed's
 //!   rule hash is this rule's hash, and only on a final print;
-//! - `typeshi count`: the same rule run by this compiler, a second counter written apart from
+//! - `tock count`: the same rule run by this compiler, a second counter written apart from
 //!   the TypeScript one, so the two can check each other on real data.
 //!
 //! Every sentence in the rule text is generated from what the counter does, so the words cannot
@@ -36,11 +36,19 @@
 //!
 //! The full grammar is in `docs/rules.md`.
 
+pub mod blood;
 mod bls;
+mod vintage;
+mod window;
+
+pub(crate) use vintage::dated;
+pub use vintage::{count_copies, Copy, Reading, Vintage, VINTAGE_REQUIRED_FROM};
+pub use window::{Cmp, Filter, MAX_WINDOW};
 
 use crate::diag::Diag;
 use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
-use std::collections::BTreeMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 /// The Tickerz oracle program on Solana (mainnet, devnet and local), which holds one feed per ticker.
@@ -50,6 +58,8 @@ pub const TICKERZ_ORACLE: &str = "838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o";
 const NEVER_EDITED: &str =
     "A print is never edited: a correction is a new signed report that names the one it corrects.";
 const ROW_LIMIT_ERROR: &str = "source_row_limit_reached";
+/// A rule by month or week over a file with rows on other days: the file is refused, see `keyed_day`.
+const OTHER_DAY_ERROR: &str = "source_row_on_another_day";
 
 const DAYS: [&str; 7] = [
     "sunday",
@@ -113,6 +123,10 @@ pub struct Rule {
     pub group: String,
     /// `count rows;`: the number is how many rows the period has, not a sum of one figure per member.
     pub count_rows: bool,
+    /// `count rows where "label" >= N`: only rows whose figure passes count. None counts every row.
+    pub filter: Option<Filter>,
+    /// `count rows ... over N days`: each period's number is the count over the N periods ending with it.
+    pub window: Option<u32>,
     pub seasonally_adjusted: bool,
     pub still_filling: u32,
     pub lands_days: u32,
@@ -122,6 +136,8 @@ pub struct Rule {
     pub all_in: u32,
     /// The oracle program a market settles through, when the rule says how a market settles.
     pub settle_on: Option<String>,
+    /// Which version of a number that can be revised the rule uses. None when the rule never says.
+    pub vintage: Option<Vintage>,
 }
 
 fn err(span: Span, width: usize, msg: impl Into<String>, label: impl Into<String>) -> Diag {
@@ -261,6 +277,8 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Rule>, Vec<Diag>) {
         members: 0,
         group: String::new(),
         count_rows: false,
+        filter: None,
+        window: None,
         seasonally_adjusted: true,
         still_filling: 0,
         lands_days: 0,
@@ -268,8 +286,10 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Rule>, Vec<Diag>) {
         publisher: String::new(),
         all_in: 0,
         settle_on: None,
+        vintage: None,
     };
     let mut open_when_over: Option<String> = None;
+    let mut window_unit: Option<String> = None;
     let mut seen: Vec<&'static str> = vec![];
     let mut spans: BTreeMap<&'static str, Span> = BTreeMap::new();
     let bad = |s: &[TokenTree], what: &str, diags: &mut Vec<Diag>| {
@@ -490,16 +510,36 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Rule>, Vec<Diag>) {
                 }
                 "sum"
             }
-            "count" => {
-                if ws == ["count", "rows"] {
-                    r.count_rows = true;
-                } else {
-                    bad(
-                        &s,
-                        "write `count rows;`: the number is how many rows the period has",
-                        &mut diags,
-                    );
+            "count" if ws.get(1) == Some(&"rows") => {
+                match window::parse(&w[2..]) {
+                    Ok((filter, win)) => {
+                        r.count_rows = true;
+                        if let Some((label, op, constant)) = filter {
+                            let at = exact(&constant).unwrap_or_default();
+                            r.filter = Some(Filter {
+                                label,
+                                op,
+                                constant,
+                                at,
+                            });
+                            spans.insert("filter", s[2].span());
+                        }
+                        if let Some((n, unit)) = win {
+                            r.window = Some(n);
+                            window_unit = Some(unit);
+                            spans.insert("window", s[0].span());
+                        }
+                    }
+                    Err(why) => bad(&s, &why, &mut diags),
                 }
+                "sum"
+            }
+            "count" => {
+                bad(
+                    &s,
+                    "write `count rows;`: the number is how many rows the period has",
+                    &mut diags,
+                );
                 "sum"
             }
             "not" if ws == ["not", "seasonally_adjusted"] => {
@@ -583,6 +623,20 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Rule>, Vec<Diag>) {
                     ),
                 }
                 "settle"
+            }
+            "vintage" => {
+                match Vintage::parse(ws.get(1).copied(), string_of(s.get(2)), s.len()) {
+                    Some(v) => {
+                        r.vintage = Some(v);
+                        spans.insert("vintage", s[0].span());
+                    }
+                    None => bad(
+                        &s,
+                        "write `vintage first_published;`, `vintage as_of \"2026-12-31\";` (a real day) or `vintage latest;`",
+                        &mut diags,
+                    ),
+                }
+                "vintage"
             }
             _ => {
                 bad(&s, "see docs/rules.md for every statement a rule may hold", &mut diags);
@@ -679,12 +733,60 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Rule>, Vec<Diag>) {
         ));
     }
     if r.count_rows {
-        if !r.row.name.is_empty() || !r.value.name.is_empty() {
+        if !r.row.name.is_empty() {
             diags.push(err(
                 kw,
                 6,
                 "`count rows;` reads no member and no figure.",
-                "drop `one_row_per` and `value`: each row counts once",
+                "drop `one_row_per`: each row counts once",
+            ));
+        }
+        match &r.filter {
+            None if !r.value.name.is_empty() => diags.push(err(
+                kw,
+                6,
+                "`count rows;` reads no member and no figure, unless it filters on the figure.",
+                "drop `value`, or write `count rows where \"<its label>\" >= 70;`",
+            )),
+            Some(f) if r.value.name.is_empty() => diags.push(err(
+                spans.get("filter").copied().unwrap_or(kw),
+                5,
+                format!("the filter compares \"{}\", but the read names no figure.", f.label),
+                format!("add `value \"{}\" = <column>;` to the read", f.label),
+            )),
+            Some(f) if f.label != r.value.label => diags.push(err(
+                spans.get("filter").copied().unwrap_or(kw),
+                5,
+                format!(
+                    "the filter compares \"{}\", but the read's figure is \"{}\".",
+                    f.label, r.value.label
+                ),
+                "name the read's `value` label, so the column it compares is the one the read binds",
+            )),
+            _ => {}
+        }
+        if let (Some(n), Some(unit)) = (r.window, &window_unit) {
+            if !window::unit_ok(&r.cadence, n, unit) {
+                diags.push(err(
+                    spans.get("window").copied().unwrap_or(kw),
+                    5,
+                    format!(
+                        "a window over {n} {unit}, but the rule's period is a {}.",
+                        r.cadence_name()
+                    ),
+                    format!(
+                        "write `over {}`: a window is counted in the rule's own periods",
+                        window::window_words(&r, n)
+                    ),
+                ));
+            }
+        }
+        if (r.filter.is_some() || r.window.is_some()) && r.vintage.is_some() {
+            diags.push(err(
+                spans.get("vintage").copied().unwrap_or(kw),
+                7,
+                "a filter or a window can't be combined with a `vintage` yet.",
+                "count the rule over one copy of the source, or drop the filter and the window",
             ));
         }
         if seen.contains(&"decimals") && r.decimals != 0 {
@@ -760,6 +862,35 @@ fn drift_checks(r: &Rule, spans: &BTreeMap<&'static str, Span>, kw: Span) -> Vec
             }
         }
     }
+    // A filter's bar and a window's length are facts the code decides: the sentence has to say them.
+    if let Some(f) = &r.filter {
+        if !says_number(&lower, &f.constant) {
+            d.push(drift(
+                counts_span,
+                1,
+                format!(
+                    "the rule counts rows {}, but the sentence never says {}.",
+                    f.words(),
+                    f.constant
+                ),
+                "these words leave out the bar the code compares with",
+                &format!("say `{} {}` in the sentence", f.op.words(), f.constant),
+            ));
+        }
+    }
+    if let Some(n) = r.window {
+        let span = window::window_words(r, n);
+        // `7 days` must be a number of its own: "17 days" names another window.
+        if !says_number(&lower, &span) {
+            d.push(drift(
+                counts_span,
+                1,
+                format!("each number counts the {span} ending with its period, but the sentence never says {span}."),
+                "these words leave out the window the code counts over",
+                &format!("say `in the {span} ending that {}` in the sentence", r.cadence_name()),
+            ));
+        }
+    }
     let says_not = lower.contains("not seasonally adjusted");
     let says_sa = lower
         .replace("not seasonally adjusted", "")
@@ -794,7 +925,19 @@ fn drift_checks(r: &Rule, spans: &BTreeMap<&'static str, Span>, kw: Span) -> Vec
             "the count a period waits for is the count it sums over",
         ));
     }
-    if r.settle_on.is_some() && !settleable(r) {
+    if r.settle_on.is_some() {
+        d.extend(vintage_check(r, spans, kw));
+    }
+    if let Some((wrong, fix)) = r.vintage.as_ref().and_then(|v| v.disagrees(&lower)) {
+        d.push(drift(
+            counts_span,
+            1,
+            wrong,
+            "these words and the `vintage` line don't name the same version",
+            &fix,
+        ));
+    }
+    if r.settle_on.is_some() && !eligible(r) {
         d.push(drift(
             spans.get("settle").copied().unwrap_or(kw),
             6,
@@ -804,6 +947,23 @@ fn drift_checks(r: &Rule, spans: &BTreeMap<&'static str, Span>, kw: Span) -> Vec
         ));
     }
     d
+}
+
+/// Whether `text` holds `number` as a number of its own: `70` is in "at 70 or more", not in "170".
+fn says_number(text: &str, number: &str) -> bool {
+    let b = text.as_bytes();
+    text.match_indices(number).any(|(i, _)| {
+        let end = i + number.len();
+        let before_ok = i == 0 || !(b[i - 1].is_ascii_digit() || b[i - 1] == b'.' || b[i - 1] == b'-');
+        // "70." ends a sentence; "70.5" is another number.
+        let after_ok = match b.get(end) {
+            None => true,
+            Some(c) if c.is_ascii_digit() => false,
+            Some(b'.') | Some(b',') => !b.get(end + 1).is_some_and(u8::is_ascii_digit),
+            Some(_) => true,
+        };
+        before_ok && after_ok
+    })
 }
 
 fn cap(s: &str) -> String {
@@ -843,8 +1003,56 @@ fn number_word(n: u32) -> String {
         .unwrap_or_else(|| n.to_string())
 }
 
-pub fn settleable(r: &Rule) -> bool {
+/// The source's terms and the rule's grade both let a market use the number.
+fn eligible(r: &Rule) -> bool {
     r.rights_status == "clean" && r.grade == "reference"
+}
+
+/// Whether a market may settle on the rule. The latest version of a number is never final, and a
+/// new rule that names no version leaves the answer open.
+pub fn settleable(r: &Rule) -> bool {
+    eligible(r) && r.vintage != Some(Vintage::Latest) && !vintage_missing(r)
+}
+
+/// Whether a rule new enough to need a vintage has none.
+fn vintage_missing(r: &Rule) -> bool {
+    r.vintage.is_none() && r.from.as_str() >= VINTAGE_REQUIRED_FROM
+}
+
+/// Whether a market could use the rule but for the version of the number, which nothing names.
+pub fn vintage_unstated(r: &Rule) -> bool {
+    r.vintage.is_none() && (r.settle_on.is_some() || (eligible(r) && vintage_missing(r)))
+}
+
+/// SHI010: a market that settles on a number that can still change.
+fn vintage_check(r: &Rule, spans: &BTreeMap<&'static str, Span>, kw: Span) -> Option<Diag> {
+    let at = |key| spans.get(key).copied().unwrap_or(kw);
+    let refuse = |span, width, msg: &str, label: &str, help: &str| {
+        Some(
+            err(span, width, msg, label)
+                .with_code("SHI010")
+                .with_help(help.to_string()),
+        )
+    };
+    if r.vintage == Some(Vintage::Latest) {
+        return refuse(
+            at("vintage"),
+            7,
+            "a market can't settle on the latest number: it never stops changing.",
+            "the next copy of the source can change the answer",
+            "write `vintage first_published;`, or `vintage as_of \"2026-12-31\";` with the last day a revision counts",
+        );
+    }
+    if vintage_missing(r) {
+        return refuse(
+            at("settle"),
+            6,
+            "a market settles on this number, and the rule never says which version of it.",
+            "the source can revise it after it is published, and the answer can change",
+            "add `vintage first_published;`, or `vintage as_of \"2026-12-31\";` with the last day a revision counts",
+        );
+    }
+    None
 }
 
 impl Rule {
@@ -881,8 +1089,12 @@ impl Rule {
             };
             if self.count_rows {
                 return format!(
-                    "{} rows, each counted once, {} ({}), JSON objects in the array at {}",
-                    self.unit.0, when, self.period.name, at
+                    "{} rows, each counted once, {} ({}){}, JSON objects in the array at {}",
+                    self.unit.0,
+                    when,
+                    self.period.name,
+                    self.figure_text(),
+                    at
                 );
             }
             return format!(
@@ -892,8 +1104,11 @@ impl Rule {
         }
         if self.count_rows {
             return format!(
-                "{} rows, each counted once, {} ({})",
-                self.unit.0, when, self.period.name
+                "{} rows, each counted once, {} ({}){}",
+                self.unit.0,
+                when,
+                self.period.name,
+                self.figure_text()
             );
         }
         format!(
@@ -902,12 +1117,37 @@ impl Rule {
         )
     }
 
+    /// With a filter, the figure the rows are compared on: `, unusual trading score (score)`. Empty otherwise,
+    /// so a rule without one keeps its text and its hash.
+    fn figure_text(&self) -> String {
+        match &self.filter {
+            Some(_) => format!(", {} ({})", self.value.label, self.value.name),
+            None => String::new(),
+        }
+    }
+
+    /// ` whose unusual trading score is at least 70`, then `, over the 7 days ending with it`.
+    fn filter_window_text(&self) -> String {
+        let mut s = String::new();
+        if let Some(f) = &self.filter {
+            let _ = write!(s, " {}", f.words());
+        }
+        if let Some(n) = self.window {
+            let _ = write!(s, ", over the {} ending with it", window::window_words(self, n));
+        }
+        s
+    }
+
     pub fn aggregation_text(&self) -> String {
         if self.bls.is_some() {
             return "none: one series".into();
         }
         if self.count_rows {
-            return format!("count of the rows in the {}", self.cadence_name());
+            return format!(
+                "count of the rows in the {}{}",
+                self.cadence_name(),
+                self.filter_window_text()
+            );
         }
         format!("sum over the {} {}", self.members, self.group)
     }
@@ -928,9 +1168,13 @@ impl Rule {
         };
         let mut s = if self.count_rows {
             format!(
-                "{whole} {}, {sa}, counted from every row in the {}.",
+                "{whole} {}, {sa}, counted from every row in the {}{}.",
                 self.unit.1,
-                self.cadence_name()
+                self.cadence_name(),
+                self.filter
+                    .as_ref()
+                    .map(|f| format!(" {}", f.words()))
+                    .unwrap_or_default()
             )
         } else {
             format!(
@@ -946,6 +1190,14 @@ impl Rule {
     }
 
     pub fn revision_text(&self) -> String {
+        let policy = self.policy_text();
+        match &self.vintage {
+            Some(v) => format!("{policy} {}", v.words(self.cadence_name(), self.still_filling)),
+            None => policy,
+        }
+    }
+
+    fn policy_text(&self) -> String {
         if self.bls.is_some() {
             return format!("A month that has not been published stays open. A month the Bureau never publishes is void. A revision is shown beside the number as first published. {NEVER_EDITED}");
         }
@@ -983,7 +1235,7 @@ impl Rule {
         if let Some(limit) = self.row_limit {
             query.push(("row_limit", Json::Int(i64::from(limit))));
         }
-        obj(vec![
+        let mut rule = vec![
             ("schema", s("tickerz-rule/1")),
             ("ticker", s(&self.ticker)),
             ("version", Json::Int(self.version as i64)),
@@ -1017,8 +1269,11 @@ impl Rule {
                 ]),
             ),
             ("settleable", Json::Bool(settleable(self))),
-        ])
-        .canonical()
+        ];
+        if let Some(v) = &self.vintage {
+            rule.push(("vintage", v.json()));
+        }
+        obj(rule).canonical()
     }
 
     pub fn hash(&self) -> String {
@@ -1063,6 +1318,15 @@ impl Rule {
         }
         if self.count_rows {
             kv.push(("count".to_string(), s("rows")));
+        }
+        if let Some(f) = &self.filter {
+            kv.push((
+                "where".to_string(),
+                s(&format!("{} {} {}", name(&self.value), f.op.symbol(), f.constant)),
+            ));
+        }
+        if let Some(n) = self.window {
+            kv.push(("window".to_string(), Json::Int(i64::from(n))));
         }
         if let Some(limit) = self.row_limit {
             kv.push(("row_limit".to_string(), Json::Int(i64::from(limit))));
@@ -1295,11 +1559,17 @@ pub fn plain_number(s: &str) -> Option<f64> {
 
 /// Fractional digits every value is held at while a period is summed.
 pub const EXACT_DIGITS: u32 = 18;
+/// One, held exactly at 10^-18: what a row that passes a filter adds.
+const ONE: i128 = 1_000_000_000_000_000_000;
 
 /// A plain decimal number as an exact integer at 10^-18, rounded half away from zero past the
 /// 18th decimal. The same digits give the same integer whatever order the rows come in, so a sum
 /// of them is exact and order free. None when it is no plain number or does not fit in an i128.
 pub fn exact(s: &str) -> Option<i128> {
+    // A short whole number, the most common figure, needs no scaling by digits: 15 digits at 10^18 fit an i128.
+    if (1..=15).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_digit()) {
+        return s.parse::<i128>().ok().map(|n| n * ONE);
+    }
     plain_number(s)?;
     let (neg, rest) = match s.as_bytes().first() {
         Some(b'-') => (true, &s[1..]),
@@ -1387,7 +1657,19 @@ pub fn civil_from_days(z: i64) -> String {
 
 /// Count the file under the rule: every closed, complete period from `since` up to (not including)
 /// `today`, as the scaled integer a print carries (value times 10^decimals).
+///
+/// A rule with a vintage is counted over dated copies instead: one file does not say when it was recorded.
 pub fn count(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap<String, i64>, String> {
+    if r.vintage.is_some() {
+        return Err(
+            "this rule names a vintage, and one file does not say when it was recorded: count a folder of dated copies"
+                .into(),
+        );
+    }
+    count_copy(r, text, since, today)
+}
+
+fn count_copy(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap<String, i64>, String> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if let Some(spec) = r.bls {
         return spec.count(r, text, since, today);
@@ -1400,35 +1682,69 @@ pub fn count(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap<
     struct P {
         by: BTreeMap<String, i128>,
         conflict: bool,
+        /// `count rows`: every row is its own member, so no two can conflict and the rows are summed here
+        /// instead of kept by member. None when the sum overflowed.
+        rows: Option<i128>,
     }
-    let mut periods: BTreeMap<String, P> = BTreeMap::new();
-    for (period, key, value) in rows {
-        let period: String = period.chars().take(10).collect();
-        let Some(day) = days_from_civil(&period) else { continue };
-        if period.as_str() < since {
-            continue;
-        }
-        // A week is keyed by the day it ends on; a row keyed by any other day is not a week of this rule.
-        if let Cadence::Week(end) = r.cadence {
-            if (day + 4).rem_euclid(7) != end as i64 {
+    // Each period once, in the order the file first has it. Files mostly come in date order, so a row is looked for in
+    // the period of the row before it, and only then by name.
+    let mut periods: Vec<(&str, P)> = vec![];
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    let mut last = 0;
+    for (period, key, value) in &rows {
+        let period = match period.char_indices().nth(10) {
+            Some((at, _)) => &period[..at],
+            None => period,
+        };
+        // A period already kept passed these checks when its first row came in.
+        let known = match periods.get(last) {
+            Some((p, _)) if *p == period => Some(last),
+            _ => index.get(period).copied(),
+        };
+        let mut another_day = false;
+        if known.is_none() {
+            let Some(day) = days_from_civil(period) else { continue };
+            if period < since {
                 continue;
             }
+            another_day = !is_key(r, period, day);
         }
-        // A month is keyed by its first day; a row keyed by any other day is not a month of this rule.
-        if matches!(r.cadence, Cadence::Month) && &period[8..10] != "01" {
-            continue;
-        }
-        let key = key.to_uppercase();
-        let Some(v) = exact(&value) else {
+        let Some(v) = exact(value) else {
             continue;
         };
         if key.is_empty() {
             continue;
         }
-        let p = periods.entry(period).or_insert(P {
-            by: BTreeMap::new(),
-            conflict: false,
+        // The number is said to cover the whole period, and this row of it would be left out.
+        if another_day {
+            return Err(format!(
+                "{OTHER_DAY_ERROR}: a row is dated {period}, and this rule reads a {p} only from rows dated on {}. Counting the rest would leave this row out, so nothing is counted. For a file of daily dates, count by day: `period day = ...;`",
+                keyed_day(r),
+                p = r.cadence_name()
+            ));
+        }
+        // A filtered row is still a row of its period, worth one when it passes and nothing when it does not.
+        let v = match &r.filter {
+            Some(f) if f.op.holds(v, f.at) => ONE,
+            Some(_) => 0,
+            None => v,
+        };
+        last = known.unwrap_or_else(|| {
+            let p = P {
+                by: BTreeMap::new(),
+                conflict: false,
+                rows: Some(0),
+            };
+            periods.push((period, p));
+            index.insert(period, periods.len() - 1);
+            periods.len() - 1
         });
+        let p = &mut periods[last].1;
+        if r.count_rows {
+            p.rows = p.rows.and_then(|t| t.checked_add(v));
+            continue;
+        }
+        let key = key.to_uppercase();
         match p.by.get(&key) {
             None => {
                 p.by.insert(key, v);
@@ -1442,16 +1758,23 @@ pub fn count(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap<
     let q = 10i128.pow(EXACT_DIGITS - r.decimals as u32);
     for (period, p) in periods {
         // A sum waits for every member; a count of rows waits only for the period to be over.
-        if p.conflict || (!r.count_rows && p.by.len() != r.all_in as usize) || !is_over(r, &period, today) {
+        if p.conflict || (!r.count_rows && p.by.len() != r.all_in as usize) || !is_over(r, period, today) {
             continue;
         }
-        let Some(total) = p.by.values().try_fold(0i128, |a, v| a.checked_add(*v)) else {
+        let total = match r.count_rows {
+            true => p.rows,
+            false => p.by.values().try_fold(0i128, |a, v| a.checked_add(*v)),
+        };
+        let Some(total) = total else {
             continue;
         };
         let Ok(scaled) = i64::try_from((total + q / 2).div_euclid(q)) else {
             continue;
         };
-        out.insert(period, scaled);
+        out.insert(period.to_string(), scaled);
+    }
+    if let Some(n) = r.window {
+        out = window::trailing(r, &out, n, since);
     }
     // The newest periods the rule calls still filling in are left out.
     for _ in 0..r.still_filling {
@@ -1460,6 +1783,48 @@ pub fn count(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap<
         }
     }
     Ok(out)
+}
+
+/// For the Lean check of a filtered or windowed count: every row the counter can read, as (day number, figure as
+/// an exact integer at 10^-18), sorted by day, before `since`, `today` and the filter apply. Reading the file stops
+/// here; `lean/WindowCount.lean` takes the rows from this point on.
+pub fn figure_rows(r: &Rule, text: &str) -> Result<Vec<(i64, i128)>, String> {
+    if !r.count_rows || r.filter.is_none() || !matches!(r.cadence, Cadence::Day) {
+        return Err("figure rows are for a daily `count rows where ...` rule".into());
+    }
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let rows = if r.json {
+        json_rows(r, text)?
+    } else {
+        csv_rows(r, text)?
+    };
+    let mut out: Vec<(i64, i128)> = rows
+        .into_iter()
+        .filter_map(|(period, _, value)| {
+            let period: String = period.chars().take(10).collect();
+            Some((days_from_civil(&period)?, exact(&value)?))
+        })
+        .collect();
+    out.sort_by_key(|x| x.0);
+    Ok(out)
+}
+
+/// The newest closed period a copy has a row for on `today`, counted or not, past those still filling in.
+pub(crate) fn newest_closed(r: &Rule, text: &str, today: &str) -> Result<Option<String>, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let rows: Vec<String> = match r.bls {
+        Some(spec) => spec.months(text)?.into_iter().map(|m| m.0).collect(),
+        None if r.json => json_rows(r, text)?.into_iter().map(|x| x.0.into_owned()).collect(),
+        None => csv_rows(r, text)?.into_iter().map(|x| x.0.into_owned()).collect(),
+    };
+    let closed: BTreeSet<String> = rows
+        .into_iter()
+        .map(|p| p.chars().take(10).collect::<String>())
+        .filter(|p| {
+            days_from_civil(p).is_some_and(|day| is_key(r, p, day)) && p.as_str() < today && is_over(r, p, today)
+        })
+        .collect();
+    Ok(closed.into_iter().nth_back(r.still_filling as usize))
 }
 
 /// A monthly series: its Lean transform and its levels by `YYYY-MM-01`, in thousandths.
@@ -1491,12 +1856,7 @@ pub fn member_rows(r: &Rule, text: &str, since: &str) -> Result<Vec<(String, Str
         if period.as_str() < since {
             continue;
         }
-        if let Cadence::Week(end) = r.cadence {
-            if (day + 4).rem_euclid(7) != end as i64 {
-                continue;
-            }
-        }
-        if matches!(r.cadence, Cadence::Month) && &period[8..10] != "01" {
+        if !is_key(r, &period, day) {
             continue;
         }
         let key = key.to_uppercase();
@@ -1520,8 +1880,12 @@ pub fn member_rows(r: &Rule, text: &str, since: &str) -> Result<Vec<(String, Str
         .collect())
 }
 
+/// One row's period, member and value as text, borrowed from the file where it can be. Every row of a `count rows`
+/// rule is a member of its own, so its member is only ever `#`.
+type TextRow<'a> = (Cow<'a, str>, Cow<'a, str>, Cow<'a, str>);
+
 /// The rows of a CSV file as (period, member, value) text, columns found by header name.
-fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, String> {
+fn csv_rows<'a>(r: &Rule, text: &'a str) -> Result<Vec<TextRow<'a>>, String> {
     let mut lines = text.lines();
     let header = lines.next().unwrap_or("");
     if let Some(limit) = r.row_limit.map(|limit| limit as usize) {
@@ -1538,15 +1902,28 @@ fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Strin
                 r.period.name
             ));
         };
+        // A filter reads the figure each row is compared on.
+        let i_value = match &r.filter {
+            Some(_) => Some(col(&r.value).ok_or_else(|| {
+                format!(
+                    "the file has no `{}` column: the source changed its shape, so nothing is counted",
+                    r.value.name
+                )
+            })?),
+            None => None,
+        };
         // Every row counts once: a member of its own and a figure of one.
         return Ok(lines
             .filter(|l| !l.is_empty())
-            .enumerate()
-            .map(|(n, l)| {
+            .map(|l| {
+                let f = csv_fields(l);
                 (
-                    csv_fields(l).get(i_period).cloned().unwrap_or_default(),
-                    format!("#{n}"),
-                    "1".to_string(),
+                    Cow::Owned(f.get(i_period).cloned().unwrap_or_default()),
+                    Cow::Borrowed("#"),
+                    match i_value {
+                        Some(i) => Cow::Owned(f.get(i).cloned().unwrap_or_default()),
+                        None => Cow::Borrowed("1"),
+                    },
                 )
             })
             .collect());
@@ -1563,7 +1940,7 @@ fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Strin
             continue;
         }
         let f = csv_fields(line);
-        let at = |i: usize| f.get(i).cloned().unwrap_or_default();
+        let at = |i: usize| Cow::Owned(f.get(i).cloned().unwrap_or_default());
         out.push((at(i_period), at(i_row), at(i_value)));
     }
     Ok(out)
@@ -1575,7 +1952,7 @@ fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Strin
 /// holds exactly. Anything else makes that row unreadable and it is skipped, as a CSV cell that is not
 /// a number is. A document that is not JSON, has no array there, or whose rows never carry the three
 /// fields is a source that changed shape: nothing is counted.
-fn json_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, String> {
+fn json_rows<'a>(r: &Rule, text: &'a str) -> Result<Vec<TextRow<'a>>, String> {
     let shape = |why: &str| format!("the document {why}: the source changed its shape, so nothing is counted");
     let doc = Doc::parse(text).map_err(|e| shape(&format!("is not JSON ({e})")))?;
     let mut node = &doc;
@@ -1601,23 +1978,31 @@ fn json_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Stri
         let get = |name: &str| kv.iter().rev().find(|(k, _)| k == name).map(|(_, v)| v);
         if r.count_rows {
             let Some(p) = get(&r.period.name) else { continue };
+            let figure = match &r.filter {
+                Some(_) => match get(&r.value.name) {
+                    Some(v) => v.as_figure().unwrap_or_default(),
+                    None => continue,
+                },
+                None => Cow::Borrowed("1"),
+            };
             carried = true;
             if let Doc::Str(p) = p {
-                out.push((p.clone(), format!("#{}", out.len()), "1".to_string()));
+                out.push((p.clone(), Cow::Borrowed("#"), figure));
             }
             continue;
         }
-        let (Some(p), Some(k), Some(v)) = (get(&r.period.name), get(&r.row.name), get(&r.value.name)) else {
-            continue;
-        };
-        carried = true;
-        let (Doc::Str(p), Some(k), Some(v)) = (p, k.as_member(), v.as_figure()) else {
-            continue;
-        };
-        out.push((p.clone(), k, v));
+        let (p, k, v) = (get(&r.period.name), get(&r.row.name), get(&r.value.name));
+        carried |= p.is_some() && k.is_some() && v.is_some();
+        // A row with a period and no readable member or figure keeps its period: `newest_closed` needs it,
+        // and the counters skip an empty member or figure.
+        let Some(Doc::Str(p)) = p else { continue };
+        let k = k.and_then(Doc::as_member).unwrap_or_default();
+        out.push((p.clone(), k, v.and_then(Doc::as_figure).unwrap_or_default()));
     }
     if !rows.is_empty() && !carried {
-        return Err(shape(&if r.count_rows {
+        return Err(shape(&if r.count_rows && r.filter.is_some() {
+            format!("has rows without `{}` and `{}`", r.period.name, r.value.name)
+        } else if r.count_rows {
             format!("has rows without `{}`", r.period.name)
         } else {
             format!(
@@ -1634,21 +2019,22 @@ const SAFE_INT: f64 = 9_007_199_254_740_991.0;
 
 /// A parsed JSON document. Numbers keep their text: the counters read them as text too.
 #[derive(Debug)]
-enum Doc {
+enum Doc<'a> {
     Null,
     Bool,
-    Num(String),
-    Str(String),
-    Arr(Vec<Doc>),
-    Obj(Vec<(String, Doc)>),
+    Num(Cow<'a, str>),
+    Str(Cow<'a, str>),
+    Arr(Vec<Doc<'a>>),
+    Obj(Vec<(Cow<'a, str>, Doc<'a>)>),
 }
 
-impl Doc {
+impl<'a> Doc<'a> {
     /// RFC 8259, strictly: what `JSON.parse` accepts, so the Rust counter and the TypeScript one
     /// read the same documents. A key repeated in an object keeps its last value, as `JSON.parse`
     /// does. Nesting deeper than 1000 is refused.
-    fn parse(text: &str) -> Result<Doc, String> {
+    fn parse(text: &'a str) -> Result<Doc<'a>, String> {
         let mut p = Parser {
+            text,
             b: text.as_bytes(),
             i: 0,
         };
@@ -1662,7 +2048,7 @@ impl Doc {
     }
 
     /// A member of a period: a string, or a whole number written out.
-    fn as_member(&self) -> Option<String> {
+    fn as_member(&self) -> Option<Cow<'a, str>> {
         match self {
             Doc::Str(s) => Some(s.clone()),
             Doc::Num(_) => self.as_figure(),
@@ -1672,12 +2058,18 @@ impl Doc {
 
     /// A figure the counter can sum: a string (checked later, as a CSV cell is), or a number that
     /// is a whole number a double holds exactly, written without a fraction or exponent.
-    fn as_figure(&self) -> Option<String> {
+    fn as_figure(&self) -> Option<Cow<'a, str>> {
         match self {
             Doc::Str(s) => Some(s.clone()),
+            // Up to 15 digits with no leading zero is a safe whole number already written out.
+            Doc::Num(t)
+                if t.len() <= 15 && t.bytes().all(|c| c.is_ascii_digit()) && (t.len() == 1 || !t.starts_with('0')) =>
+            {
+                Some(t.clone())
+            }
             Doc::Num(t) => {
                 let v: f64 = t.parse().ok()?;
-                (v.is_finite() && v.fract() == 0.0 && v.abs() <= SAFE_INT).then(|| (v as i64).to_string())
+                (v.is_finite() && v.fract() == 0.0 && v.abs() <= SAFE_INT).then(|| Cow::Owned((v as i64).to_string()))
             }
             _ => None,
         }
@@ -1685,18 +2077,19 @@ impl Doc {
 }
 
 struct Parser<'a> {
+    text: &'a str,
     b: &'a [u8],
     i: usize,
 }
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
     fn ws(&mut self) {
         while matches!(self.b.get(self.i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             self.i += 1;
         }
     }
 
-    fn eat(&mut self, lit: &str, d: Doc) -> Result<Doc, String> {
+    fn eat(&mut self, lit: &str, d: Doc<'a>) -> Result<Doc<'a>, String> {
         if self.b[self.i..].starts_with(lit.as_bytes()) {
             self.i += lit.len();
             Ok(d)
@@ -1705,7 +2098,7 @@ impl Parser<'_> {
         }
     }
 
-    fn value(&mut self, depth: usize) -> Result<Doc, String> {
+    fn value(&mut self, depth: usize) -> Result<Doc<'a>, String> {
         if depth > 1000 {
             return Err("nested too deep".into());
         }
@@ -1773,7 +2166,7 @@ impl Parser<'_> {
         }
     }
 
-    fn number(&mut self) -> Result<Doc, String> {
+    fn number(&mut self) -> Result<Doc<'a>, String> {
         let start = self.i;
         let digits = |p: &mut Self| {
             let s = p.i;
@@ -1807,7 +2200,7 @@ impl Parser<'_> {
                 return Err(format!("bad number at byte {start}"));
             }
         }
-        Ok(Doc::Num(String::from_utf8_lossy(&self.b[start..self.i]).into_owned()))
+        Ok(Doc::Num(Cow::Borrowed(&self.text[start..self.i])))
     }
 
     fn hex4(&mut self) -> Result<u32, String> {
@@ -1821,7 +2214,7 @@ impl Parser<'_> {
         u32::from_str_radix(h, 16).map_err(|e| e.to_string())
     }
 
-    fn string(&mut self) -> Result<String, String> {
+    fn string(&mut self) -> Result<Cow<'a, str>, String> {
         self.i += 1;
         let mut out = String::new();
         loop {
@@ -1833,11 +2226,16 @@ impl Parser<'_> {
                 self.i += 1;
             }
             // The input is a &str, and the run stops only at ASCII bytes, so it is whole characters.
-            out.push_str(&String::from_utf8_lossy(&self.b[start..self.i]));
+            let run: &'a str = &self.text[start..self.i];
+            if out.is_empty() && self.b.get(self.i) == Some(&b'"') {
+                self.i += 1;
+                return Ok(Cow::Borrowed(run));
+            }
+            out.push_str(run);
             match self.b.get(self.i) {
                 Some(b'"') => {
                     self.i += 1;
-                    return Ok(out);
+                    return Ok(Cow::Owned(out));
                 }
                 Some(b'\\') => {
                     self.i += 1;
@@ -1879,6 +2277,25 @@ impl Parser<'_> {
                 _ => return Err(format!("unterminated or bad string at byte {}", self.i)),
             }
         }
+    }
+}
+
+/// Whether a date (`day` is its day number) names a period of the rule: any day for a daily rule, the day a week ends
+/// on, the first of a month.
+fn is_key(r: &Rule, date: &str, day: i64) -> bool {
+    match r.cadence {
+        Cadence::Day => true,
+        Cadence::Week(end) => (day + 4).rem_euclid(7) == end as i64,
+        Cadence::Month => &date[8..10] == "01",
+    }
+}
+
+/// The day a week or a month is keyed by, in words.
+fn keyed_day(r: &Rule) -> String {
+    match r.cadence {
+        Cadence::Week(_) => format!("the {} it ends on", r.ends()),
+        Cadence::Month => "its first day".into(),
+        Cadence::Day => "the day itself".into(),
     }
 }
 
@@ -1941,7 +2358,7 @@ pub fn text(r: &Rule, from_file: &str) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "# ${}: the rule, version {}", r.ticker, r.version);
     let _ = writeln!(s);
-    let _ = writeln!(s, "Written in typeshi (`{from_file}`) and generated from it. Do not edit this file: change the rule and run `typeshi rule {from_file} --emit text`.");
+    let _ = writeln!(s, "Written in tock (`{from_file}`) and generated from it. Do not edit this file: change the rule and run `tock rule {from_file} --emit text`.");
     let _ = writeln!(s);
     let _ = writeln!(s, "- Rule hash (sha256 of the canonical JSON): `{}`", r.hash());
     let _ = writeln!(
@@ -1984,6 +2401,26 @@ pub fn text(r: &Rule, from_file: &str) -> String {
             r.cadence_name(),
             r.cadence_name()
         );
+        if let Some(f) = &r.filter {
+            let _ = writeln!(
+                s,
+                "A row counts only when its {} (`{}`) is {} {}. A row whose figure is not a plain number is not a row of this rule; a row that does not pass still marks its {} as read, with nothing added.",
+                f.label,
+                r.value.name,
+                f.op.words(),
+                f.constant,
+                r.cadence_name()
+            );
+        }
+        if let Some(n) = r.window {
+            let span = window::window_words(r, n);
+            let _ = writeln!(
+                s,
+                "Each {p}'s number is the count over the {span} ending with it: exactly {span}, that {p} and the {} before it. A {p} whose window starts before the first {p} read is left out, because part of its window was never read. A {p} in the window with no rows adds nothing.",
+                n - 1,
+                p = r.cadence_name()
+            );
+        }
     } else if r.json {
         let at = if r.rows_at.is_empty() {
             "The document is the array of rows.".to_string()
@@ -2000,6 +2437,14 @@ pub fn text(r: &Rule, from_file: &str) -> String {
             s,
             "The counter reads the file {}. Columns are found by their header, never by position: one row per {} in column `{}`, {} in column `{}`, and {}. A figure that is not a plain number is not counted. A {} listed twice with two different figures makes the period unreadable, so it is not counted at all.",
             r.file, r.row.label, r.row.name, r.value.label, r.value.name, when, r.row.label
+        );
+    }
+    if r.bls.is_none() && r.cadence != Cadence::Day {
+        let _ = writeln!(
+            s,
+            "A row belongs to a {p} only when it is dated on {}. The counters refuse the whole file when a row they would count, from the start date asked for on, is dated on any other day: a file of daily dates is never counted by {p}.",
+            keyed_day(r),
+            p = r.cadence_name()
         );
     }
     if let Some(limit) = r.row_limit {
@@ -2050,15 +2495,27 @@ pub fn text(r: &Rule, from_file: &str) -> String {
     );
     if settleable(r) {
         let _ = writeln!(s, "A market may settle on it.");
+    } else if eligible(r) && r.vintage.is_some() {
+        let _ = writeln!(s, "No market may settle on it: the latest number is never final.");
+    } else if eligible(r) {
+        let _ = writeln!(
+            s,
+            "No market may settle on it: the rule never says which version of the number counts if the source revises it."
+        );
     } else {
         let _ = writeln!(s, "Settlement requires reference grade and clean rights.");
     }
     if let Some(o) = &r.settle_on {
+        let which = if r.vintage.is_some() {
+            "only on the print that closes its {} (the final print, or a correction of a number that was still provisional), never on a later correction,"
+                .replace("{}", r.cadence_name())
+        } else {
+            format!("only on a final or corrected print for its {},", r.cadence_name())
+        };
         let _ = writeln!(
             s,
-            "On Solana, a market settles on the {} feed of oracle program `{o}`: only on a final or corrected print for its {}, and only while the feed's rule hash is the hash above. If the rule changes, the market does not settle on the new one.",
-            r.ticker,
-            r.cadence_name()
+            "On Solana, a market settles on the {} feed of oracle program `{o}`: {which} and only while the feed's rule hash is the hash above. If the rule changes, the market does not settle on the new one.",
+            r.ticker
         );
     }
     s
@@ -2112,6 +2569,14 @@ function jsonRows(text: string): { period: string; key: string; value: string }[
 
 /// The counter as a TypeScript module with no imports.
 pub fn typescript(r: &Rule, from_file: &str) -> String {
+    let one_file = one_file_typescript(r, from_file);
+    match &r.vintage {
+        Some(v) => vintage::typescript(&one_file, r, v),
+        None => one_file,
+    }
+}
+
+fn one_file_typescript(r: &Rule, from_file: &str) -> String {
     if let Some(spec) = r.bls {
         return bls::typescript(r, spec, from_file);
     }
@@ -2133,10 +2598,21 @@ pub fn typescript(r: &Rule, from_file: &str) -> String {
             .unwrap_or_default()
     };
     let (json_reader, csv_lines) = if r.json {
-        (
-            JSON_READER.replace("{row_limit_check}", &row_limit_check("node.length")),
-            String::new(),
-        )
+        let reader = JSON_READER.replace("{row_limit_check}", &row_limit_check("node.length"));
+        let reader = if r.filter.is_some() {
+            reader.replace(
+                r#"if (ROW === "") { out.push({ period: p, key: "row" + out.length, value: "1" }); continue; }"#,
+                r#"// A filter reads the figure each row is compared on.
+    if (ROW === "") {
+      const f = rec[VALUE];
+      out.push({ period: p, key: "row" + out.length, value: (typeof f === "string" ? f : whole(f)) ?? "" });
+      continue;
+    }"#,
+            )
+        } else {
+            reader
+        };
+        (reader, String::new())
     } else {
         let lines = r#"  const lines = text.replace(/^﻿/, "").split(/\r?\n/);"#;
         let limit = row_limit_check("lines.slice(1).filter(Boolean).length");
@@ -2158,8 +2634,9 @@ pub fn typescript(r: &Rule, from_file: &str) -> String {
   if (iPeriod < 0) throw new Error("source_changed_shape");
   const periods = new Map<string, { by: Map<string, bigint>; conflict: boolean }>();
   for (let i = 1; i < lines.length; i++) {
-    if (!lines[i]) continue;
-    const f = fields(lines[i]);
+    const line = lines[i];
+    if (!line) continue;
+    const f = fields(line);
     const period = (f[iPeriod] ?? "").slice(0, 10);"#,
             r#"    const key = "row" + i;
     const raw = "1";"#,
@@ -2171,19 +2648,20 @@ pub fn typescript(r: &Rule, from_file: &str) -> String {
   if (iRow < 0 || iPeriod < 0 || iValue < 0) throw new Error("source_changed_shape");
   const periods = new Map<string, { by: Map<string, bigint>; conflict: boolean }>();
   for (let i = 1; i < lines.length; i++) {
-    if (!lines[i]) continue;
-    const f = fields(lines[i]);
+    const line = lines[i];
+    if (!line) continue;
+    const f = fields(line);
     const period = (f[iPeriod] ?? "").slice(0, 10);"#,
             r#"    const key = (f[iRow] ?? "").toUpperCase();
     const raw = f[iValue] ?? "";"#,
         )
     };
-    format!(
-        r#"// Generated by typeshi from {from_file}. Do not edit: change the rule and run `typeshi rule {from_file} --emit ts`.
-// ${ticker}, rule version {version}. One counter for the site and the public recount; `typeshi count` is a second,
+    let ts = format!(
+        r#"// Generated by tock from {from_file}. Do not edit: change the rule and run `tock rule {from_file} --emit ts`.
+// ${ticker}, rule version {version}. One counter for the site and the public recount; `tock count` is a second,
 // written apart from this one, and CI checks the two agree on the real file.
 
-/** sha256 of RULE_JSON: the hash the Solana feed holds and every signed report names. */
+/** sha256 of RULE_JSON: the hash a signed report names, itself or inside its own rule as typeshi_rule_sha256. */
 export const RULE_HASH = "{hash}";
 /** sha256 of the rule hash with the column bindings and closing numbers below (typeshi-bindings/1). */
 export const CODE_HASH = "{code_hash}";
@@ -2325,7 +2803,118 @@ export function count(text: string, opts: {{ since?: string; today?: string }} =
         decimals = r.decimals,
         still = r.still_filling,
         monthly = matches!(r.cadence, Cadence::Month),
-    )
+    );
+    filter_window_typescript(r, ts)
+}
+
+/// A rule with a filter or a window, or a period of a week or a month, gets its counter's extra lines here, so
+/// every other rule keeps the exact counter it was published with.
+fn filter_window_typescript(r: &Rule, mut ts: String) -> String {
+    let patch = |ts: &mut String, old: &str, new: &str| {
+        assert_eq!(ts.matches(old).count(), 1, "the counter template changed: {old}");
+        *ts = ts.replace(old, new);
+    };
+    if r.cadence != Cadence::Day {
+        // Checked where a row is known to be one the rule counts, so a row with no member or no readable figure refuses nothing.
+        patch(
+            &mut ts,
+            "    if (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) continue;\n    if (MONTHLY && period.slice(8, 10) !== \"01\") continue;\n",
+            "    const anotherDay = (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) || (MONTHLY && period.slice(8, 10) !== \"01\");\n",
+        );
+        patch(
+            &mut ts,
+            "    if (v === null) continue;\n",
+            &format!(
+                "    if (v === null) continue;\n    // The number is said to cover the whole period, and this row of it would be left out: refuse the file.\n    if (anotherDay) throw new Error(\"{OTHER_DAY_ERROR}\");\n"
+            ),
+        );
+    }
+    if let Some(f) = &r.filter {
+        // Typed as a string, so `VALUE !== ""` in the shared reader compiles under a strict TypeScript.
+        let value = format!(
+            "const VALUE = {};",
+            json_string(&if r.json {
+                r.value.name.clone()
+            } else {
+                r.value.name.to_lowercase()
+            })
+        );
+        patch(
+            &mut ts,
+            &value,
+            &value.replacen("const VALUE =", "const VALUE: string =", 1),
+        );
+        let anchor = "const I128_MAX = (1n << 127n) - 1n;\n";
+        patch(
+            &mut ts,
+            anchor,
+            &format!(
+                "{anchor}/** The filter: a row counts only when its {label} is {words} {constant}, compared exactly at 10^-18. */\nconst WHERE_AT = {at}n;\nconst passes = (v: bigint): boolean => v {op} WHERE_AT;\n",
+                label = f.label,
+                words = f.op.words(),
+                constant = f.constant,
+                at = f.at,
+                op = if f.op == Cmp::Exactly { "===" } else { f.op.symbol() },
+            ),
+        );
+        if !r.json {
+            patch(
+                &mut ts,
+                "  const iPeriod = head.indexOf(PERIOD);\n  if (iPeriod < 0) throw new Error(\"source_changed_shape\");",
+                "  const iPeriod = head.indexOf(PERIOD), iValue = head.indexOf(VALUE);\n  if (iPeriod < 0 || iValue < 0) throw new Error(\"source_changed_shape\");",
+            );
+            patch(&mut ts, "    const raw = \"1\";", "    const raw = f[iValue] ?? \"\";");
+        }
+        patch(
+            &mut ts,
+            "    const v = exact(raw);\n    if (v === null) continue;\n",
+            "    const figure = exact(raw);\n    if (figure === null) continue;\n    // A row that does not pass still marks its period as read, with nothing added.\n    const v = passes(figure) ? 10n ** BigInt(EXACT_DIGITS) : 0n;\n",
+        );
+    }
+    if let Some(n) = r.window {
+        patch(
+            &mut ts,
+            "const MONTHLY = ",
+            &format!(
+                "/** Each period's number counts the {n} periods ending with it. */\nconst WINDOW = {n};\nconst MONTHLY = "
+            ),
+        );
+        patch(
+            &mut ts,
+            "/** A real calendar day: 2025-02-29 is not one. */",
+            r#"/** The period `back` periods before `period`: a day, a week of seven days, or a month keyed by its first day. */
+function shiftBack(period: string, back: number): string {
+  if (MONTHLY) {
+    const k = Number(period.slice(0, 4)) * 12 + Number(period.slice(5, 7)) - 1 - back;
+    return `${String(Math.floor(k / 12)).padStart(4, "0")}-${String((k % 12) + 1).padStart(2, "0")}-01`;
+  }
+  return new Date(Date.parse(period + "T00:00:00Z") - back * (ENDS_ON >= 0 ? 7 : 1) * 864e5).toISOString().slice(0, 10);
+}
+
+/** A real calendar day: 2025-02-29 is not one. */"#,
+        );
+        patch(
+            &mut ts,
+            "  for (let i = 0; i < STILL_FILLING; i++) {",
+            r#"  // A period whose window starts before the first period read (and never before `since`) is left out: part of its
+  // window was never read.
+  // Periods are sorted, so the window slides: one pass, each period added once and dropped once.
+  const counted = [...out];
+  out.clear();
+  const start = counted[0];
+  const floor = start !== undefined && start[0] > since ? start[0] : since;
+  let total = 0;
+  let lo = 0;
+  for (const [period, v] of counted) {
+    total += v;
+    const first = shiftBack(period, WINDOW - 1);
+    for (let gone = counted[lo]; gone !== undefined && gone[0] < first; gone = counted[++lo]) total -= gone[1];
+    if (first >= floor) out.set(period, total);
+  }
+  for (let i = 0; i < STILL_FILLING; i++) {"#,
+        );
+    }
+    ts
 }
 
 fn byte_list(b: &[u8]) -> String {
@@ -2340,7 +2929,11 @@ fn hex_bytes(h: &str) -> Vec<u8> {
 
 /// The crate name of a rule's settlement program: `layoffs_settle`.
 pub fn program_name(r: &Rule) -> String {
-    format!("{}_settle", r.ticker.to_lowercase().replace('.', "_"))
+    let ticker = r.ticker.to_lowercase().replace('.', "_");
+    match &r.vintage {
+        Some(v) => format!("{ticker}_{}_settle", v.slug()),
+        None => format!("{ticker}_settle"),
+    }
 }
 
 /// An Anchor 1.2 program for a settlement-eligible rule that names its Solana feed.
@@ -2350,7 +2943,14 @@ pub fn anchor(r: &Rule, from_file: &str) -> Option<String> {
     }
     let oracle = r.settle_on.as_ref()?;
     let name = program_name(r);
-    let id = base58(&sha256(format!("typeshi:settle:{}", r.ticker).as_bytes()));
+    let id = base58(&sha256(
+        // The compiler was once named typeshi. The seed keeps that name, or every settlement program would change address.
+        match &r.vintage {
+            Some(v) => format!("typeshi:settle:{}:{}", r.ticker, v.slug()),
+            None => format!("typeshi:settle:{}", r.ticker),
+        }
+        .as_bytes(),
+    ));
     let mut ticker = [0u8; 20];
     ticker[..r.ticker.len()].copy_from_slice(r.ticker.as_bytes());
     let disc = &sha256(b"account:Feed")[..8];
@@ -2373,12 +2973,13 @@ pub fn anchor(r: &Rule, from_file: &str) -> Option<String> {
         Cadence::Month => "\n/// The day of the month (1 to 31) of a day count since 1970-01-01, proleptic Gregorian.\nfn day_of_month(days: i64) -> i64 {\n    let z = days + 719_468;\n    let era = z.div_euclid(146_097);\n    let doe = z - era * 146_097;\n    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;\n    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);\n    let mp = (5 * doy + 2) / 153;\n    doy - (153 * mp + 2) / 5 + 1\n}\n",
         _ => "",
     };
+    let m = PrintChoice::of(r.vintage.as_ref());
     Some(format!(
-        r#"//! Generated by typeshi from {from_file}. Do not edit: change the rule and run
-//! `typeshi rule {from_file} --emit anchor`.
+        r#"//! Generated by tock from {from_file}. Do not edit: change the rule and run
+//! `tock rule {from_file} --emit anchor`.
 //!
 //! A market on ${ticker}: open one with a period and a strike, and it settles on the Tickerz oracle's
-//! ${ticker} feed, on the {cadence_name}'s final (or corrected) print, and only while the feed is still
+//! ${ticker} feed, on the {cadence_name}'s {which_print}, and only while the feed is still
 //! counted under rule version {version}, hash {hash}.
 //! If the rule ever changes, this program refuses to settle on the new one: a new rule is a new
 //! program, so the contract can never drift from the rule it was written against.
@@ -2394,7 +2995,7 @@ pub const RULE_VERSION: u32 = {version};
 pub const DECIMALS: u8 = {decimals};
 pub const CADENCE: u8 = {cadence};
 /// sha256 of the rule hash with the column bindings and closing numbers the counters read
-/// (`typeshi rule --emit bindings`): the recount that backs a print can be checked against it.
+/// (`tock rule --emit bindings`): the recount that backs a print can be checked against it.
 pub const CODE_HASH: [u8; 32] = [{code_hash}];{month_fn}
 /// The Tickerz oracle program, which owns the feed.
 pub const ORACLE: Pubkey = pubkey!("{oracle}");
@@ -2404,7 +3005,7 @@ const FEED_DISCRIMINATOR: [u8; 8] = [{disc}];
 const RING: usize = 16;
 const PRINT_LEN: usize = 72;
 const FEED_LEN: usize = 8 + 72 + PRINT_LEN * RING;
-const STATUS_PROVISIONAL: u8 = 0;
+const STATUS_PROVISIONAL: u8 = 0;{statuses}
 const GRADE_SETTLEABLE: u8 = 1;
 
 #[program]
@@ -2455,15 +3056,7 @@ pub fn settled_value(data: &[u8], period_start: i64) -> Result<i64> {{
     let (head, count) = (d[55] as usize, d[56] as usize);
     require!(head < RING && count <= RING, SettleError::NotAFeed);
     let at = |o: usize| i64::from_le_bytes([d[o], d[o + 1], d[o + 2], d[o + 3], d[o + 4], d[o + 5], d[o + 6], d[o + 7]]);
-    // Newest first: a correction is newer than what it corrects.
-    for i in 0..count {{
-        let o = 72 + PRINT_LEN * ((head + RING - i) % RING);
-        if at(o) == period_start {{
-            require!(d[o + 64] != STATUS_PROVISIONAL, SettleError::NotFinal);
-            return Ok(at(o + 8));
-        }}
-    }}
-    err!(SettleError::NoPrint)
+{choose}
 }}
 
 #[derive(Accounts)]
@@ -2547,7 +3140,7 @@ mod tests {{
             let o = 72 + PRINT_LEN * i;
             b[o..o + 8].copy_from_slice(&p.to_le_bytes());
             b[o + 8..o + 16].copy_from_slice(&v.to_le_bytes());
-            b[o + 64] = *s;
+            b[o + 64] = *s;{published_at}
         }}
         d
     }}
@@ -2560,11 +3153,7 @@ mod tests {{
         assert!(settled_value(&d, 300).is_err(), "no print");
     }}
 
-    #[test]
-    fn a_correction_wins() {{
-        let d = feed(RULE_HASH, &[(100, 7, 1), (100, 8, 2)]);
-        assert_eq!(settled_value(&d, 100).unwrap(), 8);
-    }}
+{correction_test}
 
     #[test]
     fn refuses_a_feed_counted_under_another_rule() {{
@@ -2584,7 +3173,121 @@ mod tests {{
         month_fn = month_fn,
         decimals = r.decimals,
         disc = byte_list(disc),
+        which_print = m.which_print,
+        statuses = m.statuses,
+        choose = m.choose,
+        published_at = m.published_at,
+        correction_test = m.correction_test,
     ))
+}
+
+/// The parts of a settlement program that decide which print on the feed settles a market.
+struct PrintChoice {
+    which_print: &'static str,
+    statuses: String,
+    choose: String,
+    published_at: &'static str,
+    correction_test: String,
+}
+
+impl PrintChoice {
+    fn of(vintage: Option<&Vintage>) -> Self {
+        let Some(vintage) = vintage else {
+            return Self {
+                which_print: "final (or corrected) print",
+                statuses: String::new(),
+                choose: r#"    // Newest first: a correction is newer than what it corrects.
+    for i in 0..count {
+        let o = 72 + PRINT_LEN * ((head + RING - i) % RING);
+        if at(o) == period_start {
+            require!(d[o + 64] != STATUS_PROVISIONAL, SettleError::NotFinal);
+            return Ok(at(o + 8));
+        }
+    }
+    err!(SettleError::NoPrint)"#
+                    .into(),
+                published_at: "",
+                correction_test: r#"    #[test]
+    fn a_correction_wins() {
+        let d = feed(RULE_HASH, &[(100, 7, 1), (100, 8, 2)]);
+        assert_eq!(settled_value(&d, 100).unwrap(), 8);
+    }"#
+                .into(),
+            };
+        };
+        let mut waits = "d[o + 64] == STATUS_PROVISIONAL";
+        let mut choice = Self {
+            which_print: "closing print (the final one, or a correction of a provisional one)",
+            statuses: "\nconst STATUS_FINAL: u8 = 1;\nconst STATUS_CORRECTED: u8 = 2;".into(),
+            choose: String::new(),
+            published_at: "",
+            correction_test: r#"    #[test]
+    fn a_correction_of_a_final_print_never_changes_the_answer() {
+        let before = feed(RULE_HASH, &[(100, 7, 1)]);
+        let after = feed(RULE_HASH, &[(100, 7, 1), (100, 8, 2)]);
+        assert_eq!(settled_value(&before, 100).unwrap(), 7);
+        assert_eq!(settled_value(&after, 100).unwrap(), 7);
+        assert!(settled_value(&feed(RULE_HASH, &[(100, 8, 2)]), 100).is_err(), "what it corrected is gone");
+    }
+
+    #[test]
+    fn a_correction_closes_a_period_the_oracle_can_no_longer_finalize() {
+        // Once a newer period prints, the oracle takes only a correction for one still provisional.
+        let mut prints = vec![(100, 7, 0), (200, 1, 1)];
+        assert!(settled_value(&feed(RULE_HASH, &prints), 100).is_err(), "still provisional");
+        prints.push((100, 8, 2));
+        assert_eq!(settled_value(&feed(RULE_HASH, &prints), 100).unwrap(), 8);
+        prints.push((100, 9, 2));
+        assert_eq!(settled_value(&feed(RULE_HASH, &prints), 100).unwrap(), 8, "a later correction");
+    }"#
+            .into(),
+        };
+        if let Vintage::AsOf(day) = vintage {
+            let over = (days_from_civil(day).unwrap_or(0) + 1) * 86_400;
+            choice.statuses += &format!("\n/// The first second after {day} (UTC). The rule's number is not final before it.\nconst VINTAGE_OVER_AT: i64 = {over};");
+            waits = "d[o + 64] == STATUS_PROVISIONAL || at(o + 16) < VINTAGE_OVER_AT";
+            choice.published_at = "\n            b[o + 16..o + 24].copy_from_slice(&VINTAGE_OVER_AT.to_le_bytes());";
+            choice.correction_test += r#"
+
+    #[test]
+    fn a_print_from_before_the_vintage_day_is_over_does_not_settle() {
+        let early = |d: &mut [u8], i: usize| {
+            let at = 8 + 72 + PRINT_LEN * i + 16;
+            d[at..at + 8].copy_from_slice(&(VINTAGE_OVER_AT - 1).to_le_bytes());
+        };
+        for status in [STATUS_PROVISIONAL, STATUS_FINAL] {
+            let mut d = feed(RULE_HASH, &[(100, 7, status), (200, 1, 1), (100, 8, 2)]);
+            early(&mut d, 0);
+            early(&mut d, 1);
+            assert_eq!(settled_value(&d, 100).unwrap(), 8, "the first number after the day");
+            early(&mut d, 2);
+            assert!(settled_value(&d, 100).is_err());
+        }
+    }"#;
+        }
+        choice.choose = format!(
+            r#"    // Oldest first: the print that closes the period settles it, so the answer is the same whether
+    // `settle` runs before or after a later correction. A final print closes it. So does a correction of a
+    // print that did not, because the oracle takes no final print once a newer period is on the feed. A
+    // correction whose earlier print has left the feed proves neither, and does not settle.
+    let mut open = false;
+    for i in (0..count).rev() {{
+        let o = 72 + PRINT_LEN * ((head + RING - i) % RING);
+        if at(o) != period_start {{
+            continue;
+        }}
+        if {waits} {{
+            open = true;
+            continue;
+        }}
+        require!(d[o + 64] == STATUS_FINAL || (open && d[o + 64] == STATUS_CORRECTED), SettleError::NoPrint);
+        return Ok(at(o + 8));
+    }}
+    require!(!open, SettleError::NotFinal);
+    err!(SettleError::NoPrint)"#
+        );
+        choice
+    }
 }
 
 /// The Cargo.toml of a rule's settlement program, for the examples workspace.
@@ -2594,7 +3297,7 @@ pub fn anchor_manifest(r: &Rule) -> String {
         r#"[package]
 name = "{name}"
 version = "0.1.0"
-description = "Generated by typeshi from a no_cap rule. Settles a market on the ${ticker} feed."
+description = "Generated by tock from a no_cap rule. Settles a market on the ${ticker} feed."
 edition.workspace = true
 rust-version.workspace = true
 publish = false
