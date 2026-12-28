@@ -130,10 +130,7 @@ pub mod vault {
     /// lock_in: writes on-chain. permanently.
     pub fn deposit(ctx: Context<Deposit>, amount: USDC) -> Result<()> {
         require!(amount > 0, Cope::DepositingNothingIsNotAStrategy);
-        let fee: USDC = __tock_bps(
-            (amount) as u64,
-            (ctx.accounts.treasury.fee_bps) as u64,
-        )?;
+        let fee: USDC = __tock_bps(amount, ctx.accounts.treasury.fee_bps)?;
         anchor_spl::token::transfer(
             CpiContext::new(
                 anchor_spl::token::ID,
@@ -238,7 +235,9 @@ pub enum Cope {
 }
 /// bps!(amount, rate): amount * rate / 10_000, overflow checked.
 #[allow(dead_code)]
-fn __tock_bps(amount: u64, rate: u64) -> Result<u64> {
+fn __tock_bps(amount: impl TryInto<u64>, rate: impl TryInto<u64>) -> Result<u64> {
+    let amount = amount.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;
+    let rate = rate.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;
     u64::try_from((amount as u128) * (rate as u128) / 10_000u128)
         .map_err(|_| error!(Cope::FundsAreNotSafu))
 }

@@ -2,7 +2,7 @@ chapter: basics
 title: deadass
 check: ok
 rust: pub const FEE_BPS: Bps = 250;
-rust: bps((size) as u64, (FEE_BPS) as u64)
+rust: __tock_bps(size, FEE_BPS)
 ---
 `deadass NAME: Type = value;` is a constant, Anchor's `pub const`. `type_shi Name = Type;` is a type alias. `Bps` is basis points: 250 means 2.5%.
 

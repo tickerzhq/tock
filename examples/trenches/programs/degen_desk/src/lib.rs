@@ -115,7 +115,7 @@ pub struct CheckBags<'info> {
 }
 #[allow(dead_code)]
 fn fee_on(amount: u64) -> Result<u64> {
-    let fee = __tock_bps((amount) as u64, (FEE_BPS) as u64)?;
+    let fee = __tock_bps(amount, FEE_BPS)?;
     if fee > 1_000_000_000_000 {
         return err!(Cope::RuggedByA19YearOld);
     }
@@ -174,7 +174,7 @@ pub mod degen_desk {
             #[allow(unused_parens)]
             let _ = || (size > 0);
         };
-        let fee = __tock_bps((size) as u64, (FEE_BPS) as u64)?;
+        let fee = __tock_bps(size, FEE_BPS)?;
         let quote = __tock_bonding_curve((size) as u64, (price) as u64, (1) as u64)?;
         require!(
             ctx.accounts.ser.to_account_info().lamports() >= fee, Cope::FundsAreNotSafu
@@ -375,7 +375,9 @@ fn __tock_bonding_curve(supply: u64, base: u64, slope: u64) -> Result<u64> {
 }
 /// bps!(amount, rate): amount * rate / 10_000, overflow checked.
 #[allow(dead_code)]
-fn __tock_bps(amount: u64, rate: u64) -> Result<u64> {
+fn __tock_bps(amount: impl TryInto<u64>, rate: impl TryInto<u64>) -> Result<u64> {
+    let amount = amount.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;
+    let rate = rate.try_into().map_err(|_| error!(Cope::FundsAreNotSafu))?;
     u64::try_from((amount as u128) * (rate as u128) / 10_000u128)
         .map_err(|_| error!(Cope::FundsAreNotSafu))
 }
