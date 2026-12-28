@@ -7,8 +7,13 @@ import web from "../src/generated/web.json" with { type: "json" };
 const PAGES = ["/", "/genesis", "/world", "/history", "/play", "/tour", "/tour/cap-table", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
 /** The pages that run the compiler; wait for its first verdict there. */
 const LIVE = new Set(["/history", "/play", "/tour/cap-table"]);
-const ready = (page: Page) =>
-  expect(page.getByRole("log", { name: "compiler output" }).first()).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+const ready = async (page: Page) => {
+  await expect(page.getByRole("log", { name: "compiler output" }).first()).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+  // The build button fades in as the first verdict lands. Colors are judged on the page at rest, not halfway there.
+  await page.waitForFunction(() =>
+    document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity),
+  );
+};
 
 test("every page fits 320 px with no sideways scroll", async ({ browser }, info) => {
   test.skip(info.project.name !== "desktop", "one run is enough; it makes its own 320 px window");
@@ -66,9 +71,9 @@ test("the light theme turns on, survives a reload, and passes axe", async ({ pag
 
 test("a light reader gets light before the first paint, not after hydration", async ({ page, request }) => {
   const html = await (await request.get("/tour")).text();
-  expect(html).toContain('localStorage.getItem("typeshi:theme")');
+  expect(html).toContain('localStorage.getItem("tock:theme")');
   expect(html).not.toContain("from the server but");
-  await page.addInitScript(() => localStorage.setItem("typeshi:theme", "light"));
+  await page.addInitScript(() => localStorage.setItem("tock:theme", "light"));
   await page.route(/\/_next\/static\/chunks\/.*\.js$/, (route) => route.abort());
   await page.goto("/tour");
   // no JavaScript bundle ran, only the inline head script
@@ -128,11 +133,11 @@ test("the tour slides between lessons and lands on the next one", async ({ page 
 });
 
 // The compiler's URL carries a hash of its bytes, so a deploy is a new URL. Before, it was always
-// /typeshi.wasm, cached for an hour, and a returning visitor ran the previous compiler.
+// /tock.wasm, cached for an hour, and a returning visitor ran the previous compiler.
 test("the playground loads the compiler by its content hash, and the bare URL is never kept", async ({ page, request }) => {
   const asked: string[] = [];
   page.context().on("request", (r) => {
-    if (r.url().includes("typeshi.wasm")) asked.push(new URL(r.url()).pathname + new URL(r.url()).search);
+    if (r.url().includes("tock.wasm")) asked.push(new URL(r.url()).pathname + new URL(r.url()).search);
   });
   await page.goto("/play");
   await expect(page.getByText("compiles", { exact: true })).toBeVisible();
@@ -142,23 +147,23 @@ test("the playground loads the compiler by its content hash, and the bare URL is
   const hashed = await request.get(WASM_URL);
   expect(hashed.headers()["cache-control"]).toContain("immutable");
   expect(hashed.headers()["content-type"]).toBe("application/wasm");
-  const bare = await request.get("/typeshi.wasm");
+  const bare = await request.get("/tock.wasm");
   expect(bare.headers()["cache-control"]).toContain("max-age=0");
 });
 
 test("llms.txt and the design tokens are public", async ({ request }) => {
   const llms = await (await request.get("/llms.txt")).text();
-  expect(llms).toMatch(/^# typeshi\n\n> typeshi is a language any AI can learn, change and teach to another AI\./);
+  expect(llms).toMatch(/^# tock\n\n> tock is a language any AI can learn, change and teach to another AI\./);
   for (const part of ["## Rules", "$LAYOFFS", "## Agent spending policies", "`pocket_money`", "## Keywords", "`rug!`", "0x1", "## The tour", "SHI009", WASM_URL, "/play/lean)", "/scoreboard)", "/roadmap)"]) expect(llms).toContain(part);
-  const resolver = await (await request.get("/tokens/typeshi.resolver.json")).json();
+  const resolver = await (await request.get("/tokens/tock.resolver.json")).json();
   expect(Object.keys(resolver.modifiers)).toEqual(["theme", "contrast"]);
   const base = await (await request.get("/tokens/tokens.json")).json();
-  expect(base.color.accent.fill.$value).toBe("{palette.petrol.brand}");
+  expect(base.color.mark.fill.$value).toBe("{palette.petrol.brand}");
 });
 
 test("every page has a Markdown twin, at /md and by Accept: text/markdown", async ({ page, request }) => {
   const twins = web.pages.filter((p) => "title" in p);
-  expect(twins.length).toBe(15);
+  expect(twins.length).toBe(16);
   for (const { path } of twins) {
     const md = path === "/" ? "/md" : "/md" + path;
     const res = await request.get(md);
@@ -166,7 +171,7 @@ test("every page has a Markdown twin, at /md and by Accept: text/markdown", asyn
     expect(res.headers()["content-type"]).toContain("text/markdown");
     const body = await res.text();
     expect(body, md).toMatch(/^# \S/);
-    expect(body).toContain("[typeshi](https://typeshi.tickerz.com) is a language any AI can learn, change and teach to another AI.");
+    expect(body).toContain("[tock](https://tock.tickerz.com) is a language any AI can learn, change and teach to another AI.");
     const negotiated = await request.get(path, { headers: { Accept: "text/markdown" } });
     expect(negotiated.headers()["content-type"], path).toContain("text/markdown");
     expect(await negotiated.text()).toBe(body);
@@ -183,7 +188,8 @@ test("the proof and evidence routes stay public and appear in the sitemap", asyn
     expect(sitemap).toContain(`${path}</loc>`);
     expect((await request.get(path)).status(), path).toBe(200);
   }
-  await page.goto("/scoreboard");
+  await page.goto("/scoreboard#exploits-h");
+  await page.getByRole("heading", { name: "Model runs" }).click();
   await expect(page.getByText("Unmeasured.", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/8 of 8 refused/)).toBeVisible();
 });
@@ -192,7 +198,7 @@ test("the 404 is the site's own page, in the site's colors, whatever the system 
   // Next's built-in 404 set its own body colors from prefers-color-scheme: a dark header over a white page.
   for (const [system, stored] of [["light", null], ["dark", "light"], ["dark", null], ["light", "light"]] as const) {
     const ctx = await browser.newContext({ colorScheme: system });
-    if (stored) await ctx.addInitScript((t) => localStorage.setItem("typeshi:theme", t), stored);
+    if (stored) await ctx.addInitScript((t) => localStorage.setItem("tock:theme", t), stored);
     const page = await ctx.newPage();
     const res = await page.goto("/tour/1");
     expect(res?.status()).toBe(404);
@@ -256,7 +262,7 @@ test("every page has its own share card, its own title, and a large-image card f
   test.skip(info.project.name !== "desktop", "one run is enough");
   const sitemap = await (await request.get("/sitemap.xml")).text();
   const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname);
-  expect(pages.length).toBe(content.tour.length + 15);
+  expect(pages.length).toBe(content.tour.length + 16);
   const images = new Set<string>();
   const titles = new Set<string>();
   for (const path of pages) {
@@ -278,13 +284,16 @@ test("every page has its own share card, its own title, and a large-image card f
 
 test("/built is linked from the footer and names what the site really ships", async ({ page }) => {
   await page.goto("/tour");
+  await page.getByRole("navigation", { name: "footer" }).getByText("Everything").click();
   await page.getByRole("navigation", { name: "footer" }).getByRole("link", { name: "How it's built" }).click();
   await expect(page).toHaveURL(/\/built$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("how it's built.");
-  await expect(page.getByText(`typeshi v${content.version}`)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Built with itself.");
+  await page.locator("#source-h > summary").click();
+  await page.locator("#flow-h > summary").click();
+  await expect(page.getByText(`tock v${content.version}`)).toBeVisible();
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
   const pageCount = sitemap.match(/<loc>/g)?.length;
-  expect(pageCount).toBe(content.tour.length + 15);
+  expect(pageCount).toBe(content.tour.length + 16);
   await expect(page.getByText(`${pageCount} pages`)).toBeVisible();
   await expect(page.getByRole("link", { name: "Download the Lean proof" })).toHaveAttribute("href", "/site.lean");
   const certificate = await (await page.request.get("/site.lean")).text();

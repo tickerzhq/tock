@@ -1,5 +1,6 @@
 "use client";
 import Glyph from "./Glyph";
+import {Drawer} from "./Plate";
 import { useState, useEffect, useRef } from "react";
 import { animate } from "motion/mini";
 import { generations, percentages, rates } from "./rates";
@@ -47,10 +48,9 @@ export default function Study(){
     catch {setFallback(url);}
   }
   return <>
-    <section className="tk-sec tk-rule tk-rs" id="research" aria-labelledby="study-title">
+    <Drawer id="research" title="When does the dictionary get in the way?">
       <div className="split">
         <div>
-          <h2 className="tk-h2" id="study-title">When does the dictionary get in the way?</h2>
           <p className="copy">Two groups invent signals for directions. We make a dictionary, then swap some of their members. As their signals change, the old dictionary can give bad directions, like a GPS with an old map.</p>
           <div className="controls">
             <label>Members who switch <b>{value}%</b>
@@ -62,7 +62,7 @@ export default function Study(){
           </div>
         </div>
         <div className="study-chart">
-          <h2 className="chart-label">Trips completed out of 100</h2>
+          <h3 className="chart-label">Trips completed out of 100</h3>
           <Bars values={result}/>
           <p className="takeaway">{step===0 ? "The groups haven’t switched yet." :
             result[1] < result[0] ? "They do better without the original dictionary." : "The original dictionary still helps."}</p>
@@ -73,11 +73,11 @@ export default function Study(){
           <p>We ran 128 simulated worlds. Each had two groups of 80 agents. After 120 generations apart, we matched their most common signals for north, east and south. That gave us a dictionary. West stayed hidden.</p>
           <p>We swapped the selected share of each group once. At each snapshot we counted trips starting west followed by a different direction. We tested every pair in both directions. That’s 4,915,200 trips per setting. The bars show the average, rounded to whole trips.</p>
           <p>The updated dictionary uses three fresh examples. This is a test of four signals in a simulation. Whether the same thing happens in larger AI systems is an open question.</p>
-          <a href="https://github.com/tickerzhq/typeshi/blob/main/labs/scripts/replay.mjs">Replay code <Glyph name="out"/></a>
+          <a href="https://github.com/tickerzhq/tock/blob/main/labs/scripts/replay.mjs">Replay code <Glyph name="out"/></a>
         </details>
         <div><button onClick={copy}><Glyph name="link"/>{share===url ? "Link copied" : "Share result"}</button><a href="/migration.json" download>Data <Glyph name="download"/></a></div>
       </div>
       {fallback===url && <input className="manual" aria-label="Share result link" readOnly onFocus={e=>e.target.select()} value={location.origin+url}/>}
-    </section>
+    </Drawer>
   </>
 }
