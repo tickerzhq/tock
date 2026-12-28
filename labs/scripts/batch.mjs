@@ -2,6 +2,10 @@ import {writeFileSync} from "node:fs";
 import {neural} from "../engine/neural.ts";
 import {grade} from "../engine/round.ts";
 const name=process.argv[2];
+if(name==="screen"){
+  const {runScreen}=await import("./screen.mjs");
+  runScreen(process.argv.slice(3));
+}else{
 if(!["neural","memory"].includes(name))throw Error("Choose neural or memory");
 const start=10001,n=4096;
 const rows=Array.from({length:n},(_,i)=>{
@@ -12,3 +16,4 @@ const rows=Array.from({length:n},(_,i)=>{
 const totals=Object.fromEntries(Object.keys(rows[0]).filter(k=>k!=="seed").map(k=>[k,rows.reduce((s,r)=>s+r[k],0)]));
 console.log(totals);
 writeFileSync(new URL("../public/"+name+".json",import.meta.url),JSON.stringify({start,n,totals,rows})+"\n");
+}

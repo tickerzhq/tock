@@ -1,3 +1,5 @@
+/* Legacy names still read by the copied homepage bundle and Labs controls. */
+:root{--tk-plum-line:var(--tk-blue-line);--tk-plum-text:var(--tk-blue-text)}
 html[lang]{--font-sans:var(--sans);--font-mono:var(--mono);scroll-padding-top:72px}
 /* The space between sections, as tickerz.com sets it (fit.css there): 96px, 64px under 900px. */
 :root{--tk-section:var(--tk-space-rhythm);--tk-space-section:var(--tk-section);--tk-space-section-sm:var(--tk-space-7)}@media(max-width:899px){:root{--tk-section:var(--tk-space-rhythm-phone)}}
