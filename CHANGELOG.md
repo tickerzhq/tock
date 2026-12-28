@@ -9,6 +9,10 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - A rule with `period month` or `period week ending ...`, whether it counts rows or sums over members, now refuses a file with a row dated any other day than the one that names the period, with `source_row_on_another_day`. Before, it skipped those rows in silence: over a file of daily dates it printed the 1st as the whole month. The Rust, TypeScript and Blood counters all refuse, and RULE.md says so. Files keyed by month or week give the same numbers, and every committed rule keeps its rule hash and code hash. $LAYOFFS counts the same: all 113,074 rows of the Labor Department's file, 1984 to 2026-12-19, are dated on a Saturday.
 - The teaching loop's answers were written for the rule as it was, so `bench/teach/compiler.sh` pins the compiler that grades them. Its ledger is unchanged.
 
+### Learning from its own programs
+
+- `bench/result`: Qwen2.5-Coder-1.5B copied right programs, then went on by more copying or by learning from which of its own programs were right, for the same GPU time. In tock results lost, 11.0% of new tasks against 19.8%, and fell below the start at 14.3%. In TypeScript the two were level. The pass mark was pushed before any training.
+
 ### One object a page
 
 - Every page of [tock.tickerz.com](https://tock.tickerz.com) and [labs.tickerz.com](https://labs.tickerz.com) is rebuilt for a phone first, round one carved object cut with the language's own marks. `brand/objects` draws them with Blender from code. One line, one way in, the part that works, and everything else closed until asked for.
