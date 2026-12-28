@@ -20,7 +20,7 @@ export const twins: Twin[] = web.pages.flatMap((p) => {
 
 // The same three sentences Labs ends its twins with (labs/app/content/home.ts), so the sites agree.
 const system = [
-  ["Tickerz", "https://tickerz.com", "measurement infrastructure for people, agents and markets. Everything gets a ticker."],
+  ["Tickerz", "https://tickerz.com", "verifiable reality for markets and AI. Everything gets a ticker."],
   ["tock", SITE, "a language any AI can learn, change and teach to another AI."],
   ["Tickerz Labs", "https://labs.tickerz.com", "where Tickerz tests how what one AI learns passes to the next."],
 ];
