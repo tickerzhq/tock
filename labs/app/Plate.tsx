@@ -2,15 +2,17 @@ import Reveal from "./Reveal";
 import Search from "./Search";
 import Blocks from "./content/Blocks";
 import type {Block} from "./content/blocks";
+import {question} from "./content/home";
 
 // The same layout as tock's (site/src/components/Plate.tsx), on pale ground: a page is one carved object, one big line
 // and one way in, and what it also knows stays closed until asked for.
+// Its object, its name, what the picture shows, and its headline, which is also its share card's.
 export const things={
-  "/":["circle","Labs","A ring of marked stones"],
-  "/inheritance":["line","Inheritance","Five stones, one mark, a little lost on each"],
-  "/methods":["tools","Methods","Four pointed tools for pressing marks"],
-  "/quant":["weights","Quant","Five stone weights, large to small"],
-  "/proven":["drilled","Proven","A clay tablet drilled with holes"],
+  "/":["circle","Labs","A ring of marked stones",question],
+  "/inheritance":["line","Inheritance","Five stones, one mark, a little lost on each","What does the next one inherit?"],
+  "/methods":["tools","Methods","Four pointed tools for pressing marks","How we know."],
+  "/quant":["weights","Quant","Five stone weights, large to small","Can it predict?"],
+  "/proven":["drilled","Proven","A clay tablet drilled with holes","A count that brings its proof."],
 } as const;
 type Page=keyof typeof things;
 const order:Page[]=["/","/inheritance","/methods","/quant"];
@@ -19,10 +21,10 @@ export function Carving({of,first=false}:{of:Page;first?:boolean}){
   const [object,,about]=things[of];
   return <img src={`/objects/${object}-900.avif`} srcSet={`/objects/${object}-900.avif 900w, /objects/${object}-1500.avif 1500w`} sizes="(min-width: 900px) 60vw, 120vw" width={1500} height={1500} alt={about} loading={first?"eager":"lazy"} fetchPriority={first?"high":undefined} decoding="async"/>;
 }
-export function Plate({page,title,children,go,label}:{page:Page;title:string;children?:React.ReactNode;go:string;label:string}){
+export function Plate({page,children,go,label}:{page:Page;children?:React.ReactNode;go:string;label:string}){
   return <section className="plate">
     <div className="plate-art"><Carving of={page} first/></div>
-    <div className="plate-copy"><h1>{title}</h1>{children&&<p>{children}</p>}<a className="plate-go" href={go}>{label}</a></div>
+    <div className="plate-copy"><h1>{things[page][3]}</h1>{children&&<p>{children}</p>}<a className="plate-go" href={go}>{label}</a></div>
   </section>;
 }
 export function Drawer({id,title,side,children}:{id?:string;title:React.ReactNode;side?:string;children:React.ReactNode}){

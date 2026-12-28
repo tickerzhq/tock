@@ -13,10 +13,10 @@ export const metadata: Metadata = {
   metadataBase:new URL("https://labs.tickerz.com"),
   title, description,
   alternates:{canonical:"/",types:{"application/json":"/research.json","text/plain":"/llms.txt"}},
-  openGraph:{title,description,siteName:"Tickerz Labs",url:"/",images:["/social.png"]},
-  twitter:{card:"summary_large_image",title,description,images:["/social.png"]}
+  openGraph:{title,description,siteName:"Tickerz Labs",url:"/",type:"website"},
+  twitter:{card:"summary_large_image",title,description}
 };
-export const viewport: Viewport = {themeColor:"#F1F6F6",colorScheme:"light dark"};
+export const viewport: Viewport = {themeColor:"#F3F5F9",colorScheme:"light dark"};
 export default function Layout({children}:{children:React.ReactNode}){
   return <html lang="en" data-theme="paper" className={sans.variable+" "+mono.variable+" "+display.variable}><head><link rel="stylesheet" href="/tickerz.css"/><link rel="service-desc" type="application/json" href="/openapi.json"/><link rel="api-catalog" type="application/linkset+json" href="/.well-known/api-catalog"/></head><body className="font-sans antialiased">{children}</body></html>
 }

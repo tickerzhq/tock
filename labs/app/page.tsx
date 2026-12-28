@@ -9,7 +9,7 @@ import neural from "../public/neural.json";
 import rules from "../public/rules.json";
 import {results} from "./results";
 import LedgerFigure from "./LedgerFigure";
-import {question,line,projects,agents} from "./content/home";
+import {line,projects,agents} from "./content/home";
 
 
 const ts="https://tock.tickerz.com";
@@ -29,7 +29,7 @@ export default function Home(){
     <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(graph)}}/>
     <Bar/>
     <main id="main" tabIndex={-1} className="tk-home">
-      <Plate page="/" title={question} go="#population" label="Watch them find one">{line}</Plate>
+      <Plate page="/" go="#population" label="Watch them find one">{line}</Plate>
       <Population title="Everyone starts with their own."/>
       <section id="results" className="drawers lab-ledger" aria-label="Results">
         {results.map(r=><Drawer key={r.id} id={"result-"+r.id} title={<><strong>{r.value}</strong><span>{r.unit}</span></>}>
