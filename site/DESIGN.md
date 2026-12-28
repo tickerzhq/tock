@@ -170,7 +170,7 @@ card about 350 px wide, so anything smaller than the headline is not read there.
   with its words on the object. Objects with no edge (the stones, the tray, the horizon) cover the card and fade under
   the words, as they do on the page.
 - `/p/<code>`, a shared program, shows its name and what the compiler said about it.
-- Cards are JPEG at quality 90, 27 to 131 KB. WhatsApp drops a picture over 300 KB, and a PNG of a photograph is over.
+- Cards are JPEG at quality 90, 27 to 131 KB. Meta asks for under 600 KB on WhatsApp, and a PNG of a photograph is about a megabyte.
 
 Satori can't read the site's variable WOFF2, so `src/fonts/static/` holds static WOFF instances cut from those same files
 with fontTools.

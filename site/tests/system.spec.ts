@@ -283,9 +283,9 @@ test("every page has its own share card, its own title, and a large-image card f
     expect(res.headers()["content-type"], path).toBe("image/jpeg");
     const jpeg = await res.body();
     expect(jpegSize(jpeg), path).toEqual([1200, 630]);
-    expect(jpeg.length, `${path}: WhatsApp drops a picture over 300 KB`).toBeLessThan(300_000);
+    expect(jpeg.length, `${path}: WhatsApp asks for under 600 KB, and ours stay under half of it`).toBeLessThan(300_000);
     expect([meta("og:image:width"), meta("og:image:height")], path).toEqual(["1200", "630"]);
-    const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1].replace(/<[^>]+>/g, "");
+    const h1 = [...html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1].matchAll(/(?:^|>)([^<]*)/g)].map((m) => m[1]).join("");
     // Its first sentence: "Type anything." on /origin asks for something a picture can't do.
     const [line] = h1.trim().toLowerCase().split(/(?<=[.?]) /);
     expect(meta("og:image:alt")!.toLowerCase(), `${path}: the card says what the page says`).toContain(line);
