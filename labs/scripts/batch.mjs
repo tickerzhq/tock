@@ -6,7 +6,6 @@ if(name==="screen"){
   const {runScreen}=await import("./screen.mjs");
   runScreen(process.argv.slice(3));
 }else{
-if(process.argv.length>3)throw Error("Use screen for research options");
 if(!["neural","memory"].includes(name))throw Error("Choose neural or memory");
 const start=10001,n=4096;
 const rows=Array.from({length:n},(_,i)=>{
