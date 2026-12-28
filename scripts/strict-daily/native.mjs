@@ -1,9 +1,25 @@
 import {spawnSync} from 'node:child_process'
-import {mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs'
+import {openSync,readSync,closeSync,mkdtempSync, readFileSync, writeFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {decode,digest,strictDaily} from './strict.mjs'
+import {CSV_LIMIT,RULE_LIMIT,decode,digest,strictDaily} from './strict.mjs'
+
+function readBounded(path,limit) {
+  const bytes = Buffer.alloc(limit+1)
+  const fd = openSync(path,'r')
+  try {
+    let size = 0
+    while (size <= limit) {
+      const n = readSync(fd,bytes,size,bytes.length-size,null)
+      if (!n) return bytes.subarray(0,size)
+      size += n
+    }
+    throw Error('input_too_large')
+  } finally {
+    closeSync(fd)
+  }
+}
 
 function tock(...args) {
   const env = {...process.env}
@@ -14,6 +30,9 @@ function tock(...args) {
   return r.stdout
 }
 export async function native(options) {
+  if (options.csv.byteLength>CSV_LIMIT || options.rule.byteLength>RULE_LIMIT) {
+    return {ok:false,errors:['input_too_large']}
+  }
   const dir = mkdtempSync(join(tmpdir(),'tock-strict-'))
   try {
     const rule = Buffer.from(options.rule), csv = Buffer.from(options.csv)
@@ -46,7 +65,7 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
   try {
     const [file,data,since,today,expectedSource,expectedCode,claim] = process.argv.slice(2)
     if (![8,9].includes(process.argv.length)) throw Error('usage: node native.mjs RULE CSV SINCE TODAY SOURCE_SHA256 CODE_HASH [SEALED_CLAIM]')
-    const result = await native({rule:readFileSync(file),csv:readFileSync(data),since,today,
+    const result = await native({rule:readBounded(file,RULE_LIMIT),csv:readBounded(data,CSV_LIMIT),since,today,
       expectedSource,expectedCode,claim:claim===undefined ? undefined : decode(readFileSync(claim))})
     console.log(JSON.stringify(result))
     if (!result.ok) process.exitCode=1

@@ -54,5 +54,6 @@ export async function vectors(rule,csv,original,run,record=()=>{}) {
   const limit=await run({...base,...await input('filingdate\n'+'2026-12-06\n'.repeat(512))})
   check(limit.ok && limit.readings[0].value==='512','512 dates')
   await reject('513 dates',await input('filingdate\n'+'2026-12-06\n'.repeat(513)),'replay_limit')
+  await reject('padded malformed field',await input('filingdate\n'+' '.repeat(8192)+'x"\n'),'malformed_csv@2')
   return passed
 }

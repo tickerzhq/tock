@@ -17,7 +17,7 @@ const time = /^(?:[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01
 function fields(line) {
   if (line.includes('\r')) return null
   const result = []
-  const field = /[ \t]*(?:"((?:[^"]|"")*)"[ \t]*|([^",]*))(?:,|$)/y
+  const field = /(?:[ \t]*"((?:[^"]|"")*)"[ \t]*|([^",]*))(?:,|$)/y
   let i = 0
   do {
     field.lastIndex = i
@@ -124,13 +124,15 @@ export async function seal(body) {
 }
 
 // engine is a trusted native or WASM adapter. Only invoke its counter after validation.
+export const CSV_LIMIT = 1048576, RULE_LIMIT = 65536
 export async function strictDaily({rule,csv,bindings,model,expectedSource,expectedCode,since,today,claim},engine) {
   const errors = []
   const refused = () => ({ok:false,manifest,errors})
   const manifest = {policy:'strict-daily/1',since,today,expectedSource,expectedCode}
   try {
+    if (csv.byteLength>CSV_LIMIT || rule.byteLength>RULE_LIMIT) throw Error('input_too_large')
     const raw = new Uint8Array(csv), src = new Uint8Array(rule)
-    if (raw.length>1048576 || src.length>65536) throw Error('input_too_large')
+    if (raw.length>CSV_LIMIT || src.length>RULE_LIMIT) throw Error('input_too_large')
     manifest.sourceHash = await digest(raw)
     manifest.ruleSourceHash = await digest(src)
     manifest.codeHash = await digest(encode(bindings))

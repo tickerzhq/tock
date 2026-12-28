@@ -62,3 +62,12 @@ assert.ok(!refusal.ok && !called && refusal.manifest.rows.length===32)
 const different=await native({...options,rule:filtered})
 assert.ok(!different.ok && different.errors.includes('binding_digest_mismatch'))
 console.log('Rejected divergent proof, count, compiled binding, changed rule and digest before counter')
+
+for (const run of [native,wasm]) {
+  for (const input of [{rule,csv:Buffer.alloc(1048577)},{rule:Buffer.alloc(65537),csv}]) {
+    const rejected = await run(input)
+    assert.equal(rejected.ok,false)
+    assert.deepEqual(rejected.errors,['input_too_large'])
+  }
+}
+console.log('Native and WASM rejected oversized CSV and rule inputs')
