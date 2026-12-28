@@ -1,0 +1,67 @@
+package main
+
+import (
+	"slices"
+	"strings"
+)
+
+type In struct {
+	Seats int
+	Votes map[string]int
+	Bar   int
+}
+
+type party struct {
+	name  string
+	votes int
+	seats int
+}
+
+type Won struct {
+	Name  string `json:"name"`
+	Seats int    `json:"seats"`
+}
+
+type Out = []Won
+
+func solve(x *In) Out {
+	all := 0
+	for _, n := range x.Votes {
+		all += n
+	}
+	var parties []party
+	for name, n := range x.Votes {
+		if n*100 >= x.Bar*all {
+			parties = append(parties, party{name, n, 0})
+		}
+	}
+	out := []Won{}
+	if len(parties) == 0 {
+		return out
+	}
+	slices.SortFunc(parties, func(a, b party) int { return strings.Compare(a.name, b.name) })
+	for i := 0; i < x.Seats; i++ {
+		best := &parties[0]
+		for j := 1; j < len(parties); j++ {
+			p := &parties[j]
+			l := p.votes * (best.seats + 1)
+			r := best.votes * (p.seats + 1)
+			if l > r || (l == r && p.votes > best.votes) {
+				best = p
+			}
+		}
+		best.seats++
+	}
+	for _, p := range parties {
+		if p.seats > 0 {
+			out = append(out, Won{p.name, p.seats})
+		}
+	}
+	slices.SortFunc(out, func(a, b Won) int {
+		if a.Seats != b.Seats {
+			return b.Seats - a.Seats
+		}
+		return strings.Compare(a.Name, b.Name)
+	})
+	return out
+}

@@ -1,0 +1,53 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Event {
+    at: i64
+    what: str
+    car: str
+}
+
+@derive(std.Json)
+pub struct In {
+    places: u64
+    events: Vec<Event>
+}
+
+@derive(std.Json)
+pub struct Out {
+    earned: i64
+    refused: i64
+    inside: Vec<str>
+}
+
+struct Parked {
+    car: str
+    since: i64
+}
+
+pub fn solve(x: In) -> Out {
+    let inside: Vec<Parked> = []
+    let earned: i64 = 0
+    let refused: i64 = 0
+    for e in x.events {
+        let found = inside.find_index { p => p.car == e.car }
+        if e.what == "in" {
+            if found.is_some() || inside.len() >= x.places {
+                refused += 1
+            } else {
+                inside.push(Parked { car: e.car.clone(), since: e.at })
+            }
+        } else if found is .Some(i) {
+            let stay = e.at - inside[i].since
+            if stay > 15 {
+                earned += std.num.min(12, 2 * ((stay + 59) / 60))
+            }
+            let _ = try inside.remove(i)
+        }
+    }
+    let cars: Vec<str> = Vec.with_capacity(inside.len())
+    for p in move inside {
+        cars.push(p.car)
+    }
+    Out { earned, refused, inside: cars }
+}

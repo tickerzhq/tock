@@ -1,0 +1,35 @@
+fn main(input) {
+  let votes = input["votes"]
+  let bar = input["bar"]
+  let all = 0
+  for name, n in votes {
+    all += n
+  }
+  let parties = []
+  for name, n in votes {
+    if n * 100 >= bar * all {
+      push(parties, [name, n, 0])
+    }
+  }
+  if len(parties) == 0 { return [] }
+  parties = sort(parties, p => p[0])
+  for i in range(0, input["seats"]) {
+    let best = parties[0]
+    for j in range(1, len(parties)) {
+      let p = parties[j]
+      let x = p[1] * (best[2] + 1)
+      let y = best[1] * (p[2] + 1)
+      if x > y or (x == y and p[1] > best[1]) {
+        best = p
+      }
+    }
+    best[2] += 1
+  }
+  let out = []
+  for name, n, seats in parties {
+    if seats > 0 {
+      push(out, [name, seats])
+    }
+  }
+  return sort(out, p => [-p[1], p[0]])
+}

@@ -1,0 +1,68 @@
+package main
+
+import (
+	"slices"
+	"strconv"
+)
+
+type In struct {
+	Coins map[string]int
+	Pay   int
+}
+
+type coin struct {
+	value int
+	have  int
+}
+
+type found struct {
+	n      int
+	counts []int
+}
+
+type Used struct {
+	Value int `json:"value"`
+	Count int `json:"count"`
+}
+
+type Out = []Used
+
+func search(coins []coin, i, left, n int, used []int, best *found) {
+	if best.n >= 0 && n >= best.n {
+		return
+	}
+	if left == 0 {
+		best.n = n
+		best.counts = slices.Clone(used)
+		return
+	}
+	if i == len(coins) {
+		return
+	}
+	c := coins[i]
+	for k := min(c.have, left/c.value); k >= 0; k-- {
+		used[i] = k
+		search(coins, i+1, left-k*c.value, n+k, used, best)
+	}
+}
+
+func solve(x *In) Out {
+	var coins []coin
+	for text, have := range x.Coins {
+		value, _ := strconv.Atoi(text)
+		coins = append(coins, coin{value, have})
+	}
+	slices.SortFunc(coins, func(a, b coin) int { return b.value - a.value })
+	best := found{n: -1}
+	search(coins, 0, x.Pay, 0, make([]int, len(coins)), &best)
+	if best.n < 0 {
+		return nil
+	}
+	out := []Used{}
+	for i, count := range best.counts {
+		if count > 0 {
+			out = append(out, Used{coins[i].value, count})
+		}
+	}
+	return out
+}

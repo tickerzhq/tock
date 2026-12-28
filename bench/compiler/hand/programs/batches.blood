@@ -1,0 +1,62 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Move {
+    what: str
+    n: i64
+    price: i64
+}
+
+@derive(Copy, std.Json)
+pub struct Lot {
+    n: i64
+    price: i64
+}
+
+@derive(std.Json)
+pub struct Out {
+    profit: i64
+    missed: i64
+    left: Vec<Lot>
+}
+
+pub fn solve(moves: Vec<Move>) -> Out {
+    let stock: Vec<Lot> = []
+    let head: u64 = 0
+    let held: i64 = 0
+    let profit: i64 = 0
+    let missed: i64 = 0
+    for m in moves {
+        let left = m.n
+        if m.what == "buy" {
+            stock.push(Lot { n: m.n, price: m.price })
+            held += m.n
+        } else if m.what == "sell" {
+            if held < m.n {
+                missed += 1
+                continue
+            }
+            held -= m.n
+            while left > 0 {
+                let lot = stock[head]
+                let took = std.num.min(left, lot.n)
+                profit += took * (m.price - lot.price)
+                stock[head].n -= took
+                left -= took
+                if lot.n == took { head += 1 }
+            }
+        } else {
+            while left > 0 && stock.len() > head {
+                let end = stock.len() - 1
+                let lot = stock[end]
+                let took = std.num.min(left, lot.n)
+                profit -= took * lot.price
+                stock[end].n -= took
+                left -= took
+                held -= took
+                if lot.n == took { stock.truncate(end) }
+            }
+        }
+    }
+    Out { profit, missed, left: stock.slice(head, stock.len()) }
+}

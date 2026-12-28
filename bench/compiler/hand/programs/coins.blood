@@ -1,0 +1,60 @@
+namespace prog
+
+@derive(std.Json)
+pub struct In {
+    coins: Map<str, i64>
+    pay: i64
+}
+
+@derive(Copy)
+struct Coin {
+    value: i64
+    have: i64
+}
+
+struct Best {
+    n: i64
+    counts: Vec<i64>
+}
+
+@derive(std.Json)
+pub struct Used {
+    value: i64
+    count: i64
+}
+
+fn search(coins: Vec<Coin>, i: u64, left: i64, n: i64, mut used: Vec<i64>, mut best: Best) {
+    if best.n >= 0 && n >= best.n { return }
+    if left == 0 {
+        best.n = n
+        best.counts = used.clone()
+        return
+    }
+    if i == coins.len() { return }
+    let coin = coins[i]
+    let k = std.num.min(coin.have, left / coin.value)
+    while k >= 0 {
+        used[i] = k
+        search(coins, i + 1, left - k * coin.value, n + k, mut used, mut best)
+        k -= 1
+    }
+}
+
+pub fn solve(x: In) -> Option<Vec<Used>> {
+    let coins: Vec<Coin> = []
+    x.coins.for_each { text, have =>
+        coins.push(Coin { value: std.num.parse_i64(text) ?? 0, have })
+    }
+    coins.sort_by { a, b => b.value.cmp(a.value) }
+    let best = Best { n: -1, counts: [] }
+    let used: Vec<i64> = Vec.filled(coins.len(), 0)
+    search(coins, 0, x.pay, 0, mut used, mut best)
+    if best.n < 0 { return .None }
+    let out: Vec<Used> = []
+    for i in 0..coins.len() {
+        if best.counts[i] > 0 {
+            out.push(Used { value: coins[i].value, count: best.counts[i] })
+        }
+    }
+    .Some(out)
+}

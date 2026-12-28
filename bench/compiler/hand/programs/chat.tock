@@ -1,0 +1,22 @@
+fn main(messages) {
+  let blocks = []
+  for at, who, full in messages {
+    let text = full
+    let reply = null
+    if starts(full, "@") {
+      let space = find(full, " ")
+      if space > 1 {
+        reply = full[1:space]
+        text = full[space + 1:]
+      }
+    }
+    let last = len(blocks) > 0 ? blocks[-1] : null
+    if reply == null and last != null and last["who"] == who and at - last["to"] <= 5 {
+      last["to"] = at
+      last["text"] += " / " + text
+    } else {
+      push(blocks, {"who": who, "from": at, "to": at, "text": text, "reply": reply})
+    }
+  }
+  return blocks
+}

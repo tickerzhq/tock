@@ -1,0 +1,46 @@
+package main
+
+import (
+	"strings"
+)
+
+type Message struct {
+	At   int
+	Who  string
+	Text string
+}
+
+type In = []Message
+
+type Block struct {
+	Who   string  `json:"who"`
+	First int     `json:"first"`
+	Last  int     `json:"last"`
+	Text  string  `json:"text"`
+	Reply *string `json:"reply"`
+}
+
+type Out = []Block
+
+func solve(x *In) Out {
+	blocks := []Block{}
+	for _, m := range *x {
+		text := m.Text
+		var reply *string
+		if strings.HasPrefix(text, "@") {
+			if space := strings.IndexByte(text, ' '); space > 1 {
+				name := text[1:space]
+				reply = &name
+				text = text[space+1:]
+			}
+		}
+		if n := len(blocks); reply == nil && n > 0 && blocks[n-1].Who == m.Who && m.At-blocks[n-1].Last <= 5 {
+			last := &blocks[n-1]
+			last.Last = m.At
+			last.Text += " / " + text
+		} else {
+			blocks = append(blocks, Block{m.Who, m.At, m.At, text, reply})
+		}
+	}
+	return blocks
+}

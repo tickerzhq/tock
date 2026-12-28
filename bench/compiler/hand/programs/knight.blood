@@ -1,0 +1,53 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Cell {
+    r: i64
+    c: i64
+}
+
+@derive(std.Json)
+pub struct In {
+    rows: Vec<str>
+    start: Cell
+    goal: Cell
+}
+
+@derive(Copy)
+struct Spot {
+    r: i64
+    c: i64
+    moves: i64
+    wait: bool
+}
+
+const JUMPS: [(i64, i64); 8] = [(1, 2), (2, 1), (-1, 2), (-2, 1), (1, -2), (2, -1), (-1, -2), (-2, -1)]
+
+pub fn solve(x: In) -> i64 {
+    if x.start.r == x.goal.r && x.start.c == x.goal.c { return 0 }
+    let h = x.rows.len().to_i64()
+    let w = x.rows[0].len().to_i64()
+    let seen: Vec<Vec<bool>> = Vec.filled(h.to_u64(), Vec.filled(w.to_u64(), false))
+    seen[x.start.r.to_u64()][x.start.c.to_u64()] = true
+    let queue: Vec<Spot> = [Spot { r: x.start.r, c: x.start.c, moves: 0, wait: false }]
+    let head: u64 = 0
+    while head < queue.len() {
+        let s = queue[head]
+        head += 1
+        if s.wait {
+            queue.push(Spot { moves: s.moves + 1, wait: false, ..s })
+            continue
+        }
+        for d in JUMPS {
+            let y = s.r + d.0
+            let z = s.c + d.1
+            if y < 0 || y >= h || z < 0 || z >= w || seen[y.to_u64()][z.to_u64()] { continue }
+            let cell = x.rows[y.to_u64()].byte(z.to_u64())
+            if cell == '#' { continue }
+            if y == x.goal.r && z == x.goal.c { return s.moves + 1 }
+            seen[y.to_u64()][z.to_u64()] = true
+            queue.push(Spot { r: y, c: z, moves: s.moves + 1, wait: cell == '~' })
+        }
+    }
+    -1
+}
