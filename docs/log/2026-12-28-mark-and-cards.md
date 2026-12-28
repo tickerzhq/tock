@@ -1,0 +1,11 @@
+# The mark is a program, and a card for every page, Dec 28 2026
+
+The mark is a disk cut once into two pieces that fit, a T and its socket. `brand/mark.tock` draws it in whole numbers, and every icon, the header, the share cards and the pictures in `brand/` use its answer. The interpreter and the compiled program must draw the same thing or `npm test` fails. The language's six kinds of value each have a cut of their own, shown on `/built`.
+
+It replaces `fn` on a teal tile, which stayed behind when the site turned to carved stone. How it was chosen, with the scores it got and the marks that beat it, is in `site/DESIGN.md`.
+
+Every page but a shared program now shares a carved object and its headline. A lesson's card also says which lesson it is to a reader who can't see it.
+
+The home page now runs programs. "Change the logo." opens on `brand/mark.tock`: edit a number and the mark redraws, in a worker in the reader's browser, on the interpreter the model wrote for its own redesign of the language (`g1b`, not the shipped `.shi` dialect). Two smaller programs sit beside it. A program that never ends is stopped, and a mistake keeps the last drawing. `site/scripts/run.mjs` writes the programs, their answers and the interpreter, and `npm test` fails when they are stale.
+
+Labs shared one picture for every page: a screenshot of the site before its redesign, with tock's old name on it. Each of its five pages now has its own card, a manifest and Tickerz's blue icon, which tickerz.com took on Dec 25 and Labs had missed.

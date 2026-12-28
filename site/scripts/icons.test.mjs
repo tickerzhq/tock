@@ -1,11 +1,15 @@
-// The icons are drawn by scripts/icons.mjs from the tokens and Geist Mono's outlines. These tests fail when a
-// committed icon no longer matches what the script draws today (run npm run icons).
+// The icons are drawn by scripts/icons.mjs from the tokens and from what brand/mark.tock answers. These tests fail when
+// a committed icon no longer matches what the program draws today (run npm run icons).
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { drawing, HASH_KEY, ICONS, INK, sourceHash } from "./icons.mjs";
+import { HASH_KEY, ICONS, INK, kitSources, sourceHash } from "./icons.mjs";
+import { draw, FILE, PROGRAM, text } from "./mark.mjs";
+import { files } from "./run.mjs";
 import { build, site } from "./tokens.mjs";
 
 const { colors } = build();
@@ -26,45 +30,94 @@ function png(buf) {
   return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20), text };
 }
 
-/** The PNG entries of an .ico, with the size its directory claims. */
-function ico(buf) {
-  assert.equal(buf.readUInt16LE(2), 1, "not an icon file");
-  return Array.from({ length: buf.readUInt16LE(4) }, (_, i) => {
-    const e = 6 + 16 * i;
-    const entry = buf.subarray(buf.readUInt32LE(e + 12), buf.readUInt32LE(e + 12) + buf.readUInt32LE(e + 8));
-    return { size: buf.readUInt8(e) || 256, ...png(entry) };
-  });
-}
-
 test("icon.svg is what scripts/icons.mjs draws (run npm run icons)", () => {
   const svg = ICONS.find((i) => i.path.endsWith(".svg"));
   assert.equal(readFileSync(join(site, svg.path), "utf8"), svg.svg, "src/app/icon.svg is stale");
 });
 
-test("every PNG and the .ico were drawn from today's drawing, at their sizes (run npm run icons)", () => {
-  for (const icon of ICONS.filter((i) => i.sizes)) {
-    const buf = readFileSync(join(site, icon.path));
-    const pictures = icon.path.endsWith(".ico") ? ico(buf) : [{ size: icon.sizes[0], ...png(buf) }];
-    assert.deepEqual(pictures.map((p) => p.size), icon.sizes, `${icon.path} holds the wrong sizes`);
-    for (const p of pictures) {
-      assert.equal(p.w, p.size, `${icon.path} at ${p.size}: the picture is ${p.w} px wide`);
-      assert.equal(p.h, p.size, `${icon.path} at ${p.size}: the picture is ${p.h} px tall`);
-      assert.equal(p.text[HASH_KEY], sourceHash(icon.svg, p.size), `${icon.path} at ${p.size} px is stale`);
-    }
+test("every PNG was drawn from today's drawing, at its size (run npm run icons)", () => {
+  for (const icon of ICONS.filter((i) => i.size)) {
+    const p = png(readFileSync(join(site, icon.path)));
+    assert.deepEqual([p.w, p.h], [icon.size, icon.size], icon.path);
+    assert.equal(p.text[HASH_KEY], sourceHash(icon.svg, icon.size), `${icon.path} is stale`);
   }
 });
 
-test("the mark is the header's: brand-teal tile, dark fn, colors from the tokens", () => {
-  assert.equal(INK.tile, colors.dark["mark-fill"]);
-  assert.equal(INK.fn, colors.dark["text-on-accent"]);
-  assert.equal(INK.tile, colors.light["mark-fill"], "the tile is the brand teal in both themes");
-  const svg = drawing({ radius: 1 / 6, width: 0.66 });
-  assert.match(svg, /^<svg [^>]*viewBox="0 0 512 512"><rect [^>]*fill="#[0-9a-f]{6}"\/><g fill="#[0-9a-f]{6}"><path /);
-  assert.doesNotMatch(svg, /<text|font-family/, "the letters are outlines, not text that depends on the reader's fonts");
+test("the brand kit's sources are today's drawing and tokens (run npm run icons)", () => {
+  for (const [path, text] of Object.entries(kitSources())) assert.equal(readFileSync(join(site, path), "utf8"), text, `${path} is stale`);
+});
+
+/** Contrast of two #rrggbb colors, as WCAG 2.2 counts it. */
+function contrast(a, b) {
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+}
+
+// The founder, Dec 28 2026: the icon "doesn't make any sense with the brand and the colors". It was still the old teal
+// after the site had turned to carved bone, and nothing said so.
+test("the mark wears the site's own stone, and reads on every ground it stands on", () => {
+  assert.equal(INK.dark.piece, colors.dark["accent-fill"], "the T is not the bone of the site's buttons");
+  for (const [on, ground] of [["dark", INK.ground], ["light", colors.light["surface-page"]], ["light", "#ffffff"], ["dark", "#1f1f1f"]])
+    for (const role of ["piece", "socket"]) assert.ok(contrast(INK[on][role], ground) >= 4.5, `${role} is lost on ${ground}`);
+});
+
+test("the site draws what the program answers today (run npm run icons)", () => {
+  assert.equal(readFileSync(FILE, "utf8"), text(), "src/generated/mark.json is stale");
+});
+
+test("the home page runs today's programs on today's interpreter (run npm run icons)", () => {
+  for (const [file, want] of Object.entries(files())) assert.equal(readFileSync(join(site, file), "utf8"), want, `${file} is stale`);
+});
+
+const rustc = spawnSync("rustc", ["--version"]).status === 0;
+test("compiled to a native program, it draws the same mark", { skip: !rustc && "needs rustc" }, () => {
+  const input = join(mkdtempSync(join(tmpdir(), "mark-")), "in.json");
+  writeFileSync(input, "{}");
+  const run = spawnSync(process.execPath, [join(site, "../bench/compiler/tock.mjs"), "run", PROGRAM, input], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout), draw());
+});
+
+/** Points along a path of M, L, A (circles only) and Z, a tenth of a unit apart or so. */
+function walk(d) {
+  const out = [];
+  let from, start;
+  const line = (to) => { for (let i = 0; i <= 60; i++) out.push([0, 1].map((k) => from[k] + ((to[k] - from[k]) * i) / 60)); from = to; };
+  for (const [, op, rest] of d.matchAll(/([MLAZ])([^MLAZ]*)/g)) {
+    const v = rest.trim().split(/\s+/).map(Number), to = v.slice(-2);
+    if (op === "M") start = from = to;
+    else if (op === "Z") line(start);
+    else if (op === "L") line(to);
+    else {
+      const [r, , , big, sweep] = v, [dx, dy] = [to[0] - from[0], to[1] - from[1]], h = Math.sqrt(Math.max(0, r * r - (dx * dx + dy * dy) / 4)) / Math.hypot(dx, dy);
+      assert.equal(big, 0);
+      const k = sweep ? 1 : -1, c = [from[0] + dx / 2 - k * h * dy, from[1] + dy / 2 + k * h * dx];
+      const a = Math.atan2(from[1] - c[1], from[0] - c[0]);
+      let turn = Math.atan2(to[1] - c[1], to[0] - c[0]) - a;
+      if (k * turn < 0) turn += k * 2 * Math.PI;
+      for (let i = 0; i <= 120; i++) out.push([c[0] + r * Math.cos(a + (turn * i) / 120), c[1] + r * Math.sin(a + (turn * i) / 120)]);
+      from = to;
+    }
+  }
+  return out;
+}
+
+test("every cut is 21 wide along its whole length, so each piece fits its socket", () => {
+  const { side, cuts } = draw();
+  assert.deepEqual(Object.keys(cuts), ["mark", "null", "bool", "number", "text", "list", "map"], "the mark, then the language's kinds of value");
+  const inside = ([x, y]) => Math.hypot(x - side / 2, y - side / 2) < side / 2 - 3;
+  for (const [name, { piece, socket }] of Object.entries(cuts)) {
+    const near = (from, to) => from.filter(inside).map(([x, y]) => Math.min(...to.map(([u, v]) => Math.hypot(u - x, v - y))));
+    const [p, s] = [walk(piece), walk(socket)];
+    assert.ok([...p, ...s].every(([x, y]) => Math.hypot(x - side / 2, y - side / 2) < side / 2 + 1), `${name} leaves the disk`);
+    const gaps = near(p, s);
+    assert.ok(Math.min(...gaps) > 209, `${name}: the cut narrows to ${Math.min(...gaps)}`);
+    assert.ok(gaps.sort((a, b) => a - b)[gaps.length >> 1] < 211, `${name}: the cut is wider than 21`);
+  }
 });
 
 test("the tab icon follows the light and dark tab bar", () => {
-  const svg = ICONS.find((i) => i.path.endsWith(".svg")).svg;
-  assert.match(svg, /@media \(prefers-color-scheme:dark\)/);
-  assert.ok(svg.includes(`stroke:${INK.edge}`), "a light tab bar gets the dark teal edge");
+  const { svg } = ICONS.find((i) => i.path.endsWith(".svg"));
+  assert.match(svg, new RegExp(`\\.piece\\{fill:${INK.light.piece}\\}.*prefers-color-scheme:dark\\)\\{\\.piece\\{fill:${INK.dark.piece}\\}`));
 });

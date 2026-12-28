@@ -1,32 +1,10 @@
-import content from "@/generated/content.json";
-import { CARD, card } from "@/lib/card";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
 
-const chapters = [...new Set(content.tour.map((l) => l.chapter))].map((name) => ({
-  name,
-  n: content.tour.filter((l) => l.chapter === name).length,
-}));
+const page = "/tour";
+const line = "Learn by breaking it.";
 
-export const alt = `The tock tour: ${content.tour.length} lessons in ${chapters.length} chapters, ${chapters.map((c) => c.name).join(", ")}.`;
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
+export const contentType = CARD_TYPE;
 
-export default function Image() {
-  return card({
-    path: "/tour",
-    title: "learn tock by breaking it.",
-    lede: `${content.tour.length} short lessons. the real compiler checks each one as you type.`,
-    terminal: {
-      caption: `${chapters.length} chapters`,
-      lines: [
-        {
-          text: chapters.flatMap((c, i) => [
-            ...(i ? [{ text: "  ·  ", tone: "muted" as const }] : []),
-            { text: `${c.name} ` },
-            { text: String(c.n), tone: "slang" as const },
-          ]),
-        },
-      ],
-      size: 24,
-    },
-  });
-}
+export default () => card({ page, line });

@@ -101,8 +101,8 @@ export type TokenVar =
   | "contrast-text"
   | "contrast-border"
   | "contrast-error"
-  | "mark-fill"
-  | "mark-edge"
+  | "mark-piece"
+  | "mark-socket"
   | "font-sans"
   | "font-display"
   | "font-mono"
@@ -127,7 +127,6 @@ export type TokenVar =
   | "weight-medium"
   | "weight-bold"
   | "weight-heavy"
-  | "weight-mark"
   | "space-3xs"
   | "space-2xs"
   | "space-xs"
@@ -196,8 +195,8 @@ export const colors = {
     "contrast-text": "#eaf2f1",
     "contrast-border": "#839797",
     "contrast-error": "#f8a49d",
-    "mark-fill": "#41d3ce",
-    "mark-edge": "#41d3ce"
+    "mark-piece": "#eadcc5",
+    "mark-socket": "#e0976d"
   },
   "light": {
     "surface-page": "#f1f6f6",
@@ -233,8 +232,8 @@ export const colors = {
     "contrast-text": "#07191d",
     "contrast-border": "#596a6b",
     "contrast-error": "#be3313",
-    "mark-fill": "#41d3ce",
-    "mark-edge": "#006c6e"
+    "mark-piece": "#07191d",
+    "mark-socket": "#804224"
   }
 } as const;
 

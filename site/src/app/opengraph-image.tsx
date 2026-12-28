@@ -1,23 +1,10 @@
-import { CARD, card } from "@/lib/card";
-import { homeMeta } from "@/lib/meta";
-import { translationStudy } from "@/lib/translation";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
 
-export const alt = "tock. Two populations of simulated agents learn different signals for directions. Compare their routes with and without translation.";
+const page = "/";
+const line = "A language that doesn’t say anything.";
+
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
+export const contentType = CARD_TYPE;
 
-export default function Image() {
-  const { worlds, totals } = translationStudy();
-  const rate = (n: number) => (100 * totals[n].hits / totals[n].total).toFixed(1) + "% of routes completed";
-  return card({
-    title: homeMeta.title.replace("tock · ", ""),
-    lede: homeMeta.social,
-    terminal: {
-      caption: `First contact · ${worlds.length} simulated worlds`,
-      lines: [
-        { gutter: "No translation    ", text: rate(0) },
-        { gutter: "Three examples    ", text: rate(3), tone: "slang" },
-      ],
-    },
-  });
-}
+export default () => card({ page, line });

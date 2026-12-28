@@ -4,14 +4,14 @@
   "type": "module",
   "scripts": {
     "tokens": "node scripts/tokens.mjs",
-    "icons": "node scripts/icons.mjs",
+    "icons": "node scripts/mark.mjs && node scripts/run.mjs && node scripts/icons.mjs && npm run brand",
     "brand": "node scripts/brand-kit.mjs --tokens ../brand/brand.tokens.json",
     "brand:check": "node scripts/brand-kit.mjs --tokens ../brand/brand.tokens.json --check",
     "web": "node scripts/web.mjs",
     "sync": "node scripts/sync.mjs && node scripts/web.mjs",
-    "predev": "node scripts/tokens.mjs && npm run sync",
+    "predev": "node scripts/tokens.mjs && npm run icons && npm run sync",
     "dev": "next dev",
-    "prebuild": "node scripts/tokens.mjs && npm run sync",
+    "prebuild": "node scripts/tokens.mjs && npm run icons && npm run sync",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
@@ -35,6 +35,7 @@
     "next": "16.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "sharp": "0.35.6",
     "three": "0.187.0"
   },
   "devDependencies": {

@@ -198,15 +198,20 @@
   letter-spacing: -0.04em;
   color: var(--syntax-slang);
 }
-/* The header's tile, at specimen size. */
+/* The six cuts of the mark's disk, one for each kind of value. */
+.cuts {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(7rem, 100%), 1fr));
+  gap: var(--space-l);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* The header's mark, at specimen size. */
 .tile {
-  place-items: center;
+  display: block;
   width: var(--space-3xl);
-  border-radius: var(--radius-md);
-  background: var(--accent-fill);
-  color: var(--text-on-accent);
-  font: var(--weight-heavy) var(--step-title) / 1 var(--font-mono);
-  letter-spacing: -0.04em;
 }
 
 /* What keeps it honest: a numbered list with hairlines. */

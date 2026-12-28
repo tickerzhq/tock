@@ -158,7 +158,7 @@ test("llms.txt and the design tokens are public", async ({ request }) => {
   const resolver = await (await request.get("/tokens/tock.resolver.json")).json();
   expect(Object.keys(resolver.modifiers)).toEqual(["theme", "contrast"]);
   const base = await (await request.get("/tokens/tokens.json")).json();
-  expect(base.color.mark.fill.$value).toBe("{palette.petrol.brand}");
+  expect(base.color.mark.piece.$value).toBe("{palette.stone.bone}");
 });
 
 test("every page has a Markdown twin, at /md and by Accept: text/markdown", async ({ page, request }) => {
@@ -229,6 +229,11 @@ const local = (url: string) => {
   return u.pathname + u.search;
 };
 const pngSize = (b: Buffer) => [b.readUInt32BE(16), b.readUInt32BE(20)];
+/** Width and height from a JPEG's frame header. */
+const jpegSize = (b: Buffer) => {
+  for (let at = 2; at < b.length; at += 2 + b.readUInt16BE(at + 2)) if (b[at + 1] >= 0xc0 && b[at + 1] <= 0xc2) return [b.readUInt16BE(at + 7), b.readUInt16BE(at + 5)];
+  return [];
+};
 
 test("the icons and the manifest are linked and served", async ({ request }, info) => {
   test.skip(info.project.name !== "desktop", "one run is enough");
@@ -275,8 +280,15 @@ test("every page has its own share card, its own title, and a large-image card f
     images.add(local(image!));
     titles.add(meta("og:title")!);
     const res = await request.get(local(image!));
-    expect(res.headers()["content-type"], path).toBe("image/png");
-    expect(pngSize(await res.body()), path).toEqual([1200, 630]);
+    expect(res.headers()["content-type"], path).toBe("image/jpeg");
+    const jpeg = await res.body();
+    expect(jpegSize(jpeg), path).toEqual([1200, 630]);
+    expect(jpeg.length, `${path}: WhatsApp drops a picture over 300 KB`).toBeLessThan(300_000);
+    expect([meta("og:image:width"), meta("og:image:height")], path).toEqual(["1200", "630"]);
+    const h1 = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1].replace(/<[^>]+>/g, "");
+    // Its first sentence: "Type anything." on /origin asks for something a picture can't do.
+    const [line] = h1.trim().toLowerCase().split(/(?<=[.?]) /);
+    expect(meta("og:image:alt")!.toLowerCase(), `${path}: the card says what the page says`).toContain(line);
   }
   expect(images.size, "no two pages share a card").toBe(pages.length);
   expect(titles.size, "no two pages share an og:title").toBe(pages.length);

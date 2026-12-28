@@ -141,3 +141,9 @@
   /* An object that runs out of its picture fades out of it. */
   :is(.plate, .onward)[data-object="tally"] img, :is(.plate, .onward)[data-object="seal"] img { mask-image: linear-gradient(var(--stone-cut) 72%, transparent 98%); }
 }
+
+/* The mark's upper piece lifts out of its socket under a pointer or the keyboard, then drops back in. */
+.sign { overflow: visible; }
+.sign-piece { transition: translate var(--dur-state) var(--ease-out); }
+:is(a, figure):is(:hover, :focus-visible) .sign-piece { translate: 0 -12%; }
+@media (prefers-reduced-motion: reduce) { .sign-piece { transition: none; } }

@@ -1,15 +1,10 @@
-import content from "@/generated/content.json";
-import { CARD, card, pairLines } from "@/lib/card";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
 
-export const alt = "The tock playground: lines of gm_counter in tock beside the Rust the compiler writes for them.";
+const page = "/play";
+const line = "tock playground";
+
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
+export const contentType = CARD_TYPE;
 
-export default function Image() {
-  return card({
-    path: "/play",
-    title: "the playground.",
-    lede: "write tock, get Anchor Rust. the real compiler, in your browser.",
-    terminal: { caption: "gm_counter: lib.shi → lib.rs", verdict: "wagmi", lines: pairLines(content.phrasebook), size: 22 },
-  });
-}
+export default () => card({ page, line });

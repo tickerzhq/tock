@@ -5,17 +5,18 @@ import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Glyph from "@/components/ui/Glyph";
+import Sign from "@/components/Sign";
 import ThemeToggle from "@/components/ThemeToggle";
 import { PAGES } from "@/lib/pages";
 
 // The menu's code and pictures load the first time it opens.
 const PhoneMenu = dynamic(() => import("./PhoneMenu"), { ssr: false });
 
-/** The fn tile (the favicon's), then the name. */
+/** The mark (the favicon's), then the name. */
 export function Mark() {
   return (
     <span className="flex min-w-0 items-center gap-2.5">
-      <span aria-hidden="true" className="hidden size-6 shrink-0 @min-[16rem]:grid place-items-center rounded-tag border border-[var(--mark-edge)] bg-[var(--mark-fill)] font-mono text-label font-bold tracking-tight text-(--petrol-ground)">fn</span>
+      <Sign className="hidden size-6 @min-[16rem]:block" />
       <span className="truncate font-display text-subhead leading-none">tock</span>
     </span>
   );

@@ -87,6 +87,7 @@ function bindings(paths, values) {
   const signatures = {
     HOME: {
       Hero: { title: text, accent: text, description: text, world: link, primary: link, secondary: link },
+      Run: heading,
       Meet: { title: text },
       Objects: { label: text },
       Symbols: heading,

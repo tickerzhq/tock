@@ -1,7 +1,7 @@
 # tock.tickerz.com: design
 
 The source of truth for how the site looks and why. Change it in the same pull request as the look.
-For the brand (the `fn` mark, the compiler's own output, the voice) see [`brand/README.md`](../brand/README.md).
+For the brand (the mark, the compiler's own output, the voice) see [`brand/README.md`](../brand/README.md).
 
 ## The idea
 
@@ -46,8 +46,7 @@ The menu is the collection itself. The home's ball turns when dragged: sixty pho
 after the page has settled, skipped with data saver, still with reduced motion.
 
 Signals in the demos are `Tablet`s: the eight lights a network sees are eight pits, what it sends is one mark. Bone is the
-first of two peoples and what works; clay is the second and what is sent; black stone is a stranger or a failure. Teal stays
-in the `fn` tile, which is Tickerz's. Red is still an error and a loss.
+first of two peoples and what works; clay is the second and what is sent; black stone is a stranger or a failure. Red is still an error and a loss.
 
 The ground, text tones, spacing and radii are Tickerz's Petrol, read from tickerz.com's tokens. Both themes work: the objects
 have no background of their own, except the horizon, which is always night.
@@ -114,55 +113,68 @@ Scoreboard displays dated measurements from `bench/` and labels comparisons that
 
 ## The mark
 
-The mark is the header's `fn` tile: `fn` in Geist Mono Bold, dark (`text-on-accent`) on a brand-teal tile
-(`accent-fill`) with corners a sixth of its side, before the mono name (`.tile` in `SiteHeader.module.css`).
-Every site in the research leads with a mark the eye can find. Since Nov 22 2026 it is also every icon
-and the corner of every share card (below), so a tab, a home screen and a link preview all show the
-same tile. `brand/README.md` has the rules for using it.
+A disk, cut once into two pieces that fit: a T, and the socket it came out of. `brand/mark.tock` is the logo. It is a
+program in the language of `bench/`, it runs on every build, and what it answers (`src/generated/mark.json`) is what the
+header, every icon, every share card and the pictures in `brand/` draw. `npm test` runs it twice, on the interpreter and
+compiled to a native program where rustc is installed, and fails if the two answers differ.
+
+- **Whole numbers.** The language has no decimals, so every length in the mark is a Fibonacci number: disk 89, socket 55, peg 34,
+  cut 21, the peg's center 13 below the middle. 55 - 34 is the cut, and so is the floor under the socket, 89 - 55 - 13.
+  Neighbors in that series are close to the golden ratio apart. Only the points where the cut meets the rim are rounded.
+- **One cut.** It is 21 wide along its whole length, which is why the pieces fit. A test measures it.
+- **Two colors.** The T is bone and the socket is clay (`mark-piece`, `mark-socket`); on a pale page, ink and deep clay.
+  In one color the space between them reads as a U first, so use two wherever two are possible.
+- **No tile**, except where a platform needs one: then the site's own page color.
+- **Motion.** The T lifts out of its socket and drops back in. Nothing else moves.
+
+The language has six kinds of value, and each has its own cut of the same disk: `null`, `bool`, `number`, `text`, `list`
+and `map`. A piece fits only its own socket. `/built` shows them, and `<Sign cut="list" />` draws one. Use a cut only for
+the kind of value it stands for.
+
+Where it comes from: before writing, people in Mesopotamia kept accounts with small clay tokens, each shape standing for
+one kind of thing, and later sealed them in a clay ball with their shapes pressed on the outside, so anyone could check
+the inside without breaking it (Denise Schmandt-Besserat, sites.utexas.edu/dsb; how far each shape can be read is
+still argued over). The ball on the home page is one of those.
+
+How it was chosen, Dec 28 2026: it came out of five rounds of
+drawings made by programs, compared with 3,480 real marks (simple-icons), then shown unnamed among known ones to AI
+judges, who are not people. In black, the last judge gave it 27 of 40: above Umbraco (25), Zig (23) and Railway (20),
+below Supabase (32), Deno (31), Linear (30) and Svelte (29), and called it well made but close to a transit sign. The nearest real mark is Umbraco's, a U inside a disk. None of this is a trademark search.
 
 ## Icons
 
-One drawing, `scripts/icons.mjs` (`npm run icons`), makes all of them. The letters are Geist Mono's own
-outlines, read out of `src/fonts/static/GeistMono-700.woff` by `scripts/glyphs.mjs`, so the icon never
-depends on a font the reader has; the colors are the tokens. Research (Vercel, Linear, Bun, Gleam) is in
-the pull request that added them.
+Nothing is copied by hand. `npm run icons` draws all of them from the program and the tokens, and it runs before every
+`npm run dev` and `npm run build`. `npm test` fails when a committed file is not what it draws.
 
 | file | size | why |
 |---|---|---|
-| `src/app/icon.svg` | any | the tab. Linear's filled tile: it holds on a dark or a light tab bar. With a light scheme it gets a hairline in the light theme's dark teal, because teal on white has about 1.5:1 of edge |
+| `src/app/icon.svg` | any | the tab: the bare disk, in the colors of the reader's light or dark tab bar |
 | `src/app/favicon.ico` | 16, 32, 48 | for crawlers, feed readers and anything that asks for `/favicon.ico` without reading the page |
 | `src/app/apple-icon.png` | 180 | iOS reads neither SVG nor the manifest. Full bleed: iOS rounds the corners and paints transparent ones black |
-| `public/icons/icon-192.png`, `icon-512.png` | 192, 512 | the manifest (`src/app/manifest.ts`), the tile as the tab shows it |
-| `public/icons/icon-maskable-512.png` | 512 | full bleed, `fn` at 46% of the side, inside the middle 80% that Android's circles and squircles keep |
+| `public/icons/icon-192.png`, `icon-512.png` | 192, 512 | the manifest (`src/app/manifest.ts`) |
+| `public/icons/icon-maskable-512.png` | 512 | full bleed, the mark inside the middle 80% that Android's circles and squircles keep |
 
-At tab size `fn` spans two thirds of the tile so it reads at 16 px; the app icons give it more room.
-Each PNG carries a hash of the drawing it came from (a `tEXt` chunk), and `scripts/icons.test.mjs` fails
-when a drawing changes and its pictures weren't redrawn, without failing when a Next.js update renders
-the same drawing a pixel differently.
+On a tile the mark spans 72% of it, and 88% below 64 px so it reads at 16.
 
 ## Share cards
 
-Every page has its own 1200 x 630 card, drawn at build by `next/og` (Satori and resvg) from one template,
-`src/lib/card.tsx`, the way Linear and Bun template theirs: the mark and wordmark with the version, the
-page's path, where you are (`tour · basics · lesson 2 of 25`), the title in Geist 700, and real compiler
-output in a terminal on the ground. Each route has an `opengraph-image.tsx`; the 25 lessons
-share one with `generateStaticParams`, so every card is a static file.
+A card is the page seen from far away: its carved object, its own headline and the mark. Nothing else. A feed shows a
+card about 350 px wide, so anything smaller than the headline is not read there.
 
-| card | the terminal shows |
-|---|---|
-| `/` | The Friday sentence, Saturday period binding and actual SHI009 diagnostic from the altered `$LAYOFFS` example |
-| `/play`, `/keywords` | lines of `gm_counter` beside the Rust the compiler writes for them (the phrasebook and `keywordPairs`, both checked by `sync.mjs`) |
-| `/tour` | the five chapters and their lesson counts |
-| `/exploits` | `tock check` refusing the biggest exploit, with its name and loss in the caption |
-| `/history` | `tock check` refusing the last exploit in the ledger, with its name and loss in the caption |
-| `/opinions` | `tock check` on a Friday deploy |
-| `/tour/<lesson>` | the line of `lib.rs` the solution writes that the lesson checks for, or the error or warning it is about (`proof` in `content.json`, from `sync.mjs`) |
-| `/built` | `.shi` to `lib.rs` to the wasm, its gzipped size, and the page count |
+- Every page has its own 1200 x 630 card, drawn at build by `src/lib/card.tsx`. Each route has an
+  `opengraph-image.tsx` with two facts: the page, which picks the object (`src/lib/objects.ts`), and the line, which is
+  the page's own h1. The lessons share one route (`tour/[slug]/card`) and each
+  shows a tablet.
+- The line is as large as the ground beside the stone allows. The template draws it, reads the pixels, and steps down
+  until no letter comes within 20 px of the stone. A line that fits at no size fails the build, so a card can't ship
+  with its words on the object. Objects with no edge (the stones, the tray, the horizon) cover the card and fade under
+  the words, as they do on the page.
+- `/p/<code>`, a shared program, shows its name and what the compiler said about it.
+- Cards are JPEG at quality 90, 27 to 131 KB. WhatsApp drops a picture over 300 KB, and a PNG of a photograph is over.
 
-Satori can't read the site's variable WOFF2, so `src/fonts/static/` holds static WOFF instances (400 and
-700) cut from those same files with fontTools. The title steps down with its length (136 px for a short
-one, 80 for a long one) so it never takes more than two lines; a long line of Rust shrinks to fit, down to
-17 px, and is never cut. `pageMeta()` (`src/lib/meta.ts`) gives every page its own `og:title`,
+Satori can't read the site's variable WOFF2, so `src/fonts/static/` holds static WOFF instances cut from those same files
+with fontTools.
+`pageMeta()` (`src/lib/meta.ts`) gives every page its own `og:title`,
 description, canonical address and `twitter:card` `summary_large_image`; before, every page inherited the
 home's.
 
@@ -299,7 +311,7 @@ and link line up with their neighbours.
 Components fit their box, not the viewport: the header and the playground use container queries
 (`container: header`, `container: playground`). The header gives way in order (the section links, then
 the version, then the word ground and the GitHub label, then the GitHub icon, which is in the footer
-too, then the name beside the `fn` tile) so it fits at 320 px. Its breakpoints are in em, so they move
+too, then the name beside the mark) so it fits at 320 px. Its breakpoints are in em, so they move
 with the reader's text size. Long words wrap: the body sets `overflow-wrap: break-word`, so a word longer
 than its line (a lesson name like `golden_parachute`, a move like `deploy_on_friday!`) breaks where it
 must and nowhere else, and a one-column grid is `minmax(0, 1fr)`, never `auto`, so its longest word can't
@@ -329,7 +341,7 @@ lesson), `solution_shown`, `tour_finished`. Both have to be turned on in the Ver
 
 | color | token | means | where |
 |---|---|---|---|
-| teal (Tickerz's brand) | `accent-*` | wagmi: it worked, and go | the one button per page, `fn` in the headline, passes, the slang in the editor, the tour's door |
+| bone | `accent-*` | wagmi: it worked, and go | the one button per page, `fn` in the headline, passes, the slang in the editor, the tour's door |
 | red (Tickerz's down) | `state-error` | ngmi: it didn't | errors, banned moves, `rug!()` in the lede, the opinions door |
 | amber | `state-warning` | a warning | warnings, the first strike of the escalation |
 | amber to red | `color-mix` of the two | it's getting worse | the escalation on the home, one step per failure |

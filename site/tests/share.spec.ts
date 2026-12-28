@@ -22,7 +22,7 @@ test("a shared program opens in the playground and unfurls with its own card", a
   const og = await shared.locator('meta[property="og:image"]').first().getAttribute("content");
   const res = await request.get(new URL(og!).pathname + new URL(og!).search);
   expect(res.status()).toBe(200);
-  expect(res.headers()["content-type"]).toBe("image/png");
+  expect(res.headers()["content-type"]).toBe("image/jpeg");
   expect(res.headers()["cache-control"]).toContain("s-maxage=31536000");
 
   expect((await request.get("/p/not-a-real-program")).status()).toBe(404);

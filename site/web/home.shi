@@ -11,6 +11,10 @@ deadass HOME: Page = Page::new(
             Link::new("/live", "Watch live"),
             Link::new("/#recount", "See it in Tickerz"),
         ),
+        Block::Run(
+            "Change the logo.",
+            "An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here.",
+        ),
         Block::Meet("Same signals. Different meanings."),
         Block::Objects("The collection"),
         Block::Findings(

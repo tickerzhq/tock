@@ -1,85 +1,74 @@
-// Draws the header's mark, `fn` in Geist Mono Bold on a brand-teal tile (DESIGN.md, "The mark"), where it is
-// more than the mark alone. The letters are Geist Mono's own outlines (scripts/glyphs.mjs reads them out of
-// the font), and every color is a token (src/lib/tokens.ts), so nothing depends on fonts the reader has.
+// Draws tock's mark everywhere an icon is a file. The shape is what brand/mark.tock answers (scripts/mark.mjs runs it)
+// and every color is a token (src/lib/tokens.ts), so changing either one changes every icon: `npm run icons` runs
+// before each build. DESIGN.md, "The mark", says what it is.
 //
-//   src/app/icon.svg                     the tab icon; its edge follows the reader's light or dark tab bar
-//   ../editors/vscode/icon.png           the VS Code extension's icon, the tile with rounded corners
-//   drawing()                            the tile in brand/make.mjs's pictures
+//   src/app/icon.svg                     the tab icon: no tile, its colors follow the reader's light or dark tab bar
+//   ../editors/vscode/icon.png           the VS Code extension's icon, a tile with rounded corners
+//   ../brand/mark.svg, brand.tokens.json the brand kit's sources; `npm run brand` then draws favicon.ico,
+//                                        apple-icon.png, the manifest's icons and public/brand/kit
+//   drawing()                            the mark in brand/make.mjs's pictures
 //
-// favicon.ico, apple-icon.png and the manifest's icons come from the brand kit (scripts/brand-kit.mjs,
-// `npm run brand`), which copies this tile's fn exactly (brand/mark.svg).
-//
-// `npm run icons` writes them. Each PNG carries a hash of the drawing it was made from, so
-// scripts/icons.test.mjs fails when a drawing changes and its pictures weren't redrawn, without failing
-// when a Next.js update renders the same drawing a pixel differently.
+// Each PNG carries a hash of the drawing it was made from, so scripts/icons.test.mjs fails when a drawing changes and
+// its pictures weren't redrawn.
 
 import { createHash } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
-import { font } from "./glyphs.mjs";
+import { Resvg } from "@resvg/resvg-js";
+import { draw } from "./mark.mjs";
 import { build, site } from "./tokens.mjs";
 
 const { colors } = build();
-const shape = font(join(site, "src/fonts/static/GeistMono-700.woff"));
 
-/** The mark's two colors and its edge on a light tab bar, from the tokens. */
-export const INK = {
-  tile: colors.dark["mark-fill"],
-  fn: colors.dark["text-on-accent"],
-  edge: colors.light["mark-edge"],
-};
+const { side, cuts } = draw();
+
+/** The mark's colors on the site's dark page, where the tile is, and on a pale one. */
+const ink = (t) => ({ piece: t["mark-piece"], socket: t["mark-socket"] });
+export const INK = { ground: colors.dark["surface-page"], dark: ink(colors.dark), light: ink(colors.light) };
 
 const VIEW = 512;
-const n = (v) => String(Number(v.toFixed(2)));
+const n = (v) => String(Number(v.toFixed(3)));
+const svg = (body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW} ${VIEW}">${body}</svg>\n`;
 
-/**
- * `fn` as one path, `width` of the box wide, centered on its ink (not its advance), so it sits in the
- * middle of the tile the way the eye measures it. Tracking is the header's -0.04 em.
- */
-function fn(width) {
-  const probe = shape("fn", 100, -0.04).box;
-  const size = (100 * width * VIEW) / (probe.x1 - probe.x0);
-  const { d, box } = shape("fn", size, -0.04);
-  const dx = (VIEW - (box.x1 - box.x0)) / 2 - box.x0;
-  const dy = (VIEW - (box.y1 - box.y0)) / 2 - box.y0;
-  return `<path transform="translate(${n(dx)} ${n(dy)})" d="${d}"/>`;
+/** The mark's two pieces, `share` of the view wide and in the middle of it. */
+function pieces(share, fill) {
+  const scale = (VIEW * share) / side, at = n((VIEW * (1 - share)) / 2);
+  return `<g transform="translate(${at} ${at}) scale(${Number(scale.toFixed(6))})"><path ${fill("piece")} d="${cuts.mark.piece}"/><path ${fill("socket")} d="${cuts.mark.socket}"/></g>`;
 }
 
 /**
- * The drawing. `radius` is the tile's corner as a share of its side (the header's 4 px on 24 px is 1/6;
- * 0 is a full-bleed square for platforms that round it themselves). `width` is how much of the tile
- * `fn` spans. `adaptive` adds the edge a teal tile needs on a light tab bar, behind a media query.
+ * The mark alone, or on a tile when `tile` gives the tile's corner as a share of its side (0 is a full-bleed square for
+ * platforms that round it themselves). `share` is how much of the view the mark spans.
  */
-export function drawing({ radius, width, adaptive = false }) {
-  const rx = radius ? ` rx="${n(VIEW * radius)}"` : "";
-  const parts = [`<rect width="${VIEW}" height="${VIEW}"${rx} fill="${INK.tile}"/>`, `<g fill="${INK.fn}">${fn(width)}</g>`];
-  if (adaptive) {
-    // On a light tab bar a teal tile has little edge (about 1.5:1 against white), so there it gets a
-    // hairline in the light theme's dark teal. On a dark tab bar the teal is the edge.
-    const w = EDGE;
-    parts.unshift(`<style>.edge{stroke:${INK.edge}}@media (prefers-color-scheme:dark){.edge{stroke:none}}</style>`);
-    parts.push(`<rect class="edge" x="${w / 2}" y="${w / 2}" width="${VIEW - w}" height="${VIEW - w}" rx="${n(VIEW * radius - w / 2)}" fill="none" stroke-width="${w}"/>`);
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW} ${VIEW}">${parts.join("")}</svg>\n`;
+export function drawing({ share = 1, tile, on = INK.dark }) {
+  const ground = tile === undefined ? "" : `<rect width="${VIEW}" height="${VIEW}"${tile ? ` rx="${n(VIEW * tile)}"` : ""} fill="${INK.ground}"/>`;
+  return svg(ground + pieces(share, (role) => `fill="${on[role]}"`));
 }
 
-/** The light-scheme edge, in drawing units: 1 px at 32 px. */
-const EDGE = 16;
+/** The tab icon: the bare disk as large as the tab allows, in the colors of the reader's tab bar. */
+const rule = ({ piece, socket }) => `.piece{fill:${piece}}.socket{fill:${socket}}`;
+export const tab = () => svg(`<style>${rule(INK.light)}@media (prefers-color-scheme:dark){${rule(INK.dark)}}</style>${pieces(1, (role) => `class="${role}"`)}`);
 
-/** The tile as the header shows it. At tab size fn fills two thirds of it so it reads at 16 px (the brand
- * kit's small.markSize); as an app icon it gets more room, as app icons do. */
-const TAB = { radius: 1 / 6, width: 0.66 };
-const APP = { radius: 1 / 6, width: 0.58 };
-
-/** Every icon: its repo path, the drawing it comes from, and the pixel sizes it holds (none for the SVG). */
+/** Every icon: its repo path, the drawing it comes from, and its pixel size (none for the SVG). */
 export const ICONS = [
-  { path: "src/app/icon.svg", svg: drawing({ ...TAB, adaptive: true }) },
+  { path: "src/app/icon.svg", svg: tab() },
   // The VS Code extension's icon, in the marketplace and the extensions list (editors/vscode/package.json).
-  { path: "../editors/vscode/icon.png", svg: drawing(APP), sizes: [256] },
+  { path: "../editors/vscode/icon.png", svg: drawing({ tile: 1 / 6, share: 0.72 }), size: 256 },
 ];
+
+/** The brand kit's two sources, as they should be today. */
+const TOKENS = "../brand/brand.tokens.json";
+export function kitSources() {
+  const kit = JSON.parse(readFileSync(join(site, TOKENS), "utf8"));
+  for (const [name, node] of Object.entries(kit.color)) {
+    if (name.startsWith("$")) continue;
+    const hex = colors.dark[name];
+    node.$value = { colorSpace: "srgb", components: [1, 3, 5].map((i) => Number((parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(4))), hex };
+  }
+  return { "../brand/mark.svg": svg(pieces(1, (role) => `fill="role:${role}"`)), [TOKENS]: `${JSON.stringify(kit, null, 2)}\n` };
+}
 
 /** What a picture is drawn from: the drawing and its size. A PNG carries this in a tEXt chunk. */
 export const sourceHash = (svg, size) => createHash("sha256").update(`${size}\n${svg}`).digest("hex").slice(0, 16);
@@ -97,49 +86,18 @@ function stamp(png, key, value) {
   return Buffer.concat([png.subarray(0, ihdrEnd), chunk, png.subarray(ihdrEnd)]);
 }
 
-/** Renders a drawing to a PNG with the same renderer as the share cards (next/og: Satori and resvg). */
-async function raster(svg, size) {
-  const require = createRequire(import.meta.url);
-  const { ImageResponse } = require("next/og");
-  const React = require("react");
-  const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
-  const el = React.createElement("div", { style: { display: "flex", width: "100%", height: "100%" } }, React.createElement("img", { src, width: size, height: size }));
-  const png = Buffer.from(await new ImageResponse(el, { width: size, height: size }).arrayBuffer());
-  return stamp(png, HASH_KEY, sourceHash(svg, size));
-}
-
-/** An .ico holding PNG entries, the way every browser since 2009 reads them. */
-function ico(pngs) {
-  const head = Buffer.alloc(6 + 16 * pngs.length);
-  head.writeUInt16LE(1, 2);
-  head.writeUInt16LE(pngs.length, 4);
-  let at = head.length;
-  pngs.forEach(({ size, png }, i) => {
-    const e = 6 + 16 * i;
-    head.writeUInt8(size % 256, e);
-    head.writeUInt8(size % 256, e + 1);
-    head.writeUInt16LE(1, e + 4);
-    head.writeUInt16LE(32, e + 6);
-    head.writeUInt32LE(png.length, e + 8);
-    head.writeUInt32LE(at, e + 12);
-    at += png.length;
-  });
-  return Buffer.concat([head, ...pngs.map((p) => p.png)]);
-}
-
-/** The bytes of one icon. */
-export async function render(icon) {
-  if (!icon.sizes) return Buffer.from(icon.svg);
-  const pngs = await Promise.all(icon.sizes.map(async (size) => ({ size, png: await raster(icon.svg, size) })));
-  return icon.path.endsWith(".ico") ? ico(pngs) : pngs[0].png;
+/** The bytes of one icon, drawn by the brand kit's renderer. */
+export function render({ svg, size }) {
+  if (!size) return Buffer.from(svg);
+  return stamp(Buffer.from(new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng()), HASH_KEY, sourceHash(svg, size));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const icon of ICONS) {
-    const file = join(site, icon.path);
+  const files = [...ICONS.map((icon) => [icon.path, render(icon)]), ...Object.entries(kitSources())];
+  for (const [path, bytes] of files) {
+    const file = join(site, path);
     mkdirSync(dirname(file), { recursive: true });
-    const bytes = await render(icon);
     writeFileSync(file, bytes);
-    console.log(`icons: ${icon.path}${icon.sizes ? ` (${icon.sizes.join(", ")} px)` : ""}, ${(bytes.length / 1024).toFixed(1)} KB`);
+    console.log(`icons: ${path}, ${(bytes.length / 1024).toFixed(1)} KB`);
   }
 }

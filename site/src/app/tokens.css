@@ -122,7 +122,6 @@
   --weight-medium: 500;
   --weight-bold: 600;
   --weight-heavy: 450;
-  --weight-mark: 700;
 
   /* space */
   --space-3xs: 0.25rem;
@@ -196,8 +195,8 @@
   --contrast-text: var(--petrol-text);
   --contrast-border: var(--petrol-mute);
   --contrast-error: var(--red-200);
-  --mark-fill: var(--petrol-brand);
-  --mark-edge: var(--petrol-brand);
+  --mark-piece: var(--stone-bone);
+  --mark-socket: var(--stone-clay);
 }
 
 :root[data-theme="light"] {
@@ -235,7 +234,8 @@
     --contrast-text: light-dark(var(--paper-text), var(--petrol-text));
     --contrast-border: light-dark(var(--paper-mute), var(--petrol-mute));
     --contrast-error: light-dark(var(--paper-down), var(--red-200));
-    --mark-edge: light-dark(var(--paper-brand), var(--petrol-brand));
+    --mark-piece: light-dark(var(--paper-text), var(--stone-bone));
+    --mark-socket: light-dark(var(--stone-clay-deep), var(--stone-clay));
   }
 }
 

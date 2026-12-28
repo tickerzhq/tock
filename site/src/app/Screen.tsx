@@ -16,6 +16,7 @@ import RuleDiagram from "@/components/RuleDiagrams";
 import TickerzRecount from "@/components/TickerzRecount";
 import { Carving, Drawer, Plate, Scene } from "@/components/Plate";
 import Reveal from "@/components/Reveal";
+import Runner from "@/components/Runner";
 import Turn from "@/components/Turn";
 import { thing, THINGS } from "@/lib/objects";
 import content from "@/generated/content.json";
@@ -151,6 +152,15 @@ export function Objects({ label }: { label: string }) {
     <nav aria-label={label} className="wall mt-20 md:mt-40">
       {THINGS.slice(1, 9).map((t) => <Link key={t.href} href={t.href}><Carving of={t} small /><span>{t.name}</span></Link>)}
     </nav>
+  );
+}
+
+export function Run({ title, description }: { title: string; description: string }) {
+  return (
+    <Scene id="run" title={title}>
+      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <Runner />
+    </Scene>
   );
 }
 

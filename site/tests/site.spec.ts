@@ -224,8 +224,8 @@ test("the exploit and opinion pages show the compiler’s own output", async ({ 
 test("the home stays short: the docs live on their own pages", async ({ page }) => {
   await page.goto("/");
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);
-  // Objects first, everything else closed (Dec 25 2026): under five windows.
-  expect(tall).toBeLessThanOrEqual(5.2 * page.viewportSize()!.height);
+  // Objects first, everything else closed (Dec 25 2026). A program to run joined them (Dec 28 2026).
+  expect(tall).toBeLessThanOrEqual(5.4 * page.viewportSize()!.height);
   await page.goto("about:blank");
   await page.goto("/#history");
   await page.getByRole("link", { name: "Open history" }).click();
