@@ -1,4 +1,4 @@
-// typeshi's site-local web target. Only the typed constructors below can become React
+// tock's site-local web target. Only the typed constructors below can become React
 // elements. Read the Rust emitted by the real compiler, never evaluate source strings.
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -15,7 +15,7 @@ export const sources = () => Object.fromEntries(
 );
 
 function check(condition, message) {
-  if (!condition) throw new Error("typeshi web: " + message);
+  if (!condition) throw new Error("tock web: " + message);
 }
 
 function ctor(node, name, arity) {
@@ -43,7 +43,7 @@ function bindings(paths, values) {
   function href(value) {
     const url = text(value);
     const path = url.split("#")[0];
-    check(!/[\s\\]/.test(url) && (paths.has(path) || ["/llms.txt", "/tokens/typeshi.resolver.json", "/lab/join.json"].includes(path)
+    check(!/[\s\\]/.test(url) && (paths.has(path) || ["/llms.txt", "/tokens/tock.resolver.json", "/lab/join.json"].includes(path)
       || /^https:\/\/(github\.com|tickerz\.com|labs\.tickerz\.com)(\/|$)/.test(url)), "unknown link " + url);
     return url;
   }
@@ -87,6 +87,8 @@ function bindings(paths, values) {
   const signatures = {
     HOME: {
       Hero: { title: text, accent: text, description: text, world: link, primary: link, secondary: link },
+      Meet: { title: text },
+      Objects: { label: text },
       Symbols: heading,
       Findings: { ...heading, later: text, takeaway: text, explore: link, guest: link },
       Language: { ...heading, install: text, source: link, trial: link, lab: link },
@@ -97,6 +99,7 @@ function bindings(paths, values) {
     HISTORY: { Intro: heading, Compiler: more, Cases: more, Checks: section, Tour: section },
     LAB: { Agents: { ...heading, joinLink: link }, Signals: { ...heading, prompt: text, source: link, results: link } },
     GENESIS: { Invention: { ...heading, contact: link }, Participate: heading },
+    ORIGIN: { Say: { title: text, prompt: text, partner: text, stranger: text, again: text }, Learn: { title: text }, Taught: { ...heading, label: text, source: link, next: link } },
     WORLD: { World: { ...heading, source: link }, Evidence: { ...heading, runs: link } },
     LIVE: { Learning: { ...heading, source: link } },
     LEAN: { Heading: { ...heading, linkText: text, href }, Proof: {} },
@@ -105,7 +108,7 @@ function bindings(paths, values) {
     LESSON: { Lesson: {} },
     SHARED: { Shared: {} },
     BUILT: { Source: {}, Flow: {}, Stack: {}, Design: {}, Checks: {}, Open: {} },
-    EXPLOITS: { Ledger: {}, Cases: {}, Limits: {} },
+    EXPLOITS: { Ledger: {}, Limits: {} },
     OPINIONS: { Banned: {}, Says: {}, Diagnostics: {}, Confessions: {} },
     KEYWORDS: { Words: {}, How: {} },
     ROADMAP: { Vision: {}, Horizons: {} },

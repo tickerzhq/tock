@@ -37,7 +37,7 @@ export default function ContactDemo({ worlds }: Pick<Study, "worlds">) {
   const path = received.map(s => world.read[s]);
   const match = path[0] === 3 && path[1] === 0;
   return (
-    <div id="contact" className="home-half overflow-hidden rounded-card border border-line-strong bg-terminal [overflow-wrap:anywhere] md:row-span-2 md:grid md:grid-rows-subgrid md:self-stretch">
+    <div id="contact" className="stage [overflow-wrap:anywhere]">
       <div className="@container self-center">
         <div className="flex flex-wrap items-center justify-between gap-x-1 border-b border-line py-1 pl-4 @[26rem]:pr-3 @[26rem]:pl-6">
           <Link href={`/world?seed=${world.seed}&g=120`} className="inline-flex min-h-11 items-center gap-1 text-small font-medium no-underline hover:text-brand-text">First contact <span className="hidden @[20rem]:flex"><Glyph name="out" /></span></Link>
@@ -84,7 +84,7 @@ export default function ContactDemo({ worlds }: Pick<Study, "worlds">) {
 const action = "inline-flex min-h-11 items-center gap-1 text-small no-underline hover:underline";
 type LinkData = { href:string; label:string };
 
-export function Results({ study, title, description, later, takeaway, explore, guest }: {
+export function Results({ study, description, later, takeaway, explore, guest }: {
   study: Omit<Study,"worlds"> & { count: number };
   title:string; description:string; later:string; takeaway:string;
   explore:LinkData; guest:LinkData;
@@ -95,11 +95,11 @@ export function Results({ study, title, description, later, takeaway, explore, g
   const {generation, apart, mixed} = inheritance.summary[step];
   const elapsed = (generation - inheritance.summary[0].generation).toLocaleString("en-US");
   return (
-    <section id="findings" aria-labelledby="findings-h" data-sec="" className="frame pt-8 md:pt-12">
-      <div className="home-row">
+    <div>
+      <div className="grid-page items-start gap-y-6">
         <div className="home-copy">
-          <h2 id="findings-h" className="m-0 text-section font-normal leading-tight tracking-tight">{future ? later : title}</h2>
-          <p className="mt-3 mb-2 max-w-[43ch] text-lede text-ink-2">{future ? takeaway : description}</p>
+          {future ? <h3 className="m-0 mb-3 text-section">{later}</h3> : null}
+          <p className="mt-0 mb-2 max-w-[43ch] text-lede text-ink-2">{future ? takeaway : description}</p>
           <div className="flex flex-wrap gap-x-5">
             <button type="button" aria-controls="scores" aria-expanded={future} onClick={() => setFuture(!future)}
               className={`${action} cursor-pointer border-none bg-transparent p-0 font-medium text-brand-text`}>
@@ -125,7 +125,7 @@ export function Results({ study, title, description, later, takeaway, explore, g
               </table>
               <input type="range" min={0} max={inheritance.summary.length-1} value={step} onChange={e=>setStep(+e.target.value)}
                 aria-label="Generations since translation" aria-valuetext={elapsed+" generations"} className="m-0 block h-11 w-full cursor-pointer accent-brand" />
-              <p className="m-0 text-small text-ink-2">Drag to compare nine snapshots. Each new translator gets the same three directions in the current signals. <a href="/lab/inheritance.json">Raw counts</a> · <a href="https://github.com/tickerzhq/typeshi/blob/main/site/scripts/inheritance.mjs">Replay code</a></p>
+              <p className="m-0 text-small text-ink-2">Drag to compare nine snapshots. Each new translator gets the same three directions in the current signals. <a href="/lab/inheritance.json">Raw counts</a> · <a href="https://github.com/tickerzhq/tock/blob/main/site/scripts/inheritance.mjs">Replay code</a></p>
             </>
           ) : (
             <>
@@ -140,12 +140,12 @@ export function Results({ study, title, description, later, takeaway, explore, g
                 <p>Two groups of 80 simulated agents evolved apart for 120 generations. We matched their most common signals for north, east and south, in that order. We kept west hidden.</p>
                 <p>Each route starts west, then takes one other direction. Both steps must work for the same pair. The picture shows the first pair. The chart counts all {totals[0].total.toLocaleString("en-US")} routes in both directions.</p>
                 <p>Three examples helped in {improved} worlds, tied in {count-improved-worse} and hurt in {worse}. The translator tries all 24 ways to pair four signals and picks the first best fit. This tests a small, fixed vocabulary.</p>
-                <p><Link href={explore.href}>{explore.label}</Link> · <a href="/api/contact/results">All results (JSON)</a> · <a href="/api/contact">Try your own translator</a> · <a href="https://github.com/tickerzhq/typeshi/blob/main/site/src/lib/translation.ts">Source</a></p>
+                <p><Link href={explore.href}>{explore.label}</Link> · <a href="/api/contact/results">All results (JSON)</a> · <a href="/api/contact">Try your own translator</a> · <a href="https://github.com/tickerzhq/tock/blob/main/site/src/lib/translation.ts">Source</a></p>
               </details>
             </>
           )}
         </div>
       </div>
-    </section>
+    </div>
   );
 }

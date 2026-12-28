@@ -2,32 +2,32 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import type { Metadata, Viewport } from "next";
 import SiteHeader from "@/components/SiteHeader";
-import content from "@/generated/content.json";
 import { headScript } from "@/lib/head";
 import { homeMeta } from "@/lib/meta";
 import { siteUrl } from "@/lib/site";
 import { colors } from "@/lib/tokens";
-import { mono, sans } from "./fonts";
+import { display, mono, sans } from "./fonts";
 import "./tw.css";
 import "./tokens.css";
 import "./globals.css";
+import "./objects.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
-  title: { default: homeMeta.title, template: "%s · typeshi" },
+  title: { default: homeMeta.title, template: "%s · tock" },
   description: homeMeta.description,
-  applicationName: "typeshi",
+  applicationName: "tock",
   alternates: { canonical: "/", types: homeMeta.alternates },
-  openGraph: { title: homeMeta.title, description: homeMeta.social, url: "/", siteName: "typeshi", type: "website" },
+  openGraph: { title: homeMeta.title, description: homeMeta.social, url: "/", siteName: "tock", type: "website" },
   twitter: { card: "summary_large_image", title: homeMeta.title, description: homeMeta.social },
-  appleWebApp: { title: "typeshi" },
+  appleWebApp: { title: "tock" },
 };
 
 export const viewport: Viewport = { themeColor: colors.dark["surface-page"], colorScheme: "dark light" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${sans.variable} ${mono.variable} ${display.variable}`} suppressHydrationWarning>
       <head>
         <link rel="api-catalog" type="application/linkset+json" href="/.well-known/api-catalog" />
         <link rel="service-desc" type="application/json" href="/openapi.json" />
@@ -37,7 +37,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a className="skip" href="#main">
           skip to content
         </a>
-        <SiteHeader version={content.version} />
+        <SiteHeader />
         <main id="main">{children}</main>
         {process.env.VERCEL ? (
           <>

@@ -27,9 +27,9 @@ const shape = font(join(site, "src/fonts/static/GeistMono-700.woff"));
 
 /** The mark's two colors and its edge on a light tab bar, from the tokens. */
 export const INK = {
-  tile: colors.dark["accent-fill"],
+  tile: colors.dark["mark-fill"],
   fn: colors.dark["text-on-accent"],
-  edge: colors.light["accent-text"],
+  edge: colors.light["mark-edge"],
 };
 
 const VIEW = 512;
@@ -83,7 +83,7 @@ export const ICONS = [
 
 /** What a picture is drawn from: the drawing and its size. A PNG carries this in a tEXt chunk. */
 export const sourceHash = (svg, size) => createHash("sha256").update(`${size}\n${svg}`).digest("hex").slice(0, 16);
-export const HASH_KEY = "typeshi:drawing";
+export const HASH_KEY = "tock:drawing";
 
 /** Adds a tEXt chunk right after IHDR. */
 function stamp(png, key, value) {

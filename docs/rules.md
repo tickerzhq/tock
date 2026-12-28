@@ -1,16 +1,17 @@
 # Counting rules: `no_cap`
 
-no cap: the number, no lies. A `no_cap` block is one counting rule, written once. typeshi
+no cap: the number, no lies. A `no_cap` block is one counting rule, written once. tock
 compiles it to every place the rule has to be the same:
 
 | target | command | what it is |
 |---|---|---|
-| the hash | `typeshi rule r.shi --emit hash` | sha256 of the canonical JSON: what a Solana feed holds and a signed report names, itself or inside its own rule |
-| the rule as data | `typeshi rule r.shi --emit json` | `tickerz-rule/1` canonical JSON, byte for byte what tickerz.com serves |
-| the rule in words | `typeshi rule r.shi` | plain English for an auditor or a venue's rulebook, every sentence generated from what the counter does |
-| the counter | `typeshi rule r.shi --emit ts` | a TypeScript module with no imports: the site reads with it, the public recount runs it |
-| the recount | `typeshi count r.shi source.csv` | the compiler runs the rule itself: a second counter, written apart from the TypeScript one. The source is the CSV or JSON file the rule reads |
-| the contract | `typeshi rule r.shi --emit anchor` | an Anchor 1.2 program that settles a market on the feed, only on a final print, only while the feed's rule hash is this one |
+| the hash | `tock rule r.shi --emit hash` | sha256 of the canonical JSON: what a Solana feed holds and a signed report names, itself or inside its own rule |
+| the rule as data | `tock rule r.shi --emit json` | `tickerz-rule/1` canonical JSON, byte for byte what tickerz.com serves |
+| the rule in words | `tock rule r.shi` | plain English for an auditor or a venue's rulebook, every sentence generated from what the counter does |
+| the counter | `tock rule r.shi --emit ts` | a TypeScript module with no imports: the site reads with it, the public recount runs it |
+| the check in Blood | `tock rule r.shi --emit blood` (and `--emit blood-package`) | a Blood program, a third counter written apart from the other two, with seeded property tests of the Lean theorems. Blood is pre-alpha: [The Blood counter](#the-blood-counter) |
+| the recount | `tock count r.shi source.csv` | the compiler runs the rule itself: a second counter, written apart from the TypeScript one. The source is the CSV or JSON file the rule reads |
+| the contract | `tock rule r.shi --emit anchor` | an Anchor 1.2 program that settles a market on the feed, only on a final print, only while the feed's rule hash is this one |
 
 So the rule, the code, the recount and the contract cannot drift apart: they are one file. And
 where the author's own sentence states a fact the code also decides, [SHI009](checks/SHI009.md)
@@ -47,8 +48,8 @@ levels and round halfway values away from zero. Compare the result to the news
 release before relying on a rounded change.
 
 ```sh
-typeshi rule rules/jobs.shi --emit hash
-typeshi count rules/jobs.shi tests/fixtures/rules/bls-2026-12-13.json --since 2026-01-01 --today 2026-12-13 --json
+tock rule rules/jobs.shi --emit hash
+tock count rules/jobs.shi tests/fixtures/rules/bls-2026-12-13.json --since 2026-01-01 --today 2026-12-13 --json
 ```
 
 The input is a [Bureau of Labor Statistics public API](https://www.bls.gov/developers/) response.
@@ -68,7 +69,7 @@ A publisher revises its past, so one month has several numbers. `vintage` says w
 | `vintage latest;` | from the newest copy there is | never, so [SHI010](checks/SHI010.md) refuses it in a rule a market settles on |
 
 A rule that applies from 2026-12-23 or later and has a `settle on` line must name one of the first two.
-Earlier rules keep their text and their hash, and `typeshi rule` prints a note for them. A new rule with
+Earlier rules keep their text and their hash, and `tock rule` prints a note for them. A new rule with
 neither line compiles with a note, and says that no market may settle on it.
 
 The sentence after `counts` has to name the same version, or SHI009 refuses the rule. `first_published` needs
@@ -82,10 +83,10 @@ without the line compiles to the same bytes as before.
 read on 2026-10-05 and 2026-12-13: were more than 25,000 jobs added in September 2026?
 
 ```sh
-$ typeshi count examples/vintage/jobs_first.shi examples/vintage/releases --today 2026-12-23
+$ tock count examples/vintage/jobs_first.shi examples/vintage/releases --today 2026-12-23
 2026-09-01 29000 recorded 2026-10-05
 2026-11-01 -6000 recorded 2026-12-13
-$ typeshi count examples/vintage/jobs_as_of.shi examples/vintage/releases --since 2026-09-01 --today 2026-12-23
+$ tock count examples/vintage/jobs_as_of.shi examples/vintage/releases --since 2026-09-01 --today 2026-12-23
 2026-09-01 3000 recorded 2026-12-13
 2026-10-01 144000 recorded 2026-12-13
 2026-11-01 -6000 recorded 2026-12-13
@@ -97,7 +98,7 @@ from October's own release. It does not pass the revised 144,000 off as the firs
 
 How the counters enforce it:
 
-- They take dated copies of the source, not one file. `typeshi count` reads a folder whose file names start
+- They take dated copies of the source, not one file. `tock count` reads a folder whose file names start
   with the day each copy was recorded (`2026-10-05.json`). The TypeScript `count` takes
   `[{ recorded, text }]`. Its one-file reader is not exported. Two copies with one day, a day that does
   not exist, or a `today` that is a time and not a day, are refused.
@@ -142,7 +143,7 @@ uses `decimals 0`, and sets `still_filling 0`. The input may contain up to 512 v
 Use a bounded publisher export for a larger series.
 
 ```bash
-typeshi count rule.shi data.csv --since 2026-12-01 --today 2026-12-10 --emit lean > Replay.lean
+tock count rule.shi data.csv --since 2026-12-01 --today 2026-12-10 --emit lean > Replay.lean
 lean Replay.lean
 ```
 
@@ -182,7 +183,7 @@ unemp, cpi, corecpi and layoffs.
 
 ```bash
 curl -s 'https://tickerz.com/api/typeshi/replays/jobs?as=lean' > jobs.lean
-typeshi verify jobs.lean   # the sha256, then the signature, pinned to the Tickerz key c215a5f1...
+tock verify jobs.lean   # the sha256, then the signature, pinned to the Tickerz key c215a5f1...
 lean jobs.lean             # the readings themselves
 ```
 
@@ -248,7 +249,7 @@ Every statement ends with `;` or a `{ ... }` block. Each is said once. All are r
 | `read csv "url" { one_row_per "label" = col; period ... = col; value "label" = col; }` | the file and its columns, found by header name, any case, never by position | `query` |
 | `read json "url" { rows at "a.b"; one_row_per "label" = field; period ... = field; value "label" = field; }` | a JSON document: the array of row objects at `a.b` (leave `rows at` out when the document is the array), fields found by exact name. A name with a dash or a capital is written as a string | `query` |
 | `row_limit N;` inside `read` | optionally refuse a source response that reaches the publisher's row limit | `query.row_limit` when declared |
-| `period week ending <day> = col;` / `period day = col;` / `period month = col;` | the period column and cadence. A week is keyed by the day it ends on; a row keyed by any other day is not a week | `cadence`, `query.rows` |
+| `period week ending <day> = col;` / `period day = col;` / `period month = col;` | the period column and cadence. A week is keyed by the day it ends on; a month by its first day. A row keyed by any other day [refuses the file](#rows-on-another-day) | `cadence`, `query.rows` |
 | `sum over N "group";` | the number is the sum of the value over N members | `aggregation`, `precision` |
 | `count rows;` | instead of `sum over`: the number is how many rows a period has. Each row counts once, a row listed twice counts twice, and the read names only the `period` (no `one_row_per`, no `value`). Needs `decimals 0;` | `aggregation`, `precision` |
 | `not seasonally_adjusted;` / `seasonally_adjusted;` | whether the figure is adjusted | `precision` |
@@ -260,7 +261,7 @@ Every statement ends with `;` or a `{ ... }` block. Each is said once. All are r
 
 ## What the counter does
 
-The TypeScript counter and `typeshi count` do the same thing, and CI runs both on the same file:
+The TypeScript counter and `tock count` do the same thing, and CI runs both on the same file:
 
 When the read declares a `row_limit`, a response at or above it returns `source_row_limit_reached`.
 Both counters check the selected JSON array length or the nonempty CSV rows after the header before
@@ -268,7 +269,7 @@ filtering by date, checking fields or combining members. This catches a response
 
 1. Find the three columns by header name. A file without them is refused, never read as zero.
 2. Read each row: the period (the first 10 characters, a real `YYYY-MM-DD` day: `2025-02-29` is
-   skipped, never rolled over to March 1; a monthly rule reads only rows keyed on the 1st), the member (upper-cased) and the value. A value that is
+   skipped, never rolled over to March 1; a monthly rule reads only rows keyed on the 1st, and a weekly one only rows keyed on the day the week ends. A row keyed on another day [refuses the file](#rows-on-another-day)), the member (upper-cased) and the value. A value that is
    not a plain decimal number (`2048`, `-4.5`, `1e3`) is skipped.
 3. One figure per member per period. The same member twice with the same figure counts once;
    with two different figures, the period is unreadable and is not counted.
@@ -310,6 +311,17 @@ close with `open until the day is over;`. A period counts once it is over, a row
 field is not a row of this rule, and a row listed twice counts twice, because the rows are the events. Both
 counters agree on this, on CSV and on JSON, and a test runs them on the same files.
 
+## Rows on another day
+
+A rule by week or by month needs a file whose rows are already keyed by the period: a week by the day it ends on, a
+month by its first day. A file of daily dates is not that file. The counters never move a row into its month, and
+leaving it out would print a small wrong number, so a row they would count on any other day refuses the whole file with
+`source_row_on_another_day`. This holds for `count rows` and for `sum over`.
+
+Rows before `since`, rows with no real day, rows with no member and rows whose figure is not a plain number are not rows
+of the rule and refuse nothing. For a file of daily dates, write `period day = col;`, and for a count of rows
+`over 7 days` gives a trailing week. A BLS series names its months itself and has no such rows.
+
 ## Filters and windows
 
 A count of rows can filter on one figure and add up a trailing window. [`rules/hours70.shi`](../rules/hours70.shi)
@@ -347,7 +359,7 @@ The filter and the window are in the rule's words (`aggregation`, `precision`, `
 the rule hash, and in the bindings (`where`, `window`), so they are in the code hash. A rule without them
 compiles to the same bytes as before. SHI009 refuses a sentence after `counts` that never says the bar (`70`)
 or the window (`7 days`). A filter or a window can't be combined with a `vintage` yet, and `--emit lean` and
-`typeshi prove` refuse them, pointing here.
+`tock prove` refuse them, pointing here.
 
 `lean/WindowCount.lean` proves, for any rows: the window holds exactly `n` periods (`window_length`,
 `mem_window`); a filter never adds a row (`filter_le_window`); raising the bar of `>=` or `>` never raises a
@@ -359,6 +371,27 @@ writes the rows and the readings of the real $HOURS70 file and ten seeded files 
 recomputes every one with `decide`; the test fails when they are stale (`TYPESHI_BLESS=1 cargo test --test
 window`, then `scripts/lean-check.sh`). The same test runs the TypeScript counter on every file and a by-hand
 count on the real one.
+
+## The Blood counter
+
+`tock rule r.shi --emit blood` writes the counter in [Blood](https://blood-lang.org) 0.0.22, and `--emit blood-package` its `package.blood`. It is a third counter, beside `tock count` (Rust) and the TypeScript one, and it shares no code with either: it has its own CSV reader, its own strict JSON parser, and holds figures exactly at 10^-18 as `std.bigint` integers, since Blood has no i128. It skips the same rows, closes the same periods, floors a window at the first period read and never before `since`, and leaves out the periods still filling in last.
+
+```sh
+tock rule rules/hours70.shi --emit blood > count.blood
+tock rule rules/hours70.shi --emit blood-package > package.blood
+blood run -- asset-btc.json 2026-11-25 2026-12-24   # one line per period: the day and the value times 10^decimals
+blood test                                          # the seeded properties below
+```
+
+| Blood checks | how |
+|---|---|
+| the constants | `DECIMALS` and `WINDOW` are refinement types (`u32 where self <= 18`, `u64 where self <= 3660`): `blood check` refuses a value out of range |
+| a stricter bar never counts more | a rule with `>=`, `>`, `<=` or `<` gets a seeded test (`atLeast_antitone` and the three others in `lean/WindowCount.lean`): the same random rows under two bars, period by period. `==` has no direction, so it gets none |
+| a count is at most the rows in its window | every filtered rule gets a seeded test of `count_le_window`: each period's count against the rows whose day falls in its window |
+| the seeded rows close a window | the random rows span the rule's window and twenty more of its days, weeks or months, so the two tests above have counts to compare |
+| it agrees with Rust | `tests/blood.rs` runs it against `rule::count` on every committed rule and fixture, the seeded files of `tests/window.rs`, and files written for each branch of the readers (a JSON sum, `count rows` in both formats, row limits, weeks, months, places, still filling). It runs when `TOCK_BLOOD` names a `blood` binary or `blood` is on PATH; CI's blood job installs the pinned release |
+
+Blood is pre-alpha. Its counter is for checking: a market never settles on it, and it is never on tickerz.com's request path, until Blood reaches 1.0. It reads no network and uses none of Blood's crypto, which Blood itself calls unaudited. A BLS series and a rule with a `vintage` have no Blood counter yet, and `--emit blood` says so. Two known edges: a member is upper-cased with Blood's Unicode mapping, which keeps `ß` where Rust writes `SS`, and a CSV field is trimmed of ASCII whitespace only. No committed source has either.
 
 ## The settlement program
 
@@ -382,10 +415,14 @@ Generated files are never edited by hand; `cargo test` fails when one is stale:
 
 ```sh
 cargo build
-T=target/debug/typeshi
+T=target/debug/tock
 $T rule rules/layoffs.shi --emit text > rules/layoffs/RULE.md
 $T rule rules/layoffs.shi --emit json > rules/layoffs/rule.json
 $T rule rules/layoffs.shi --emit ts > rules/layoffs/count.ts
+for n in layoffs hours70; do   # every rule but the BLS series
+  $T rule rules/$n.shi --emit blood > rules/$n/blood/count.blood
+  $T rule rules/$n.shi --emit blood-package > rules/$n/blood/package.blood
+done
 $T rule rules/layoffs.shi --emit anchor > examples/trenches/programs/layoffs_settle/src/lib.rs
 $T rule rules/layoffs.shi --emit manifest > examples/trenches/programs/layoffs_settle/Cargo.toml
 scripts/vintage-example.sh   # everything written from examples/vintage/*.shi
@@ -397,10 +434,10 @@ Tickerz keeps a forward-only paper record: a simulator that stakes on its own in
 on a venue, and keeps score. The one source of its rules is tickerz's `engine/paper-rules.json`;
 `engine/paper.py` runs it daily, `src/lib/paper/rules.ts` mirrors it and `lean/Paper.lean` proves
 it. [`paper_rules.shi`](../examples/trenches/programs/paper_rules/src/lib.shi) states the same rules
-in typeshi, so an agent can read a strategy, change it and check it against the record. Amounts are
+in tock, so an agent can read a strategy, change it and check it against the record. Amounts are
 thousandths of one unit stake.
 
-| rule | in typeshi | what it does |
+| rule | in tock | what it does |
 |---|---|---|
 | side | `side_for(kind, z_milli)` | a revert rule bets against the surprise (side = -sign z), a continue rule with it. A z of 0 reads as down |
 | entry | `enters(z_milli)` | a surprise enters at abs(z) of 2000 or more |
@@ -439,7 +476,7 @@ cargo test --manifest-path examples/trenches/Cargo.toml -p paper_rules
 
 The rule hash is the hash of the words, in the tickerz-rule/1 form the oracle already publishes,
 so it does not name the columns the counter reads: `= st` and `= state_code` give the same rule
-hash. `typeshi rule r.shi --emit code-hash` is the sha256 of `--emit bindings`, a canonical JSON that
+hash. `tock rule r.shi --emit code-hash` is the sha256 of `--emit bindings`, a canonical JSON that
 names the rule hash, the file, the row, period and value columns, `all N`, the week's end day,
 the decimals and `still_filling`. Change any of them and the code hash moves. The TypeScript counter
 exports it as `CODE_HASH`, RULE.md prints it and the settlement program carries it. Putting the

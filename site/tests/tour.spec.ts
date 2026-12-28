@@ -21,7 +21,7 @@ test("typing the fix by hand passes lesson 1, and the tour remembers", async ({ 
   const status = page.getByRole("status");
   await expect(status).toContainText("goal:", { timeout: 15_000 });
   await expect(page.getByRole("log", { name: "compiler output" })).toContainText("gm needs a program id.");
-  const editor = page.getByRole("textbox", { name: /typeshi source/ });
+  const editor = page.getByRole("textbox", { name: /tock source/ });
   await editor.click();
   // Put the id between gm!( and ).
   await editor.getByText("gm!();").click();
@@ -32,7 +32,7 @@ test("typing the fix by hand passes lesson 1, and the tour remembers", async ({ 
   await expect(status).toContainText("done. wagmi.");
   await page.goto("/tour");
   await expect(page.getByText(`1 of ${lessons.length} done`)).toBeVisible();
-  await expect(page.getByRole("link", { name: /keep going/ })).toHaveAttribute("href", `/tour/${lessons[1].slug}`);
+  await expect(page.getByRole("link", { name: /keep going/i })).toHaveAttribute("href", `/tour/${lessons[1].slug}`);
 });
 
 test("a lesson page has no accessibility violations", async ({ page }) => {

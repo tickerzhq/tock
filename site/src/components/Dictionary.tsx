@@ -8,7 +8,7 @@ import Glyph from "./ui/Glyph";
 
 const link = "inline-flex min-h-11 items-center gap-1 text-small text-ink-2 no-underline hover:text-brand-text";
 
-export default function Dictionary({ title, description, data }: { title:string; description:string; data:Data }) {
+export default function Dictionary({ description, data }: { description:string; data:Data }) {
   const [index, setIndex] = useState(0);
   const [running, setRunning] = useState(false);
   const word = data.words[index];
@@ -24,11 +24,10 @@ export default function Dictionary({ title, description, data }: { title:string;
     return () => clearTimeout(t);
   }, [running, step, last]);
   return (
-    <section id="symbols" aria-labelledby="symbols-h" data-sec="" className="frame pt-8 [overflow-wrap:anywhere] md:pt-12">
-      <div className="home-row">
+    <div className="[overflow-wrap:anywhere]">
+      <div className="grid-page items-start gap-y-6">
         <div className="home-copy">
-          <h2 className="m-0 text-section font-normal leading-tight tracking-tight" id="symbols-h">{title}</h2>
-          <p className="mt-3 mb-5 max-w-[44ch] text-lede text-ink-2">{description}</p>
+          <p className="mt-0 mb-5 max-w-[44ch] text-lede text-ink-2">{description}</p>
           <div className="grid max-w-[34rem] grid-cols-4 gap-2" role="group" aria-label="Choose a program">
             {data.words.map((w,i) => <button key={w.code} aria-pressed={i===index} aria-label={"Program "+w.code}
               onClick={() => {setIndex(i);setRunning(false);setStep(last);}}
@@ -43,11 +42,11 @@ export default function Dictionary({ title, description, data }: { title:string;
             <Disclosure>Does a shorter name save anything?</Disclosure>
             <p>We gave four-bit names to the eight most common predictions across 64 worlds. In the next 64, {data.used} of {data.testSize} programs reused a name. Including the dictionary, the predictions took {data.encoded.toLocaleString("en-US")} bits instead of {data.raw.toLocaleString("en-US")}.</p>
             <p>Each mark shows a program’s answers to all 32 inputs. We measured the bits needed to send those answers. Source code and proof files are separate.</p>
-            <p><a href="/api/symbols">Get the dictionary</a> · <a href="https://github.com/tickerzhq/typeshi/blob/main/site/src/lib/symbols.ts">Reproduce the result</a></p>
+            <p><a href="/api/symbols">Get the dictionary</a> · <a href="https://github.com/tickerzhq/tock/blob/main/site/src/lib/symbols.ts">Reproduce the result</a></p>
           </details>
         </div>
         <div className="home-half">
-          <div className="overflow-hidden rounded-card border border-line-strong bg-terminal">
+          <div className="stage">
             <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-b border-line px-4 font-mono text-code text-ink-2">
               <span>Program {word.code}</span><span>Step {step} / {last}</span>
             </div>
@@ -72,6 +71,6 @@ export default function Dictionary({ title, description, data }: { title:string;
           </div>
         </div>
       </div>
-    </section>
+    </div>
   );
 }

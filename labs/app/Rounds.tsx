@@ -1,5 +1,6 @@
 "use client";
 import Glyph from "./Glyph";
+import {Drawer} from "./Plate";
 import {useEffect,useState} from "react";
 
 import Evolution,{type Research} from "./Evolution";
@@ -33,10 +34,9 @@ export default function Rounds(){
   const table=feed?.history?byConflicts(feed.history):[];
   const record=feed?.recent.length&&feed.recent.every(r=>r.hits.learned!=null)?learner(feed.recent as never):null;
   return <><Evolution research={feed?.research} failed={failed}/>
-    <section className="tk-sec tk-rule tk-rs" id="rounds" aria-labelledby="round-title">
+    <Drawer id="rounds" title="Can it learn when to update?">
     <div className="split">
       <div>
-        <h2 className="tk-h2" id="round-title">When should AI change its mind?</h2>
         <p className="copy">Three clues. An old dictionary. We ask Llama to translate, then race its answer against three simple rules.</p>
         {row&&<p className="copy">The groups used <b>{row.examples.map(pair=>pair.join("→")).join(" · ")}</b>. {row.switched?"Half the agents switched groups.":"Everyone stayed in their group."}</p>}
         <div className="tk-actions"><a className="tk-btn" href="/methods">How it works</a><a href="/api/runs">Round data <Glyph name="download"/></a></div>
@@ -55,7 +55,7 @@ export default function Rounds(){
             <td>{row.hits[k]==null?"No answer":(100*row.hits[k]/row.total).toFixed(1)+"%"}</td></tr>)}
           </tbody></table>
           <p className="takeaway">Before seeing the score, our program picked <b>{labels[row.picked].toLowerCase()}</b> based on past rounds. It starts with the fresh dictionary.</p>
-          <p className="takeaway">Same round · Neural test {row.neural.chosen4}/64 chosen, {row.neural.random4}/64 random · typeshi {row.rule.passed}/4 checks passed</p>
+          <p className="takeaway">Same round · Neural test {row.neural.chosen4}/64 chosen, {row.neural.random4}/64 random · tock {row.rule.passed}/4 checks passed</p>
         </>:!failed&&<p className="copy">{feed?"Waiting for the first result.":"Checking the latest round…"}</p>}
         {failed&&<p className="copy">We couldn’t refresh the results. We’ll try again in a minute.</p>}
       </div>
@@ -71,5 +71,5 @@ export default function Rounds(){
         <tbody>{table.map(t=><tr key={t.conflicts}><th scope="row">{t.conflicts} of 3</th><td>{t.rounds.toLocaleString("en-US")}</td>{strategies.map(s=><td key={s}>{pct(t.rates[s])}</td>)}</tr>)}</tbody>
       </table></div>
     </div>}
-  </section></>
+  </Drawer></>
 }

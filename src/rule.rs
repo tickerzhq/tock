@@ -12,7 +12,7 @@
 //! - `--emit ts`: the counter, a dependency-free TypeScript module, for the site and the recount;
 //! - `--emit anchor`: an Anchor program that settles a market on the feed only while the feed's
 //!   rule hash is this rule's hash, and only on a final print;
-//! - `typeshi count`: the same rule run by this compiler, a second counter written apart from
+//! - `tock count`: the same rule run by this compiler, a second counter written apart from
 //!   the TypeScript one, so the two can check each other on real data.
 //!
 //! Every sentence in the rule text is generated from what the counter does, so the words cannot
@@ -36,6 +36,7 @@
 //!
 //! The full grammar is in `docs/rules.md`.
 
+pub mod blood;
 mod bls;
 mod vintage;
 mod window;
@@ -46,7 +47,8 @@ pub use window::{Cmp, Filter, MAX_WINDOW};
 
 use crate::diag::Diag;
 use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
-use std::collections::{BTreeMap, BTreeSet};
+use std::borrow::Cow;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 /// The Tickerz oracle program on Solana (mainnet, devnet and local), which holds one feed per ticker.
@@ -56,6 +58,8 @@ pub const TICKERZ_ORACLE: &str = "838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o";
 const NEVER_EDITED: &str =
     "A print is never edited: a correction is a new signed report that names the one it corrects.";
 const ROW_LIMIT_ERROR: &str = "source_row_limit_reached";
+/// A rule by month or week over a file with rows on other days: the file is refused, see `keyed_day`.
+const OTHER_DAY_ERROR: &str = "source_row_on_another_day";
 
 const DAYS: [&str; 7] = [
     "sunday",
@@ -1562,6 +1566,10 @@ const ONE: i128 = 1_000_000_000_000_000_000;
 /// 18th decimal. The same digits give the same integer whatever order the rows come in, so a sum
 /// of them is exact and order free. None when it is no plain number or does not fit in an i128.
 pub fn exact(s: &str) -> Option<i128> {
+    // A short whole number, the most common figure, needs no scaling by digits: 15 digits at 10^18 fit an i128.
+    if (1..=15).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_digit()) {
+        return s.parse::<i128>().ok().map(|n| n * ONE);
+    }
     plain_number(s)?;
     let (neg, rest) = match s.as_bytes().first() {
         Some(b'-') => (true, &s[1..]),
@@ -1674,30 +1682,46 @@ fn count_copy(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap
     struct P {
         by: BTreeMap<String, i128>,
         conflict: bool,
+        /// `count rows`: every row is its own member, so no two can conflict and the rows are summed here
+        /// instead of kept by member. None when the sum overflowed.
+        rows: Option<i128>,
     }
-    let mut periods: BTreeMap<String, P> = BTreeMap::new();
-    for (period, key, value) in rows {
-        let period: String = period.chars().take(10).collect();
-        let Some(day) = days_from_civil(&period) else { continue };
-        if period.as_str() < since {
-            continue;
-        }
-        // A week is keyed by the day it ends on; a row keyed by any other day is not a week of this rule.
-        if let Cadence::Week(end) = r.cadence {
-            if (day + 4).rem_euclid(7) != end as i64 {
+    // Each period once, in the order the file first has it. Files mostly come in date order, so a row is looked for in
+    // the period of the row before it, and only then by name.
+    let mut periods: Vec<(&str, P)> = vec![];
+    let mut index: HashMap<&str, usize> = HashMap::new();
+    let mut last = 0;
+    for (period, key, value) in &rows {
+        let period = match period.char_indices().nth(10) {
+            Some((at, _)) => &period[..at],
+            None => period,
+        };
+        // A period already kept passed these checks when its first row came in.
+        let known = match periods.get(last) {
+            Some((p, _)) if *p == period => Some(last),
+            _ => index.get(period).copied(),
+        };
+        let mut another_day = false;
+        if known.is_none() {
+            let Some(day) = days_from_civil(period) else { continue };
+            if period < since {
                 continue;
             }
+            another_day = !is_key(r, period, day);
         }
-        // A month is keyed by its first day; a row keyed by any other day is not a month of this rule.
-        if matches!(r.cadence, Cadence::Month) && &period[8..10] != "01" {
-            continue;
-        }
-        let key = key.to_uppercase();
-        let Some(v) = exact(&value) else {
+        let Some(v) = exact(value) else {
             continue;
         };
         if key.is_empty() {
             continue;
+        }
+        // The number is said to cover the whole period, and this row of it would be left out.
+        if another_day {
+            return Err(format!(
+                "{OTHER_DAY_ERROR}: a row is dated {period}, and this rule reads a {p} only from rows dated on {}. Counting the rest would leave this row out, so nothing is counted. For a file of daily dates, count by day: `period day = ...;`",
+                keyed_day(r),
+                p = r.cadence_name()
+            ));
         }
         // A filtered row is still a row of its period, worth one when it passes and nothing when it does not.
         let v = match &r.filter {
@@ -1705,10 +1729,22 @@ fn count_copy(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap
             Some(_) => 0,
             None => v,
         };
-        let p = periods.entry(period).or_insert(P {
-            by: BTreeMap::new(),
-            conflict: false,
+        last = known.unwrap_or_else(|| {
+            let p = P {
+                by: BTreeMap::new(),
+                conflict: false,
+                rows: Some(0),
+            };
+            periods.push((period, p));
+            index.insert(period, periods.len() - 1);
+            periods.len() - 1
         });
+        let p = &mut periods[last].1;
+        if r.count_rows {
+            p.rows = p.rows.and_then(|t| t.checked_add(v));
+            continue;
+        }
+        let key = key.to_uppercase();
         match p.by.get(&key) {
             None => {
                 p.by.insert(key, v);
@@ -1722,16 +1758,20 @@ fn count_copy(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap
     let q = 10i128.pow(EXACT_DIGITS - r.decimals as u32);
     for (period, p) in periods {
         // A sum waits for every member; a count of rows waits only for the period to be over.
-        if p.conflict || (!r.count_rows && p.by.len() != r.all_in as usize) || !is_over(r, &period, today) {
+        if p.conflict || (!r.count_rows && p.by.len() != r.all_in as usize) || !is_over(r, period, today) {
             continue;
         }
-        let Some(total) = p.by.values().try_fold(0i128, |a, v| a.checked_add(*v)) else {
+        let total = match r.count_rows {
+            true => p.rows,
+            false => p.by.values().try_fold(0i128, |a, v| a.checked_add(*v)),
+        };
+        let Some(total) = total else {
             continue;
         };
         let Ok(scaled) = i64::try_from((total + q / 2).div_euclid(q)) else {
             continue;
         };
-        out.insert(period, scaled);
+        out.insert(period.to_string(), scaled);
     }
     if let Some(n) = r.window {
         out = window::trailing(r, &out, n, since);
@@ -1774,19 +1814,14 @@ pub(crate) fn newest_closed(r: &Rule, text: &str, today: &str) -> Result<Option<
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let rows: Vec<String> = match r.bls {
         Some(spec) => spec.months(text)?.into_iter().map(|m| m.0).collect(),
-        None if r.json => json_rows(r, text)?.into_iter().map(|x| x.0).collect(),
-        None => csv_rows(r, text)?.into_iter().map(|x| x.0).collect(),
+        None if r.json => json_rows(r, text)?.into_iter().map(|x| x.0.into_owned()).collect(),
+        None => csv_rows(r, text)?.into_iter().map(|x| x.0.into_owned()).collect(),
     };
     let closed: BTreeSet<String> = rows
         .into_iter()
         .map(|p| p.chars().take(10).collect::<String>())
         .filter(|p| {
-            days_from_civil(p).is_some_and(|day| match r.cadence {
-                Cadence::Week(end) => (day + 4).rem_euclid(7) == end as i64,
-                Cadence::Month => &p[8..10] == "01",
-                _ => true,
-            }) && p.as_str() < today
-                && is_over(r, p, today)
+            days_from_civil(p).is_some_and(|day| is_key(r, p, day)) && p.as_str() < today && is_over(r, p, today)
         })
         .collect();
     Ok(closed.into_iter().nth_back(r.still_filling as usize))
@@ -1821,12 +1856,7 @@ pub fn member_rows(r: &Rule, text: &str, since: &str) -> Result<Vec<(String, Str
         if period.as_str() < since {
             continue;
         }
-        if let Cadence::Week(end) = r.cadence {
-            if (day + 4).rem_euclid(7) != end as i64 {
-                continue;
-            }
-        }
-        if matches!(r.cadence, Cadence::Month) && &period[8..10] != "01" {
+        if !is_key(r, &period, day) {
             continue;
         }
         let key = key.to_uppercase();
@@ -1850,8 +1880,12 @@ pub fn member_rows(r: &Rule, text: &str, since: &str) -> Result<Vec<(String, Str
         .collect())
 }
 
+/// One row's period, member and value as text, borrowed from the file where it can be. Every row of a `count rows`
+/// rule is a member of its own, so its member is only ever `#`.
+type TextRow<'a> = (Cow<'a, str>, Cow<'a, str>, Cow<'a, str>);
+
 /// The rows of a CSV file as (period, member, value) text, columns found by header name.
-fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, String> {
+fn csv_rows<'a>(r: &Rule, text: &'a str) -> Result<Vec<TextRow<'a>>, String> {
     let mut lines = text.lines();
     let header = lines.next().unwrap_or("");
     if let Some(limit) = r.row_limit.map(|limit| limit as usize) {
@@ -1881,15 +1915,14 @@ fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Strin
         // Every row counts once: a member of its own and a figure of one.
         return Ok(lines
             .filter(|l| !l.is_empty())
-            .enumerate()
-            .map(|(n, l)| {
+            .map(|l| {
                 let f = csv_fields(l);
                 (
-                    f.get(i_period).cloned().unwrap_or_default(),
-                    format!("#{n}"),
+                    Cow::Owned(f.get(i_period).cloned().unwrap_or_default()),
+                    Cow::Borrowed("#"),
                     match i_value {
-                        Some(i) => f.get(i).cloned().unwrap_or_default(),
-                        None => "1".to_string(),
+                        Some(i) => Cow::Owned(f.get(i).cloned().unwrap_or_default()),
+                        None => Cow::Borrowed("1"),
                     },
                 )
             })
@@ -1907,7 +1940,7 @@ fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Strin
             continue;
         }
         let f = csv_fields(line);
-        let at = |i: usize| f.get(i).cloned().unwrap_or_default();
+        let at = |i: usize| Cow::Owned(f.get(i).cloned().unwrap_or_default());
         out.push((at(i_period), at(i_row), at(i_value)));
     }
     Ok(out)
@@ -1919,7 +1952,7 @@ fn csv_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Strin
 /// holds exactly. Anything else makes that row unreadable and it is skipped, as a CSV cell that is not
 /// a number is. A document that is not JSON, has no array there, or whose rows never carry the three
 /// fields is a source that changed shape: nothing is counted.
-fn json_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, String> {
+fn json_rows<'a>(r: &Rule, text: &'a str) -> Result<Vec<TextRow<'a>>, String> {
     let shape = |why: &str| format!("the document {why}: the source changed its shape, so nothing is counted");
     let doc = Doc::parse(text).map_err(|e| shape(&format!("is not JSON ({e})")))?;
     let mut node = &doc;
@@ -1950,11 +1983,11 @@ fn json_rows(r: &Rule, text: &str) -> Result<Vec<(String, String, String)>, Stri
                     Some(v) => v.as_figure().unwrap_or_default(),
                     None => continue,
                 },
-                None => "1".to_string(),
+                None => Cow::Borrowed("1"),
             };
             carried = true;
             if let Doc::Str(p) = p {
-                out.push((p.clone(), format!("#{}", out.len()), figure));
+                out.push((p.clone(), Cow::Borrowed("#"), figure));
             }
             continue;
         }
@@ -1986,21 +2019,22 @@ const SAFE_INT: f64 = 9_007_199_254_740_991.0;
 
 /// A parsed JSON document. Numbers keep their text: the counters read them as text too.
 #[derive(Debug)]
-enum Doc {
+enum Doc<'a> {
     Null,
     Bool,
-    Num(String),
-    Str(String),
-    Arr(Vec<Doc>),
-    Obj(Vec<(String, Doc)>),
+    Num(Cow<'a, str>),
+    Str(Cow<'a, str>),
+    Arr(Vec<Doc<'a>>),
+    Obj(Vec<(Cow<'a, str>, Doc<'a>)>),
 }
 
-impl Doc {
+impl<'a> Doc<'a> {
     /// RFC 8259, strictly: what `JSON.parse` accepts, so the Rust counter and the TypeScript one
     /// read the same documents. A key repeated in an object keeps its last value, as `JSON.parse`
     /// does. Nesting deeper than 1000 is refused.
-    fn parse(text: &str) -> Result<Doc, String> {
+    fn parse(text: &'a str) -> Result<Doc<'a>, String> {
         let mut p = Parser {
+            text,
             b: text.as_bytes(),
             i: 0,
         };
@@ -2014,7 +2048,7 @@ impl Doc {
     }
 
     /// A member of a period: a string, or a whole number written out.
-    fn as_member(&self) -> Option<String> {
+    fn as_member(&self) -> Option<Cow<'a, str>> {
         match self {
             Doc::Str(s) => Some(s.clone()),
             Doc::Num(_) => self.as_figure(),
@@ -2024,12 +2058,18 @@ impl Doc {
 
     /// A figure the counter can sum: a string (checked later, as a CSV cell is), or a number that
     /// is a whole number a double holds exactly, written without a fraction or exponent.
-    fn as_figure(&self) -> Option<String> {
+    fn as_figure(&self) -> Option<Cow<'a, str>> {
         match self {
             Doc::Str(s) => Some(s.clone()),
+            // Up to 15 digits with no leading zero is a safe whole number already written out.
+            Doc::Num(t)
+                if t.len() <= 15 && t.bytes().all(|c| c.is_ascii_digit()) && (t.len() == 1 || !t.starts_with('0')) =>
+            {
+                Some(t.clone())
+            }
             Doc::Num(t) => {
                 let v: f64 = t.parse().ok()?;
-                (v.is_finite() && v.fract() == 0.0 && v.abs() <= SAFE_INT).then(|| (v as i64).to_string())
+                (v.is_finite() && v.fract() == 0.0 && v.abs() <= SAFE_INT).then(|| Cow::Owned((v as i64).to_string()))
             }
             _ => None,
         }
@@ -2037,18 +2077,19 @@ impl Doc {
 }
 
 struct Parser<'a> {
+    text: &'a str,
     b: &'a [u8],
     i: usize,
 }
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
     fn ws(&mut self) {
         while matches!(self.b.get(self.i), Some(b' ' | b'\t' | b'\n' | b'\r')) {
             self.i += 1;
         }
     }
 
-    fn eat(&mut self, lit: &str, d: Doc) -> Result<Doc, String> {
+    fn eat(&mut self, lit: &str, d: Doc<'a>) -> Result<Doc<'a>, String> {
         if self.b[self.i..].starts_with(lit.as_bytes()) {
             self.i += lit.len();
             Ok(d)
@@ -2057,7 +2098,7 @@ impl Parser<'_> {
         }
     }
 
-    fn value(&mut self, depth: usize) -> Result<Doc, String> {
+    fn value(&mut self, depth: usize) -> Result<Doc<'a>, String> {
         if depth > 1000 {
             return Err("nested too deep".into());
         }
@@ -2125,7 +2166,7 @@ impl Parser<'_> {
         }
     }
 
-    fn number(&mut self) -> Result<Doc, String> {
+    fn number(&mut self) -> Result<Doc<'a>, String> {
         let start = self.i;
         let digits = |p: &mut Self| {
             let s = p.i;
@@ -2159,7 +2200,7 @@ impl Parser<'_> {
                 return Err(format!("bad number at byte {start}"));
             }
         }
-        Ok(Doc::Num(String::from_utf8_lossy(&self.b[start..self.i]).into_owned()))
+        Ok(Doc::Num(Cow::Borrowed(&self.text[start..self.i])))
     }
 
     fn hex4(&mut self) -> Result<u32, String> {
@@ -2173,7 +2214,7 @@ impl Parser<'_> {
         u32::from_str_radix(h, 16).map_err(|e| e.to_string())
     }
 
-    fn string(&mut self) -> Result<String, String> {
+    fn string(&mut self) -> Result<Cow<'a, str>, String> {
         self.i += 1;
         let mut out = String::new();
         loop {
@@ -2185,11 +2226,16 @@ impl Parser<'_> {
                 self.i += 1;
             }
             // The input is a &str, and the run stops only at ASCII bytes, so it is whole characters.
-            out.push_str(&String::from_utf8_lossy(&self.b[start..self.i]));
+            let run: &'a str = &self.text[start..self.i];
+            if out.is_empty() && self.b.get(self.i) == Some(&b'"') {
+                self.i += 1;
+                return Ok(Cow::Borrowed(run));
+            }
+            out.push_str(run);
             match self.b.get(self.i) {
                 Some(b'"') => {
                     self.i += 1;
-                    return Ok(out);
+                    return Ok(Cow::Owned(out));
                 }
                 Some(b'\\') => {
                     self.i += 1;
@@ -2231,6 +2277,25 @@ impl Parser<'_> {
                 _ => return Err(format!("unterminated or bad string at byte {}", self.i)),
             }
         }
+    }
+}
+
+/// Whether a date (`day` is its day number) names a period of the rule: any day for a daily rule, the day a week ends
+/// on, the first of a month.
+fn is_key(r: &Rule, date: &str, day: i64) -> bool {
+    match r.cadence {
+        Cadence::Day => true,
+        Cadence::Week(end) => (day + 4).rem_euclid(7) == end as i64,
+        Cadence::Month => &date[8..10] == "01",
+    }
+}
+
+/// The day a week or a month is keyed by, in words.
+fn keyed_day(r: &Rule) -> String {
+    match r.cadence {
+        Cadence::Week(_) => format!("the {} it ends on", r.ends()),
+        Cadence::Month => "its first day".into(),
+        Cadence::Day => "the day itself".into(),
     }
 }
 
@@ -2293,7 +2358,7 @@ pub fn text(r: &Rule, from_file: &str) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "# ${}: the rule, version {}", r.ticker, r.version);
     let _ = writeln!(s);
-    let _ = writeln!(s, "Written in typeshi (`{from_file}`) and generated from it. Do not edit this file: change the rule and run `typeshi rule {from_file} --emit text`.");
+    let _ = writeln!(s, "Written in tock (`{from_file}`) and generated from it. Do not edit this file: change the rule and run `tock rule {from_file} --emit text`.");
     let _ = writeln!(s);
     let _ = writeln!(s, "- Rule hash (sha256 of the canonical JSON): `{}`", r.hash());
     let _ = writeln!(
@@ -2372,6 +2437,14 @@ pub fn text(r: &Rule, from_file: &str) -> String {
             s,
             "The counter reads the file {}. Columns are found by their header, never by position: one row per {} in column `{}`, {} in column `{}`, and {}. A figure that is not a plain number is not counted. A {} listed twice with two different figures makes the period unreadable, so it is not counted at all.",
             r.file, r.row.label, r.row.name, r.value.label, r.value.name, when, r.row.label
+        );
+    }
+    if r.bls.is_none() && r.cadence != Cadence::Day {
+        let _ = writeln!(
+            s,
+            "A row belongs to a {p} only when it is dated on {}. The counters refuse the whole file when a row they would count, from the start date asked for on, is dated on any other day: a file of daily dates is never counted by {p}.",
+            keyed_day(r),
+            p = r.cadence_name()
         );
     }
     if let Some(limit) = r.row_limit {
@@ -2561,8 +2634,9 @@ fn one_file_typescript(r: &Rule, from_file: &str) -> String {
   if (iPeriod < 0) throw new Error("source_changed_shape");
   const periods = new Map<string, { by: Map<string, bigint>; conflict: boolean }>();
   for (let i = 1; i < lines.length; i++) {
-    if (!lines[i]) continue;
-    const f = fields(lines[i]);
+    const line = lines[i];
+    if (!line) continue;
+    const f = fields(line);
     const period = (f[iPeriod] ?? "").slice(0, 10);"#,
             r#"    const key = "row" + i;
     const raw = "1";"#,
@@ -2574,16 +2648,17 @@ fn one_file_typescript(r: &Rule, from_file: &str) -> String {
   if (iRow < 0 || iPeriod < 0 || iValue < 0) throw new Error("source_changed_shape");
   const periods = new Map<string, { by: Map<string, bigint>; conflict: boolean }>();
   for (let i = 1; i < lines.length; i++) {
-    if (!lines[i]) continue;
-    const f = fields(lines[i]);
+    const line = lines[i];
+    if (!line) continue;
+    const f = fields(line);
     const period = (f[iPeriod] ?? "").slice(0, 10);"#,
             r#"    const key = (f[iRow] ?? "").toUpperCase();
     const raw = f[iValue] ?? "";"#,
         )
     };
     let ts = format!(
-        r#"// Generated by typeshi from {from_file}. Do not edit: change the rule and run `typeshi rule {from_file} --emit ts`.
-// ${ticker}, rule version {version}. One counter for the site and the public recount; `typeshi count` is a second,
+        r#"// Generated by tock from {from_file}. Do not edit: change the rule and run `tock rule {from_file} --emit ts`.
+// ${ticker}, rule version {version}. One counter for the site and the public recount; `tock count` is a second,
 // written apart from this one, and CI checks the two agree on the real file.
 
 /** sha256 of RULE_JSON: the hash a signed report names, itself or inside its own rule as typeshi_rule_sha256. */
@@ -2732,13 +2807,28 @@ export function count(text: string, opts: {{ since?: string; today?: string }} =
     filter_window_typescript(r, ts)
 }
 
-/// A rule with a filter or a window gets its counter's extra lines here, so a rule with neither keeps the exact
-/// counter it was published with.
+/// A rule with a filter or a window, or a period of a week or a month, gets its counter's extra lines here, so
+/// every other rule keeps the exact counter it was published with.
 fn filter_window_typescript(r: &Rule, mut ts: String) -> String {
     let patch = |ts: &mut String, old: &str, new: &str| {
         assert_eq!(ts.matches(old).count(), 1, "the counter template changed: {old}");
         *ts = ts.replace(old, new);
     };
+    if r.cadence != Cadence::Day {
+        // Checked where a row is known to be one the rule counts, so a row with no member or no readable figure refuses nothing.
+        patch(
+            &mut ts,
+            "    if (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) continue;\n    if (MONTHLY && period.slice(8, 10) !== \"01\") continue;\n",
+            "    const anotherDay = (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) || (MONTHLY && period.slice(8, 10) !== \"01\");\n",
+        );
+        patch(
+            &mut ts,
+            "    if (v === null) continue;\n",
+            &format!(
+                "    if (v === null) continue;\n    // The number is said to cover the whole period, and this row of it would be left out: refuse the file.\n    if (anotherDay) throw new Error(\"{OTHER_DAY_ERROR}\");\n"
+            ),
+        );
+    }
     if let Some(f) = &r.filter {
         // Typed as a string, so `VALUE !== ""` in the shared reader compiles under a strict TypeScript.
         let value = format!(
@@ -2811,13 +2901,14 @@ function shiftBack(period: string, back: number): string {
   // Periods are sorted, so the window slides: one pass, each period added once and dropped once.
   const counted = [...out];
   out.clear();
-  const floor = counted.length > 0 && counted[0][0] > since ? counted[0][0] : since;
+  const start = counted[0];
+  const floor = start !== undefined && start[0] > since ? start[0] : since;
   let total = 0;
   let lo = 0;
   for (const [period, v] of counted) {
     total += v;
     const first = shiftBack(period, WINDOW - 1);
-    while (counted[lo][0] < first) total -= counted[lo++][1];
+    for (let gone = counted[lo]; gone !== undefined && gone[0] < first; gone = counted[++lo]) total -= gone[1];
     if (first >= floor) out.set(period, total);
   }
   for (let i = 0; i < STILL_FILLING; i++) {"#,
@@ -2853,6 +2944,7 @@ pub fn anchor(r: &Rule, from_file: &str) -> Option<String> {
     let oracle = r.settle_on.as_ref()?;
     let name = program_name(r);
     let id = base58(&sha256(
+        // The compiler was once named typeshi. The seed keeps that name, or every settlement program would change address.
         match &r.vintage {
             Some(v) => format!("typeshi:settle:{}:{}", r.ticker, v.slug()),
             None => format!("typeshi:settle:{}", r.ticker),
@@ -2883,8 +2975,8 @@ pub fn anchor(r: &Rule, from_file: &str) -> Option<String> {
     };
     let m = PrintChoice::of(r.vintage.as_ref());
     Some(format!(
-        r#"//! Generated by typeshi from {from_file}. Do not edit: change the rule and run
-//! `typeshi rule {from_file} --emit anchor`.
+        r#"//! Generated by tock from {from_file}. Do not edit: change the rule and run
+//! `tock rule {from_file} --emit anchor`.
 //!
 //! A market on ${ticker}: open one with a period and a strike, and it settles on the Tickerz oracle's
 //! ${ticker} feed, on the {cadence_name}'s {which_print}, and only while the feed is still
@@ -2903,7 +2995,7 @@ pub const RULE_VERSION: u32 = {version};
 pub const DECIMALS: u8 = {decimals};
 pub const CADENCE: u8 = {cadence};
 /// sha256 of the rule hash with the column bindings and closing numbers the counters read
-/// (`typeshi rule --emit bindings`): the recount that backs a print can be checked against it.
+/// (`tock rule --emit bindings`): the recount that backs a print can be checked against it.
 pub const CODE_HASH: [u8; 32] = [{code_hash}];{month_fn}
 /// The Tickerz oracle program, which owns the feed.
 pub const ORACLE: Pubkey = pubkey!("{oracle}");
@@ -3205,7 +3297,7 @@ pub fn anchor_manifest(r: &Rule) -> String {
         r#"[package]
 name = "{name}"
 version = "0.1.0"
-description = "Generated by typeshi from a no_cap rule. Settles a market on the ${ticker} feed."
+description = "Generated by tock from a no_cap rule. Settles a market on the ${ticker} feed."
 edition.workspace = true
 rust-version.workspace = true
 publish = false

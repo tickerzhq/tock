@@ -1,0 +1,27 @@
+{
+  "protocol": "tock-train-data/2",
+  "frozen_on": "2026-12-25",
+  "what": "More practice for training a model to write tock and, as the control, the same model to write TypeScript. A model writes new tasks. Both languages get the same number of tries at each, and a task is kept if a right program came in either. So neither language alone decides what is on the exam. In the first round only TypeScript did.",
+  "exam": "The 24 tasks of bench/loop are never shown to the writer. A written task that shares wording or a subject with one of them, or with bench/solve's, is thrown out.",
+  "writer": {
+    "name": "gpt-oss-20b",
+    "id": "openai.gpt-oss-20b-1:0",
+    "usd_per_million": [
+      0.07,
+      0.3
+    ]
+  },
+  "first": 5000,
+  "asks": 2600,
+  "sampling": {
+    "temperature": 0.8,
+    "top_p": 0.95,
+    "max_tokens": 12000
+  },
+  "cap_usd": 10,
+  "minutes": 280,
+  "tries": 3,
+  "tries_medium": 3,
+  "batches": 2,
+  "cap": "10 USD a batch, 20 in all"
+}
