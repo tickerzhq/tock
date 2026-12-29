@@ -661,6 +661,19 @@ fn number(v: V) -> i64 { if v.is_num() { v.n() } else { stop("expected number") 
 #[inline(always)]
 fn or0(v: V) -> i64 { if v.is_num() || v.is_null() { v.n() } else { stop("expected number") } }
 #[inline(always)] pub fn add(a: V, b: V) -> V { if nums(a, b) { whole(a.n() + b.n()) } else { add_slow(a, b) } }
+/// A list and another after it, either of them a part of one that need not be made for this (`P`, `Q`): from where, and to where. It costs what the parts and the sum cost.
+#[inline(never)]
+pub fn after<const P: bool, const Q: bool>(a: (V, V, V), b: (V, V, V)) -> V {
+    let ((p, s), (q, t)) = (stretch(a), stretch(b)); if P { spend(s as i64 >> 3) } if Q { spend(t as i64 >> 3) } spend((s + t) as i64 >> 3);
+    let r = list_cap(s + t); unsafe { run(p, (*r).ptr, s); run(q, (*r).ptr.add(s), t); (*r).len = (s + t) as u32 } V::List(r)
+}
+#[inline(always)]
+fn stretch((l, a, b): (V, V, V)) -> (*const V, usize) { let n = list_len(l); let (from, to) = within(n, a, b); (unsafe { (*l.list()).ptr.add(from as usize) }, (to - from) as usize) }
+/// Where a part of something so long begins and ends.
+#[inline(always)]
+fn within(n: i64, a: V, b: V) -> (i64, i64) {
+    let from = if a.is_num() { a.n().max(0).min(n) } else if a.is_null() { 0 } else { stop("expected number") }; (from, if b.is_num() { b.n().max(0).min(n).max(from) } else if b.is_null() { n } else { stop("expected number") })
+}
 #[inline(never)]
 fn add_slow(a: V, b: V) -> V {
     if a.is_list() && b.is_list() { unsafe { let (x, y) = (a.list(), b.list()); let (s, t) = ((*x).len as usize, (*y).len as usize); spend((s + t) as i64 >> 3); let r = list_cap(s + t); run((*x).ptr, (*r).ptr, s); run((*y).ptr, (*r).ptr.add(s), t); (*r).len = (s + t) as u32; return V::List(r) } }
@@ -694,6 +707,9 @@ pub fn floor_div(a: i64, b: i64) -> i64 {
     if b > 0 { return a.div_euclid(b) }
     let q = a as f64 / b as f64; let n = q as i64; n - (n as f64 > q) as i64
 }
+/// Only for two numbers under 2^31.
+#[inline(always)]
+pub fn floor_near(a: i64, b: i64) -> i64 { if b == 0 { stop("division by zero") } let (x, y) = (a as i32, b as i32); unsafe { std::hint::assert_unchecked(x > i32::MIN) } let (q, r) = (x / y, x % y); (q - (r != 0 && (r ^ y) < 0) as i32) as i64 }
 #[inline(always)] pub fn div(a: V, b: V) -> V { whole(floor_div(or0(a), or0(b))) }
 #[inline(always)] pub fn rem(a: V, b: V) -> V { let (x, y) = (or0(a), or0(b)); if y > 0 && x > -(1 << 52) && y <= 1 << 52 { return V::Num(x.rem_euclid(y)) } let q = floor_div(x, y); if x.unsigned_abs() < 1 << 31 && y.unsigned_abs() < 1 << 31 { V::Num(x - y * q) } else { whole((x as f64 - y as f64 * q as f64) as i64) } }
 #[inline(always)] pub fn neg(a: V) -> V { match a.k() { Num(n) => whole(-n), Null => V::Num(0), Text(..) => V::Desc(put(a)), _ => stop("expected number") } }
@@ -939,8 +955,7 @@ fn holds(a: V, i: usize, b: V, m: usize) -> bool {
 }
 fn cut(x: V, a: V, b: V) -> V {
     let n = if x.is_list() { list_len(x) } else if x.is_text() { x.units() as i64 } else { stop("expected list or text") };
-    let from = if a.is_num() { a.n().max(0).min(n) } else if a.is_null() { 0 } else { stop("expected number") }; let to = if b.is_num() { b.n().max(0).min(n).max(from) } else if b.is_null() { n } else { stop("expected number") };
-    spend((to - from) >> 3); if x.is_list() { copied(unsafe { (*x.list()).ptr.add(from as usize) }, (to - from) as usize) } else { part(x, from as usize, to as usize) }
+    let (from, to) = within(n, a, b); spend((to - from) >> 3); if x.is_list() { copied(unsafe { (*x.list()).ptr.add(from as usize) }, (to - from) as usize) } else { part(x, from as usize, to as usize) }
 }
 #[inline(always)]
 pub fn slice(a: &[V]) -> V { cut(a[0], arg(a, 1, V::Null), arg(a, 2, V::Null)) }
@@ -1013,7 +1028,11 @@ fn cased(s: V, up: bool) -> V {
 }
 fn deep(v: V, d: u32) -> V {
     spend(1); if d > 5000 { stop("too deep") }
-    match v.k() { List(l) if items_of(l).iter().all(|x| !x.is_list() && !x.is_map()) => { spend(items_of(l).len() as i64); copy_of(l) } List(l) => { let n = items_of(l).len(); let r = list_cap(n); for i in 0..n { append(r, deep(nth(l, i), d + 1)) } V::List(r) } Map(m) => { let r = map_new(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { map_set(r, e.k, deep(e.v, d + 1)) } } V::Map(r) } _ => v }
+    if v.is_list() { // copied while it is looked at: what holds a list or map is done again, item by item
+        let l = v.list(); let n = items_of(l).len(); let r = list_cap(n); let mut held = false; let (p, q) = unsafe { ((*l).ptr, (*r).ptr) }; for i in 0..n { unsafe { let x = *p.add(i); held |= x.is_list() | x.is_map(); q.add(i).write(x) } }
+        if !held { spend(n as i64); unsafe { (*r).len = n as u32 } return V::List(r) }
+    }
+    match v.k() { List(l) => { let n = items_of(l).len(); let r = list_cap(n); for i in 0..n { append(r, deep(nth(l, i), d + 1)) } V::List(r) } Map(m) => { let r = map_new(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { map_set(r, e.k, deep(e.v, d + 1)) } } V::Map(r) } _ => v }
 }
 fn padded(a: &[V], left: bool, c: V) -> V {
     let w = number(a[1]); spend(w.max(0)); let (s, c) = (str(a[0]), text(arg(a, 2, c))); let (Text(_, n, _), Text(_, m, _)) = (s.k(), c.k()) else { lost() }; if w <= n as i64 || m == 0 { return s }

@@ -21,6 +21,9 @@ Proved here, for the model:
   adds to it adds at most `by s` and is come by at most `n s` times, it stays within `base` and the sum
   of `by s * n s` over those places, however it was copied on the way (`run_bound`, `run_not_stopped`);
 * how often one place can be come by (`passes`), from the three limits named there;
+* what is left of `x` after as many of `v` as go into it, or fewer, lies between 0 and `x` (`share`,
+  `share_within`), and a count up to the smaller of two is within the bound of either (`below_min`);
+* the quotient rounded down from the one a processor rounds toward 0 (`floor_of_trunc`);
 * an index with a bound below the length of the list is inside it (`index_inside`).
 
 Not proved here: that the JavaScript applies these rules to the right expressions, that a place is
@@ -247,6 +250,58 @@ may tell the machine that it does not go round (`plus`, `less` and `by` in rt.rs
 
 theorem in_a_word {v m : Int} (h : Within v m) (hm : m ≤ top) : -2 ^ 63 ≤ v ∧ v < 2 ^ 63 := by
   unfold Within at h; unfold top at hm; omega
+
+/-! ## How often one number goes into another
+
+`for k in range(x / v, -1, -1)` counts through how many of `v` go into `x`. Whatever the signs, `k * v`
+is then no further from 0 than `x`, and `x - k * v`, what is left, lies between 0 and `x`: neither has
+to be asked after. `/` rounds down, which is `Int.fdiv`. -/
+
+theorem share {x v k : Int} (hk : 0 ≤ k) (hq : k ≤ x.fdiv v) (hv : v ≠ 0) :
+    (0 ≤ k * v ∧ k * v ≤ x) ∨ (x ≤ k * v ∧ k * v ≤ 0) := by
+  rcases Int.lt_or_gt_of_ne hv with h | h
+  · right
+    have hn : 0 < -v := by omega
+    have e : x.fdiv v = (-x) / (-v) := by
+      rw [← Int.neg_fdiv_neg x v, Int.fdiv_eq_ediv_of_nonneg _ (Int.le_of_lt hn)]
+    have h1 : k * (-v) ≤ (-x) / (-v) * (-v) := Int.mul_le_mul_of_nonneg_right (e ▸ hq) (Int.le_of_lt hn)
+    have h2 : (-x) / (-v) * (-v) ≤ -x := Int.ediv_mul_le _ (by omega)
+    have h3 : 0 ≤ k * (-v) := Int.mul_nonneg hk (Int.le_of_lt hn)
+    rw [Int.mul_neg] at h1 h3
+    omega
+  · left
+    have e : x.fdiv v = x / v := Int.fdiv_eq_ediv_of_nonneg _ (Int.le_of_lt h)
+    have h1 : k * v ≤ x / v * v := Int.mul_le_mul_of_nonneg_right (e ▸ hq) (Int.le_of_lt h)
+    have h2 : x / v * v ≤ x := Int.ediv_mul_le _ hv
+    have h3 : 0 ≤ k * v := Int.mul_nonneg hk (Int.le_of_lt h)
+    omega
+
+theorem share_within {x v k m : Int} (hx : Within x m) (hk : 0 ≤ k) (hq : k ≤ x.fdiv v) (hv : v ≠ 0) :
+    Within (k * v) m ∧ Within (x - k * v) m ∧ (0 ≤ x → 0 ≤ x - k * v) := by
+  have h := share hk hq hv
+  generalize k * v = p at h
+  unfold Within at *; omega
+
+/-- A processor rounds a quotient toward 0. It is one too many exactly when something is left over and what is
+left lies on the other side of 0 than the divisor (`floor_near` in rt.rs). -/
+theorem floor_of_trunc {a b : Int} (hb : b ≠ 0) :
+    a.fdiv b = a.tdiv b - (if a.tmod b ≠ 0 ∧ (a.tmod b < 0 ↔ ¬ b < 0) then 1 else 0) := by
+  have h1 := Int.fdiv_eq_tdiv (a := a) (b := b)
+  have h2 := Int.dvd_iff_tmod_eq_zero (a := b) (b := a)
+  have h3 : 0 ≤ a → 0 ≤ a.tmod b := fun h => Int.tmod_nonneg b h
+  have h4 : a ≤ 0 → a.tmod b ≤ 0 := fun h => by
+    have := Int.tmod_nonneg b (a := -a) (by omega); rw [Int.neg_tmod] at this; omega
+  rw [h1]; simp only [h2]
+  generalize a.tmod b = r at *
+  generalize a.tdiv b = q
+  rcases Int.lt_or_gt_of_ne hb with h | h
+  · rw [Int.sign_eq_neg_one_of_neg h]; split <;> split <;> (try split) <;> (try split) <;> omega
+  · rw [Int.sign_eq_one_of_pos h]; split <;> split <;> (try split) <;> (try split) <;> omega
+
+/-- A number from 0 up that is no more than the smaller of two is within the bound of either. -/
+theorem below_min {k a b m n : Int} (hk : 0 ≤ k) (h : k ≤ min a b) (ha : Within a m) (hb : Within b n) :
+    Within k (min m n) := by
+  unfold Within at *; omega
 
 /-! ## Places in a list -/
 
