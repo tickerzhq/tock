@@ -1,0 +1,21 @@
+// A made-up index: every asset scored against its own last days, with weights that can stay sealed. The formula is invented for this file.
+fn main(input) {
+  let kept, day = input
+  let w1, w2, cap = kept
+  let out = []
+  for asset in day {
+    let now, move, past = asset
+    let sum = 0
+    let up = 0
+    for v in past {
+      sum += v
+      if v < now { up += 1 }
+    }
+    let times = now * 100 * len(past) / (sum + 1)
+    if times > cap { times = cap }
+    if move < 0 { move = 0 - move }
+    if move > cap { move = cap }
+    push(out, (w1 * times * 100 / cap + w2 * up * 100 / len(past) + (100 - w1 - w2) * move * 100 / cap) / 100)
+  }
+  return out
+}

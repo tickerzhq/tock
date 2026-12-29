@@ -653,10 +653,14 @@
   "summary": "A tock program runs on an input you keep. What comes out is the answer and a proof that this program gave it.",
   "date": null,
   "open": false,
-  "minutes": 3,
+  "minutes": 4,
   "file": "proof/README.md",
   "data": [],
   "headings": [
+   {
+    "id": "an-input-in-parts-and-one-that-stays-sealed",
+    "text": "An input in parts, and one that stays sealed"
+   },
    {
     "id": "what-it-costs",
     "text": "What it costs"

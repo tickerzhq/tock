@@ -32,7 +32,7 @@ pub unsafe extern "C" fn check(proof: *mut u8, n: usize, id: *mut u8) -> i32 {
     *said = r.journal.bytes;
     1
 }
-/// What the last proof that held says: 32 bytes of the input's fingerprint, then the answer.
+/// What the last proof that held says: how many parts the input has, 32 bytes of fingerprint for each, then the answer.
 #[unsafe(no_mangle)]
 pub extern "C" fn said() -> *const u8 {
     SAID.lock().unwrap().as_ptr()

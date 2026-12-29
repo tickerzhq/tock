@@ -16,7 +16,7 @@ test("the proof is of the auction in the repo, compiled as it is today", () => {
   assert.equal(proof.program, readFileSync(join(site, "../bench/compiler/hand/programs/auction.tock"), "utf8"));
   assert.equal(proof.source, source(proof.program), "make it again: scripts/proof.mjs says how");
 });
-test("it holds, and says what the page says", () => assert.deepEqual(check(proof), { input: proof.input, answer: proof.answer }));
+test("it holds, and says what the page says", () => assert.deepEqual(check(proof), { inputs: proof.inputs, answer: proof.answer }));
 test("it holds for no other program", () => {
   for (let i = 0; i < 64; i += 7) assert.equal(check({ ...proof, id: proof.id.slice(0, i) + ((parseInt(proof.id[i], 16) + 1) % 16).toString(16) + proof.id.slice(i + 1) }), null);
   assert.equal(check({ ...proof, id: "" }), null);

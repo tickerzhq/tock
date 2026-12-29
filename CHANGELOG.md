@@ -27,6 +27,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 ### An answer with a proof
 
 - A program in the experimental language can give its answer with a proof that the program gave it, made with RISC Zero 3.2.0. Anyone can check it, in a browser too, without the input ([proof](proof/README.md)). [/proofs](https://tock.tickerz.com/proofs#sealed) has one to check: an auction with sealed bids.
+- An input can come in parts, each with its own fingerprint, so one part can stay sealed and still be shown to be the same in every proof.
 
 ### Checked by people who didn't write it
 
