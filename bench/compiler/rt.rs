@@ -205,6 +205,17 @@ fn more(size: usize) -> *mut u8 {
 fn raw(size: usize) -> *mut u8 { unsafe { let size = (size + 15) & !15; let p = CUR; if (END as usize - p as usize) < size { return more(size) } CUR = p.add(size); p } }
 #[inline(always)]
 fn put<T>(x: T) -> *mut T { let p = raw(std::mem::size_of::<T>()) as *mut T; unsafe { p.write(x) }; p }
+/// A list written out in the program, of what is written out too, that nothing ever changes: made once, of `size` bytes, where it outlasts the runs.
+#[inline(always)] pub fn lasting(at: *mut V, size: usize, make: impl FnOnce() -> V) -> V { unsafe { if (*at).0 == V::Unset.0 { *at = beside(size, make) } *at } }
+/// Where such lists go, and how far that reaches.
+static mut BESIDE: (*mut u8, *mut u8) = (&raw mut NONE as *mut u8, &raw mut NONE as *mut u8);
+#[cold] #[inline(never)]
+fn beside(size: usize, make: impl FnOnce() -> V) -> V {
+    unsafe {
+        if (BESIDE.1 as usize - BESIDE.0 as usize) < size { let n = size.max(1 << 14); let p = pages(n); if p.is_null() { stop("out of memory") } BESIDE = (p, p.add(n)) }
+        let was = (CUR, END); (CUR, END) = BESIDE; let v = make(); BESIDE.0 = CUR; (CUR, END) = was; v
+    }
+}
 /// Everything made so far is gone, and the largest piece is kept for what comes. Nothing may be used after this.
 pub unsafe fn reset() {
     unsafe {
@@ -541,18 +552,20 @@ pub struct Letters { p: *const u8, n: u64 }
 pub fn places<const N: usize>(a: V, from: usize) -> [V; N] {
     if a.is_short() && from + N <= a.short_len() { return std::array::from_fn(|j| one((a.0 >> (8 + 8 * (from + j))) as u8)) }
     if a.is_list() { unsafe { let l = a.list(); if (*l).len as usize >= from + N { return *((*l).ptr.add(from) as *const [V; N]) } } }
-    places_of(a, from)
+    std::array::from_fn(|j| at_far(a, from + j)) // one at a time, so that they lie in no more memory than the others do
 }
 /// Only for a list with that many.
 #[inline(always)] pub fn sure_places<const N: usize>(a: impl Row, from: usize) -> [V; N] { unsafe { *(a.row().0.add(from) as *const [V; N]) } }
 /// `places` of a list that keeps its length.
 #[inline(always)] pub fn row_places<const N: usize>(a: L, from: usize) -> [V; N] { if a.n >= from + N { sure_places(a, from) } else { std::array::from_fn(|j| list_at(a, (from + j) as i64)) } }
-#[inline(never)] fn places_of<const N: usize>(a: V, from: usize) -> [V; N] { std::array::from_fn(|j| at(a, V::Num((from + j) as i64))) }
+#[cold] #[inline(never)] fn at_far(a: V, i: usize) -> V { at(a, V::Num(i as i64)) }
 /// A list no part of the program makes longer or shorter, with where its items are and how many: looked up once for each name.
 #[derive(Clone, Copy)]
 pub struct L { pub v: V, ptr: *mut V, n: usize }
 impl L { pub const NONE: L = L { v: V::Unset, ptr: std::ptr::null_mut(), n: 0 }; }
 #[inline(always)] pub fn view(v: V) -> L { let l = v.list(); unsafe { L { v, ptr: (*l).ptr, n: (*l).len as usize } } }
+/// A list that is only looked into while the name that holds it does, its items among the names of the function: it has no value of its own.
+#[inline(always)] pub fn flat<const N: usize>(xs: [V; N], at: *mut [V; N]) -> L { unsafe { *at = xs } L { v: V::Unset, ptr: at as *mut V, n: N } }
 /// A list in either form: where its items are, and how many.
 pub trait Row: Copy { fn row(self) -> (*mut V, usize); }
 impl Row for V { #[inline(always)] fn row(self) -> (*mut V, usize) { let l = self.list(); unsafe { ((*l).ptr, (*l).len as usize) } } }
@@ -935,13 +948,20 @@ pub fn slice(a: &[V]) -> V { cut(a[0], arg(a, 1, V::Null), arg(a, 2, V::Null)) }
 #[inline(always)]
 pub fn split_first<const N: usize>(s: V, sep: V) -> [V; N] {
     if !(s.is_thin() && sep.is_short() && sep.short_len() == 1) { return first(if sep.is_null() { cut_words(s) } else { V::List(split_by(s, sep)) }) }
-    let mut out = [V::Null; N]; let Text(_, n, p) = s.k() else { lost() }; let (n, c, mut from) = (n as usize, (sep.0 >> 8) as u8, 0);
+    let mut out = [V::Null; N];
+    if s.is_short() { // its letters are in its word, and so are those of every part
+        let (mut b, mut n) = (s.0 >> 8, s.short_len()); for x in out.iter_mut() { let h = byte_in(b, (sep.0 >> 8) as u8) & ((1 << (8 * n)) - 1); if h == 0 { *x = short(n, b); break } let m = (h.trailing_zeros() >> 3) as usize; *x = short(m, b & ((1 << (8 * m)) - 1)); b >>= 8 * (m + 1); n -= m + 1 } return out
+    }
+    let Text(_, n, p) = s.k() else { lost() }; let (n, c, mut from) = (n as usize, (sep.0 >> 8) as u8, 0);
     for x in out.iter_mut() { let to = unsafe { byte_at(p, n, from, c) }; *x = part(s, from, to); if to == n { break } from = to + 1 } out
 }
+const ONES: u64 = 0x0101_0101_0101_0101;
+/// The highest bit of the first byte of eight that is `c`. Those above it may be wrong.
+#[inline(always)] fn byte_in(x: u64, c: u8) -> u64 { let x = x ^ ONES * c as u64; x.wrapping_sub(ONES) & !x & ONES << 7 }
 /// Where a byte is next, from a place on, or `n`: eight at a time.
 #[inline(always)]
 unsafe fn byte_at(p: *const u8, n: usize, mut i: usize, c: u8) -> usize {
-    const ONES: u64 = 0x0101_0101_0101_0101; let hit = |x: u64| { let x = x ^ ONES * c as u64; x.wrapping_sub(ONES) & !x & ONES << 7 };
+    let hit = |x: u64| byte_in(x, c);
     unsafe {
         while n - i >= 8 { let h = hit((p.add(i) as *const u64).read_unaligned()); if h != 0 { return i + (h.trailing_zeros() >> 3) as usize } i += 8 }
         let left = n - i; if left == 0 { return n } let h = hit(gather(left, p.add(i))) & (1 << (8 * left)) - 1; if h != 0 { i + (h.trailing_zeros() >> 3) as usize } else { n }
@@ -962,7 +982,7 @@ fn fits(v: V, f: fn(u16) -> bool) -> V { V::Bool(if let Text(w, n, p) = v.k() { 
 #[inline(always)] pub fn int(s: V) -> V { if s.is_num() || s.is_null() { s } else { int_of(s) } }
 fn int_of(s: V) -> V {
     if s.is_short() { // the usual: a few digits, maybe after a minus
-        let (mut b, mut k) = (s.0 >> 8, s.short_len()); let minus = b as u8 == b'-'; if minus { b >>= 8; k -= 1 }
+        let (mut b, mut k) = (s.0 >> 8, s.short_len()); if k == 1 && b.wrapping_sub(48) < 10 { return V::Num(b as i64 - 48) } let minus = b as u8 == b'-'; if minus { b >>= 8; k -= 1 }
         let mut n = 0i64; let mut ok = k > 0; for _ in 0..k { let c = (b as u8).wrapping_sub(48); ok &= c < 10; n = n * 10 + c as i64; b >>= 8 } if ok { return V::Num(if minus { -n } else { n }) }
     }
     let s = text(s); if s.is_thin() && s.units() <= 15 && let Text(_, n, p) = s.k() { // the usual: a few digits, maybe after a minus
@@ -1027,7 +1047,7 @@ pub fn sort(a: &[V]) -> V {
 }
 // `f ? back(f, x) : x` in the interpreter: any value JavaScript holds true is taken for a function, and stops if it is none.
 fn truthy_fn(f: V) -> bool { match f.k() { Null | Unset | Bool(false) | Num(0) | Text(_, 0, _) => false, _ => true } }
-pub fn reverse(a: &[V]) -> V { let l = items_of(items(arg(a, 0, V::Null))); let r = list_cap(l.len()); for &x in l.iter().rev() { append(r, x) } if let Text(..) = arg(a, 0, V::Null).k() { joined(r, tiny(b"")) } else { V::List(r) } }
+pub fn reverse(a: &[V]) -> V { let l = items_of(items(arg(a, 0, V::Null))); let r = list_cap(l.len()); unsafe { let to = (*r).ptr; for (i, &x) in l.iter().rev().enumerate() { to.add(i).write(x) } (*r).len = l.len() as u32 } if let Text(..) = arg(a, 0, V::Null).k() { joined(r, tiny(b"")) } else { V::List(r) } }
 /// `sort(xs)` or `reverse(xs)` as a whole statement changes the list itself.
 pub fn in_place(l: V, v: V) { if let (List(l), List(v)) = (l.k(), v.k()) { for i in 0..items_of(v).len() { set_at(V::List(l), V::Num(i as i64), items_of(v)[i]) } } }
 fn leap(y: i64) -> bool { (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 }
@@ -1106,6 +1126,8 @@ pub type Main = &'static One;
 pub struct One { pub ways: &'static [(fn(V) -> V, bool)], pub at: Count, pub near: bool, pub fits: fn(V) -> bool }
 pub fn any_input(_: V) -> bool { true }
 #[inline(always)] pub fn in_word(v: V) -> bool { !v.is_kept() }
+/// A list of what lies in its word, or a text, of which every letter does.
+#[inline(always)] pub fn all_in_words(v: V) -> bool { v.is_text() || every(v, in_word) }
 /// Whether every item of a list is so, or every value of a map. Only for what an input holds.
 #[inline(always)] pub fn every(v: V, f: impl Fn(V) -> bool) -> bool { v.is_list() && items_of(v.list()).iter().all(|&x| f(x)) }
 #[inline(always)] pub fn every_value(v: V, f: impl Fn(V) -> bool) -> bool { v.is_map() && ents(v.map()).iter().all(|e| matches!(e.k.k(), Unset) || f(e.v)) }

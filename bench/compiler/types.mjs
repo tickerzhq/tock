@@ -29,6 +29,8 @@ export class Types {
   changed = false; cells = new Map(); sites = new Map(); steps = new Map();
   /** Set once something the program made, or a function, may be among OPEN values: then an answer is searched for functions and for lists inside themselves. */
   mixed = false;
+  /** Set once the program puts something into a list that may be one of the input: what those hold is then no longer what the input was seen to hold. */
+  stirred = false;
   /** Calls of built-ins that may be given a function that is not written there. */
   handed = new Set();
   /** `far`: no number among OPEN values is further from 0. */
@@ -40,7 +42,7 @@ export class Types {
   /** What an input holds at a path, as far as its shape says. Lists and maps hold more than was asked of them, and that is OPEN (`more`). */
   input(path = "") {
     const t = this.given?.kind(path), rest = () => ({ ...this.any(), path }); if (!t) return rest();
-    if (t === "n") return number(this.far); if (t === "w") return type(NUL | BOO | NUM | LET, { mag: this.far, neg: true });
+    if (t === "n") return number(this.far); if (t === "w") return this.words(); if (t === "t") return rest();
     const all = this.given.has(path, "all"), kids = all ? [] : this.given.kids(path), make = (f, min, need) => () => ({ f: new Map(), r: type(0), path, more: !all, moves: false, ...f, min, need });
     if (t === "l") { const min = kids.length ? Math.max(...kids.map(Number)) + 1 : 0, r = () => this.site(path, "input", make({ tuple: !all, loose: true, wide: true }, min)); for (let i = 0; i < min; i++) if (r().tuple) this.join(this.field(r(), i), this.input(`${path}/${i}`)); if (all) this.join(r().r, this.input(`${path}/*`)); return type(LST, { l: r() }); }
     const r = () => this.site(path, "input", make({ order: null, far: 0, further: 0 }, 0, new Set(kids.filter((k) => this.given.kind(`${path}/${k}`))))); for (const k of kids) if (!r().any) this.join(this.field(r(), k), this.input(`${path}/${k}`)); if (all) this.join(r().r, this.input(`${path}/*`)); return type(MAP, { m: r() });
@@ -124,7 +126,11 @@ export class Types {
   all(r) { r = this.find(r); return this.either(...[...r.f.values(), r.r].map((c) => this.read(c)), ...(r.any || r.more ? [this.any()] : [])); }
   // ---- what comes out of a value
   /** The kinds behind an index. `i` is a number or a text written out, or null when it is only known while running; `it` is the type of the index. */
-  at(t, i, it) { const p = this.path(t, i, it), x = this.behind(t, i, it); if (p && x.k & OPEN) x.path = p; return x; }
+  at(t, i, it) { const p = this.path(t, i, it), x = this.behind(t, i, it); if (p && x.k & OPEN) { x.path = p; return this.short(t) ? { ...this.words(), k: this.words().k | MISS } : x; } return x; }
+  /** What lies in its word, as a value of the input. */
+  words() { return type(NUL | BOO | NUM | LET, { mag: this.far, neg: true }); }
+  /** Whether this is a list or a text of the input of which all items or letters were seen to lie in their words. */
+  short(t) { return !this.stirred && t.k === OPEN && !!t.path && this.given?.kind(t.path) === "t"; }
   behind(t, i, it) {
     if (t.k & OPEN) return this.any(); const out = [];
     if (t.k & LST) {
@@ -138,7 +144,7 @@ export class Types {
     return this.either(...out);
   }
   /** What a loop over a value gives. */
-  items(t) { const list = !(t.k & ~(OPEN | MISS | LST)), p = list && this.path(t, null, number()), x = this.each(t); if (p && x.k & OPEN) x.path = p; return x; }
+  items(t) { const list = !(t.k & ~(OPEN | MISS | LST)), p = list && this.path(t, null, number()), x = this.each(t); if (p && x.k & OPEN) { x.path = p; if (this.short(t)) return this.words(); } return x; }
   each(t) {
     if (t.k & OPEN) return this.any(); const out = [];
     if (t.k & LST) out.push(this.all(t.l)); if (t.k & TXT) out.push(type(LET)); if (t.k & MAP) out.push(this.keys(t)); if (t.k & NUM) out.push(number(t.mag, false)); return this.either(...out);
@@ -149,6 +155,7 @@ export class Types {
   /** A value is written at an index. */
   put(t, i, it, v) {
     const loose = () => { this.escape(v); if (v.k & (OPEN | LST | MAP)) this.mix(); };
+    if ((t.k & OPEN || t.l && this.find(t.l).any) && !this.stirred) { this.stirred = true; this.changed = true; }
     if (t.k & OPEN) { loose(); if (typeof i !== "string") this.key(this.anyMap, it); }
     if (t.l) { const l = this.find(t.l); if (l.any) loose(); else if (l.tuple && typeof i === "number" && i >= 0 && i < l.min) this.join(this.field(l, i), v); else if (l.tuple && inside(it, l)) { for (const c of [...l.f.values()]) this.join(c, v); } else { this.spread(l); this.join(this.find(l).r, v); } }
     if (t.m) { const m = this.find(t.m); if (m.any) loose(); else this.join(typeof i === "string" ? this.field(m, i) : m.r, v); if (typeof i !== "string") this.key(this.find(t.m), it); if (typeof i !== "string" && (!it || it.k & LST)) this.mix(); }
@@ -182,15 +189,15 @@ export class Shape {
   kid(p, i) { const q = `${p}/${this.has(p, "all") ? "*" : i}`; this.note(p); this.note(q); return q; }
   /** The keys and places that were asked of what is at a path, but for `*`. */
   kids(p) { return [...this.marks.keys()].filter((q) => q.startsWith(`${p}/`) && !q.slice(p.length + 1).includes("/") && q !== `${p}/*`).map((q) => q.slice(p.length + 1)); }
-  /** What has to be at a path: n, w, l or m, or null where nothing is known or two uses do not go together. */
+  /** What has to be at a path: n, w, l or m, t for a list or a text, which of the two is not known, of what lies in its word, or null where nothing is known or two uses do not go together. */
   kind(p) {
     const s = this.marks.get(p); if (!s || s.has("x")) return null; const inside = () => [...(this.has(p, "all") ? ["*"] : this.kids(p))].some((k) => { const q = `${p}/${k}`; return ["n", "l", "m"].some((w) => this.has(q, w)) || (this.marks.has(q) && (this.has(q, "all") || this.kids(q).length > 0)); });
-    const is = [s.has("n") && "n", s.has("l") && "l", s.has("m") && "m"].filter(Boolean); if (is.length > 1) return null; if (!is.length && inside()) is.push("l"); if (is[0] === "n" && inside()) return null; return is[0] ?? (s.has("w") ? "w" : null);
+    const is = [s.has("n") && "n", s.has("l") && "l", s.has("m") && "m"].filter(Boolean); if (is.length > 1) return null; if (!is.length && inside()) is.push("l"); if (is[0] === "n" && inside()) return null; return is[0] ?? (s.has("w") ? "w" : s.has("all") && this.kind(`${p}/*`) === "w" ? "t" : null);
   }
   copy() { const c = new Shape(); c.marks = new Map([...this.marks].map(([p, s]) => [p, new Set(s)])); c.size = this.size; return c; }
   /** Rust that says whether the value `v` is so. */
   rust(p = "", v = "x", d = 0) {
-    const t = this.kind(p); if (!t) return null; if (t === "n") return `${v}.is_num()`; if (t === "w") return `in_word(${v})`; const all = this.has(p, "all"), w = `x${d}`;
+    const t = this.kind(p); if (!t) return null; if (t === "n") return `${v}.is_num()`; if (t === "w") return `in_word(${v})`; if (t === "t") return `all_in_words(${v})`; const all = this.has(p, "all"), w = `x${d}`;
     if (all) { const s = this.rust(`${p}/*`, w, d + 1); return s ? `${t === "l" ? "every" : "every_value"}(${v}, |${w}| ${s})` : `${v}.is_${t === "l" ? "list" : "map"}()`; }
     const kids = this.kids(p), min = t === "l" && kids.length ? Math.max(...kids.map(Number)) + 1 : 0;
     return [`${v}.is_${t === "l" ? "list" : "map"}()`, ...(min ? [`list_len(${v}) >= ${min}`] : []), ...kids.flatMap((k) => { const s = this.rust(`${p}/${k}`, w, d + 1); return s ? [`{ let ${w} = at(${v}, ${t === "l" ? `V::Num(${k})` : `from_units(&[${[...k].map((c) => c.charCodeAt(0)).join(", ")}])`}); ${s} }`] : []; })].join(" && ");
