@@ -103,7 +103,7 @@ async function use(page: Page, path: string, width: number, wide: string[]) {
   await fits(page, width, `${path} with the editor focused`, wide);
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.type("\n// ");
-  await page.keyboard.insertText(`${long}\ninvent!(${long});`);
+  await page.keyboard.insertText(`${long}\nentry fn ${long}() {}`);
   await expect(log(page)).toContainText(long.slice(0, 40));
   await fits(page, width, `${path} after typing a long line`, wide);
 

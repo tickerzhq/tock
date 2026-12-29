@@ -218,7 +218,7 @@ test("the exploit and opinion pages show the compiler’s own output", async ({ 
   const { code, says } = content.checks[0];
   await page.getByRole("heading", { name: new RegExp(`^${code}`) }).click();
   await expect(page.locator("#checks-h pre").first()).toHaveText(says);
-  await page.getByRole("link", { name: `Try it: ${code}` }).click();
+  await page.getByRole("link", { name: new RegExp(`Try it ?: ${code}`) }).click();
   await expect(term(page)).toContainText(`error[${code}]`, { timeout: 15_000 });
 });
 

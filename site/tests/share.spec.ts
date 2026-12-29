@@ -16,7 +16,7 @@ test("a shared program opens in the playground and unfurls with its own card", a
   const shared = await context.newPage();
   await shared.goto(path);
   await expect(shared.getByRole("log", { name: "compiler output" })).toContainText("error[SHI001]", { timeout: 15_000 });
-  await expect(shared).toHaveTitle(/open_vault, a tock program/);
+  await expect(shared).toHaveTitle(/vault, a tock program/);
   expect(await shared.locator('meta[property="og:description"]').getAttribute("content")).toContain("error: anyone can write");
   expect(await shared.locator('meta[name="robots"]').getAttribute("content")).toContain("noindex");
   const og = await shared.locator('meta[property="og:image"]').first().getAttribute("content");

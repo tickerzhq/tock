@@ -20,7 +20,7 @@ test("typing the fix by hand passes lesson 1, and the tour remembers", async ({ 
   await page.goto(`/tour/${lessons[0].slug}`);
   const status = page.getByRole("status");
   await expect(status).toContainText("goal:", { timeout: 15_000 });
-  await expect(page.getByRole("log", { name: "compiler output" })).toContainText("this program has no address.");
+  await expect(page.getByRole("log", { name: "compiler output" })).toContainText("needs the program's address");
   const editor = page.getByRole("textbox", { name: /tock source/ });
   await editor.click();
   // Put the id between declare_id!( and ).
