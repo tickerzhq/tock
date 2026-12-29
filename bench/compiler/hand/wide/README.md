@@ -181,7 +181,8 @@ What tock does, shown by the programs in `safety/tock`:
   of three separate runs. One number for a language is the geometric mean of the 14 tasks.
 - **Start.** A whole process that reads one input, answers it and ends, by the wall clock. The middle one of ten starts, after one that is not counted.
 - **Memory.** The most resident memory that process had, as the system counts it. For a language with a runtime this is mostly the runtime.
-- **Build.** One program from its source to what is run, with nothing kept from the last build. Standard libraries that come built with the tools stay built. tock builds its own runtime every time.
+- **Build.** One program from its source to what is run, with nothing kept from the last build. Standard libraries that come built with the tools stay built, as the C library and those of
+  Go and Rust do. So does tock's runtime, `rt.rs` and `bare.rs`, which is made once before the clock starts. What is inside the clock for tock is its own compiler, then `rustc` on the program and on the harness, and linking.
   "None" is a language that runs its source.
 - **Program.** The bytes of the program, symbols taken out, with the lines that read inputs and write answers. For a language that runs its source it is the source.
 - **With its runtime.** The same, and what else has to be on a plain Linux for it to run, from the last column of the versions table. C, libm and the other parts of the system's own C library are not counted for anybody.
@@ -201,6 +202,8 @@ No category was left out because of where tock came in it, and none was added fo
 - **Input.** Languages with types get typed records, made before the clock starts. The others, and tock, read plain lists and maps. tock checks the kinds of its input while the clock runs.
   The other languages read lines of text and tock reads JSON, because its runtime reads nothing else. This is outside the clock in the run column and inside it for start and memory.
 - **Letters.** The inputs are plain English letters. Languages differ in what a letter is, and none of these programs would treat accents or emoji the same way.
+- **The system.** On Linux for x86-64 tock's programs are made without Rust's standard library and without the system's C library, and ask the system for memory, files and the time themselves. That is how `tock.mjs` builds any program there, and not only these.
+  It is most of why they start soon and take little memory. A C or Rust program can be made that way too, by a programmer who gives up those libraries. Here each language is built as its makers tell people to.
 - **Checks.** Zig was built without its safety checks and C has none. Blood, Swift and Nim stop when a number grows too large, and pay for looking. Rust would too in a debug build. tock always looks, unless its compiler can show the number stays small.
 - **Processors.** `blood build` and `zig build-exe` use every instruction of a newer processor without being asked. The others keep to the oldest 64-bit ones. All of them keep their own defaults here.
 - **OCaml** was built with `-O3`, which its standard compiler accepts and ignores. The compiler that uses it, flambda, is a separate build and was not tried.

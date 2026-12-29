@@ -25,7 +25,7 @@ What this does and does not say:
 - tock is slower than Rust on 5 of the 14 tasks. Fourteen tasks are too few to call its lead over Rust settled. The worst is a search that keeps its places in a map keyed by lists.
 - Tock's memory for a run is one block that is thrown away at the end. The other languages manage memory as they do by default.
 - Every program gets decoded JSON and gives back JSON values, in its own language's usual form. Building, starting and decoding are not timed.
-- Building this way takes longer than for Rust: 4.5 seconds a program against 1.1, because the runtime is built again each time. `quick` below does not.
+- Building this way took longer than for Rust: 4.5 seconds a program against 1.1, because the runtime was built again each time. It no longer is on Linux for x86-64 (below).
 - One machine, a shared one with 4 cores. Programs took turns over five rounds and the best round of each counts.
 
 This table is from before the compiler was changed on 2026-12-28 and 2026-12-29 and has not been timed again since. Programs written by hand, with Blood among the languages, are
@@ -33,12 +33,16 @@ in [hand/](hand/README.md): there tock takes 4% less time than Blood and tock ta
 
 `node bench/compiler/time.mjs 0 1` measures it again and `time.mjs table` prints it from `runs/`.
 
-## Building sooner
+## What a build makes
 
-`tock.mjs quick` and `run` build the runtime once, keep it in `~/.cache/tock`, and then build only the program. On six of the tasks, one build each on
-Dec 26 2026, a program took 230 to 374 milliseconds in place of about 2,200 (the median of the full build that day, on a quieter machine than the
-table's). The quick program ran slower on all six, by 5 to 34%, so `build` stays the full one and the table above is about that. The first quick build adds about 2 seconds for the
-runtime. Linking was 45 to 122 milliseconds of a quick build. The rest is Rust compiling the program.
+On Linux for x86-64 a program is made without Rust's standard library. `bare.rs` has what it needs in its place: its own way in, system calls, memory that is taken from the system only as it is touched,
+a stack of its own of 1 GB, of which only the used part takes room, and the few functions Rust expects of a C library. The program is one file that needs no other, not even the system's loader.
+
+- A run that stops has to be left half way. With the standard library that is a panic, caught outside. Here it is one jump back to where the run began. Nothing has to be cleaned up on the way, because all that a run makes
+  lies in one arena that is thrown away whole. `bare.rs` says next to the code why this is sound, and which part of it Rust's own rules do not promise.
+- The runtime is made ahead, once for each version of it and of `rustc`, and kept in `~/.cache/tock`, as the C library and Rust's own are made ahead. A build then compiles the program alone. `quick` and `build` are the same there.
+- Everywhere else, and with `TOCK_STD=1`, a program is made with the standard library, from `rt.rs` and `main.rs`. There `build` compiles the runtime with the program each time and `quick` keeps it. The films, the page
+  and Miri use this build too: Miri cannot follow system calls and assembly, so `bare.rs` is not checked by it. What checks `bare.rs` is the comparison below, which runs every program through it.
 
 ## Does it do the same?
 
@@ -49,7 +53,7 @@ or by calls too deep (400).
 - 844 programs written to be hard, 24,918 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
   the copy that guesses from all the inputs after it.
 - Random programs, 200 at a time on six inputs each, found nothing more in the last version. They are not in this folder.
-- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart.
+- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart. It is the build with the standard library that Miri runs.
 
 What this and a review found on the way, all fixed, each with cases that failed before:
 
@@ -59,7 +63,7 @@ What this and a review found on the way, all fixed, each with cases that failed 
 - Lists that share their parts made the compiler, or the check of an answer, take twice as long with every level. So did calls inside calls to a name that hides a built-in.
 - `desc` under another name, and a chain of more than 200 functions, which the compiler gave up on.
 
-`node bench/compiler/check.mjs models` and `check.mjs cases` run both again. This is testing, not a proof. The differences known:
+`node bench/compiler/check.mjs models` and `check.mjs cases` run both again, with the build of the platform, or with the standard library where `TOCK_STD=1` is set. This is testing, not a proof. The differences known:
 
 - A map inside a key, or `push`, `slice`, `sort` or `reverse` called under another name, is reported as not compiled. So are inputs with numbers that are not whole.
 - `sort` with a comparing function may compare in another order. That shows only if the function contradicts itself, or if the step limit falls inside the sort.
@@ -94,7 +98,7 @@ What this and a review found on the way, all fixed, each with cases that failed 
 ```sh
 node bench/compiler/tock.mjs run program.txt input.json    # compile, run, print the answer
 node bench/compiler/tock.mjs build program.txt ./program   # keep the native program
-node bench/compiler/tock.mjs quick program.txt ./program   # the same answers, built sooner, slower to run
+node bench/compiler/tock.mjs quick program.txt ./program   # the same answers, built sooner; on Linux for x86-64 it is what build does
 ```
 
 It needs `rustc` 1.88 or newer. This is the language of the experiments in `bench/`, not the `.shi` language that the `tock` command compiles.

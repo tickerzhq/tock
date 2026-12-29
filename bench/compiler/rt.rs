@@ -348,7 +348,8 @@ pub fn map_new(cap: usize) -> *mut MapObj { let cap = cap.max(4); let ents = raw
 /// A map written out with at most eight keys, all texts and all different.
 #[inline(always)]
 pub fn map_of<const N: usize>(all: [(V, V); N]) -> V {
-    let m = map_new(N); for (i, (k, v)) in all.into_iter().enumerate() { unsafe { (*m).ents.add(i).write(Ent { k, v }) } } unsafe { (*m).used = N as u32; (*m).live = N as u32 } V::Map(m)
+    let (cap, mut i) = (N.max(4), 0); let ents = raw(cap * 16) as *mut Ent; while i < N { unsafe { ents.add(i).write(Ent { k: all[i].0, v: all[i].1 }) } i += 1 }
+    V::Map(put(MapObj { ents, used: N as u32, cap: cap as u32, live: N as u32, idx: &raw mut NONE as *mut u32, mask: 0 }))
 }
 #[inline(always)]
 fn ents<'a>(m: *mut MapObj) -> &'a [Ent] { unsafe { std::slice::from_raw_parts((*m).ents, (*m).used as usize) } }
@@ -497,7 +498,7 @@ pub fn places<const N: usize>(a: V, from: usize) -> [V; N] {
 #[inline(always)] pub fn list_at(l: V, i: i64) -> V { let l = l.list(); unsafe { if (i as u64) < (*l).len as u64 { *(*l).ptr.add(i as usize) } else { V::Null } } }
 /// Only for a list: its first items, null where there are fewer. The arena is zeros at first and has a little to spare at its end, so all may be read before it is asked how many there are: how long the lists of an input are is often hard to foresee.
 #[inline(always)] pub fn first<const N: usize>(l: V) -> [V; N] {
-    let l = l.list(); unsafe { let n = (*l).len as usize; if N <= 4 { let all = *((*l).ptr as *const [V; N]); std::array::from_fn(|i| std::hint::select_unpredictable(n > i, all[i], V::Null)) } else { std::array::from_fn(|i| if i < n { *(*l).ptr.add(i) } else { V::Null }) } }
+    let l = l.list(); unsafe { let n = (*l).len as usize; let (mut out, mut i) = ([V::Null; N], 0); if N <= 4 { let all = *((*l).ptr as *const [V; N]); while i < N { out[i] = std::hint::select_unpredictable(n > i, all[i], V::Null); i += 1 } } else { while i < N.min(n) { out[i] = *(*l).ptr.add(i); i += 1 } } out }
 }
 /// Only for a list of numbers.
 #[inline(always)] pub fn number_at(l: V, i: i64) -> i64 { let l = l.list(); unsafe { if (i as u64) < (*l).len as u64 { (*(*l).ptr.add(i as usize)).n() } else { wrong() } } }
@@ -997,7 +998,6 @@ fn again(main: Main, raw: &[u8], fuel: i64, mut e: Halt) -> Result<V, Option<&'s
 }
 impl Program {
     /// The attempts, the one that gets most of the program's own examples right first, and of two as good the later one.
-    #[inline(always)]
     pub fn order(&self) -> Result<Vec<Main>, &'static str> { if self.mains.len() == 1 { Ok(self.mains.iter().copied().collect()) } else { self.ordered() } }
     #[inline(never)]
     fn ordered(&self) -> Result<Vec<Main>, &'static str> {
