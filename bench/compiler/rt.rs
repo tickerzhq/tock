@@ -348,6 +348,9 @@ pub fn at(a: V, i: V) -> V {
     at_map(a, i)
 }
 // ---- places in lists and maps whose kind is known
+/// Whether a value is a text of one byte a letter. A loop asks this once, of a value it does not change, and gives the answer to `at_known`.
+#[inline(always)] pub fn is_text1(a: V) -> bool { a.t & 511 == TEXT }
+#[inline(always)] pub fn at_known(a: V, text: bool, i: V) -> V { if text && i.t == NUM { if i.p < a.t >> 32 { unsafe { one(*((a.p + i.p) as *const u8)) } } else { V::Null } } else { at(a, i) } }
 /// Only for a list.
 #[inline(always)] pub fn list_len(l: V) -> i64 { unsafe { (*l.list_at()).len as i64 } }
 /// Only for a list.
