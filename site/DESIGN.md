@@ -168,6 +168,14 @@ sentence under it comes from the numbers and says who is fastest when it is not 
 `scripts/icons.test.mjs` fails when a new timing makes it untrue. No task is left out. On a phone each bar sits under
 its name, so it has the full width and nothing scrolls sideways at 200% text.
 
+## The loop
+
+`#loop` on the home page is the experiment at labs.tickerz.com, live: the biggest saving so far as two programs, then its last
+32 rounds, newest first. A round that found a shorter program is the mark. One that did not is a disk nobody has cut. The
+server reads the feed at most every two minutes (`src/lib/loop.ts`). When the feed does not answer, the page shows
+`src/data/loop.json` with that copy's own date (`npm run loop` renews it). Rows are 8, 16 or 32 disks wide, so the last
+one is never short.
+
 ## Share cards
 
 A card is the page seen from far away: its carved object, its own headline and the mark. Nothing else. A feed shows a

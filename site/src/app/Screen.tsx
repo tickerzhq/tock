@@ -16,6 +16,7 @@ import RuleDiagram from "@/components/RuleDiagrams";
 import TickerzRecount from "@/components/TickerzRecount";
 import { Carving, Drawer, Plate, Scene } from "@/components/Plate";
 import RaceChart from "@/components/Race";
+import Rounds from "@/components/Loop";
 import Reveal from "@/components/Reveal";
 import Runner from "@/components/Runner";
 import Turn from "@/components/Turn";
@@ -170,6 +171,15 @@ export function Race({ title, description, source }: { title: string; descriptio
     <Scene id="race" title={title}>
       <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
       <RaceChart source={source} />
+    </Scene>
+  );
+}
+
+export function Loop({ title, description, source }: { title: string; description: string; source: Action }) {
+  return (
+    <Scene id="loop" title={title}>
+      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <Rounds source={source} />
     </Scene>
   );
 }

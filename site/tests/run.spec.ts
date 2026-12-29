@@ -75,3 +75,15 @@ test("the race shows every program, and says so when tock loses", async ({ page 
   const { violations } = await new AxeBuilder({ page }).include("#race").analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
 });
+
+test("the loop shows its best rewrite and one disk a round", async ({ page }) => {
+  await page.goto("/");
+  const loop = page.locator("#loop");
+  const programs = loop.locator("pre");
+  await expect(programs).toHaveCount(2);
+  expect((await programs.nth(1).innerText()).length).toBeLessThan((await programs.nth(0).innerText()).length);
+  const disks = loop.locator("[data-rounds] > *"), n = await disks.count();
+  const found = await loop.locator("[data-rounds] svg").count();
+  await expect(loop).toContainText(found ? `${found} of the last ${n} rounds` : `None of the last ${n} rounds`);
+  await expect(loop.locator("time")).toHaveAttribute("datetime", /^\d{4}-\d\d-\d\dT/);
+});

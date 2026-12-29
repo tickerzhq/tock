@@ -20,6 +20,11 @@ deadass HOME: Page = Page::new(
             "The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in five languages, every answer checked.",
             Link::new("https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand", "Run it yourself"),
         ),
+        Block::Loop(
+            "A loop keeps finding shorter programs.",
+            "About every two minutes it looks for a shorter way to write a small yes-or-no function. The shorter one stays only if it answers all 256 inputs as the old one did.",
+            Link::new("https://labs.tickerz.com/#evolution", "See the experiment"),
+        ),
         Block::Meet("Same signals. Different meanings."),
         Block::Objects("The collection"),
         Block::Findings(

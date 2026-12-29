@@ -12,4 +12,8 @@ Labs shared one picture for every page: a screenshot of the site before its rede
 
 Under it the home page races five languages: tock, Blood, Rust, Go and TypeScript on the same 14 programs, one task or all of them. `bench/compiler/hand/results.json` is the only source, `site/scripts/run.mjs` copies it into the page, and a test fails when the headline stops being true of the newest timing. tock beats TypeScript and is behind Go, Rust and Blood. The compiler took less than half its earlier time on these tasks the same day; `bench/compiler/README.md` says how.
 
+Under the race the page shows the loop at labs.tickerz.com, live (Dec 29): its biggest saving so far, 102 characters down to 55 on that day, one disk for each of its last 32 rounds, and the counts. The server reads the feed at most every two minutes, and shows a dated copy when the feed does not answer.
+
+Codex found three faults in review, fixed Dec 29. The compiler gave a wrong answer when a function kept in a variable, a parameter or a list changed the list a loop was reading. Leaving a program in the runner did not stop it. A deeply nested answer could break the page.
+
 `film/` is a 39 second film for X, made from the same files: the mark's program run once for each number it shows, the race with tock's earlier time and its new one, and one rewrite from the loop on labs.tickerz.com. `film/README.md` says how to render it.

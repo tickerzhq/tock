@@ -89,6 +89,7 @@ function bindings(paths, values) {
       Hero: { title: text, accent: text, description: text, world: link, primary: link, secondary: link },
       Run: heading,
       Race: { ...heading, source: link },
+      Loop: { ...heading, source: link },
       Meet: { title: text },
       Objects: { label: text },
       Symbols: heading,
