@@ -171,6 +171,8 @@ The Solana commands (`new`, `build`, `test`, `allowance`) are listed under [Hist
 
 tock is a source-to-source compiler written in Rust, not a proc macro. It reads `.shi` files as Rust tokens with real line and column numbers, rewrites them into plain Rust, TypeScript or Lean, then parses the result with `syn` and prints it with `prettyplease`. Every token it writes remembers the `.shi` token it came from, so errors point at the line you wrote. The same compiler runs in the browser as WebAssembly, and five `.shi` files in [`site/web`](site/web) define the website's routes and navigation.
 
+Every Lean proof in this repository is accepted by six kernels, two of them written outside the Lean project, and GitHub's machine makes that record again and signs it: [checked by people who didn't write it](docs/outside.md).
+
 ## How tock differs from Zerolang
 
 [Zerolang](https://zerolang.ai) from Vercel Labs is the closest project: a system built for agents, where the agent writes every byte of a program. As read on 2026-12-14 (v0.10.0), a Zerolang program is x86-64 machine code written directly as hex, with no source language or compiler. A verifier decodes each edit twice, runs public and hidden test cases in an isolated guest, and signs a `receipt.json` for every accepted revision ([README](https://github.com/vercel-labs/zerolang#readme), [artifact contract](https://github.com/vercel-labs/zerolang/blob/main/docs/artifact-contract.md)).

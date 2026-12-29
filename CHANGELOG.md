@@ -4,6 +4,11 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Checked by people who didn't write it
+
+- Every Lean proof here is accepted by six kernels, two of them written outside the Lean project, and each of the six refuses a false proof first. GitHub's machine makes the record again and signs it ([docs/outside.md](docs/outside.md)).
+- The signature check behind `tock verify` gives the right answer to all 210 of Project Wycheproof's cases for ML-DSA-65.
+
 ### Three more hacks that don't compile
 
 - The exploit benchmark has eleven real incidents, up from eight, and their losses add up to about $1.49 billion. New: Poly Network (about $610M, most of it returned), Cetus (about $223M) and Euler Finance (about $197M, most of it returned). Each has a fixed version that compiles.
