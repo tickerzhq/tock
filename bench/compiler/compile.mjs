@@ -139,7 +139,7 @@ export function rust(ast, { guess = true } = {}) {
     /** For what takes a list in any form. */
     const L0 = (x) => (x.r === "l" ? x.s : close(x.t) ? `close(${V0(x)})` : V0(x)), L = (x) => (T.widen(x.t), L0(x));
     /** A list that keeps its length, holds nothing but true and false, and is seen by nothing but the few operations that know it: a byte an item. Whatever else is given one, by way of `V` or `L`, makes them all words again. */
-    const slim = (t) => { if (!near || t.k !== LST) return false; const g = T.find(t.l); return !g.wide && !g.moves && !g.loose && T.all(g).k === BOO; };
+    const slim = (t) => { if (!T.slims || t.k !== LST) return false; const g = T.find(t.l); return !g.wide && !g.moves && !g.loose && T.all(g).k === BOO; };
     /** Whether the lists of this type keep the length they are made with. A write that would make one longer is then taken for a wrong guess. */
     const steady = (t) => near && t.k === LST && !T.find(t.l).moves;
     /** As a bare number. Only for what is surely a number, or null where null counts as 0: a null holds 0. */
@@ -405,7 +405,8 @@ export function rust(ast, { guess = true } = {}) {
         case "get": return val(slow, T.either(T.at(a.t, fixed(e.xs[1]), b.t), d ? d.t : type(NUL)));
         case "range": return val(slow, ((t) => T.list(e, null, t, "list", true))(xs.every((x) => isNum(x) || asZero(x)) ? number(Math.max(...xs.map((x) => x.t.mag)), xs.some((x) => x.t.neg)) : number()));
         case "grid": return val(`grid(&[${args}])`, T.list(e, null, T.list(e, null, d ? d.t : type(NUL), "row", true), "list", true));
-        case "map": if (own) return val(slow, T.list(e, null, gives(), "list", a.t.k === LST)); break;
+        case "map": if (one && typeof one.v === "boolean") { const t = T.list(e, null, gives(), "flags", a.t.k === LST); return val(slim(t) ? `flags_for(${V(a)}, ${one.v}, ${calls})` : slow, t); }
+          if (own) return val(slow, T.list(e, null, gives(), "list", a.t.k === LST)); break;
         case "filter": case "unique": if (nat === "unique" || own) return val(slow, list(each())); break;
         case "chars": return val(slow, list(each()));
         case "sort": return val(by ?? `sort(&[${args}])`, T.list(e, null, each(), "list", true));
@@ -638,7 +639,9 @@ export function rust(ast, { guess = true } = {}) {
     /** Whether the globals call no function of the program, and no function given as a value. */
     const calm = (o) => !o || typeof o !== "object" || (Array.isArray(o) ? o.every(calm) : o.k !== "lam" && !(o.k === "call" && (has(o.f) || variables.has(o.f))) && !(o.k === "var" && has(o.n)) && Object.values(o).every(calm));
     for (let round = 0; ; round++) {
-      T = new Types(near ? NEAR : TOP); let n = 0; do { pass(n > 20 && n % 2 === 1); if (++n > 2000) throw new Error("the types do not settle"); } while (T.changed);
+      T = new Types(near ? NEAR : TOP); let n = 0; const settle = () => { do { pass(n > 20 && n % 2 === 1); if (++n > 2000) throw new Error("the types do not settle"); } while (T.changed); }; settle();
+      // Which lists may be a byte an item is asked once all types are known: before that, much looks as if it could be anything.
+      if (near && T.flagged) { T.slims = true; settle(); }
       // What the program wants from a list it made, it wants from what it puts there.
       for (const [e, c, l, j] of flows) { const r = T.find(l); if (!r.any && cells(r, j).some((q) => q.want)) { learned.p.add(e); ask(e, c); } if (!r.any && cells(r, j).some((q) => q.word)) ask(e, c, "t"); }
       const size = () => Object.values(learned).reduce((n, x) => n + x.size, 0), was = wary.size + Object.values(asked).reduce((n, x) => n + x.size, 0); asked = Object.fromEntries(["n", "w", "c", "l", "p", "t"].map((k) => [k, new Set(learned[k])])); wary = new Set(learned.wary);

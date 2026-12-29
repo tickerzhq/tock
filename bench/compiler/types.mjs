@@ -24,6 +24,8 @@ export const type = (k, more) => ({ k, l: null, m: null, mag: 0, neg: false, har
 export const number = (mag = TOP, neg = true, hard = true) => type(NUM, { mag: Math.min(mag, TOP), neg, hard });
 export const open = (mag = TOP) => type(OPEN, { mag, neg: true });
 export class Types {
+  /** `flagged`: some list here might be a byte an item. `slims`: which ones is being asked. */
+  slims = false; flagged = false;
   changed = false; cells = new Map(); sites = new Map(); steps = new Map();
   /** Set once something the program made, or a function, may be among OPEN values: then an answer is searched for functions and for lists inside themselves. */
   mixed = false;
@@ -90,7 +92,7 @@ export class Types {
   site(node, tag, make) { let s = this.sites.get(node); if (!s) this.sites.set(node, s = {}); return this.find(s[tag] ??= make()); }
   /** A new list: `items` as they are written, or `item` for a list of any length. `close`: it is made with all its room at once, so its items come right after it (`H` in rt.rs). */
   list(node, items, item, tag = "list", close = tag === "list" && !!items) {
-    const fixed = !!items && items.length <= 8; this.site(node, tag, () => ({ f: new Map(), r: type(0), tuple: fixed, min: fixed ? items.length : 0, loose: !close, wide: tag !== "flags" })); if (tag === "flags") this.slims = true; const r = () => this.site(node, tag); if (!close && !r().loose) { r().loose = true; this.changed = true; }
+    const fixed = !!items && items.length <= 8; this.site(node, tag, () => ({ f: new Map(), r: type(0), tuple: fixed, min: fixed ? items.length : 0, loose: !close, wide: tag !== "flags" })); if (tag === "flags") this.flagged = true; const r = () => this.site(node, tag); if (!close && !r().loose) { r().loose = true; this.changed = true; }
     (items ?? []).forEach((t, i) => this.join(r().tuple ? this.field(r(), i) : r().r, t)); if (item) this.join(r().r, item); return type(LST, { l: r() });
   }
   /** A new map: `entries` with the keys written out (null for one that is not), or `item` for the values of any keys. */
