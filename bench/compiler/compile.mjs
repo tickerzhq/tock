@@ -226,11 +226,11 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
       if (l && isNum(i)) {
         if (slim(a.t)) return inside(i.t, l) ? bool(`flag(${L0(a)}, ${N(i)})`) : { ...val(`flag_at(${L0(a)}, ${N(i)})`, t), from };
         if (typeof k === "number" ? l.tuple && k < l.min : inside(i.t, l)) return { ...val(`item(${L(a)}, ${N(i)})`, t), from };
-        const x = { ...val(`list_at(${L(a)}, ${N(i)})`, t), from, listed: true }; if (T.all(l).k === NUM) x.sure = `number_at(${L(a)}, ${N(i)})`; return x;
+        const up = i.t.neg ? "at" : "up", x = { ...val(`list_${up}(${L(a)}, ${N(i)})`, t), from, listed: true }; if (T.all(l).k === NUM) x.sure = `number_${up}(${L(a)}, ${N(i)})`; return x;
       }
       if (a.t.k === (LST | MISS) && isNum(i)) return val(`${close({ ...a.t, k: LST }) ? "row_close" : "row_at"}(${V(a)}, ${N(i)})`, t);
       if (typeof k === "string") { const j = T.slot(a.t, k); if (j >= 0) return val(`slot(${V(a)}, ${j})`, t); if (k !== "length" && k.length <= 16 && /^[\0-\xff]*$/.test(k)) return val(`{ static mut H: u32 = 0; at_key(${V(a)}, ${V(i)}, &raw mut H) }`, t); }
-      return val(`at(${V(a)}, ${V(i)})`, t);
+      return val(`${only === MAP ? "map_at" : "at"}(${V(a)}, ${V(i)})`, t);
     }
     const count = (x) => (x.t.k === LST ? num(`list_len(${L0(x)})`, number(2 ** 29, false)) : num(`len(${V(x)}).n()`, number(2 ** 32, false)));
     /** An index: a negative number written out counts from the end, and then costs nothing. */
@@ -239,7 +239,7 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
     const index = (e, a, c) => (!isNeg(e) ? ex(e, c) : a.t.k === LST ? num(`(${count(a).s} - ${e.a.v})`, number(2 ** 32)) : val(`from_end(${V(a)}, ${e.a.v})`, number()));
 
     // ---- arithmetic
-    const LIMIT = { "+": (a, b) => a + b, "-": (a, b) => a + b, "*": (a, b) => a * b };
+    const SURE = { "+": "plus", "-": "less", "*": "by" }, LIMIT = { "+": (a, b) => a + b, "-": (a, b) => a + b, "*": (a, b) => a * b };
     function arith(op, a, b, e, c, at = e) {
       let x, y;
       if (op !== "+") { if (e) { ask(e.a, c); ask(e.b, c); } x = asNumber(a); y = asNumber(b); }
@@ -260,7 +260,7 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
         if ((op === "/" || op === "%") && !p.neg && !q.neg && whole(p) && whole(q)) return num(`${op === "/" ? "over_n" : "past_n"}(${N(x)}, ${N(y)})`, number(op === "/" ? p.mag : Math.min(p.mag, q.mag), false, hard));
         if (op === "/") return num(`${p.mag < TOP ? "floor_div" : "div_n"}(${N(x)}, ${N(y)})`, number(p.mag, p.neg || q.neg, hard));
         if (op === "%") return num(`rem_n(${N(x)}, ${N(y)})`, number(q.mag, q.neg, hard));
-        const mag = LIMIT[op](p.mag, q.mag), neg = op === "-" || p.neg || q.neg; if (mag < TOP) return num(`(${N(x)} ${op} ${N(y)})`, op === "*" ? number(mag, neg, hard) : op === "+" && p.mag < q.mag ? T.step(at, q, p.mag, c.few ?? 1, neg, hard) : T.step(at, p, q.mag, c.few ?? 1, neg, hard));
+        const mag = LIMIT[op](p.mag, q.mag), neg = op === "-" || p.neg || q.neg; if (mag < TOP) return num(`${SURE[op]}(${N(x)}, ${N(y)})`, op === "*" ? number(mag, neg, hard) : op === "+" && p.mag < q.mag ? T.step(at, q, p.mag, c.few ?? 1, neg, hard) : T.step(at, p, q.mag, c.few ?? 1, neg, hard));
         return num(`${BIN[op]}_n(${N(x)}, ${N(y)})`, number(TOP, neg, hard));
       }
       const s = `${BIN[op]}(${V(a)}, ${V(b)})`; if (op !== "+") return num(`${s}.n()`, number());
@@ -306,7 +306,7 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
     const sliced = (e, t) => (t.k & OPEN ? T.any() : T.either(...(t.k & TXT ? [type(TXT)] : []), ...(t.k & LST ? [T.list(e, null, T.all(t.l), "cut", true)] : [])));
     /** One comparison, of two values that have names already. */
     function test(op, a, b, ea, eb, c) {
-      if (op === "in" || op === "!in") return `${op === "in" ? "" : "!"}has(${V(b)}, ${V(a)})`;
+      if (op === "in" || op === "!in") return `${op === "in" ? "" : "!"}${b.t.k === MAP ? "has_key" : "has"}(${V(b)}, ${V(a)})`;
       if (op === "==" || op === "!=") {
         const e2 = (x) => (x === a ? ea : eb);
         const no = op === "==" ? "" : "!"; for (const [x, y, e] of [[a, eb, ea], [b, ea, eb]]) { if (y.k === "lit" && y.v === null) { beware(e, c); return x.r === "v" ? `${no}${x.s}.is_null()` : no ? "true" : "false"; } }
@@ -393,7 +393,7 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
       const each = () => T.items(a.t), gives = () => T.read(T.cell(lams.get(e.xs[1]).key + " gives")), list = (t, tag) => T.list(e, null, t, tag);
       switch (nat) {
         case "push": if (a.t.l) flows.push([e.xs[1], c, a.t.l, null]); T.join(T.cell(e), T.read(a.t)); return pushed(a, placed(e.xs[1], b));
-        case "has": return bool(`has(${args})`);
+        case "has": return bool(`${a.t.k === MAP ? "has_key" : "has"}(${args})`);
         case "min": case "max":
           if (n === 2 && !own) { let x = isNum(a) ? a : null, y = isNum(b) ? b : null; const want = asked.n.has(e) || firm(a) && mayBe(b) || firm(b) && mayBe(a); if ((want || y?.t.hard) && !x && (y || mayBe(b))) { x = guessed(a); ask(e.xs[0], c); } if ((want || x?.t.hard) && x && !y) { y = guessed(b); ask(e.xs[1], c); }
             if (x && y) return num(`Ord::${nat}(${N(x)}, ${N(y)})`, nat === "min" && !x.t.neg && !y.t.neg ? { ...(x.t.mag < y.t.mag ? x.t : y.t), hard: x.t.hard || y.t.hard } : T.either(x.t, y.t));
@@ -496,6 +496,22 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
     // ---- statements. Each stretch pays for its steps before it runs. What follows something that may leave starts a new stretch.
     const leaves = (b) => b.some((x) => ["return", "break", "continue"].includes(x.k) || (x.k === "if" && (leaves(x.a) || leaves(x.b))) || ((x.k === "for" || x.k === "while") && returns(x.b)));
     const returns = (b) => b.some((x) => x.k === "return" || (x.k === "if" && (returns(x.a) || returns(x.b))) || ((x.k === "for" || x.k === "while") && returns(x.b)));
+    /** The lists by name that every pass of a loop puts an item into, but for one that ends the loop: Rust for each. */
+    const filled = (b, place) => {
+      const own = writes(b), out = new Set(), turns = (b) => b.some((x) => x.k === "continue" || (x.k === "if" && (turns(x.a) || turns(x.b)))), look = (o) => {
+        if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(look); if (["lam", "for", "while", "cond", "if"].includes(o.k) || ["&&", "||", "??"].includes(o.op)) return;
+        if (o.k === "call" && nativeOf(o.f) === "push" && !has(o.f) && o.xs.length === 2 && o.xs[0].k === "var" && !own.has(o.xs[0].n)) out.add(o.xs[0].n); Object.values(o).forEach(look);
+      }; for (const x of b) { look(x); if (turns([x])) break; } return [...out].map(place).filter(Boolean);
+    };
+    /** `while len(xs) < n`, where n is a name, a number or the length of a name, and the loop puts items into xs: room for that many. */
+    function goal(x, c) {
+      const q = x.c, len = (e) => e.k === "call" && !has(e.f) && nativeOf(e.f) === "len" && !homes(e.f, c.fr, c.sure).length && e.xs.length === 1 && e.xs[0].k === "var"; if (q.k !== "chain" || q.rest.length !== 1 || q.rest[0][0] !== "<" || !len(q.a)) return "";
+      const n = q.a.xs[0].n, to = q.rest[0][1], sure = (n) => homes(n, c.fr, c.sure)[0]?.set, puts = (o) => !!o && typeof o === "object" && (Array.isArray(o) ? o.some(puts) : o.k === "call" && nativeOf(o.f) === "push" && !has(o.f) && o.xs[0]?.k === "var" && o.xs[0].n === n || Object.values(o).some(puts));
+      if (!sure(n) || !(len(to) && sure(to.xs[0].n) || to.k === "var" && sure(to.n) || to.k === "lit") || !puts(x.b)) return "";
+      const [[l, m]] = seg(c.w, () => [read(n, c), ex(to, c)]); return l.t.k === LST && isNum(m) ? `room(${V0(l)}, (${N(m)} - list_len(${L0(l)})).min(4096)); ` : "";
+    }
+    /** Whether a loop may end before its time, or the function around it, from inside this. */
+    const ends = (b) => b.some((x) => ["return", "break"].includes(x.k) || (x.k === "if" && (ends(x.a) || ends(x.b))) || ((x.k === "for" || x.k === "while") && returns(x.b)));
     // A `for` goes over a list that is there already, or a range. Its length is paid for or was, so it ends, and its steps are taken from the fuel at its end. A `while` takes them at each pass.
     // One over a few numbers written out leaves them to what is around it.
     const steps = ([a, b, s = 1]) => (b === undefined ? a : s ? (b - a) / s : 0);
@@ -515,7 +531,7 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
     /** How often each name is given a value in a loop's body. A function in it that does so makes the name a shared one, which `tallied` never takes. */
     const writes = (b, m = new Map()) => { const one = (n) => m.set(n, (m.get(n) ?? 0) + 1), to = (t) => (t.k === "list" ? t.xs.forEach(to) : t.k === "var" && one(t.n)); for (const x of b) { if (x.k === "let") names(x.p).forEach(one); else if (x.k === "set") to(x.to); else if (x.k === "if") writes(x.b, writes(x.a, m)); } return m; };
     /** `if test { x += 1 }` where nothing else in the loop changes x: the sum is made without a branch, which a processor cannot foresee, and the steps of that branch are paid after the loop, from how far x came. */
-    const tallied = (x, q, code, c) => { const to = x.a.length === 1 && !x.b.length && x.a[0].k === "set" && x.a[0].to, v = to && c.tally?.once(to.n) && code.match(/^\{ w \+= (\d+); \{ let n = \((v\d+_\w+) \+ 1i64\); \2 = n; \}\s*\}$/); if (!v) return null; c.tally.paid.push([v[2], v[1]]); return `${v[2]} += (${q}) as i64;`; };
+    const tallied = (x, q, code, c) => { const to = x.a.length === 1 && !x.b.length && x.a[0].k === "set" && x.a[0].to, v = to && c.tally?.once(to.n) && code.match(/^\{ w \+= (\d+); \{ let n = plus\((v\d+_\w+), 1i64\); \2 = n; \}\s*\}$/); if (!v) return null; c.tally.paid.push([v[2], v[1]]); return `${v[2]} += (${q}) as i64;`; };
     /** A value that a loop never changes, and looks into at places: if it is a text, where its letters are and how many is found once, before the loop, and so before the loops around it that do not change it either. */
     const kinds = (code) => {
       const same = (v) => !new RegExp(`\\b${v} = |raw mut ${v}\\b`).test(code), vs = new Set([...code.matchAll(/\b(?:at\((v\d+_\w+), V::Num\(|letters_of\(&c_(v\d+_\w+)\))/g)].map((x) => x[1] ?? x[2]).filter(same));
@@ -526,7 +542,7 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
     function lifted(code, parts) {
       const free = (v) => !new RegExp(`\\b${v} = |raw mut ${v}\\b`).test(code), out = [], held = new Map();
       code = code.replace(/let (h\d+) = (?:places|sure_places|row_places)::<\d+>\((v\d+_\w+), \d+\); /g, (all, h, v) => (free(v) && still(v, parts) ? (out.push(all), "") : all));
-      const looks = /\b(at|at_known|item|list_at)\((v\d+_\w+), (?:u_\w+, )?(?:V::Num\((v\d+_\w+)\)|(v\d+_\w+))\)/g;
+      const looks = /\b(at|at_known|item|list_at|list_up)\((v\d+_\w+), (?:u_\w+, )?(?:V::Num\((v\d+_\w+)\)|(v\d+_\w+))\)/g;
       for (const [, f, v, a, b] of code.matchAll(looks)) { const i = a ?? b, q = spans.get(i); if (q && !held.has(`${v} ${i}`) && free(v) && still(v, parts)) { const same = [...held.values()].find((x) => x.v === v && x.q[0] === q[0] && x.q[1] === q[1]); held.set(`${v} ${i}`, same ?? { v, q, h: fresh("h"), sure: f === "item" }); } }
       for (const { v, q, h, sure } of new Set(held.values())) out.push(`let ${h} = ${sure ? "sure_" : shapeOf(owners.get(v)) === "l" ? "row_" : ""}places::<${q[1] - q[0]}>(${v}, ${q[0]}); `);
       return [out.join(""), held.size ? code.replace(looks, (all, f, v, a, b) => { const x = held.get(`${v} ${a ?? b}`); return x ? `${x.h}[(${a ?? b} - ${x.q[0]}) as usize]` : all; }) : code];
@@ -549,7 +565,7 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
         case "return": return `{ return ${leave(c, ex(x.e, c))}; }`;
         case "break": case "continue": return loop ? `${x.k};` : `return ${leave(c, val("V::Null", type(NUL)))};`;
         case "if": { const q = is(x.c, c); return deeper(c, () => { const a = within(x.a, inner(c), loop); return tallied(x, q, a, c) ?? `if ${q} ${a}${x.b.length ? ` else ${within(x.b, inner(c), loop)}` : ""}`; }); }
-        case "while": { const [t, k] = seg(c.w, () => is(x.c, c)); const [before, body] = lifted(`w += ${k}; tick(&mut w); if !(${t}) { break; } ${within(x.b, { ...inner(c), nest: (c.nest ?? 0) + 1 }, true)}`, [x.c, x.b]); const [known, code] = kinds(body); return `${before}${known}loop { ${code} }`; }
+        case "while": { const rooms = goal(x, c); const [t, k] = seg(c.w, () => is(x.c, c)); const [before, body] = lifted(`w += ${k}; tick(&mut w); if !(${t}) { break; } ${within(x.b, { ...inner(c), nest: (c.nest ?? 0) + 1 }, true)}`, [x.c, x.b]); const [known, code] = kinds(body); return `${rooms}${before}${known}loop { ${code} }`; }
         case "set": {
           if (x.to.k === "list") {
             if (x.e.k === "list" && x.e.xs.length === x.to.xs.length && x.to.xs.every((t) => t.k !== "list")) { c.w.cost++; const ts = x.e.xs.map((e) => { const t = fresh(), y = ex(e, c); return [`let ${t} = ${y.s};`, { ...y, s: t, sure: undefined }]; }); return `${ts.map((t) => t[0]).join(" ")} ${x.to.xs.map((t, j) => store(t, c, () => ts[j][1])).join(" ")}`; }
@@ -563,14 +579,14 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
           const ns = [...new Set([...names(x.p), ...(x.at ? [x.at] : [])])], key = `loop${++loops}`, simple = !x.p.xs, e = x.e, few = short(x.b), wide = x.p.xs?.length ?? 1;
           const range = simple && e.k === "call" && !has(e.f) && nativeOf(e.f) === "range" && !homes(e.f, c.fr, c.sure).length && e.xs.length > 0;
           const some = range && [0, 1, 2].every((j) => !e.xs[j] || isNeg(e.xs[j]) || typeof fixed(e.xs[j]) === "number") && steps(e.xs.map((y) => (isNeg(y) ? -y.a.v : y.v))), untold = few && some !== false && some <= 16;
-          const it = fresh("it"), j = fresh("j"); let head, get, end, both;
+          const it = fresh("it"), j = fresh("j"); let head, get, end, both, from = "0";
           if (range) {
             c.w.cost++; const xs = e.xs.map((y) => ex(y, c)), ns = xs.length <= 3 && xs.map(guessed), up = e.xs.length < 3 || (e.xs[2].k === "lit" && e.xs[2].v > 0), last = e.xs[1], down = !up && isNeg(e.xs[2]); e.xs.forEach((y) => ask(y, c));
             if (ns && ns.every(Boolean)) {
               const [p, q, s] = ns, a = fresh(), lo = q ? p : num("0i64", number(0, false)), hi = q ?? p, floor = down && last && ((last.k === "lit" && last.v >= 0) || (isNeg(last) && last.a.v === 1));
               const known = (z) => (z.t.mag < TOP ? z.t.mag : TOP), t = up && !s ? number(Math.min(Math.max(known(lo), known(hi) - (hi.t.mag < TOP && !hi.t.neg ? 1 : 0), 0), known(lo) + 2 ** 23), lo.t.neg) : up ? number(Math.max(known(lo), Math.max(known(hi) - (hi.t.mag < TOP && !hi.t.neg ? 1 : 0), 0)), lo.t.neg) : number(Math.max(known(lo), known(hi)), !(floor && !lo.t.neg));
-              if (up && !s) { head = `let ${a} = ${N(lo)}; let ${it} = ahead(${a}, ${N(hi)}, &mut w);`; get = num(`(${a} + ${j} as i64)`, t); } else { head = `let ${it} = span_n(${N(lo)}, ${N(hi)}, ${N(s)}, &mut w);`; get = num(`(${it}.0 + ${j} as i64 * ${it}.1)`, t); }
-              end = up && !s ? it : `${it}.2`;
+              if (up && !s) { head = `let ${a} = ${N(lo)}; let ${it} = ${N(hi)}; ahead(${a}, ${it}, &mut w);`; get = num(j, t); } else { head = `let ${it} = span_n(${N(lo)}, ${N(hi)}, ${N(s)}, &mut w);`; get = num(`(${it}.0 + ${j} as i64 * ${it}.1)`, t); }
+              end = up && !s ? it : `${it}.2`; if (up && !s) from = a;
             } else { head = `let ${it} = span(&[${xs.map(V).join(", ")}]);`; end = `${it}.2 as usize`; get = num(`(${it}.0 + ${j} as i64 * ${it}.1)`, number()); }
           } else {
             const o = ex(e, c), still = quiet(x.b, o.t); ask(e, c, "c"); let t = o.t, s = V(o); if (GUESS && wide > 2 && t.k === OPEN) { guesses++; s = `a_list(${s})`; t = type(LST, { l: T.anyList }); }
@@ -588,9 +604,13 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
           const fr = frame("for", c.fr, ns, x.key ??= key); fr.writer = c.w; const cc = { ...inner(c, fr), nest: (c.nest ?? 0) + 1 }, set = setter(fr), many = few && !returns(x.b) && writes(x.b); if (untold) cc.few = 16; cc.tally = many ? { once: (n) => many.get(n) === 1 && !ns.includes(n), paid: [] } : null; fr.vars.forEach((v) => define(v, cc));
           const b = both && x.p.xs.every((p) => !p.xs) ? `${both.head ?? ""} ${set(x.p.xs[0].n, both[0])} ${set(x.p.xs[1].n, both[1])}` : both ? `${both.head ?? ""} ${bind(x.p.xs[0], both[0], set)} ${bind(x.p.xs[1], both[1], set)}` : bind(x.p, get, set);
           const at = x.at ? set(x.at, num(`(${j} as i64)`, number(T.passes, false))) : "";
-          const [before, body] = lifted(`${b} ${at} ${within(x.b, cc, true)}`, x.b), [known, code] = kinds(body), paid = cc.tally?.paid ?? [];
+          // What every pass costs is paid at once for all of them, if that is all they cost and none of them can end the loop.
+          let mine = within(x.b, cc, true), each = 0; if (!ends(x.b) && !/\bw\b/.test(mine.replace(/^\{ w \+= \d+; /, ""))) mine = mine.replace(/^\{ w \+= (\d+); /, (all, k) => { each = +k; return "{ "; });
+          const [before, body] = lifted(`${b} ${at} ${mine}`, x.b), [known, code] = kinds(body), paid = cc.tally?.paid ?? [];
           if (some > 0 && some <= 8 && e.xs.length < 3 && !(isNeg(e.xs[0])) && !writes(x.b).has(x.p.n)) { const [p, q] = e.xs; spans.set(fr.vars.get(x.p.n).id, q ? [p.v, q.v] : [0, p.v]); }
-          return `${paid.map(([v]) => `let s_${v} = ${v}; `).join("")}${head} ${before}${known}for ${j} in 0..${end} { ${code} }${paid.map(([v, k]) => ` w += ${k} * (${v} - s_${v});`).join("")}${untold ? "" : " tick(&mut w);"}`;
+          // A list made since the loop around this one began, that every pass of this one brings an item to, gets room for all of them before it.
+          const rooms = filled(x.b, (n) => { const hs = homes(n, c.fr, c.sure), h = hs[0]; if (!h?.set || ns.includes(n) || (nests.get(h.v.key) ?? 0) < (c.nest ?? 0)) return null; const y = read(n, c); return y.t.k === LST ? V0(y) : null; }).map((v) => `room(${v}, passes(${from}, ${end}).min(1 << 20)); `).join("");
+          return `${paid.map(([v]) => `let s_${v} = ${v}; `).join("")}${head} ${each ? `w += ${each} * passes(${from}, ${end}); ` : ""}${rooms}${before}${known}for ${j} in ${from}..${end} { ${code} }${paid.map(([v, k]) => ` w += ${k} * (${v} - s_${v});`).join("")}${untold ? "" : " tick(&mut w);"}`;
         }
       }
       throw new Error(`no statement ${x.k}`);

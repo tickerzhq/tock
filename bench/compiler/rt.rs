@@ -139,6 +139,10 @@ pub fn never(why: &'static str) -> V { stop(why) }
 pub fn unsupported(why: &'static str) -> ! { throw(Halt::Unsupported(why)) }
 #[cold] #[inline(never)]
 fn wrong() -> ! { throw(Halt::Wrong) }
+/// Sums of numbers that types.mjs has shown to stay under 2^53, which says to LLVM that they do not go round.
+#[inline(always)] pub fn plus(a: i64, b: i64) -> i64 { unsafe { a.unchecked_add(b) } }
+#[inline(always)] pub fn less(a: i64, b: i64) -> i64 { unsafe { a.unchecked_sub(b) } }
+#[inline(always)] pub fn by(a: i64, b: i64) -> i64 { unsafe { a.unchecked_mul(b) } }
 #[inline(always)] pub fn a_number(v: V) -> i64 { if v.is_num() { v.n() } else { wrong() } }
 /// What `int` makes, no further from 0 than the first copy of a program counts on.
 #[inline(always)] pub fn a_near(v: V) -> V { if v.is_num() && v.n().unsigned_abs() > 1 << 26 { wrong() } v }
@@ -357,12 +361,17 @@ fn copy_of(l: *mut ListObj) -> V { unsafe { copied((*l).ptr, (*l).len as usize) 
 fn append(l: *mut ListObj, v: V) { unsafe { if (*l).len == (*l).cap { grow(l) } (*l).ptr.add((*l).len as usize).write(v); (*l).len += 1 } }
 /// More room for a list, twice as much: right behind it if nothing was made since, so nothing has to be copied.
 #[cold] #[inline(never)]
-fn grow(l: *mut ListObj) {
+fn grow(l: *mut ListObj) { unsafe { widen(l, ((*l).cap as usize * 2).max(4)) } }
+#[inline(always)]
+unsafe fn widen(l: *mut ListObj, cap: usize) {
     unsafe {
-        let (p, had) = ((*l).ptr as *mut u8, (*l).cap as usize); let cap = (had * 2).max(4); let end = p.wrapping_add((had * 8 + 15) & !15); let need = ((cap * 8 + 15) & !15) - ((had * 8 + 15) & !15);
+        let (p, had) = ((*l).ptr as *mut u8, (*l).cap as usize); let end = p.wrapping_add((had * 8 + 15) & !15); let need = ((cap * 8 + 15) & !15) - ((had * 8 + 15) & !15);
         if end == CUR && END as usize - CUR as usize >= need { CUR = CUR.add(need) } else { let q = raw(cap * 8) as *mut V; run(p as *const V, q, (*l).len as usize); (*l).ptr = q } (*l).cap = cap as u32
     }
 }
+/// Only for a list: a loop is about to put up to `n` more items into it, so there is room for them from the start.
+#[inline(always)] pub fn room(l: V, n: i64) { let l = l.list(); unsafe { if n > ((*l).cap - (*l).len) as i64 { room_for(l, n as usize) } } }
+#[inline(never)] fn room_for(l: *mut ListObj, n: usize) { unsafe { widen(l, ((*l).cap as usize * 2).max((*l).len as usize + n)) } }
 /// The item at a place that is there. Unlike `[i]` it takes no words along for when it is not.
 fn nth(l: *mut ListObj, i: usize) -> V { match items_of(l).get(i) { Some(&v) => v, None => lost() } }
 fn take(l: *mut ListObj, i: usize) -> V { unsafe { let v = nth(l, i); let p = (*l).ptr.add(i); copy(p.add(1), p, (*l).len as usize - i - 1); (*l).len -= 1; v } }
@@ -393,16 +402,19 @@ pub fn map_of<const N: usize>(all: [(V, V); N]) -> V {
 fn ents<'a>(m: *mut MapObj) -> &'a [Ent] { unsafe { std::slice::from_raw_parts((*m).ents, (*m).used as usize) } }
 #[inline(always)]
 fn seek(m: *mut MapObj, k: V) -> Option<usize> { let i = place(m, k); if i < 0 { None } else { Some(i as usize) } }
-/// Where a key is among the entries, or -1.
+/// Where a key is among the entries, or -1. The usual search, of a word in a small map, is a function of its own that saves no registers.
 #[inline(never)]
 fn place(m: *mut MapObj, k: V) -> isize {
     unsafe {
         // A key that is its word is only the same as that word.
-        if !k.is_kept() {
-            if (*m).mask == 0 { let (e, n) = ((*m).ents, (*m).used as usize); let mut i = 0; while i < n { if (*e.add(i)).k.0 == k.0 { return i as isize } i += 1 } return -1 }
-            let mut at = place_of(hash(k), (*m).mask);
-            loop { let i = *(*m).idx.add(at); if i == 0 { return -1 } if (*(*m).ents.add(i as usize - 1)).k.0 == k.0 { return i as isize - 1 } at = (at + 1) & (*m).mask as usize }
-        }
+        if k.is_kept() || (*m).mask != 0 { return place_far(m, k) }
+        let (e, n) = ((*m).ents, (*m).used as usize); let mut i = 0; while i < n { if (*e.add(i)).k.0 == k.0 { return i as isize } i += 1 } -1
+    }
+}
+#[inline(never)]
+fn place_far(m: *mut MapObj, k: V) -> isize {
+    unsafe {
+        if !k.is_kept() { let mut at = place_of(hash(k), (*m).mask); loop { let i = *(*m).idx.add(at); if i == 0 { return -1 } if (*(*m).ents.add(i as usize - 1)).k.0 == k.0 { return i as isize - 1 } at = (at + 1) & (*m).mask as usize } }
         if (*m).mask == 0 { let (e, n) = ((*m).ents, (*m).used as usize); let mut i = 0; while i < n { if key_same((*e.add(i)).k, k) { return i as isize } i += 1 } return -1 }
         let mut at = place_of(hash(k), (*m).mask);
         loop { let i = *(*m).idx.add(at); if i == 0 { return -1 } if key_same((*(*m).ents.add(i as usize - 1)).k, k) { return i as isize - 1 } at = (at + 1) & (*m).mask as usize }
@@ -575,6 +587,9 @@ fn flags_of(b: bool, n: i64) -> V { let l = raw(16 + n as usize) as *mut ListObj
 #[inline(always)] pub fn first<const N: usize>(l: V) -> [V; N] {
     let l = l.list(); unsafe { let n = (*l).len as usize; if n >= N { return *((*l).ptr as *const [V; N]) } let (mut out, mut i) = ([V::Null; N], 0); if N <= 4 { let all = *((*l).ptr as *const [V; N]); while i < N { out[i] = std::hint::select_unpredictable(n > i, all[i], V::Null); i += 1 } } else { while i < N.min(n) { out[i] = *(*l).ptr.add(i); i += 1 } } out }
 }
+/// `list_at` for a place that is not below 0: held against the length as the program does it, so that one question is asked and not two.
+#[inline(always)] pub fn list_up(l: impl Row, i: i64) -> V { let (p, n) = l.row(); if i < n as i64 { unsafe { *p.add(i as usize) } } else { V::Null } }
+#[inline(always)] pub fn number_up(l: impl Row, i: i64) -> i64 { let (p, n) = l.row(); if i < n as i64 { unsafe { (*p.add(i as usize)).n() } } else { wrong() } }
 /// Only for a list of numbers.
 #[inline(always)] pub fn number_at(l: impl Row, i: i64) -> i64 { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { (*p.add(i as usize)).n() } } else { wrong() } }
 /// Only for a list longer than `i`.
@@ -594,9 +609,11 @@ pub fn at_key(a: V, k: V, hint: *mut u32) -> V {
     unsafe { let h = *hint as usize; if h < (*m).used as usize { let e = *(*m).ents.add(h); if key_same(e.k, k) { return e.v } } }
     let i = place(m, k); if i < 0 { V::Null } else { unsafe { *hint = i as u32; (*(*m).ents.add(i as usize)).v } }
 }
+/// Only for a map: `at`.
+#[inline(always)] pub fn map_at(m: V, k: V) -> V { if k.is_num() || k.is_short() { let m = m.map(); let i = place(m, k); if i < 0 { V::Null } else { unsafe { (*(*m).ents.add(i as usize)).v } } } else { at_slow(m, k) } }
 /// Only for a map: what a key holds, and where, to write there after.
 #[inline(always)]
-pub fn map_spot(m: V, k: V) -> (V, usize, V) { let m = m.map(); match key(k).and_then(|k| seek(m, k)) { Some(i) => unsafe { let e = *(*m).ents.add(i); (e.v, i, e.k) } None => (V::Null, usize::MAX, V::Unset) } }
+pub fn map_spot(m: V, k: V) -> (V, usize, V) { let m = m.map(); match (if k.is_num() || k.is_short() { seek(m, k) } else { key(k).and_then(|k| seek(m, k)) }) { Some(i) => unsafe { let e = *(*m).ents.add(i); (e.v, i, e.k) } None => (V::Null, usize::MAX, V::Unset) } }
 /// Writes where `map_spot` looked, if that key is still there.
 #[inline(always)]
 pub fn map_put(m: V, k: V, s: (V, usize, V), v: V) { let m = m.map(); unsafe { if s.1 < (*m).used as usize && (*(*m).ents.add(s.1)).k == s.2 { (*(*m).ents.add(s.1)).v = v } else { map_set(m, real_key(k), v) } } }
@@ -733,6 +750,11 @@ impl Pairs {
 #[inline(always)] pub fn items_in(v: impl Row, w: &mut i64) -> (*const V, usize) { let (p, n) = v.row(); let k = n as i64 >> 3; if k > 1000 { spend(k) } else { *w += k } (p, n) }
 /// How many numbers from `a` to before `b`, paid for as `span` does.
 #[inline(always)] pub fn ahead(a: i64, b: i64, w: &mut i64) -> i64 { let n = if b > a { b - a } else { 0 }; let c = n / 2 + (n >> 3); if n > 1000 { spend(c) } else { *w += c } n }
+/// How often a loop from one place to another is gone through.
+pub trait Place: Copy { fn upto(self, end: Self) -> i64; }
+impl Place for i64 { #[inline(always)] fn upto(self, end: i64) -> i64 { if end > self { end - self } else { 0 } } }
+impl Place for usize { #[inline(always)] fn upto(self, end: usize) -> i64 { end as i64 - self as i64 } }
+#[inline(always)] pub fn passes<T: Place>(a: T, b: T) -> i64 { a.upto(b) }
 #[inline(always)] pub fn span_n(a: i64, b: i64, step: i64, w: &mut i64) -> (i64, i64, i64) {
     if step == 0 { stop("range step is 0") } let (d, s) = if step > 0 { (b - a, step) } else { (a - b, -step) };
     let n = if d <= 0 { 0 } else if s == 1 { d } else if d < 1 << 31 && s < 1 << 31 { ((d as u32 + s as u32 - 1) / s as u32) as i64 } else { (d - 1) / s + 1 }; let c = n / 2 + (n >> 3); if n > 1000 { spend(c) } else { *w += c } (a, step, n)
@@ -878,7 +900,14 @@ fn extreme(a: &[V], want: Ordering) -> V {
     while i < items_of(xs).len() { let x = items_of(xs)[i]; i += 1; let k = if let Some(f) = f { back(f, &[x]) } else { x }; if matches!(k.k(), Null) { continue } if matches!(top.k(), Null) || compare(k, top) == want { best = x; top = k } }
     best
 }
-#[inline] pub fn has(x: V, v: V) -> bool {
+/// Whether a word is among the items of a list is asked most, and saves no registers.
+#[inline(never)] pub fn has(x: V, v: V) -> bool {
+    if x.is_list() && !v.is_kept() { let l = x.list(); unsafe { let (p, n) = ((*l).ptr, (*l).len as usize); FUEL -= n as i64 >> 3; if FUEL >= 0 { let mut i = 0; while i < n { if (*p.add(i)).0 == v.0 { return true } i += 1 } return false } } }
+    has_slow(x, v)
+}
+/// Only for a map.
+#[inline(always)] pub fn has_key(m: V, k: V) -> bool { if k.is_num() || k.is_short() { place(m.map(), k) >= 0 } else { has_slow(m, k) } }
+#[inline(never)] fn has_slow(x: V, v: V) -> bool {
     match (x.k(), v.k()) { (Null, _) => false, (Map(m), _) => key(v).is_some_and(|k| seek(m, k).is_some()), (Text(..), Text(..)) => index_of(x, v, 0).is_some(), (Text(..), _) => false, (List(l), _) => { let s = items_of(l); spend(s.len() as i64 >> 3); if v.is_kept() { s.iter().any(|&y| same(y, v)) } else { s.iter().any(|&y| y.0 == v.0) } } _ => stop("expected list or text or map") }
 }
 fn index_of(x: V, v: V, from: usize) -> Option<usize> {

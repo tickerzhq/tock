@@ -240,7 +240,19 @@ theorem passes {stepped ahead open_ : Nat} (h1 : stepped ≤ 3000000) (h2 : ahea
     (h3 : open_ ≤ 400 * 9000) : stepped + ahead + open_ ≤ 2 ^ 25 := by
   omega
 
+/-! ## Sums that stay in a machine word
+
+A sum, a difference or a product that is known to stay whole lies far inside 64 bits, so the compiler
+may tell the machine that it does not go round (`plus`, `less` and `by` in rt.rs). -/
+
+theorem in_a_word {v m : Int} (h : Within v m) (hm : m ≤ top) : -2 ^ 63 ≤ v ∧ v < 2 ^ 63 := by
+  unfold Within at h; unfold top at hm; omega
+
 /-! ## Places in a list -/
+
+/-- A place that is not below 0 is inside exactly when it is less than the length: one question, not two. -/
+theorem index_up {i len : Int} (hi : 0 ≤ i) : (0 ≤ i ∧ i < len) ↔ i < len := by
+  omega
 
 theorem index_inside {i m least len : Nat} (hi : i ≤ m) (hm : m < least) (hl : least ≤ len) : i < len := by
   omega
