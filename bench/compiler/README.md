@@ -45,8 +45,8 @@ runtime. Linking was 45 to 122 milliseconds of a quick build. The rest is Rust c
 A compiled program must give the interpreter's answer, and must stop where the interpreter stops: by an error, by too many steps (about 3 million)
 or by calls too deep (400).
 
-- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same.
-- 844 programs written to be hard, 24,918 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
+- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same. After the last change of 2026-12-29 the first 450 of them were run again: 29,112 results, the same.
+- 1,057 programs written to be hard, 30,437 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
   the copy that guesses from all the inputs after it.
 - Random programs, 200 at a time on six inputs each, found nothing more in the last version. They are not in this folder.
 - Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart.
@@ -74,6 +74,10 @@ What this and a review found on the way, all fixed, each with cases that failed 
 - Before the run, `types.mjs` works out which names, answers of functions and places in lists and maps can only hold a number, a yes or no, a list, a map or a text. It goes over the
   whole program until nothing new comes out. A name proven to be a number becomes a bare whole number in the Rust, and a loop over a list nobody else can change reads its items where they are.
   A number stays exact up to 9,007,199,254,740,991 and stops beyond it, as in the interpreter, so sums are still held against that limit unless the program shows they cannot reach it.
+- To show that, every number has a bound: what it starts from, and for each place of the program that adds to it, how much that place adds at most times how often a run of 3,000,000 steps can come by it. So a count, a
+  running total or a number kept in a list needs no check. The rules for sums, quotients, remainders and indexes, and the sum behind this one, are proved in [`lean/Ranges.lean`](../../lean/Ranges.lean).
+  That `types.mjs` applies them to the right places is tested, not proved.
+- The first copy of a program also counts on every number of the input being within 67,108,864 (2^26) of 0. Whether one is further off is noted once, while the input is read. If one is, the run goes to the copy that does not count on it.
 - What the input holds cannot be known then. Where the program does arithmetic on a value of the input, or looks into it, the code guesses its kind and checks it at that place, once.
   It also guesses that a text held against others inside a loop lies in its word. If a guess is wrong, the run is dropped and starts again from the input's own text, in a copy of the program that no
   longer guesses about texts, and after another in one that guesses nothing. That program then stays with the copy it came to.
@@ -83,12 +87,15 @@ What this and a review found on the way, all fixed, each with cases that failed 
 - A text is a view: taking a part of one copies nothing, and adding to the last one made extends it in place.
 - Steps are added up when the program is compiled, for each stretch of code that always runs whole, and taken from the limit at each pass of a loop and at the end of a function.
   A program that runs out may do a little more work first, and then stops as the interpreter does.
+- A list that is never made longer after it was made is read through its place and length, taken once. If it was also made with all its room at once, its items lie right after it and are read from there.
+- Steps of a function come back with its answer and are added up by the caller, and a loop of a known number of passes pays for them before it starts.
 - A loop copies its list first, unless nothing in the loop, or in the functions it calls, can change that list in place. Places such as `x[i]`, with `i` over a few numbers in a loop further in, are read once
   before the outer loop if nothing in it can change them.
 - A place in a list or a map that only ever has a little added to it is not held against the largest whole number, as a name that counts is not.
 - A function written in place is compiled into the built-in that calls it. A function that calls itself and first asks whether to go on is asked where it is called.
 - A list taken apart, a loop with two names over a map, and `split` into names make no list on the way. Copies of short lists are four values at a time.
-- Small maps are searched in order, and sorting sets its items aside once.
+- Small maps are searched in order, and sorting sets its items aside once. Numbers alone, or short texts alone, are sorted by their words.
+- A loop over a text makes a list of its letters, and keeps it for the next time the same text is gone over.
 - A program with several attempts at `main` runs its own examples once, when it starts, to choose the order. The interpreter did that for every input.
 
 ```sh

@@ -198,7 +198,7 @@ No category was left out because of where tock came in it, and none was added fo
   Haskell and Elixir use linked lists and trees where the others change a list in place.
 - **C has no growing list and no map.** Its programs use arrays of a size known beforehand, which is faster than a growing list, and one small table shared by the programs that need it. Java and Kotlin use plain arrays where the size is known, for the same reason.
 - **Python, PHP, Ruby and Lua** use what is built in where it does the same steps, such as counting a letter in a text. This helps them.
-- **Input.** Languages with types get typed records, made before the clock starts. The others, and tock, read plain lists and maps. tock checks the kinds of its input while the clock runs.
+- **Input.** Languages with types get typed records, made before the clock starts. The others, and tock, read plain lists and maps. tock checks the kinds of its input while the clock runs, but whether one of its numbers is further than 2^26 from 0 is noted while it is read.
   The other languages read lines of text and tock reads JSON, because its runtime reads nothing else. This is outside the clock in the run column and inside it for start and memory.
 - **Letters.** The inputs are plain English letters. Languages differ in what a letter is, and none of these programs would treat accents or emoji the same way.
 - **Checks.** Zig was built without its safety checks and C has none. Blood, Swift and Nim stop when a number grows too large, and pay for looking. Rust would too in a debug build. tock always looks, unless its compiler can show the number stays small.

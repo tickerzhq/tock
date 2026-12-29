@@ -92,6 +92,8 @@ unsafe impl Sync for FnObj {}
 
 pub static mut FUEL: i64 = 0;
 pub static mut DEPTH: i32 = 0;
+/// Whether any input so far held a number further than 2^26 from 0: then no copy of a program is run that counts on there being none.
+pub static mut FAR: bool = false;
 /// Whether any input so far went deeper than 1,000 levels.
 static mut DEEP: bool = false;
 /// Something the interpreter does that compiled code does not. It is reported as such and never taken for a stop.
@@ -108,6 +110,8 @@ struct Wrong;
 #[cold] #[inline(never)]
 fn wrong() -> ! { std::panic::resume_unwind(Box::new(Wrong)) }
 #[inline(always)] pub fn a_number(v: V) -> i64 { if v.is_num() { v.n() } else { wrong() } }
+/// What `int` makes, no further from 0 than the first copy of a program counts on.
+#[inline(always)] pub fn a_near(v: V) -> V { if v.is_num() && v.n().unsigned_abs() > 1 << 26 { wrong() } v }
 /// Null holds 0, and is 0 in arithmetic.
 #[inline(always)] pub fn number_or_null(v: V) -> V { if v.is_num() || v.is_null() { v } else { wrong() } }
 #[inline(always)] pub fn a_list(v: V) -> V { if v.is_list() { v } else { wrong() } }
@@ -123,6 +127,14 @@ pub fn spend(n: i64) { unsafe { FUEL -= n; if FUEL < 0 { stop("too long") } } }
 pub fn tick(w: &mut i64) { if *w > 1000 { spend(*w); *w = 0 } }
 #[inline(always)]
 pub fn done<T>(w: i64, v: T) -> T { spend(w); v }
+/// The end of a function of the program: its steps go back with its answer to the one that called it, unless they are many.
+#[inline(always)]
+pub fn gives<T>(w: i64, v: T) -> (T, i64) { if w > 1000 { spend(w); (v, 0) } else { (v, w) } }
+/// How deep a function is that is called from this deep. One that may have others called by a built-in, or through a value, writes it down for them (`tell`), and puts back what was there.
+#[inline(always)]
+pub fn deeper(d: i32) -> i32 { if d >= 400 { stop("too deep") } d + 1 }
+#[inline(always)]
+pub fn tell(d: i32) -> i32 { unsafe { std::mem::replace(&mut DEPTH, d) } }
 #[inline(always)]
 pub fn enter() { unsafe { DEPTH += 1; if DEPTH > 400 { stop("too deep") } } }
 #[inline(always)]
@@ -156,6 +168,7 @@ fn put<T>(x: T) -> *mut T { let p = raw(std::mem::size_of::<T>()) as *mut T; uns
 /// Everything made so far is gone. Nothing may be used after this.
 pub unsafe fn reset() {
     unsafe {
+        LETTERS.0 = 0;
         while CHUNKS.len() > 1 { let (p, n) = if CHUNKS[0].1 < CHUNKS[1].1 { CHUNKS.remove(0) } else { CHUNKS.pop().unwrap() }; std::alloc::dealloc(p, std::alloc::Layout::from_size_align_unchecked(n, 16)); }
         if let Some(&(p, n)) = CHUNKS.first() { CUR = p; END = p.add(n - SPARE) }
     }
@@ -290,8 +303,14 @@ fn copied(p: *const V, n: usize) -> V { let l = list_cap(n); unsafe { run(p, (*l
 fn copy_of(l: *mut ListObj) -> V { unsafe { copied((*l).ptr, (*l).len as usize) } }
 #[inline(always)]
 fn append(l: *mut ListObj, v: V) { unsafe { if (*l).len == (*l).cap { grow(l) } (*l).ptr.add((*l).len as usize).write(v); (*l).len += 1 } }
+/// More room for a list, twice as much: right behind it if nothing was made since, so nothing has to be copied.
 #[cold] #[inline(never)]
-fn grow(l: *mut ListObj) { unsafe { let cap = ((*l).cap as usize * 2).max(4); let p = raw(cap * 8) as *mut V; run((*l).ptr, p, (*l).len as usize); (*l).ptr = p; (*l).cap = cap as u32 } }
+fn grow(l: *mut ListObj) {
+    unsafe {
+        let (p, had) = ((*l).ptr as *mut u8, (*l).cap as usize); let cap = (had * 2).max(4); let end = p.wrapping_add((had * 8 + 15) & !15); let need = ((cap * 8 + 15) & !15) - ((had * 8 + 15) & !15);
+        if end == CUR && END as usize - CUR as usize >= need { CUR = CUR.add(need) } else { let q = raw(cap * 8) as *mut V; run(p as *const V, q, (*l).len as usize); (*l).ptr = q } (*l).cap = cap as u32
+    }
+}
 fn take(l: *mut ListObj, i: usize) -> V { unsafe { let v = items_of(l)[i]; let p = (*l).ptr.add(i); copy(p.add(1), p, (*l).len as usize - i - 1); (*l).len -= 1; v } }
 
 // ---- maps: entries in the order they came, with an index once there are more than eight
@@ -323,6 +342,12 @@ fn seek(m: *mut MapObj, k: V) -> Option<usize> { let i = place(m, k); if i < 0 {
 #[inline(never)]
 fn place(m: *mut MapObj, k: V) -> isize {
     unsafe {
+        // A key that is its word is only the same as that word.
+        if !k.is_kept() {
+            if (*m).mask == 0 { let (e, n) = ((*m).ents, (*m).used as usize); let mut i = 0; while i < n { if (*e.add(i)).k.0 == k.0 { return i as isize } i += 1 } return -1 }
+            let mut at = place_of(hash(k), (*m).mask);
+            loop { let i = *(*m).idx.add(at); if i == 0 { return -1 } if (*(*m).ents.add(i as usize - 1)).k.0 == k.0 { return i as isize - 1 } at = (at + 1) & (*m).mask as usize }
+        }
         if (*m).mask == 0 { let (e, n) = ((*m).ents, (*m).used as usize); let mut i = 0; while i < n { if key_same((*e.add(i)).k, k) { return i as isize } i += 1 } return -1 }
         let mut at = place_of(hash(k), (*m).mask);
         loop { let i = *(*m).idx.add(at); if i == 0 { return -1 } if key_same((*(*m).ents.add(i as usize - 1)).k, k) { return i as isize - 1 } at = (at + 1) & (*m).mask as usize }
@@ -438,40 +463,64 @@ pub fn at(a: V, i: V) -> V {
 #[inline(always)]
 pub fn letter(a: V, i: i64) -> V { if (i as u64) < a.short_len() as u64 { one((a.0 >> (8 + 8 * i)) as u8) } else { V::Null } }
 // ---- places in lists and maps whose kind is known
-/// What a loop finds out once about a value it does not change and looks into: whether it is a short text, or else where the letters of a longer one are, and how many (0 for anything else).
+/// What a loop finds out once about a value it does not change and looks into: where its letters are, and how many, if it is a text of one byte a letter. Those of a short one are in the value itself, which has to stay where it is. 0 for anything else.
 #[derive(Clone, Copy)]
-pub struct Letters { short: bool, n: u64, p: *const u8 }
-#[inline(always)] pub fn letters_of(a: V) -> Letters { if a.sort() == LONG { unsafe { let o = a.long(); Letters { short: false, n: (*o).len as u64, p: (*o).ptr } } } else { Letters { short: a.is_short(), n: 0, p: std::ptr::null() } } }
-#[inline(always)] pub fn at_known(a: V, t: Letters, i: V) -> V {
-    if i.is_num() { if t.short { return letter(a, i.n()) } if (i.n() as u64) < t.n { return unsafe { one(*t.p.add(i.n() as usize)) } } }
-    at(a, i)
-}
+pub struct Letters { p: *const u8, n: u64 }
+#[inline(always)] pub fn letters_of(a: &V) -> Letters { if a.sort() == LONG { unsafe { let o = a.long(); Letters { n: (*o).len as u64, p: (*o).ptr } } } else if a.is_short() { Letters { n: a.short_len() as u64, p: unsafe { (a as *const V as *const u8).add(1) } } } else { Letters { n: 0, p: std::ptr::null() } } }
+#[inline(always)] pub fn at_known(a: V, t: Letters, i: V) -> V { if i.is_num() && (i.n() as u64) < t.n { unsafe { one(*t.p.add(i.n() as usize)) } } else { at(a, i) } }
+#[inline(always)] pub fn len_known(a: V, t: Letters) -> i64 { if t.n > 0 { t.n as i64 } else { len(a).n() } }
 /// What is at a few places in a row.
 #[inline(always)]
 pub fn places<const N: usize>(a: V, from: usize) -> [V; N] {
-    if a.is_short() { return std::array::from_fn(|j| letter(a, (from + j) as i64)) }
+    if a.is_short() && from + N <= a.short_len() { return std::array::from_fn(|j| one((a.0 >> (8 + 8 * (from + j))) as u8)) }
     if a.is_list() { unsafe { let l = a.list(); if (*l).len as usize >= from + N { return *((*l).ptr.add(from) as *const [V; N]) } } }
     places_of(a, from)
 }
 /// Only for a list with that many.
-#[inline(always)] pub fn sure_places<const N: usize>(a: V, from: usize) -> [V; N] { unsafe { *((*a.list()).ptr.add(from) as *const [V; N]) } }
+#[inline(always)] pub fn sure_places<const N: usize>(a: impl Row, from: usize) -> [V; N] { unsafe { *(a.row().0.add(from) as *const [V; N]) } }
+/// `places` of a list that keeps its length.
+#[inline(always)] pub fn row_places<const N: usize>(a: L, from: usize) -> [V; N] { if a.n >= from + N { sure_places(a, from) } else { std::array::from_fn(|j| list_at(a, (from + j) as i64)) } }
 #[inline(never)] fn places_of<const N: usize>(a: V, from: usize) -> [V; N] { std::array::from_fn(|j| at(a, V::Num((from + j) as i64))) }
+/// A list no part of the program makes longer or shorter, with where its items are and how many: looked up once for each name.
+#[derive(Clone, Copy)]
+pub struct L { pub v: V, ptr: *mut V, n: usize }
+impl L { pub const NONE: L = L { v: V::Unset, ptr: std::ptr::null_mut(), n: 0 }; }
+#[inline(always)] pub fn view(v: V) -> L { let l = v.list(); unsafe { L { v, ptr: (*l).ptr, n: (*l).len as usize } } }
+/// A list in either form: where its items are, and how many.
+pub trait Row: Copy { fn row(self) -> (*mut V, usize); }
+impl Row for V { #[inline(always)] fn row(self) -> (*mut V, usize) { let l = self.list(); unsafe { ((*l).ptr, (*l).len as usize) } } }
+impl Row for L { #[inline(always)] fn row(self) -> (*mut V, usize) { (self.ptr, self.n) } }
+/// A list made with all its room at once that keeps its length: its items are right after it, and it need not be asked where.
+#[derive(Clone, Copy)]
+pub struct H { pub v: V }
+#[inline(always)] pub fn close(v: V) -> H { H { v } }
+impl Row for H { #[inline(always)] fn row(self) -> (*mut V, usize) { let l = self.v.list(); unsafe { debug_assert!((*l).ptr == l.add(1) as *mut V); (l.add(1) as *mut V, (*l).len as usize) } } }
+#[inline(always)] pub fn view_close(v: V) -> L { let (ptr, n) = close(v).row(); L { v, ptr, n } }
+/// Only for such a list, or null.
+#[inline(always)] pub fn row_close(l: V, i: i64) -> V { if l.is_null() { V::Null } else { list_at(close(l), i) } }
+/// Only for a list that keeps its length: a write that would make it longer is a wrong guess.
+#[inline(always)] pub fn place_put(l: impl Row, i: i64, v: V) { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { *p.add(i as usize) = v } } else if i == n as i64 { wrong() } else { stop("no such place in the list") } }
+/// `set_at` where no list may get longer.
+#[inline(always)] pub fn set_there(a: V, i: V, v: V) { if a.is_list() && i.is_num() { place_put(a, i.n(), v) } else { set_at(a, i, v) } }
+/// Only for a list, or null.
+#[inline(always)] pub fn row_at(l: V, i: i64) -> V { if l.is_null() { V::Null } else { list_at(l, i) } }
 /// Only for a list.
-#[inline(always)] pub fn list_len(l: V) -> i64 { unsafe { (*l.list()).len as i64 } }
+#[inline(always)] pub fn list_len(l: impl Row) -> i64 { l.row().1 as i64 }
 /// Only for a list.
-#[inline(always)] pub fn list_at(l: V, i: i64) -> V { let l = l.list(); unsafe { if (i as u64) < (*l).len as u64 { *(*l).ptr.add(i as usize) } else { V::Null } } }
+#[inline(always)] pub fn list_at(l: impl Row, i: i64) -> V { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { *p.add(i as usize) } } else { V::Null } }
 /// Only for a list: its first items, null where there are fewer. The arena is zeros at first and has a little to spare at its end, so all may be read before it is asked how many there are: how long the lists of an input are is often hard to foresee.
 #[inline(always)] pub fn first<const N: usize>(l: V) -> [V; N] {
-    let l = l.list(); unsafe { let n = (*l).len as usize; if N <= 4 { let all = *((*l).ptr as *const [V; N]); std::array::from_fn(|i| std::hint::select_unpredictable(n > i, all[i], V::Null)) } else { std::array::from_fn(|i| if i < n { *(*l).ptr.add(i) } else { V::Null }) } }
+    let l = l.list(); unsafe { let n = (*l).len as usize; if n >= N { *((*l).ptr as *const [V; N]) } else if N <= 4 { let all = *((*l).ptr as *const [V; N]); std::array::from_fn(|i| std::hint::select_unpredictable(n > i, all[i], V::Null)) } else { std::array::from_fn(|i| if i < n { *(*l).ptr.add(i) } else { V::Null }) } }
 }
 /// Only for a list of numbers.
-#[inline(always)] pub fn number_at(l: V, i: i64) -> i64 { let l = l.list(); unsafe { if (i as u64) < (*l).len as u64 { (*(*l).ptr.add(i as usize)).n() } else { wrong() } } }
+#[inline(always)] pub fn number_at(l: impl Row, i: i64) -> i64 { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { (*p.add(i as usize)).n() } } else { wrong() } }
 /// Only for a list longer than `i`.
-#[inline(always)] pub fn item(l: V, i: i64) -> V { unsafe { *(*l.list()).ptr.add(i as usize) } }
-#[inline(always)] pub fn item_put(l: V, i: i64, v: V) { unsafe { *(*l.list()).ptr.add(i as usize) = v } }
+#[inline(always)] pub fn item(l: impl Row, i: i64) -> V { unsafe { *l.row().0.add(i as usize) } }
+#[inline(always)] pub fn item_put(l: impl Row, i: i64, v: V) { unsafe { *l.row().0.add(i as usize) = v } }
 /// Only for a list.
 #[inline(always)] pub fn list_put(l: V, i: i64, v: V) { let l = l.list(); unsafe { if (i as u64) < (*l).len as u64 { *(*l).ptr.add(i as usize) = v } else if i == (*l).len as i64 { append(l, v) } else { stop("no such place in the list") } } }
 #[inline(always)] pub fn list_push(l: V, x: V) -> V { append(l.list(), x); l }
+#[inline(always)] pub fn list_pop(l: V) -> V { let l = l.list(); unsafe { if (*l).len == 0 { V::Null } else { (*l).len -= 1; *(*l).ptr.add((*l).len as usize) } } }
 /// Only for a map that was written out with more than `i` keys and never lost one.
 #[inline(always)] pub fn slot(m: V, i: usize) -> V { unsafe { (*(*(m.map())).ents.add(i)).v } }
 #[inline(always)] pub fn slot_put(m: V, i: usize, v: V) { unsafe { (*(*(m.map())).ents.add(i)).v = v } }
@@ -538,6 +587,11 @@ fn add_slow(a: V, b: V) -> V {
 #[inline(always)] pub fn rem_n(a: i64, b: i64) -> i64 { rem(V::Num(a), V::Num(b)).n() }
 #[inline(always)] pub fn sub(a: V, b: V) -> V { whole(or0(a).wrapping_sub(or0(b))) }
 #[inline(always)] pub fn mul(a: V, b: V) -> V { match or0(a).checked_mul(or0(b)) { Some(n) => whole(n), None => stop("not a whole number") } }
+/// Only for a whole `b` above 0. What is left of a number close to -2^53 is worked out as the interpreter does, whose product may be rounded there.
+#[inline(always)] pub fn rem_odd(a: i64, b: i64) -> i64 { if a > -(1 << 52) && b <= 1 << 52 { a.rem_euclid(b) } else { rem_n(a, b) } }
+/// Only for whole numbers that are not below 0.
+#[inline(always)] pub fn over_n(a: i64, b: i64) -> i64 { if b == 0 { stop("division by zero") } (a as u64 / b as u64) as i64 }
+#[inline(always)] pub fn past_n(a: i64, b: i64) -> i64 { if b == 0 { stop("division by zero") } (a as u64 % b as u64) as i64 }
 /// The interpreter divides as doubles do, which matters only for very large numbers.
 #[inline(always)]
 pub fn floor_div(a: i64, b: i64) -> i64 {
@@ -553,7 +607,7 @@ pub fn floor_div(a: i64, b: i64) -> i64 {
 pub enum Iter { Items(*const V, usize), Pairs(*const V, usize) }
 fn chars(v: V) -> *mut ListObj {
     let Text(w, n, p) = v.k() else { unreachable!() }; let r = list_cap(n as usize);
-    if !w { for i in 0..n as usize { append(r, one(unsafe { *p.add(i) })) } return r }
+    if !w { unsafe { let to = (*r).ptr; for i in 0..n as usize { *to.add(i) = one(*p.add(i)) } (*r).len = n } return r }
     let u = units(v); let mut i = 0;
     while i < u.len() { let two = (0xd800..0xdc00).contains(&u[i]) && i + 1 < u.len() && (0xdc00..0xe000).contains(&u[i + 1]); append(r, from_units(&u[i..i + 1 + two as usize])); i += 1 + two as usize } r
 }
@@ -575,7 +629,13 @@ fn made(v: V) -> *mut ListObj {
 #[inline(always)]
 pub fn over(v: V, still: bool, w: &mut i64) -> (*const V, usize) { if still && v.is_list() { items_in(v, w) } else { let l = over_slow(v); unsafe { ((*l).ptr, (*l).len as usize) } } }
 #[inline(never)]
-fn over_slow(v: V) -> *mut ListObj { let l = items(v); if v.is_list() { copy_of(l).list() } else { l } }
+fn over_slow(v: V) -> *mut ListObj {
+    if v.is_list() { return copy_of(items(v)).list() } if !v.is_text() { return items(v) }
+    // A loop inside another often goes over the same text again. Nothing but such a loop ever sees this list, so it is as it was.
+    unsafe { let (was, l, cost) = LETTERS; if was == v.0 { spend(cost); return l } let had = FUEL; let l = items(v); LETTERS = (v.0, l, had - FUEL); l }
+}
+/// The text a loop went over last, its letters, and the steps they took.
+static mut LETTERS: (u64, *mut ListObj, i64) = (0, std::ptr::null_mut(), 0);
 /// How often a loop over a number runs.
 pub fn times(n: i64) -> usize { let n = steps(0, n, 1); spend(n >> 3); n as usize }
 /// For more names than one that are not two alone: the entries of a map, or items to take apart.
@@ -605,7 +665,7 @@ impl Pairs {
     #[inline(always)] pub fn two(&self, j: usize) -> (V, V) { unsafe { if self.apart { let v = parts(*self.p.add(j)); if v.is_list() { let [a, b] = first(v); (a, b) } else { (at(v, V::Num(0)), at(v, V::Num(1))) } } else { (*self.p.add(j * 2), *self.p.add(j * 2 + 1)) } } }
 }
 /// Only for a list that nothing changes while the loop runs: its items, and how many.
-#[inline(always)] pub fn items_in(v: V, w: &mut i64) -> (*const V, usize) { let l = v.list(); unsafe { *w += (*l).len as i64 >> 3; ((*l).ptr, (*l).len as usize) } }
+#[inline(always)] pub fn items_in(v: impl Row, w: &mut i64) -> (*const V, usize) { let (p, n) = v.row(); let k = n as i64 >> 3; if k > 1000 { spend(k) } else { *w += k } (p, n) }
 /// How many numbers from `a` to before `b`, paid for as `span` does.
 #[inline(always)] pub fn ahead(a: i64, b: i64, w: &mut i64) -> i64 { let n = if b > a { b - a } else { 0 }; let c = n / 2 + (n >> 3); if n > 1000 { spend(c) } else { *w += c } n }
 #[inline(always)] pub fn span_n(a: i64, b: i64, step: i64, w: &mut i64) -> (i64, i64, i64) {
@@ -631,13 +691,15 @@ fn back(f: V, xs: &[V]) -> V { if let Fun(p) = f.k() { let n = unsafe { (*p).nat
 #[inline(always)]
 pub fn direct<F: Fn(Env, &[V]) -> V>(code: F, env: Env, deep: bool) -> impl Fn(&[V]) -> V { #[inline(always)] move |xs| { if deep { enter() } let r = code(env, xs); if deep { leave() } r } }
 #[inline(always)] pub fn map_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let r = list_cap(if xs.is_list() { items_of(xs.list()).len() } else { 4 }); each(xs, |x, j| { append(r, f(&[x, V::Num(j as i64)])); true }); V::List(r) }
+/// `map_by` with a function that gives one thing written out: two steps for each item.
+#[inline] pub fn map_one(xs: V, v: V, deep: bool) -> V { let l = items(xs); let n = items_of(l).len(); if deep && n > 0 { enter(); leave() } spend(2 * n as i64); let r = list_cap(n); unsafe { for i in 0..n { *(*r).ptr.add(i) = v } (*r).len = n as u32 } V::List(r) }
 #[inline(always)] pub fn filter_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let r = list_cap(4); each(xs, |x, j| { if truth(f(&[x, V::Num(j as i64)])) { append(r, x) } true }); V::List(r) }
 #[inline(always)] pub fn count_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut n = 0; each(xs, |x, j| { n += truth(f(&[x, V::Num(j as i64)])) as i64; true }); V::Num(n) }
 #[inline(always)] pub fn find_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut at = -1; each(xs, |x, j| { if truth(f(&[x, V::Num(j as i64)])) { at = j as i64; false } else { true } }); V::Num(at) }
 #[inline(always)] pub fn any_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut r = false; each(xs, |x, _| { r = truth(f(&[x])); !r }); V::Bool(r) }
 #[inline(always)] pub fn all_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut r = true; each(xs, |x, _| { r = truth(f(&[x])); r }); V::Bool(r) }
 #[inline(always)] pub fn sum_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut t = 0; each(xs, |x, _| { t = whole_n(t + or0(f(&[x]))); true }); V::Num(t) }
-#[inline(always)] pub fn sort_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let v = aside(xs); for x in v.iter_mut() { x.0 = f(&[x.1]) } merge_sort(v, &mut |x, y| compare(x, y) == Ordering::Less); firsts(v) }
+#[inline(always)] pub fn sort_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let v = aside(xs); for x in v.iter_mut() { x.0 = f(&[x.1]) } by_key(v); firsts(v) }
 #[inline(always)] pub fn order_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let v = aside(xs); merge_sort(v, &mut |x, y| { let r = f(&[x, y]); match r.k() { Bool(b) => b, Null => false, _ => number(r) < 0 } }); firsts(v) }
 /// The items of a list next to themselves, to be sorted: a function given may change the list.
 fn aside<'a>(xs: V) -> &'a mut [(V, V)] { let xs = items_of(items(xs)); spend(xs.len() as i64); unsafe { let p = raw(xs.len() * 16) as *mut (V, V); for (i, &x) in xs.iter().enumerate() { p.add(i).write((x, x)) } std::slice::from_raw_parts_mut(p, xs.len()) } }
@@ -700,7 +762,7 @@ pub fn from_json(s: &[u8]) -> V {
             b'"' => text(s, i), b'n' => { *i += 4; V::Null } b't' => { *i += 4; V::Bool(true) } b'f' => { *i += 5; V::Bool(false) }
             b'[' => { *i += 1; let l = list_cap(4); ws(s, i); while s[*i] != b']' { append(l, go(s, i, d + 1)); if s[*i] == b',' { *i += 1 } } *i += 1; V::List(l) }
             b'{' => { *i += 1; let mut all = Vec::new(); ws(s, i); while s[*i] != b'}' { ws(s, i); let k = text(s, i); ws(s, i); *i += 1; all.push((k, go(s, i, d + 1))); if s[*i] == b',' { *i += 1 } } *i += 1; all.sort_by_key(|x| index_key(x.0).map_or(u64::MAX, |n| n as u64)); let m = map_new(all.len()); for (k, v) in all { map_set(m, k, v) } V::Map(m) }
-            _ => { let a = *i; while *i < s.len() && !matches!(s[*i], b',' | b']' | b'}') && !s[*i].is_ascii_whitespace() { *i += 1 } match std::str::from_utf8(&s[a..*i]).unwrap().parse() { Ok(n) if (-1i64 << 62..1 << 62).contains(&n) => V::Num(n), _ => unsupported("a number that is not whole") } }
+            _ => { let a = *i; while *i < s.len() && !matches!(s[*i], b',' | b']' | b'}') && !s[*i].is_ascii_whitespace() { *i += 1 } match std::str::from_utf8(&s[a..*i]).unwrap().parse() { Ok(n) if (-1i64 << 62..1 << 62).contains(&n) => { if n.abs() > 1 << 26 { unsafe { FAR = true } } V::Num(n) } _ => unsupported("a number that is not whole") } }
         };
         ws(s, i); v
     }
@@ -725,7 +787,7 @@ fn extreme(a: &[V], want: Ordering) -> V {
     best
 }
 #[inline] pub fn has(x: V, v: V) -> bool {
-    match (x.k(), v.k()) { (Null, _) => false, (Map(m), _) => key(v).is_some_and(|k| seek(m, k).is_some()), (Text(..), Text(..)) => index_of(x, v, 0).is_some(), (Text(..), _) => false, (List(l), _) => { let s = items_of(l); spend(s.len() as i64 >> 3); s.iter().any(|&y| same(y, v)) } _ => stop("expected list or text or map") }
+    match (x.k(), v.k()) { (Null, _) => false, (Map(m), _) => key(v).is_some_and(|k| seek(m, k).is_some()), (Text(..), Text(..)) => index_of(x, v, 0).is_some(), (Text(..), _) => false, (List(l), _) => { let s = items_of(l); spend(s.len() as i64 >> 3); if v.is_kept() { s.iter().any(|&y| same(y, v)) } else { s.iter().any(|&y| y.0 == v.0) } } _ => stop("expected list or text or map") }
 }
 fn index_of(x: V, v: V, from: usize) -> Option<usize> {
     let (Text(wa, n, p), Text(wb, m, q)) = (x.k(), v.k()) else { unreachable!() }; let (n, m) = (n as usize, m as usize); if m == 0 { return (from <= n).then_some(from) } if n < m { return None }
@@ -823,6 +885,12 @@ fn merge_sort<F: FnMut(V, V) -> bool>(a: &mut [(V, V)], less: &mut F) {
     let h = n / 2; merge_sort(&mut a[..h], less); merge_sort(&mut a[h..], less); let l = a[..h].to_vec(); let (mut i, mut j, mut o) = (0, h, 0);
     while i < h && j < n { if less(a[j].0, l[i].0) { a[o] = a[j]; j += 1 } else { a[o] = l[i]; i += 1 } o += 1 } a[o..o + h - i].copy_from_slice(&l[i..]);
 }
+/// In the order of the first of each two. Numbers alone, and short texts alone, are in the order of a word made of each.
+fn by_key(v: &mut [(V, V)]) {
+    if v.iter().all(|x| x.0.is_num()) { merge_sort(v, &mut |x, y| (x.0 as i64) < y.0 as i64) }
+    else if v.iter().all(|x| x.0.is_short()) { for x in v.iter_mut() { x.0 = V(letters(x.0)) } merge_sort(v, &mut |x, y| x.0 < y.0) }
+    else { merge_sort(v, &mut |x, y| compare(x, y) == Ordering::Less) }
+}
 pub fn sort(a: &[V]) -> V {
     let xs = items_of(items(a[0])); spend(xs.len() as i64); let f = arg(a, 1, V::Null); let n = xs.len();
     let own = f.is_fun() && unsafe { let p = f.fun(); (*p).nat < 0 && (*p).args == 2 };
@@ -830,7 +898,7 @@ pub fn sort(a: &[V]) -> V {
     // The items are set aside first: a function given may change the list.
     let v = unsafe { let p = raw(n * 16) as *mut (V, V); for (i, &x) in xs.iter().enumerate() { p.add(i).write((x, x)) } std::slice::from_raw_parts_mut(p, n) };
     if own { merge_sort(v, &mut |x, y| { let r = apply(f, &[x, y]); match r.k() { Bool(b) => b, Null => false, _ => number(r) < 0 } }) }
-    else { if truthy_fn(f) { for x in v.iter_mut() { x.0 = back(f, &[x.1]) } } merge_sort(v, &mut |x, y| compare(x, y) == Ordering::Less) }
+    else { if truthy_fn(f) { for x in v.iter_mut() { x.0 = back(f, &[x.1]) } } by_key(v) }
     let r = list_cap(n); for x in v.iter() { append(r, x.1) } V::List(r)
 }
 // `f ? back(f, x) : x` in the interpreter: any value JavaScript holds true is taken for a function, and stops if it is none.
@@ -888,7 +956,7 @@ pub static NAT: &[Nat] = &[
     ("count", 2, |a| match (a[0].k(), a[1].k()) { (_, Fun(_)) => V::Num(items_of(keep(a[0], a[1])).len() as i64), (Text(..), Text(_, n, _)) => V::Num(if n == 0 { 0 } else { items_of(split_by(a[0], a[1])).len() as i64 - 1 }), (Text(..), _) => V::Num(0), _ => { let mut n = 0; each(a[0], |x, _| { n += same(x, a[1]) as i64; true }); V::Num(n) } }),
     ("sum", 1, |a| { let f = arg(a, 1, V::Null); let g = truthy_fn(f); let mut t = V::Num(0); each(a[0], |x, _| { t = whole(or0(t) + or0(if g { back(f, &[x]) } else { x })); true }); t }),
     ("min", 0, |a| extreme(a, Ordering::Less)), ("max", 0, |a| extreme(a, Ordering::Greater)), ("abs", 1, |a| V::Num(number(a[0]).abs())),
-    ("range", 1, |a| { let (s, e, t) = range_of(a); let n = steps(s, e, t); let r = list_cap(n as usize); for i in 0..n { append(r, V::Num(s + i * t)) } V::List(r) }), ("grid", 2, grid),
+    ("range", 1, |a| { let (s, e, t) = range_of(a); let n = steps(s, e, t); let r = list_cap(n as usize); unsafe { for i in 0..n { *(*r).ptr.add(i as usize) = V::Num(s + i * t) } (*r).len = n as u32 } V::List(r) }), ("grid", 2, grid),
     ("map", 2, |a| { let r = list_cap(if a[0].is_list() { items_of(a[0].list()).len() } else { 4 }); each(a[0], |x, j| { append(r, back(a[1], &[x, V::Num(j as i64)])); true }); V::List(r) }), ("filter", 2, |a| V::List(keep(a[0], a[1]))),
     ("reduce", 2, |a| { let (mut f, mut s) = (a[1], arg(a, 2, V::Null)); if let Fun(_) = s.k() { std::mem::swap(&mut f, &mut s) } let mut r = s; each(a[0], |x, j| { r = if j == 0 && matches!(s.k(), Null) { x } else { apply(f, &[r, x]) }; true }); r }),
     ("any", 1, |a| { let f = arg(a, 1, V::Null); let g = truthy_fn(f); let mut r = false; each(a[0], |x, _| { r = truth(if g { back(f, &[x]) } else { x }); !r }); V::Bool(r) }), ("all", 1, |a| { let f = arg(a, 1, V::Null); let g = truthy_fn(f); let mut r = true; each(a[0], |x, _| { r = truth(if g { back(f, &[x]) } else { x }); r }); V::Bool(r) }),
@@ -910,7 +978,7 @@ pub fn remove(a: &[V]) -> V { match a[0].k() { Map(m) => { let v = at(a[0], a[1]
 pub type Main = &'static One;
 /// One attempt, compiled up to three times: the first guesses that some of its input are numbers or lists, and that some of what it compares lies in one word (`a_word`), the next no words, the last nothing at all.
 /// Those that would be the same as the one before are left out. `at` is the one to run: a wrong guess goes on to the next for good. Beside each stands whether its answers surely hold no function and nothing inside itself.
-pub struct One { pub ways: &'static [(fn(V) -> V, bool)], pub at: Count }
+pub struct One { pub ways: &'static [(fn(V) -> V, bool)], pub at: Count, pub near: bool }
 pub struct Program { pub mains: &'static [Main], pub examples: &'static [(&'static str, &'static str)] }
 #[inline(always)]
 fn attempt_once((main, plain): (fn(V) -> V, bool), input: V, fuel: i64) -> std::thread::Result<V> {
@@ -920,11 +988,12 @@ fn attempt_once((main, plain): (fn(V) -> V, bool), input: V, fuel: i64) -> std::
 /// One attempt with its own fuel, or why it stopped. After a wrong guess the input is made again from `raw`, since the run may have changed it.
 #[inline(always)]
 pub fn attempt(main: Main, input: V, raw: &[u8], fuel: i64) -> Result<V, Option<&'static str>> {
-    match attempt_once(main.ways[main.at.load(Relaxed)], input, fuel) { Ok(v) => Ok(v), Err(e) => again(main, raw, fuel, e) }
+    let mut at = main.at.load(Relaxed); if at == 0 && main.near && unsafe { FAR } { at = 1 }
+    match attempt_once(main.ways[at], input, fuel) { Ok(v) => Ok(v), Err(e) => again(main, raw, fuel, e) }
 }
 #[cold] #[inline(never)]
 fn again(main: Main, raw: &[u8], fuel: i64, mut e: Box<dyn std::any::Any + Send>) -> Result<V, Option<&'static str>> {
-    while e.is::<Wrong>() { let n = main.at.load(Relaxed) + 1; main.at.store(n, Relaxed); match attempt_once(main.ways[n], from_json(raw), fuel) { Ok(v) => return Ok(v), Err(x) => e = x } }
+    while e.is::<Wrong>() { let n = main.at.load(Relaxed).max((main.near && unsafe { FAR }) as usize) + 1; main.at.store(n, Relaxed); match attempt_once(main.ways[n], from_json(raw), fuel) { Ok(v) => return Ok(v), Err(x) => e = x } }
     Err(e.downcast_ref::<Unsupported>().map(|u| u.0))
 }
 fn canon(v: &[u8]) -> String { // equal answers as equal text: keys in one order
