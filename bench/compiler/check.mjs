@@ -30,7 +30,10 @@ export function models() {
  * chunks is lost. It happened once in CI, and looked like a difference.
  */
 const ascii = (x) => JSON.stringify(x).replace(/[\u007f-\uffff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
-/** Compiles many programs into one, runs each on its inputs, and holds the results against the interpreter's. */
+/**
+ * Compiles many programs into one, runs each on its inputs, and holds the results against the interpreter's. Each input is run from every copy of the program
+ * (see `One` in rt.rs), since a wrong guess about one input would else hide the copy that guesses from all that follow it. All must say the same.
+ */
 export function check(list) {
   const dir = mkdtempSync(join(tmpdir(), "check-")), jobs = [], out = { programs: list.length, same: 0, stops: 0, different: [] };
   try {
@@ -39,7 +42,7 @@ export function check(list) {
     const want = []; for (let i = 0; i < jobs.length; i += 500) want.push(...execute(jobs.slice(i, i + 500)).flat());
     list.forEach(([, p, xs], i) => { writeFileSync(join(dir, `p${i}.rs`), compile(p).replace("crate::rt", "rt")); writeFileSync(join(dir, `i${i}.json`), JSON.stringify(xs)); });
     const split = readFileSync(join(HERE, "main.rs"), "utf8").match(/fn split[\s\S]*?\n}\n/)[0];
-    writeFileSync(join(dir, "main.rs"), `#![allow(warnings)]\n${list.map((_, i) => `mod p${i};`).join("\n")}\nfn main() { std::thread::Builder::new().stack_size(1 << 30).spawn(go).unwrap().join().unwrap() }\n${split}fn go() { let ps: &[&rt::Program] = &[${list.map((_, i) => `&p${i}::PROGRAM`).join(", ")}]; for (i, p) in ps.iter().enumerate() { let f = std::fs::read(format!("i{i}.json")).unwrap(); let order = p.order(); for r in split(&f) { unsafe { rt::reset() } let order = match &order { Ok(o) => o, Err(u) => { println!("{i} U {u}"); continue } }; match rt::Program::run(order, rt::from_json(r), r) { Ok(v) => println!("{i} O {}", String::from_utf8(rt::to_json(v)).unwrap()), Err(None) => println!("{i} E"), Err(Some(u)) => println!("{i} U {u}") } } } }\n`);
+    writeFileSync(join(dir, "main.rs"), `#![allow(warnings)]\n${list.map((_, i) => `mod p${i};`).join("\n")}\nfn main() { std::thread::Builder::new().stack_size(1 << 30).spawn(go).unwrap().join().unwrap() }\n${split}fn go() { unsafe { let ps: &[&rt::Program] = &[${list.map((_, i) => `&p${i}::PROGRAM`).join(", ")}]; for (i, p) in ps.iter().enumerate() { let f = std::fs::read(format!("i{i}.json")).unwrap(); let order = p.order(); for r in split(&f) { let order = match &order { Ok(o) => o, Err(u) => { println!("{i} U {u}"); continue } }; let most = order.iter().map(|m| m.ways.len()).max().unwrap(); let mut said: Vec<String> = vec![]; for way in 0..most { for m in order { m.at.store(way.min(m.ways.len() - 1), std::sync::atomic::Ordering::Relaxed) } rt::reset(); said.push(match rt::Program::run(order, rt::from_json(r), r) { Ok(v) => format!("O {}", String::from_utf8(rt::to_json(v)).unwrap()), Err(None) => "E".into(), Err(Some(u)) => format!("U {u}") }) } if said.iter().all(|s| *s == said[0]) { println!("{i} {}", said[0]) } else { println!("{i} D {}", said.join(" | ")) } } } } }\n`);
     const rustc = (...a) => { const r = spawnSync("rustc", ["--edition=2024", "-O", "-Awarnings", ...a], { cwd: dir, encoding: "utf8" }); if (r.status) throw new Error(r.stderr.slice(0, 2000)); };
     rustc("--crate-type", "rlib", "--crate-name", "rt", join(HERE, "rt.rs"), "-o", "librt.rlib"); rustc("-Ccodegen-units=16", "--extern", "rt=librt.rlib", "main.rs", "-o", "prog");
     const r = spawnSync("bwrap", ["--unshare-all", "--die-with-parent", "--clearenv", ...["/usr", "/bin", "/lib", "/lib64"].flatMap((p) => ["--ro-bind-try", p, p]), "--ro-bind", dir, "/d", "--chdir", "/d", "./prog"], { encoding: "utf8", maxBuffer: 1 << 30, timeout: 600000 });
