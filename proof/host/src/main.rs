@@ -29,8 +29,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["run", elf] => {
             let image = image(elf)?;
             // Nothing is kept from a run, but the program reads a salt first, so it gets one like any other.
-            let mut salt = [0; 32];
-            fs::File::open("/dev/urandom")?.read_exact(&mut salt)?;
+            let mut salt = Vec::new();
+            fs::File::open("/dev/urandom")?.take(32).read_to_end(&mut salt)?;
             println!("program {}", compute_image_id(&image)?);
             for line in std::io::stdin().lock().lines() {
                 match ExecutorImpl::from_elf(env(&salt, line?.as_bytes())?, &image)?.run() {

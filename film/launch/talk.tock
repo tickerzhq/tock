@@ -1,7 +1,7 @@
 # The long film: the language tells its own story. The voice is spoken by ../speak/speak.tock, and voice.json says when each word
 # starts, so every cut here lands on a word. S_HI[3] is when the third word of the line "hi" starts, S_HI[0] when the line starts,
 # and the last one when it ends. The character is the mark. Its mouth is as open as the voice is loud.
-let LAST = 255500
+let LAST = 256500
 let CLOCK = 20000
 # How far the band steps back under the voice, of 4096, and how loud the voice is.
 let DUCK = 3000
@@ -250,11 +250,11 @@ fn numbers_part(W, t) {
       let me = name == "tock"
       let go = 1190 + 620 * part / ONE * whip(t, S_RACE[9] + 24 * i, S_RACE[13] + 24 * i) / ONE
       let there = S_RACE[6] + 45 * i
-      let hit = i == 0 and t > S_RACE[15] or i == 1 and t > S_RACE[17]
+      let hit = name == "C" and t > S_RACE[14]
       if t > there { say(G, name, 1, 1160, y + 8, 25, me or hit ? WHITE : MUTE, 256, 2, t, there) }
       if t > S_RACE[9] {
         box(G, 1180, y - 1, go, y + 1, 1, me ? BONE : hit ? CLAY : LINE, 256)
-        ball(G, go, y - (hit ? hop(t, i == 0 ? S_RACE[15] : S_RACE[17], 20) : 0), me ? 18 : hit ? 17 : 12, 300 * i + go * 3, 100, me ? 0 : hit ? 1 : 2, ONE, 256)
+        ball(G, go, y - (hit ? hop(t, S_RACE[14], 20) : me ? hop(t, S_RACE[13], 20) : 0), me ? 18 : hit ? 17 : 12, 300 * i + go * 3, 100, me ? 0 : hit ? 1 : 2, ONE, 256)
       }
       i += 1
     }
@@ -264,37 +264,54 @@ fn numbers_part(W, t) {
       title(G, "23", 88, 860, 330, BONE, 0, t, S_RACE[6])
       title(G, "languages", 470, 860, 90, WHITE, 0, t, S_RACE[8])
     } else {
-      title(G, "3RD", 88, 520, 420, BONE, 0, t, S_RACE[11])
-      title(G, "FASTEST", 96, 710, 170, WHITE, 0, t, S_RACE[12])
-      title(G, "C.", 96, 850, 110, CLAY, 0, t, S_RACE[15])
-      title(G, "Zig.", 250, 850, 110, CLAY, 0, t, S_RACE[17])
+      title(G, "NOTHING", 92, 330, 176, WHITE, 0, t, S_RACE[9])
+      title(G, "FASTER", 88, 560, 224, BONE, 0, t, S_RACE[11])
+      title(G, "C tied.", 96, 780, 130, CLAY, 0, t, S_RACE[14])
     }
     if t > S_RACE[9] { note(G, "One AI wrote every program. Average over 14.") }
   }
-  if t > S_RUST[0] - 300 and t < S_BLOOD[0] + 300 {
+  if t > S_RUST[0] - 300 and t < S_START[0] + 300 {
     let G = at(W, COLUMN, ROW * 2)
     race(G, t, S_RUST[1], S_RUST[5], 1000, 1810, 330, "Rust", PARTS[0], 1)
     claim(G, "TOCK OR RUST", SAYS[0], "FASTER", t, S_RUST[0], S_RUST[2])
   }
-  if t > S_BLOOD[0] - 300 and t < S_BLOOD[6] - 60 {
+  if t > S_START[0] - 300 and t < S_MEMORY[0] + 300 {
     let G = at(W, COLUMN, ROW * 3)
-    # a hundred runs of tock, and how many Blood has done by then
-    let done = 100 * ease(t, S_BLOOD[1], S_BLOOD[3]) / ONE
-    let theirs = done * PARTS[1] / ONE
-    for k in 100 {
-      let x = 1012 + 38 * (k % 10)
-      let y = 270 + 38 * (k / 10)
-      box(G, x - 14, y - 14, x + 14, y + 14, 5, k < done ? BONE : LINE, k < done ? 256 : 110)
-      box(G, x + 422, y - 14, x + 450, y + 14, 5, k < theirs ? CLAY : LINE, k < theirs ? 256 : 110)
+    # how long each takes to start, a thousand times slower than it is
+    let begin = S_START[2] - 100
+    let i = 0
+    for name, takes in STARTS {
+      let y = 230 + 130 * i
+      let ran = t < begin ? 0 : t - begin > takes ? takes : t - begin
+      let there = t - begin >= takes
+      box(G, 1000, y - 2, 1810, y + 2, 1, LINE, 256)
+      box(G, 1000, y - 4, 1000 + 810 * ran / STARTS[4][1], y + 4, 3, i == 0 ? BONE : CLAY, 256)
+      ball(G, 1000 + 810 * ran / STARTS[4][1], y - (there ? hop(t, begin + takes, 24) : 0), i == 0 ? 24 : 18, 300 * i + 6 * ran, 100, i == 0 ? 0 : 1, ONE, 256)
+      say(G, name, 1, 960, y + 12, 38, there ? WHITE : MUTE, 256, 2, 0, still)
+      i += 1
     }
-    say(G, "tock", 1, 1000, 208, 40, WHITE, 256, 0, 0, still)
-    say(G, "Blood", 1, 1434, 208, 40, SOFT, 256, 0, 0, still)
-    say(G, digits(done), 0, 998, 760, 110, BONE, 256, 0, 0, still)
-    say(G, digits(theirs), 0, 1434, 760, 110, CLAY, 256, 0, 0, still)
-    claim(G, "TOCK OR BLOOD", SAYS[1], "FASTER", t, S_BLOOD[0], S_BLOOD[1])
+    claim(G, "TO START", "1ST", "OF " + digits(len(SPEED)), t, S_START[0], S_START[2])
+    note(G, "Slowed down 1,000 times.")
   }
-  if t >= S_BLOOD[6] - 60 and t < S_PYTHON[0] + 300 { elevator(at(W, COLUMN, ROW * 4), t) }
-  if t > S_PYTHON[0] - 300 and t < S_PYTHON[8] - 80 {
+  if t > S_MEMORY[0] - 300 and t < S_MEMORY[6] - 60 {
+    let G = at(W, COLUMN, ROW * 4)
+    # a block for every twenty thousand bytes
+    let i = 0
+    for name, much in MEMORIES {
+      let blocks = (much + 10) / 20
+      let up = blocks * ease(t, S_MEMORY[2], S_MEMORY[5] + 200) / ONE
+      for k in blocks { if k < up { box(G, 1000 + 170 * i + 23 * (k % 6), 800 - 23 * (k / 6), 1018 + 170 * i + 23 * (k % 6), 818 - 23 * (k / 6), 3, i == 0 ? BONE : CLAY, 256) } }
+      say(G, name, 1, 1065 + 170 * i, 868, 36, i == 0 ? WHITE : SOFT, 256, 1, 0, still)
+      i += 1
+    }
+    claim(G, "MEMORY", digits(MEMORIES[0][1]), "KILOBYTES", t, S_MEMORY[0], S_MEMORY[4])
+  }
+  if t >= S_MEMORY[6] - 60 and t < S_PYTHON[0] + 300 {
+    # it thinks about it
+    let G = at(W, COLUMN, ROW * 7)
+    actor(G, t, 960, 420, 240, ONE, turned(t, S_MEMORY[6], S_MEMORY[8] + 100, 420), turned(t, S_MEMORY[7], S_PYTHON[0] - 300, 70), 0, 0, 0, 0, 1, true)
+  }
+  if t > S_PYTHON[0] - 300 and t < S_PYTHON[9] - 80 {
     let G = at(W, COLUMN, ROW * 5)
     let begin = S_PYTHON[2]
     let lap = 460
@@ -302,48 +319,22 @@ fn numbers_part(W, t) {
     let part = t < begin ? 0 : (t - begin) % lap * ONE / lap
     box(G, 1000, 399, 1810, 401, 1, LINE, 256)
     rolled(G, 1040, 730 * part, 400, 40, 0)
-    for k in laps { if k < TIMES { ball(G, 1018 + 42 * k, 500, 17 * whip(t, begin + lap * (k + 1), begin + lap * (k + 1) + 260) / ONE, 300 * k, 100, 0, ONE, 256) } }
+    for k in laps { if k < TIMES { ball(G, 1016 + 776 * k / (TIMES - 1), 500, 14 * whip(t, begin + lap * (k + 1), begin + lap * (k + 1) + 260) / ONE, 300 * k, 100, 0, ONE, 256) } }
     box(G, 1000, 739, 1810, 741, 1, LINE, 256)
     rolled(G, 1040, t < begin ? 0 : 730 * ONE / lap * (t - begin) / TIMES, 740, 40, 2)
     say(G, "tock", 1, 1000, 300, 40, WHITE, 256, 0, 0, still)
     say(G, "Python", 1, 1000, 640, 40, SOFT, 256, 0, 0, still)
     claim(G, "TOCK OR PYTHON", digits(TIMES) + "~", "AS FAST", t, S_PYTHON[0], S_PYTHON[2])
   }
-  if t >= S_PYTHON[8] - 80 and t < S_TOKENS[0] + 300 {
+  if t >= S_PYTHON[9] - 80 and t < S_TOKENS[0] + 300 {
     # a long way behind
     let G = at(W, COLUMN, ROW * 6)
     let y = 700
     box(G, 0 - 200, y, 2200, y + 3, 1, LINE, 256)
-    rolled(G, 380, (t - S_PYTHON[8]) * 130, y - 190, 190, 2)
-    actor(G, t, 1500, 575, 100, ONE, 0 - turned(t, S_PYTHON[8] + 200, S_PYTHON[11] + 900, 420), 0, hop(t, S_PYTHON[11] + 620, 40), 0, 0, 1, true)
+    rolled(G, 380, (t - S_PYTHON[9]) * 130, y - 190, 190, 2)
+    actor(G, t, 1500, 575, 100, ONE, 0 - turned(t, S_PYTHON[9] + 200, S_PYTHON[12] + 900, 420), 0, hop(t, S_PYTHON[12] + 620, 40), 0, 0, 1, true)
     say(G, "Python", 1, 380, 800, 40, SOFT, 256, 1, 0, still)
   }
-}
-fn elevator(G, t) {
-  let u = whip(t, S_BLOOD[7], S_BLOOD[7] + 900) - whip(t, S_BLOOD[8] + 500, S_BLOOD[8] + 1050)
-  let gap = 200 * u / ONE
-  haze(G, 960, 480, 1100, WARM, 700 + u / 3)
-  # the car, and what comes out of it, which is nothing
-  box(G, 700, 170, 1220, 860, 6, CLAY, 256)
-  box(G, 730, 200, 1190, 860, 0, GROUND, 256)
-  if u > 0 {
-    haze(G, 960, 420, 460, [2300, 1500, 800], u)
-    oval(G, 960, 860, 200 + gap * 3, 80, [2300, 1300, 600], u)
-    box(G, 958, 260, 962, 860, 1, GROUND, 120)
-    box(G, 740, 640, 1180, 646, 2, BONE, 256)
-    box(G, 790, 640, 796, 860, 2, BONE, 200)
-    box(G, 1124, 640, 1130, 860, 2, BONE, 200)
-  }
-  for side in 2 {
-    let x0 = side == 0 ? 730 : 962 + gap
-    let x1 = side == 0 ? 958 - gap : 1190
-    if x1 > x0 {
-      box(G, x0, 200, x1, 860, 0, CLAY, 256)
-      for k in 7 { box(G, x0 + 22, 240 + 88 * k, x1 - 22, 244 + 88 * k, 1, GROUND, 150) }
-    }
-  }
-  for k in 5 { disc(G, 880 + 40 * k, 120, 11, 0, k == (t - S_BLOOD[6]) / 180 or t > S_BLOOD[7] - 60 and k == 4 ? BONE : LINE, 256) }
-  box(G, 0 - 100, 860, 2100, 863, 1, LINE, 256)
 }
 fn tokens_part(W, t) {
   let still = 0 - 1
@@ -432,8 +423,9 @@ fn salt_part(W, t) {
       title(G, "One AI wrote", 100, 230, 130, WHITE, 0, t, S_SALT[4])
       title(G, "every program.", 100, 370, 130, WHITE, 0, t, S_SALT[7])
       title(G, "Experimental tock.", 100, 550, 112, SOFT, 0, t, S_SALT[13])
-      title(G, "19TH", 1130, 560, 330, CLAY, 0, t, S_SALT[27])
-      title(G, "smallest program", 1140, 680, 72, SOFT, 0, t, S_SALT[27] + 200)
+      title(G, "10 new programs:", 1130, 250, 72, SOFT, 0, t, S_SALT[23])
+      title(G, "C, " + digits(TWICE) + "~", 1130, 560, 300, CLAY, 0, t, S_SALT[26])
+      title(G, "as fast as tock", 1140, 680, 84, WHITE, 0, t, S_SALT[28])
     }
     # it is really salt, and it piles up
     for k in 300 {
@@ -1029,10 +1021,11 @@ fn shots() {
   jump(K, S_FIRST[0] - 100, COLUMN, 0, ONE)
   pan(K, S_RACE[0], COLUMN, ROW)
   pan(K, S_RUST[0], COLUMN, ROW * 2)
-  pan(K, S_BLOOD[0], COLUMN, ROW * 3)
-  jump(K, S_BLOOD[6] - 60, COLUMN, ROW * 4, ONE)
+  pan(K, S_START[0], COLUMN, ROW * 3)
+  pan(K, S_MEMORY[0], COLUMN, ROW * 4)
+  jump(K, S_MEMORY[6] - 60, COLUMN, ROW * 7, 4700)
   pan(K, S_PYTHON[0], COLUMN, ROW * 5)
-  jump(K, S_PYTHON[8] - 80, COLUMN, ROW * 6, 4400)
+  jump(K, S_PYTHON[9] - 80, COLUMN, ROW * 6, 4400)
   pan(K, S_TOKENS[0], COLUMN * 2, 0)
   pan(K, S_TOKENS[7], COLUMN * 2, ROW)
   pan(K, S_TOKENS[20], COLUMN * 2, ROW * 2)
@@ -1059,26 +1052,25 @@ fn shots() {
 fn keys() { return SHOTS }
 
 let SONG = [[0, 0], [S_VOICE[0], 1], [S_VOICE[15], 2], [S_FROM[0], 0], [S_TWO[0], 1], [S_BADLY[0], 5], [S_LESS[0], 0], [S_WORKED[3], 2], [S_STRANGER[0], 0], [S_ALL[1], 2], [S_DOTS[0], 3], [S_DOTS[12], 0], [S_REWROTE[0], 1], [S_REWROTE[19], 2],
-  [S_REWROTE[30], 5], [S_GRAMMAR[0], 0], [S_COMPILER[0], 3], [S_COMPILER[14], 5], [S_LEARNED[0], 1], [S_LEARNED[5], 2], [S_SIXTIES[0], 3], [S_SIXTIES[12], 6], [S_SIXTY[0], 5], [S_FIRST[0], 0], [S_RUST[0], 2], [S_BLOOD[0], 3], [S_BLOOD[6], 5], [S_PYTHON[0], 0],
-  [S_PYTHON[8], 5], [S_TOKENS[0], 1], [S_TOKENS[20], 2], [S_BOTH[0], 3], [S_SALT[0], 5], [S_NO[0], 0], [S_HACKS[0], 1], [S_HACKS[14], 3], [S_LINE[0], 0], [S_LINE[17], 5], [S_LOGO[0], 2], [S_LOGO[12], 3], [S_LOGO[18], 0], [S_NEVER[0], 1], [S_TRIED[0], 3],
+  [S_REWROTE[30], 5], [S_GRAMMAR[0], 0], [S_COMPILER[0], 3], [S_COMPILER[14], 5], [S_LEARNED[0], 1], [S_LEARNED[5], 2], [S_SIXTIES[0], 3], [S_SIXTIES[12], 6], [S_SIXTY[0], 5], [S_FIRST[0], 0], [S_RUST[0], 2], [S_START[0], 3], [S_MEMORY[0], 1], [S_MEMORY[6], 5], [S_PYTHON[0], 0],
+  [S_PYTHON[9], 5], [S_TOKENS[0], 1], [S_TOKENS[20], 2], [S_BOTH[0], 3], [S_SALT[0], 5], [S_NO[0], 0], [S_HACKS[0], 1], [S_HACKS[14], 3], [S_LINE[0], 0], [S_LINE[17], 5], [S_LOGO[0], 2], [S_LOGO[12], 3], [S_LOGO[18], 0], [S_NEVER[0], 1], [S_TRIED[0], 3],
   [S_TOLD[0], 5], [S_SOWHAT[0], 0], [S_SOWHAT[7], 2], [S_SOWHAT[16], 3], [S_ROUGH[0], 5], [S_NOTHING[0], 1], [S_NOTHING[9], 2], [S_NOTHING[13], 3], [S_YEAR[1], 0], [S_YEAR[1] + 2000, 4], [S_MUTE[0] - 900, 5], [S_PROBABLY[0] + 1700, 4], [LAST, 4]]
-let HITS = [[S_YES[1], 8], [S_FIRST[3], 16], [S_RUST[5], 14], [S_BLOOD[3], 13], [S_PYTHON[5], 15], [S_BOTH[7], 14], [S_WORKED[3], 14], [S_ALL[1], 17], [S_REWROTE[5], 10], [S_COMPILER[7], 16], [S_LEARNED[5], 14], [S_SIXTIES[2], 13], [S_NO[6], 15], [S_HACKS[17], 15], [S_LINE[4], 16],
+let HITS = [[S_YES[1], 8], [S_FIRST[3], 16], [S_RUST[5], 14], [S_START[6], 13], [S_MEMORY[5], 13], [S_PYTHON[6], 15], [S_BOTH[7], 14], [S_WORKED[3], 14], [S_ALL[1], 17], [S_REWROTE[5], 10], [S_COMPILER[7], 16], [S_LEARNED[5], 14], [S_SIXTIES[2], 13], [S_NO[6], 15], [S_HACKS[17], 15], [S_LINE[4], 16],
   [S_LOGO[3], 9], [S_NEVER[5], 12], [S_TRIED[4], 15], [S_SOWHAT[3], 13], [S_YEAR[1], 16], [S_PROBABLY[0] + 1700, 12]]
 fn beats(t) {
-  return t >= S_FIRST[3] and t < S_BLOOD[6] - 60 or t >= S_PYTHON[0] - 200 and t < S_PYTHON[8] or t >= S_TOKENS[2] and t < S_SALT[0] or t >= S_ALL[1] and t < S_REWROTE[30] - 100
+  return t >= S_FIRST[3] and t < S_MEMORY[6] - 60 or t >= S_PYTHON[0] - 200 and t < S_PYTHON[9] or t >= S_TOKENS[2] and t < S_SALT[0] or t >= S_ALL[1] and t < S_REWROTE[30] - 100
     or t >= S_GRAMMAR[3] and t < S_COMPILER[14] - 100 or t >= S_NO[6] and t < S_LINE[9] or t >= S_LOGO[3] and t < S_TOLD[0] - 100 or t >= S_SOWHAT[3] and t < S_ROUGH[0] - 100
 }
-fn hot(t) { return t >= S_RUST[5] and t < S_PYTHON[8] or t >= S_BOTH[7] and t < S_SALT[0] or t >= S_REWROTE[5] and t < S_REWROTE[30] or t >= S_COMPILER[7] and t < S_LEARNED[0] or t >= S_HACKS[17] and t < S_LINE[9] or t >= S_NEVER[5] and t < S_TOLD[0] or t >= S_SOWHAT[16] and t < S_ROUGH[0] }
+fn hot(t) { return t >= S_RUST[5] and t < S_PYTHON[9] or t >= S_BOTH[7] and t < S_SALT[0] or t >= S_REWROTE[5] and t < S_REWROTE[30] or t >= S_COMPILER[7] and t < S_LEARNED[0] or t >= S_HACKS[17] and t < S_LINE[9] or t >= S_NEVER[5] and t < S_TOLD[0] or t >= S_SOWHAT[16] and t < S_ROUGH[0] }
 # Each bar of the song: its bass above the low D, and three notes above the D in the middle.
 let WALTZ = [[20, 8, 12, 15], [20, 8, 12, 15], [20, 8, 12, 15], [15, 8, 12, 15], [13, 5, 8, 13], [13, 5, 8, 13], [20, 8, 12, 15], [15, 8, 12, 15], [15, 7, 10, 13], [20, 8, 12, 15], [17, 5, 8, 12], [20, 8, 12, 15], [22, 5, 8, 14], [22, 5, 8, 14], [15, 7, 10, 13], [15, 7, 10, 15]]
 let LYRICS = ["Daisy, Daisy,", "give me your answer, do.", "I'm half crazy,", "all for the love of you."]
 fn strikes() {
   let S = band()
   for w in [S_YES[1] + 180, S_NO[6], S_LINE[18] + 190, S_TOLD[6] + 190, S_ROUGH[19] + 190, S_ROUGH[12] + 300] { tock(S, w, 12) }
-  # the first signal, and the elevator
-  for k in 2 { push(S, [S_BLOOD[7] - 80 + 260 * k, pitch(1175 * 16, [4, 0][k]), 1500, 1400, 600, STONES]) }
-  push(S, [S_BLOOD[7], 70 * 16, 900, 900, 0, RUSH])
-  for k in 25 { push(S, [S_BLOOD[1] + 50 * k, pitch(147 * 16, CHORDS[3][k % 5] + 12 * (k / 9)), 230, 260, 160 * k - 1900, STONES]) }
+  # each language as it starts, and the memory as it piles up
+  for k in 5 { push(S, [S_START[2] - 100 + STARTS[k][1], pitch(294 * 16, CHORDS[3][4 - k]), k == 0 ? 620 : 300, 900, 1500 * k - 3000, STONES]) }
+  for k in 25 { push(S, [S_MEMORY[2] + 50 * k, pitch(147 * 16, CHORDS[1][k % 5] + 12 * (k / 9)), 230, 260, 160 * k - 1900, STONES]) }
   for k in 23 { push(S, [S_RACE[6] + 45 * k, pitch(147 * 16, CHORDS[0][k % 5] + 12 * (k / 8)), 260, 500, 180 * k - 2000, STONES]) }
   for k in 60 { push(S, [S_TOKENS[16] + 60 + 26 * k, (700 + hash(k, 1, 1) / 2) * 16, 500, 90, 130 * k % 7000 - 3500, WOOD]) }
   for k in 100 { push(S, [S_SALT[3] + 300 + 87 * k, (2600 + hash(k, 2, 1) * 2) * 16, 110, 50, hash(k, 2, 2) * 6 - 3000, WOOD]) }

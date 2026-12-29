@@ -221,7 +221,7 @@ export function compileSite(files) {
     library: new Set(library.map((e) => e.path)), raceTitle: headline(race.measures.time, race.languages), fresh: race.fresh.programs, freshTimes: race.fresh.times,
     shortSolved: `${grown.short.solved[0]} of ${grown.short.solved[1]}`, longSolved: `${grown.long.solved[0]} of ${grown.long.solved[1]}`,
     firstTokens: grown.versions[0].tokens, lastTokens: grown.versions.at(-1).tokens, quicker: grown.speed.times,
-    languages: Object.keys(race.languages).length, programs: Object.keys(race.tasks).length,
+    languages: Object.keys(race.languages).length, others: Object.keys(race.languages).length - 1, programs: Object.keys(race.tasks).length,
     correct: B.correct, tasks: B.total, saved: ((1 - B.tokens / A.tokens) * 100).toFixed(1),
     lessonCount: content.tour.length, chapterCount: new Set(content.tour.map((l) => l.chapter)).size,
     exploitCount: content.exploits.length, keywords: content.keywords.length,

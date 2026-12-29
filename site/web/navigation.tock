@@ -3,7 +3,7 @@ pub const SITE: Navigation = Navigation::new(
     &[
         Nav::new("/docs", "Docs", "Install it, learn it, look something up", "BookOpen"),
         Nav::new("/play", "Playground", "Write tock in your browser", "SquareTerminal"),
-        Nav::new("/benchmarks", "Benchmarks", "tock beside {languages} languages", "ChartColumn"),
+        Nav::new("/benchmarks", "Benchmarks", "tock beside {others} other languages", "ChartColumn"),
         Nav::new("/research", "Research", "Every experiment and its answer", "Route"),
         Nav::new("/proofs", "Proofs", "Check it without trusting us", "FileCheck2"),
     ],

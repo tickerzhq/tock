@@ -41,10 +41,11 @@
     "label": "target",
     "note": "",
     "paragraphs": [
-     "Pass C and Zig on speed. Carry an idea from one AI's mind to another's, and prove how much can get through."
+     "Beat C on programs tock has never seen. Carry an idea from one AI's mind to another's, and prove how much can get through."
     ],
     "items": [
-     "Speed: pass C and Zig on the programs of the race, and climb the two outside benchmarks where tock loses today.",
+     "Speed: on the 14 programs of the race tock ties C and passes Zig. On ten programs written after the tuning, C is twice as fast. Close that, and climb the two outside benchmarks where tock loses today.",
+     "A proof where the data can't be shown. A public file of a few KB is easier to count again than to prove. A score made from private data by a private formula is not: the proof says the same program made it every day, and shows neither.",
      "Mind to mind: turn what one AI has inside into a few bits that a different AI can act on. Try every message there is, and prove the limit in Lean.",
      "Test whether independently trained agents can share a concept across different tasks, sensors and message formats. Score how well a new partner uses it on problems both sides have never seen.",
      "Rules as the center: the plain-english view grows from a rule's words into a full readable view of any tock program, and every view converts back without loss.",

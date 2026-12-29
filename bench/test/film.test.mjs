@@ -67,7 +67,13 @@ test("the long film stops if its voice says a number the results do not", () => 
   const { text } = launch("talk");
   assert.ok(text.includes(`let WEIGHTS = ${JSON.parse(film("launch/voice.json")).weights}\n`));
   assert.match(compile(film("speak/speak.tock")), /PROGRAM/);
-  assert.throws(() => told(JSON.parse(film("speak/script.json")).map((l) => l.text).join(" "), { weights: 82e6, loop: {}, exploit: {}, wide: { tasks: {}, ranks: { program: { order: [{ lang: "tock" }] } } } }), /eighty one million/);
+  const wide = JSON.parse(film("launch/race-talk.json")), all = JSON.parse(film("speak/script.json")).map((l) => l.text).join(" ");
+  assert.throws(() => told(all, { weights: 82e6, loop: {}, exploit: {}, wide }), /eighty one million/);
+  // the talk film says nothing ran faster, and C tied: it stops when either changes
+  const loop = JSON.parse(film("launch/loop.json")), as = (lang, rank) => { const w = structuredClone(wide); w.ranks.time.order.find((o) => o.lang === lang).rank = rank; return w; };
+  assert.equal(claims(wide, loop, "talk").say("rust")[0], "54%");
+  assert.throws(() => claims(as("c", 2), loop, "talk"), /C tied/);
+  assert.throws(() => claims(as("zig", 1), loop, "talk"), /nothing is faster/);
 });
 
 test("the talk film's program compiles, and its scenes follow the script", () => {

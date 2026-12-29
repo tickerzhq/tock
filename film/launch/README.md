@@ -24,6 +24,8 @@ node film/make.mjs --film evolve --at 6400,26000        # single moments, as pic
 - **No number is typed.** `program.mjs` puts them in front of the program and stops if a claim no longer holds. Colors are the site's tokens.
   - Speed and tokens: [race.json](race.json), the geometric mean of 14 programs, as [the race](../../bench/compiler/hand/wide/README.md) stood when the film was made. It has been run again since. tock there is the
     experimental compiler of `bench/`, tuned with these programs in view, and one AI wrote every program in every language.
+  - Talk was recorded again after tock's later build passed Zig and tied C: it reads [race-talk.json](race-talk.json), the race on Dec 29 2026 with
+    how fast each language starts, how much memory it takes, and the ten programs written after the tuning, where C is twice as fast.
   - The hacks: [docs/exploits](../../docs/exploits), rewritten in the dialect you install. Near misses that still compile are in `gaps/`.
   - The signal and the stranger: [round.json](../round.json), one recorded round of the live loop.
   - Programs in marks: [bench/wordless](../../bench/wordless/README.md) and [bench/nested](../../bench/nested/README.md). The rewrite: [bench/teach](../../bench/teach/README.md),

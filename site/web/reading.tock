@@ -30,7 +30,7 @@ pub const ROADMAP: Page = Page::new(
 
 pub const BENCHMARKS: Page = Page::new(
     "/benchmarks", 90, "benchmarks",
-    "tock beside {languages} languages on eight measures, on other people’s test suites, and every run with its date, its machine and what it loses.",
+    "tock beside {others} other languages on eight measures, on other people’s test suites, and every run with its date, its machine and what it loses.",
     &[
         Block::Places(
             "Every language, every measure.",

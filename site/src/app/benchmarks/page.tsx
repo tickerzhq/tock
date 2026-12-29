@@ -5,7 +5,7 @@ import { pageMeta } from "@/lib/meta";
 export const metadata = pageMeta({
   "path": "/benchmarks",
   "title": "benchmarks",
-  "description": "tock beside 23 languages on eight measures, on other people’s test suites, and every run with its date, its machine and what it loses."
+  "description": "tock beside 22 other languages on eight measures, on other people’s test suites, and every run with its date, its machine and what it loses."
 });
 
 export default function Page() {

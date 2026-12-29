@@ -64,6 +64,7 @@ Built for a phone first. `src/app/system.css` and `src/components/site` are the 
    read or search, a `Head`: the line and what is here on the left, the object on the right, and the content starts in the first window.
 2. **Sections.** One ruled sheet. Each section has a number and a label in mono, a heading, one sentence, and its content open under it. The rhythm is
    64px and 96px from 900px. Nothing a reader came for is behind a closed row; a drawer is only for a long table under the thing it details.
+   The home page stays under 9.5 windows on a desktop and 13 on a phone; `tests/site.spec.ts` holds it. What does not fit gets a page.
 3. **Lists are tables.** `Studies` sets a day or a code, the question and the answer on the same three columns everywhere.
 4. **Reading pages** (`Reader`): the section's pages on the left, the text at 65 characters, "On this page" on the right, then the source, the data
    and the next page. Below 1100px the text alone, with both lists in one menu above it.
