@@ -284,3 +284,27 @@ fn a_conversion_keeps_how_large_the_number_was() {
         assert!(!found(items, body).is_empty(), "{body}");
     }
 }
+
+#[test]
+fn what_the_left_side_checked_holds_on_the_right() {
+    for body in [
+        "let y = w < (1u128 << 64) && (w << 64) > 0;",
+        "let y = w >= (1u128 << 64) || (w << 64) > 0;",
+        "let y = !(w >= (1u128 << 64)) && x > 0 && (w << 64) > 0;",
+        "let y = match x { 0 if w < (1u128 << 64) => w << 64, _ => 0 };",
+        "if x > 0 && let Some(v) = Some(n) && v > 1 { let y = (v as u64) << 32; }",
+    ] {
+        let d = found("", body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    for body in [
+        // the other way round, on the wrong side, and after it
+        "let y = w < (1u128 << 64) || (w << 64) > 0;",
+        "let y = w >= (1u128 << 64) && (w << 64) > 0;",
+        "let y = (w << 64) > 0 && w < (1u128 << 64);",
+        "let y = w < (1u128 << 64) && x > 0; let z = w << 64;",
+        "let y = match x { 0 if w < (1u128 << 64) => 0, _ => w << 64 };",
+    ] {
+        assert!(!found("", body).is_empty(), "{body}");
+    }
+}
