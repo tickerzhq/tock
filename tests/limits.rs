@@ -185,17 +185,17 @@ fn a_debt_checked_in_borrow_holds_everywhere() {
 
 #[test]
 fn someone_elses_instruction_is_not_a_way_around() {
-    let with = |accounts: &str| {
+    let with = |fields: &str| {
         found(&lending(&format!(
             "account Desk {{ admin: Pubkey }}
-            accounts Seize {{ {accounts} }}
+            accounts Seize {{ {fields} }}
             instruction fn seize(ctx, amount: u64) -> Result<()> {{
                 set!(loan.collateral = get!(loan.collateral) - amount);
                 Ok(())
             }}"
         )))
     };
-    for accounts in [
+    for fields in [
         // a lender who seizes the collateral of a loan that is late
         "#[account(mut, has_one = lender)] loan: Account<Loan>, lender: Signer,",
         "#[account(mut, constraint = loan.lender == lender.key())] loan: Account<Loan>, lender: Signer,",
@@ -206,10 +206,10 @@ fn someone_elses_instruction_is_not_a_way_around() {
         // checked where the account is
         "#[account(mut, has_one = owner, constraint = loan.debt == 0)] loan: Account<Loan>, owner: Signer,",
     ] {
-        let d = with(accounts);
-        assert!(d.is_empty(), "{accounts}\n{d:?}");
+        let d = with(fields);
+        assert!(d.is_empty(), "{fields}\n{d:?}");
     }
-    for accounts in [
+    for fields in [
         "#[account(mut, constraint = loan.owner == user.key())] loan: Account<Loan>, user: Signer,",
         // anyone
         "#[account(mut, public)] loan: Account<Loan>, caller,",
@@ -217,8 +217,8 @@ fn someone_elses_instruction_is_not_a_way_around() {
         "#[account(mut, has_one = owner)] loan: Account<Loan>, owner: Signer,
          #[account(has_one = admin)] desk: Account<Desk>, admin,",
     ] {
-        let d = with(accounts);
-        assert_eq!(d.len(), 1, "{accounts}\n{d:?}");
+        let d = with(fields);
+        assert_eq!(d.len(), 1, "{fields}\n{d:?}");
     }
 }
 

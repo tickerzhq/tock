@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import runs from "../src/app/scoreboard/runs.json" with { type: "json" };
 import content from "../src/generated/content.json" with { type: "json" };
 import { WASM_URL } from "../src/generated/wasm";
 import web from "../src/generated/web.json" with { type: "json" };
@@ -191,7 +192,8 @@ test("the proof and evidence routes stay public and appear in the sitemap", asyn
   await page.goto("/scoreboard#exploits-h");
   await page.getByRole("heading", { name: "Model runs" }).click();
   await expect(page.getByText("Unmeasured.", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/8 of 8 refused/)).toBeVisible();
+  const hacks = runs.suites.exploits.summary;
+  await expect(page.getByText(`${hacks.refused} of ${hacks.total} refused`)).toBeVisible();
 });
 
 test("the 404 is the site's own page, in the site's colors, whatever the system says", async ({ browser }) => {
