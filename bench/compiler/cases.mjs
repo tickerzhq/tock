@@ -267,4 +267,8 @@ export default [
   // Lists that grow with nothing made in between, and with something.
   ...["push(o, i)", "push(o, i)\npush(p, i)", "push(o, [i])", "push(o, i)\nif i % 5 == 0 { p = copy(o) }", "push(o, i)\nif i % 7 == 6 { o = o[1:] }", "push(o, i)\nif i % 9 == 8 { pop(o)\nshift(o)\ninsert(o, 1, i) }", "o[len(o)] = i", "push(o, i)\np = o"]
     .map((b) => [`lists that grow: ${b.split("\n").join("; ")}`, `fn main(x) { let o = []\nlet p = [0]\nfor i in x { ${b} }\nreturn [o, p] }`, [0, 1, 3, 4, 5, 8, 9, 16, 17, 33, 100, 1000]]),
+  // Large numbers divided by one that is not written out.
+  ...["x / d", "x % d", "x / d * d + x % d == x", "(x + 1) / d", "(x % d) / 3", "x / d / d", "x / (d - 3)", "x % (0 - d)"]
+    .map((e) => [`large ones divided: ${e}`, `fn main(y) { let o = []\nlet x, ds = y\nfor d in ds { push(o, d == 3 and x == 0 ? null : ${e}) }\nreturn o }`, [2147483647, 2147483648, -2147483648, -2147483649, 4503599627370495, 4503599627370497, -4503599627370495, -4503599627370496, -4503599627370497, 9007199254740989, -9007199254740989, 9007199254740991, -9007199254740991, 4294967295, 67108864]
+      .map((x) => [x, [1, 2, 4, 5, 7, 65536, 94906267, 2147483648, 4294967296, 4294967311, 3002399751580330, 4503599627370496, 4503599627370497, 9007199254740991]])]),
 ];

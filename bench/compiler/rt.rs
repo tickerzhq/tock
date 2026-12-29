@@ -597,10 +597,11 @@ fn add_slow(a: V, b: V) -> V {
 pub fn floor_div(a: i64, b: i64) -> i64 {
     if b == 0 { stop("division by zero") }
     if a.unsigned_abs() < 1 << 31 && b.unsigned_abs() < 1 << 31 { let (x, y) = (a as i32, b as i32); let q = x.wrapping_div(y); return (q - ((x % y != 0) && ((x < 0) != (y < 0))) as i32) as i64 }
-    (a as f64 / b as f64).floor() as i64
+    // Under 2^53 the nearest double to a quotient has the same whole number below it (lean/Ranges.lean).
+    if b > 0 { a.div_euclid(b) } else { (a as f64 / b as f64).floor() as i64 }
 }
 #[inline(always)] pub fn div(a: V, b: V) -> V { whole(floor_div(or0(a), or0(b))) }
-#[inline(always)] pub fn rem(a: V, b: V) -> V { let (x, y) = (or0(a), or0(b)); let q = floor_div(x, y); if x.unsigned_abs() < 1 << 31 && y.unsigned_abs() < 1 << 31 { V::Num(x - y * q) } else { whole((x as f64 - y as f64 * q as f64) as i64) } }
+#[inline(always)] pub fn rem(a: V, b: V) -> V { let (x, y) = (or0(a), or0(b)); if y > 0 && x > -(1 << 52) && y <= 1 << 52 { return V::Num(x.rem_euclid(y)) } let q = floor_div(x, y); if x.unsigned_abs() < 1 << 31 && y.unsigned_abs() < 1 << 31 { V::Num(x - y * q) } else { whole((x as f64 - y as f64 * q as f64) as i64) } }
 #[inline(always)] pub fn neg(a: V) -> V { match a.k() { Num(n) => whole(-n), Null => V::Num(0), Text(..) => V::Desc(put(a)), _ => stop("expected number") } }
 
 // ---- going over things
