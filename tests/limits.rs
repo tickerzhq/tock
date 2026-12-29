@@ -606,3 +606,104 @@ fn many_branches_inside_each_other_end() {
     assert!(!beside(&body).is_empty());
     assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
 }
+
+#[test]
+fn a_macro_of_the_programs_own_is_no_check() {
+    let program = |own: &str, body: &str| {
+        lending(&format!(
+            "{own} instruction fn go(ctx, amount: u64) -> Result<()> {{ {body} Ok(()) }}"
+        ))
+    };
+    let check =
+        "let loan = &mut ctx.accounts.loan; loan.collateral -= amount; require!(loan.debt <= loan.collateral, \"no\");";
+    assert!(found(&program("", check)).is_empty());
+    // a `require!` that checks nothing, wherever it is written or comes from
+    for own in [
+        "macro_rules! require { ($($t:tt)*) => {}; }",
+        "mod quiet { macro_rules! require { ($($t:tt)*) => {}; } }",
+        "macro_rules! make { () => { macro_rules! require { ($($t:tt)*) => {}; } }; } make!();",
+        "use other::require;",
+        "use other::{math, require};",
+        "use other::nothing as require;",
+    ] {
+        let d = found(&program(own, check));
+        assert_eq!(d.len(), 1, "{own}\n{d:?}");
+        assert!(d[0].msg.contains("`require!` already means something"), "{}", d[0].msg);
+    }
+    let inside = format!("macro_rules! require {{ ($($t:tt)*) => {{}}; }} {check}");
+    assert_eq!(found(&program("", &inside)).len(), 1);
+    // one from another crate, called by its path
+    let far = check.replace("require!", "other::require!");
+    assert_eq!(found(&program("", &far)).len(), 1);
+    let ours = check.replace("require!", "anchor_lang::prelude::require!");
+    assert!(found(&program("", &ours)).is_empty());
+    // a macro of another name is not read, so what it is given may move
+    let take = "macro_rules! take { ($l:expr, $n:expr) => { $l.collateral -= $n }; }";
+    let d = found(&program(take, "take!(ctx.accounts.loan, amount);"));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(d[0].msg.contains("take!"), "{}", d[0].msg);
+    // unless the check comes after it, or it touches nothing the check is about
+    let after =
+        "take!(ctx.accounts.loan, amount); require!(ctx.accounts.loan.debt <= ctx.accounts.loan.collateral, \"no\");";
+    assert!(found(&program(take, after)).is_empty());
+    let twice = "macro_rules! twice { ($n:expr) => { $n * 2 }; }";
+    assert!(found(&program(twice, "let n = twice!(amount); add!(market.fees, n);")).is_empty());
+}
+
+#[test]
+fn a_check_in_a_loop_that_never_runs_is_no_check() {
+    for head in [
+        "while false",
+        "while 1 > 2",
+        "for _ in 0..0",
+        "for _ in 5..3",
+        "for _ in (0..0).rev()",
+        "for _ in []",
+    ] {
+        let d = beside(&format!("loan.collateral -= amount; {head} {{ healthy(loan)?; }}"));
+        assert_eq!(d.len(), 1, "{head}\n{d:?}");
+    }
+    for head in [
+        "for _ in 0..1",
+        "for _ in 0..=0",
+        "for _ in (0..3).rev()",
+        "for _ in [1u8, 2]",
+        "for _ in [1u8].iter()",
+        "while true",
+    ] {
+        let end = if head == "while true" { "break;" } else { "" };
+        let d = beside(&format!(
+            "loan.collateral -= amount; {head} {{ healthy(loan)?; {end} }}"
+        ));
+        assert!(d.is_empty(), "{head}\n{d:?}");
+    }
+    // a move in one that never runs is no move
+    assert!(beside("while false { loan.collateral -= amount; }").is_empty());
+}
+
+#[test]
+fn a_function_written_inside_another_is_read() {
+    for body in [
+        "fn take(l: &mut Account<Loan>, n: u64) { l.collateral -= n; } take(loan, amount);",
+        "take(loan, amount); fn take(l: &mut Account<Loan>, n: u64) { l.collateral -= n; }",
+        "{ fn take(l: &mut Account<Loan>, n: u64) { l.collateral -= n; } take(loan, amount); }",
+        "fn a(l: &mut Account<Loan>, n: u64) { fn b(l: &mut Account<Loan>, n: u64) { l.collateral -= n; } b(l, n); } a(loan, amount);",
+        "mod m { pub fn take(l: &mut Account<Loan>, n: u64) { l.collateral -= n; } } m::take(loan, amount);",
+        "let take = |l: &mut Account<Loan>, n: u64| l.collateral -= n; take(loan, amount);",
+        // its own `healthy`, which checks nothing
+        "fn healthy(_l: &Account<Loan>) -> Result<()> { Ok(()) } loan.collateral -= amount; healthy(loan)?;",
+    ] {
+        let d = beside(body);
+        assert_eq!(d.len(), 1, "{body}\n{d:?}");
+    }
+    for body in [
+        "fn sure(l: &Account<Loan>) -> Result<()> { require!(l.debt <= l.collateral, \"no\"); Ok(()) } loan.collateral -= amount; sure(loan)?;",
+        // out of the block it is written in, the name means the program's own again
+        "{ fn healthy(_l: &Account<Loan>) -> Result<()> { Ok(()) } } loan.collateral -= amount; healthy(loan)?;",
+        "fn half(n: u64) -> u64 { n / 2 } let _ = half(amount);",
+        "let half = |n: u64| n / 2; let _ = half(amount);",
+    ] {
+        let d = beside(body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+}

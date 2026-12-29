@@ -1,9 +1,10 @@
 //! The bodies of a program's functions as syntax trees, for the checks that follow a value
 //! through a body: SHI012 ([`crate::shift`]) and SHI013 ([`crate::limits`]).
 
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
+use std::collections::{HashMap, HashSet};
 use syn::spanned::Spanned;
-use syn::{Block, Expr, FnArg, Item, Macro, Pat, Signature, Stmt, Type};
+use syn::{Block, Expr, FnArg, Item, Macro, Pat, Signature, Stmt, Type, UseTree};
 
 /// One function with a body: an instruction, a helper, or a method.
 pub struct Func {
@@ -212,8 +213,137 @@ pub fn macro_parts(m: &Macro) -> (Vec<Expr>, Vec<TokenStream>) {
 }
 
 /// The name of the macro called: `require` for `require!(..)`.
+///
+/// One that comes from another crate keeps its path, so `other::require!(..)` is not taken for the one tock knows.
 pub fn macro_name(m: &Macro) -> String {
-    m.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default()
+    let path: Vec<String> = m.path.segments.iter().map(|s| s.ident.to_string()).collect();
+    match path.as_slice() {
+        [first, .., last] if ["std", "core", "alloc", "anchor_lang", "crate", "self"].contains(&first.as_str()) => {
+            last.clone()
+        }
+        _ => path.join("::"),
+    }
+}
+
+/// The macros tock reads a meaning into. A program that writes one of its own by the same name would have its
+/// checks read as something they are not.
+const KNOWN: [&str; 26] = [
+    "add",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "bps",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "err",
+    "fail",
+    "forbid",
+    "get",
+    "matches",
+    "or_fail",
+    "panic",
+    "require",
+    "require_eq",
+    "require_gt",
+    "require_gte",
+    "require_keys_eq",
+    "require_keys_neq",
+    "require_neq",
+    "set",
+    "todo",
+    "unimplemented",
+    "unreachable",
+];
+
+/// The macros a program writes, wherever it writes them: each name, with every word in its rules.
+#[derive(Default)]
+pub struct Macros {
+    pub own: HashMap<String, HashSet<String>>,
+    /// Where one takes a name tock knows.
+    pub taken: Vec<(String, Span)>,
+}
+
+impl Macros {
+    /// Every `macro_rules! name { .. }` in here, at any depth: one can be written in a function, or by another macro.
+    pub fn find(&mut self, tokens: &[TokenTree]) {
+        for (i, t) in tokens.iter().enumerate() {
+            if let TokenTree::Group(g) = t {
+                self.find(&g.stream().into_iter().collect::<Vec<_>>());
+            }
+            let is = |t: Option<&TokenTree>, c: char| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == c);
+            if !matches!(t, TokenTree::Ident(k) if k == "macro_rules") || !is(tokens.get(i + 1), '!') {
+                continue;
+            }
+            if let (Some(TokenTree::Ident(name)), Some(TokenTree::Group(rules))) =
+                (tokens.get(i + 2), tokens.get(i + 3))
+            {
+                self.name(name);
+                words(rules.stream(), self.own.entry(name.to_string()).or_default());
+            }
+        }
+    }
+
+    fn name(&mut self, name: &Ident) {
+        if KNOWN.contains(&name.to_string().as_str()) {
+            self.taken.push((name.to_string(), name.span()));
+        }
+    }
+
+    /// `use other::require;` brings in a macro of that name. What the program's own modules hold is found above.
+    pub fn brought(&mut self, item: &Item) {
+        match item {
+            Item::Use(u) => match &u.tree {
+                UseTree::Path(p) => {
+                    let known = ["std", "core", "alloc", "anchor_lang", "crate", "self", "super"];
+                    if !known.contains(&p.ident.to_string().as_str()) {
+                        self.leaf(&p.tree);
+                    }
+                }
+                tree => self.leaf(tree),
+            },
+            Item::Mod(m) => m.content.iter().flat_map(|c| &c.1).for_each(|i| self.brought(i)),
+            _ => {}
+        }
+    }
+
+    fn leaf(&mut self, tree: &UseTree) {
+        match tree {
+            UseTree::Path(p) => self.leaf(&p.tree),
+            UseTree::Group(g) => g.items.iter().for_each(|t| self.leaf(t)),
+            UseTree::Name(n) => self.name(&n.ident),
+            UseTree::Rename(r) => self.name(&r.rename),
+            _ => {}
+        }
+    }
+
+    /// Every word a call of `name` can come to: its rules', and those of each macro they call.
+    pub fn reach(&self, name: &str) -> Option<HashSet<&str>> {
+        let mut all = HashSet::new();
+        let mut next = vec![name];
+        self.own.get(name)?;
+        while let Some(n) = next.pop() {
+            for w in self.own.get(n).into_iter().flatten() {
+                if all.insert(w.as_str()) {
+                    next.push(w);
+                }
+            }
+        }
+        Some(all)
+    }
+}
+
+/// Every word in some tokens.
+pub fn words(tokens: TokenStream, out: &mut HashSet<String>) {
+    for t in tokens {
+        match t {
+            TokenTree::Group(g) => words(g.stream(), out),
+            TokenTree::Ident(i) => {
+                out.insert(i.to_string());
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Every name a pattern binds, and whether it is `mut`.

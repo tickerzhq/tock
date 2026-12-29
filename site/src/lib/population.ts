@@ -30,10 +30,10 @@ export function talk({ wide, tall, knows, random: next }: Population) {
   }
 }
 
-/** The mark each agent would say, the languages still spoken, and the most common one. */
+/** The marks anyone still knows, how many agents know each, and the most common one. One is left only when nobody knows another. */
 export function census({ knows }: Population) {
   const speakers = new Map<number, number>();
-  for (const [first] of knows) speakers.set(first, (speakers.get(first) ?? 0) + 1);
+  for (const mark of knows.flat()) speakers.set(mark, (speakers.get(mark) ?? 0) + 1);
   const [most] = [...speakers].sort((a, b) => b[1] - a[1])[0];
   return { languages: speakers.size, most, speakers };
 }

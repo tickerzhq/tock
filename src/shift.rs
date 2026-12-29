@@ -96,10 +96,10 @@ impl Declared {
             Item::Struct(s) => {
                 let data = s.ident.to_string();
                 self.fields.entry(data.clone()).or_default();
-                for f in &s.fields {
-                    if let Some(name) = &f.ident {
-                        self.field(&data, &name.to_string(), again(&f.ty));
-                    }
+                for (i, f) in s.fields.iter().enumerate() {
+                    // `struct Byte(u8)` calls its fields 0, 1 and so on
+                    let name = f.ident.as_ref().map_or(i.to_string(), |n| n.to_string());
+                    self.field(&data, &name, again(&f.ty));
                 }
             }
             Item::Type(t) => self.alias(&t.ident.to_string(), again(&*t.ty)),
@@ -642,8 +642,9 @@ impl Walk<'_> {
                 let m = match &f.member {
                     Member::Named(m) => m,
                     Member::Unnamed(i) => {
-                        let parts = self.known(&f.base).parts;
-                        return parts.into_iter().nth(i.index as usize).unwrap_or_default();
+                        let base = self.known(&f.base);
+                        let own = self.field(&base, &i.index.to_string());
+                        return base.parts.into_iter().nth(i.index as usize).unwrap_or(own);
                     }
                 };
                 // ctx.accounts.pool

@@ -38,7 +38,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - The exploit benchmark has eleven real incidents, up from eight, and their losses add up to about $1.49 billion. New: Poly Network (about $610M, most of it returned), Cetus (about $223M) and Euler Finance (about $197M, most of it returned). Each has a fixed version that compiles.
 - Two near misses of these still compile and are kept as known gaps, seven in all.
 - `SHI012` refuses a left shift (`<<`, `<<=`, `checked_shl` and the other three) that can drop the top bits of a number. It follows types, casts, masks and the bounds the code checks first, so a widened, masked or packed value still shifts.
-- `SHI013` refuses an instruction that lets the caller lower a field, or raise a debt, without the check another instruction makes on the same two fields. The error names the instruction that does check. A `false` or a number passed to a helper is followed into it, so a check that is switched off there does not count.
+- `SHI013` refuses an instruction that lets the caller lower a field, or raise a debt, without the check another instruction makes on the same two fields. The error names the instruction that does check. A `false` or a number passed to a helper is followed into it, so a check that is switched off there does not count. A check in a loop that never runs, in a macro the program wrote itself, or in a fn written inside another is read for what it does.
 - `SHI004` no longer takes `address = to` as a pin when `to` is an argument of the instruction: the caller sends both.
 
 ### One set of words

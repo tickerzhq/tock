@@ -13,7 +13,8 @@
 //! that ends well makes it: one made before the move, or only when the caller asks for it, does not.
 
 use crate::body::{
-    self, bound, called, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, Func, Home,
+    self, again, bound, called, functions, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name,
+    Func, Home, Macros,
 };
 use crate::diag::Diag;
 use crate::guard::{Account, Table};
@@ -21,8 +22,9 @@ use proc_macro2::Span;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::mem::{replace, take};
+use std::rc::Rc;
 use syn::spanned::Spanned;
-use syn::{BinOp, Block, Expr, Member, Pat, Stmt, Type, UnOp};
+use syn::{BinOp, Block, Expr, Item, Member, Pat, Stmt, Type, UnOp};
 
 pub struct World<'a> {
     pub tables: &'a [Table],
@@ -32,6 +34,8 @@ pub struct World<'a> {
     pub data_keys: &'a HashMap<String, Vec<String>>,
     /// (account, field) marked `#[owed]`
     pub owed: &'a HashSet<(String, String)>,
+    /// The macros the program writes itself.
+    pub macros: &'a Macros,
 }
 
 /// One field of one account: `loan.collateral`, where `loan` is a `Loan`.
@@ -121,6 +125,8 @@ enum Thing {
     Accounts,
     /// An account: its name in the instruction, and its data.
     Account(String, String),
+    /// `let take = |n| ..`: one of [`Reader::closures`], read where it is called.
+    Closure(usize),
 }
 
 /// A value the code spells out: the `false` in `take(loan, amount, false)`.
@@ -270,9 +276,10 @@ impl Val {
         }
     }
 
-    /// The caller has a say in it.
-    fn asked(&self) -> bool {
-        self.terms.iter().any(|t| t.names.iter().any(|n| n.starts_with('$')))
+    /// The caller has a say in it, or nothing here says who does: something unknown is in it, and no field of the program's.
+    fn open(&self) -> bool {
+        let any = |f: fn(&String) -> bool| self.terms.iter().any(|t| t.names.iter().any(f));
+        any(|n| n.starts_with('$')) || (self.reads.is_empty() && any(|n| n.is_empty()))
     }
 }
 
@@ -439,6 +446,9 @@ struct Move {
     /// By how much, or nothing when it is set to zero.
     by: Val,
     at: (usize, usize, usize),
+    /// What was handed the account, when it is code of this program that can't be read: `take!`.
+    /// It may move anything, so it counts as moving everything.
+    unread: Option<String>,
 }
 
 impl Move {
@@ -446,7 +456,9 @@ impl Move {
     fn chosen(&self) -> bool {
         let all = |t: &Term| t.pure.as_ref() == Some(&self.field);
         let param = |t: &Term| t.names.iter().any(|n| n.starts_with('$'));
-        self.by.terms.is_empty() || self.by.terms.iter().any(|t| param(t) || (self.lowers && all(t)))
+        self.unread.is_some()
+            || self.by.terms.is_empty()
+            || self.by.terms.iter().any(|t| param(t) || (self.lowers && all(t)))
     }
 }
 
@@ -525,7 +537,21 @@ struct Reader<'w> {
     order: usize,
     steps: usize,
     facts: Facts,
+    /// Functions written inside a function, after `funcs` in the count, each with the names it can see from there.
+    inner: Vec<(Rc<Func>, Names)>,
+    /// Where each of them is written: a block that is read again has the same ones.
+    met: HashMap<(usize, usize), usize>,
+    /// The inner functions a bare name can mean here, a map for each open block.
+    names: Names,
+    /// Where each `impl`, `mod` and `trait` inside a function is written, once it has been read.
+    seen: HashSet<(usize, usize)>,
+    closures: Vec<Rc<syn::ExprClosure>>,
+    /// How many closures it is inside of.
+    open: usize,
 }
+
+/// name -> which function, for each block around it, the innermost last.
+type Names = Vec<HashMap<String, usize>>;
 
 /// Methods and calls that give back what they are given.
 const SAME: [&str; 22] = [
@@ -588,7 +614,63 @@ impl<'w> Reader<'w> {
         }
     }
 
+    fn func(&self, i: usize) -> Rc<Func> {
+        self.inner[i - self.funcs.len()].0.clone()
+    }
+
+    fn home(&self, i: usize) -> Home {
+        match self.funcs.get(i) {
+            Some(f) => f.home.clone(),
+            None => self.func(i).home.clone(),
+        }
+    }
+
+    /// Every function a path or a method call can mean: the program's, and what a block's `impl` and `mod` hold.
+    fn whole(&self) -> impl Iterator<Item = (usize, &Func)> {
+        let inner = self.inner.iter().map(|(f, _)| &**f);
+        self.funcs
+            .iter()
+            .chain(inner)
+            .enumerate()
+            .filter(|(i, _)| *i < self.funcs.len() || !self.met.values().any(|m| m == i))
+    }
+
+    /// The functions written in a block, which are there from its first line to its last.
+    fn meet(&mut self, b: &Block) {
+        let here = self.calls.last().map(|(i, _)| self.home(*i)).unwrap_or_default();
+        let mut names = HashMap::new();
+        let mut new = vec![];
+        for s in &b.stmts {
+            let Stmt::Item(item) = s else { continue };
+            let at = item.span().start();
+            let bare = matches!(item, Item::Fn(_));
+            let mut found = vec![];
+            if let (Item::Fn(f), Some(i)) = (item, self.met.get(&(at.line, at.column))) {
+                names.insert(f.sig.ident.to_string(), *i);
+                continue;
+            }
+            if !bare && !self.seen.insert((at.line, at.column)) {
+                continue;
+            }
+            functions(again(item), &here.module, &mut found);
+            for f in found {
+                let i = self.funcs.len() + self.inner.len();
+                if bare {
+                    self.met.insert((at.line, at.column), i);
+                    names.insert(f.name.clone(), i);
+                }
+                self.inner.push((Rc::new(f), vec![]));
+                new.push(i - self.funcs.len());
+            }
+        }
+        self.names.push(names);
+        for i in new {
+            self.inner[i].1 = self.names.clone();
+        }
+    }
+
     fn block(&mut self, b: &Block) -> Val {
+        self.meet(b);
         self.scopes.push(HashMap::new());
         let mut last = Val::named(String::new());
         for s in &b.stmts {
@@ -596,7 +678,13 @@ impl<'w> Reader<'w> {
                 Stmt::Local(l) => {
                     let v = match &l.init {
                         Some(i) => {
-                            let v = self.eval(&i.expr);
+                            let v = match &*i.expr {
+                                Expr::Closure(c) => {
+                                    self.closures.push(Rc::new(again(c)));
+                                    Val::thing(Thing::Closure(self.closures.len() - 1))
+                                }
+                                e => self.eval(e),
+                            };
                             if let Some((_, other)) = &i.diverge {
                                 // `let Some(left) = a.checked_sub(b) else { return .. }` stops when b is more than a
                                 let held = self.note(&Val::blur([&v]), i.expr.span());
@@ -630,6 +718,7 @@ impl<'w> Reader<'w> {
             };
         }
         self.scopes.pop();
+        self.names.pop();
         last
     }
 
@@ -679,7 +768,7 @@ impl<'w> Reader<'w> {
     fn branch(&mut self, on: &Val, ways: Vec<Vec<Step>>) {
         self.facts.steps.push(Step::Branch {
             ways,
-            asked: on.asked(),
+            asked: on.open(),
             on: on.reads.clone(),
         });
     }
@@ -732,7 +821,95 @@ impl<'w> Reader<'w> {
             lowers,
             by,
             at,
+            unread: None,
         });
+    }
+
+    /// `who` is code of this program that can't be read, and these accounts are in its reach.
+    fn unread(&mut self, who: &str, accounts: impl IntoIterator<Item = (String, String)>, at: Span) {
+        for (account, data) in accounts {
+            let fields: BTreeSet<String> = (self.world.data_fields.get(&data).into_iter())
+                .flat_map(|f| f.keys().cloned())
+                .collect();
+            for name in fields {
+                let field = Field {
+                    account: account.clone(),
+                    data: data.clone(),
+                    name,
+                };
+                for lowers in [true, false] {
+                    self.moved(field.clone(), lowers, Val::named(String::new()), body::place(at, at));
+                    self.facts.moves.last_mut().expect("just moved").unread = Some(who.to_string());
+                }
+            }
+        }
+    }
+
+    /// The accounts in some values: each one handed whole, and all of them with `ctx`.
+    fn handed(&self, args: &[Val]) -> BTreeSet<(String, String)> {
+        let mut out = BTreeSet::new();
+        for a in args {
+            match &a.thing {
+                Thing::Account(name, data) => {
+                    out.insert((name.clone(), data.clone()));
+                }
+                Thing::Ctx | Thing::Accounts => out.extend(self.accounts()),
+                Thing::Value | Thing::Closure(_) => {}
+            }
+        }
+        out
+    }
+
+    /// Every account of the instruction with data the program knows.
+    fn accounts(&self) -> Vec<(String, String)> {
+        (self.table.iter().flat_map(|t| &t.accounts))
+            .filter_map(|a| Some((a.name.clone(), a.data.clone()?)))
+            .collect()
+    }
+
+    /// A macro the program wrote. Its rules are not followed, so what it is given, and what they name, may go anywhere.
+    fn own_macro(&mut self, name: &str, m: &syn::Macro) -> Val {
+        let vals: Vec<Val> = macro_args(m).iter().map(|a| self.eval(a)).collect();
+        let mut words = HashSet::new();
+        body::words(m.tokens.clone(), &mut words);
+        let reach = self.world.macros.reach(name).unwrap_or_default();
+        let named = |f: &String| reach.contains(f.as_str()) || words.contains(f);
+        let mut all = self.handed(&vals);
+        all.extend(
+            self.accounts()
+                .into_iter()
+                .filter(|(_, data)| (self.world.data_fields.get(data).into_iter()).any(|f| f.keys().any(named))),
+        );
+        self.unread(&format!("{name}!"), all, m.span());
+        Val::blur(&vals)
+    }
+
+    /// A whole number the code spells out.
+    fn number(&mut self, e: &Expr) -> Option<i128> {
+        match self.aside(|me| me.eval(e)).0.fixed {
+            Some(Fixed::Number(n)) => Some(n),
+            _ => None,
+        }
+    }
+
+    /// How many times a `for` goes round, when the code spells it out.
+    fn times(&mut self, over: &Expr) -> Option<i128> {
+        match over {
+            Expr::Paren(p) => self.times(&p.expr),
+            Expr::Group(g) => self.times(&g.expr),
+            Expr::Reference(r) => self.times(&r.expr),
+            Expr::Array(a) => Some(a.elems.len() as i128),
+            Expr::MethodCall(m) if m.args.is_empty() => {
+                let same = ["iter", "into_iter", "rev", "enumerate"].contains(&m.method.to_string().as_str());
+                same.then(|| self.times(&m.receiver)).flatten()
+            }
+            Expr::Range(r) => {
+                let (from, to) = (self.number(r.start.as_deref()?)?, self.number(r.end.as_deref()?)?);
+                let one_more = matches!(r.limits, syn::RangeLimits::Closed(_));
+                Some(to.checked_sub(from)?.checked_add(one_more.into())?.max(0))
+            }
+            _ => None,
+        }
     }
 
     /// A value the code spells out, picked by the conditions around it: `if amount > 5 { check = true; }`.
@@ -814,7 +991,13 @@ impl<'w> Reader<'w> {
             Expr::Path(p) => {
                 if let Some(name) = name_of(e) {
                     if let Some(v) = self.local(&name) {
-                        return v.clone();
+                        let v = v.clone();
+                        // handed on, so it can be called from anywhere
+                        if let Thing::Closure(i) = v.thing {
+                            let c = self.closures[i].clone();
+                            return self.closure(&c, None);
+                        }
+                        return v;
                     }
                 }
                 let last = p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
@@ -850,7 +1033,7 @@ impl<'w> Reader<'w> {
                             ..Val::default()
                         }
                     }
-                    Thing::Value => {
+                    Thing::Value | Thing::Closure(_) => {
                         // args.amount is one thing the caller picks, args.price another
                         let mut v = Val::blur([&base]);
                         for t in &mut v.terms {
@@ -942,42 +1125,37 @@ impl<'w> Reader<'w> {
             Expr::While(w) => {
                 self.scopes.push(HashMap::new());
                 let cond = self.eval(&w.cond);
+                if cond.fixed == Some(Fixed::Is(false)) {
+                    self.scopes.pop();
+                    return Val::named(String::new());
+                }
                 let (_, body) = self.aside(|me| me.block(&w.body));
                 self.scopes.pop();
                 self.facts.steps.push(Step::Loop {
                     body,
-                    asked: cond.asked(),
-                    endless: false,
+                    asked: cond.open(),
+                    endless: cond.fixed == Some(Fixed::Is(true)),
                 });
                 Val::named(String::new())
             }
             Expr::ForLoop(f) => {
+                let times = self.times(&f.expr);
                 let over = self.eval(&f.expr);
+                if times == Some(0) {
+                    return Val::named(String::new());
+                }
                 self.scopes.push(HashMap::new());
                 self.bind(&f.pat, Val::blur([&over]));
                 let (_, body) = self.aside(|me| me.block(&f.body));
                 self.scopes.pop();
                 self.facts.steps.push(Step::Loop {
                     body,
-                    asked: over.asked(),
+                    asked: times.is_none() && over.open(),
                     endless: false,
                 });
                 Val::named(String::new())
             }
-            Expr::Closure(c) => {
-                self.scopes.push(HashMap::new());
-                for p in &c.inputs {
-                    self.bind(p, Val::named(String::new()));
-                }
-                // a `return` in here leaves the closure
-                let outer = take(&mut self.returned);
-                let (v, steps) = self.aside(|me| me.eval(&c.body));
-                self.called += 1;
-                self.facts.steps.push(Step::Call(self.called, steps));
-                self.returned = outer;
-                self.scopes.pop();
-                v
-            }
+            Expr::Closure(c) => self.closure(c, None),
             Expr::Return(r) => {
                 if let Some(e) = &r.expr {
                     let v = self.eval(e);
@@ -1005,6 +1183,33 @@ impl<'w> Reader<'w> {
             Expr::Range(r) => self.all(r.start.iter().chain(r.end.iter()).map(|e| &**e)),
             _ => Val::named(String::new()),
         }
+    }
+
+    /// A closure's body, with what it is called with. Handed on instead, it can be called with anything.
+    fn closure(&mut self, c: &syn::ExprClosure, args: Option<Vec<Val>>) -> Val {
+        if self.calls.len() + self.open > DEEP {
+            self.facts.lost = true;
+            return Val::named(String::new());
+        }
+        self.scopes.push(HashMap::new());
+        let mut args = args.map(Vec::into_iter);
+        for p in &c.inputs {
+            let v = match &mut args {
+                Some(a) => a.next().unwrap_or_default(),
+                None => Val::named("$".into()),
+            };
+            self.bind(p, v);
+        }
+        // a `return` in here leaves the closure
+        let outer = take(&mut self.returned);
+        self.open += 1;
+        let (v, steps) = self.aside(|me| me.eval(&c.body));
+        self.open -= 1;
+        self.called += 1;
+        self.facts.steps.push(Step::Call(self.called, steps));
+        self.returned = outer;
+        self.scopes.pop();
+        v
     }
 
     fn arms(&mut self, m: &syn::ExprMatch) -> Val {
@@ -1148,6 +1353,9 @@ impl<'w> Reader<'w> {
 
     fn mac(&mut self, m: &syn::Macro) -> Val {
         let name = macro_name(m);
+        if self.world.macros.own.contains_key(&name) {
+            return self.own_macro(&name, m);
+        }
         let args = macro_args(m);
         let nothing = || Val::named(String::new());
         match (name.as_str(), args.as_slice()) {
@@ -1229,12 +1437,11 @@ impl<'w> Reader<'w> {
             Thing::Accounts => self.table.map(|t| t.name.clone()),
             _ => None,
         };
-        let mine = |f: &&Func| f.name == name && f.self_ty.is_some();
-        let found = self
-            .funcs
-            .iter()
-            .position(|f| mine(&f) && f.self_ty == data)
-            .or_else(|| self.funcs.iter().position(|f| mine(&f)));
+        let mine: Vec<(usize, bool)> = (self.whole())
+            .filter(|(_, f)| f.name == name && f.self_ty.is_some())
+            .map(|(i, f)| (i, f.self_ty == data))
+            .collect();
+        let found = mine.iter().find(|m| m.1).or(mine.first()).map(|m| m.0);
         match found {
             Some(i) => self.enter(i, Some(recv), args),
             None => {
@@ -1250,19 +1457,31 @@ impl<'w> Reader<'w> {
         let mut args: Vec<Val> = c.args.iter().map(|a| self.eval(a)).collect();
         let path = path_of(&c.func);
         let name = path.last().cloned().unwrap_or_default();
-        let here = self
-            .calls
-            .last()
-            .map(|(i, _)| self.funcs[*i].home.clone())
-            .unwrap_or_default();
-        let (at, homes): (Vec<usize>, Vec<&Home>) = (self.funcs.iter().enumerate())
+        if let [name] = path.as_slice() {
+            // a value first, then a function written in a block around this, as Rust reads a bare name
+            if let Some(v) = self.local(name) {
+                if let Thing::Closure(i) = v.thing {
+                    let c = self.closures[i].clone();
+                    return self.closure(&c, Some(args));
+                }
+                // a function kept in a variable: which one it is by now isn't followed
+                let all = self.handed(&args);
+                self.unread(name, all, c.span());
+                return Val::blur(&args);
+            }
+            if let Some(i) = self.names.iter().rev().find_map(|n| n.get(name)) {
+                return self.enter(*i, None, args);
+            }
+        }
+        let here = self.calls.last().map(|(i, _)| self.home(*i)).unwrap_or_default();
+        let (at, homes): (Vec<(usize, bool)>, Vec<Home>) = (self.whole())
             .filter(|(_, f)| f.name == name && !f.instruction)
-            .map(|(i, f)| (i, &f.home))
+            .map(|(i, f)| ((i, f.self_ty.is_some()), f.home.clone()))
             .unzip();
         // a name that could be either of two is read as one that isn't here
-        if let [i] = called(&path, &here, &homes)[..] {
-            let i = at[i];
-            let me = (self.funcs[i].self_ty.is_some() && !args.is_empty()).then(|| args.remove(0));
+        if let [i] = called(&path, &here, &homes.iter().collect::<Vec<_>>())[..] {
+            let (i, method) = at[i];
+            let me = (method && !args.is_empty()).then(|| args.remove(0));
             return self.enter(i, me, args);
         }
         match (name.as_str(), args.len()) {
@@ -1288,14 +1507,16 @@ impl<'w> Reader<'w> {
                 Thing::Ctx | Thing::Accounts => {
                     self.facts.unseen.extend(self.world.data_fields.keys().cloned());
                 }
-                Thing::Value => {}
+                Thing::Value | Thing::Closure(_) => {}
             }
         }
     }
 
     /// Read one of the program's own functions where it is called.
     fn enter(&mut self, i: usize, me: Option<Val>, args: Vec<Val>) -> Val {
-        let f = &self.funcs[i];
+        let funcs = self.funcs;
+        let inner = (i >= funcs.len()).then(|| self.func(i));
+        let f = inner.as_deref().unwrap_or_else(|| &funcs[i]);
         let before: Vec<usize> = self.calls.iter().filter(|(j, _)| *j == i).map(|(_, id)| *id).collect();
         // What a function hands itself can move one param along each time, so it is read once for every param and
         // once more. From there on it goes the way it went before, and what it gives back is unknown.
@@ -1310,6 +1531,8 @@ impl<'w> Reader<'w> {
         // round again, a value written once is not the same one
         let again = !before.is_empty();
         let outer = replace(&mut self.scopes, vec![HashMap::new()]);
+        let sees = i.checked_sub(funcs.len()).map(|i| self.inner[i].1.clone());
+        let names = replace(&mut self.names, sees.unwrap_or_default());
         if let Some(v) = me {
             self.scopes[0].insert("self".into(), v);
         }
@@ -1335,6 +1558,7 @@ impl<'w> Reader<'w> {
         }
         self.calls.pop();
         self.scopes = outer;
+        self.names = names;
         // what an earlier `return` was worked out from counts too
         if v.fixed.is_some() && !returned.is_empty() {
             return Val::blur(returned.iter().chain([&v]));
@@ -1373,6 +1597,12 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
         order: 0,
         steps: 0,
         facts: Facts::default(),
+        inner: vec![],
+        met: HashMap::new(),
+        seen: HashSet::new(),
+        names: vec![],
+        closures: vec![],
+        open: 0,
     };
     for (p, _) in &f.params {
         let mut names = vec![];
@@ -1427,7 +1657,7 @@ struct Limit<'f> {
 fn limits<'f>(f: &'f Func, table: &Table, facts: &Facts, world: &World, out: &mut Vec<Limit<'f>>) {
     for m in &facts.moves {
         let owed = world.owed.contains(&(m.field.data.clone(), m.field.name.clone()));
-        if created(table, &m.field.account) || !(m.lowers || owed) {
+        if m.unread.is_some() || created(table, &m.field.account) || !(m.lowers || owed) {
             continue;
         }
         for c in &facts.checks {
@@ -1803,6 +2033,20 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         .collect();
     let mut found = vec![];
     let mut out = vec![];
+    for (name, at) in &world.macros.taken {
+        let (line, col, width) = body::place(*at, *at);
+        out.push(
+            Diag::error(
+                format!("`{name}!` already means something here, and tock reads it as a check or a stop."),
+                line,
+                col,
+                width,
+                "a macro of the same name can do anything else",
+            )
+            .with_code("SHI013")
+            .with_help("give this macro another name"),
+        );
+    }
     for (f, table, facts) in &read {
         if facts.lost {
             let (line, col, width) = body::place(f.block.span(), f.block.brace_token.span.open());
@@ -1825,7 +2069,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         limits(f, table, facts, world, &mut found);
     }
     for (f, table, facts) in &read {
-        let mut said = HashSet::new();
+        let (mut said, mut handed) = (HashSet::new(), HashSet::new());
         for l in &found {
             if facts.lost || f.name == l.by.name || facts.unseen.contains(&l.data) {
                 continue;
@@ -1843,7 +2087,8 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 let along = facts
                     .moves
                     .iter()
-                    .any(|x| x.lowers == m.lowers && x.field.account == m.field.account && x.field.name == *other);
+                    .any(|x| x.lowers == m.lowers && x.field.account == m.field.account && x.field.name == *other)
+                    && m.unread.is_none();
                 let follow = Follow {
                     limit: l,
                     facts,
@@ -1852,6 +2097,10 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     again: RefCell::default(),
                     far: Cell::default(),
                 };
+                // two moves of one account by the same unread code are one thing to say
+                if m.unread.is_some() && !handed.insert((&m.field.account, &l.keep, &l.need)) {
+                    continue;
+                }
                 let fine =
                     along || someone_else(l, table, world) || (m.lowers && bound_empty(l, table)) || follow.held();
                 if fine || !said.insert(m.field.clone()) {
@@ -1866,6 +2115,26 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 };
                 let (line, col, width) = m.at;
                 let account = &m.field.account;
+                if let Some(who) = &m.unread {
+                    out.push(
+                        Diag::error(
+                            format!(
+                                "`{}` lets `{who}` reach `{account}` and {how}: `{account}.{}` against `{account}.{}`.",
+                                f.name, l.keep, l.need,
+                            ),
+                            line,
+                            col,
+                            width,
+                            format!("tock can't read what `{who}` does, and `{}` makes that check (line {})", l.by.name, l.line),
+                        )
+                        .with_code("SHI013")
+                        .with_help(format!(
+                            "write `{who}` as a fn, which tock follows, or check `{account}.{}` against `{account}.{}` after it",
+                            l.keep, l.need
+                        )),
+                    );
+                    continue;
+                }
                 out.push(
                     Diag::error(
                         format!(

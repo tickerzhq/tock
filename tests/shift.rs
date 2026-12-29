@@ -446,7 +446,6 @@ fn a_macro_the_program_writes_is_read() {
         // the shift is handed to it
         "macro_rules! with { ($a:expr, $op:tt, $b:expr) => { $a $op $b }; } internal fn out(x: u64) -> u64 { with!(x, <<, 9) }",
         // a check by name only
-        "macro_rules! assert { ($($t:tt)*) => {}; } internal fn out(x: u64) -> u64 { assert!(x < 8); x << 9 }",
     ] {
         assert_eq!(found(items, "").len(), 1, "{items}");
     }
@@ -503,4 +502,31 @@ fn a_method_is_the_programs_own_only_on_its_own_type() {
         let d = found(f, "");
         assert!(d.is_empty(), "{f}\n{d:?}");
     }
+}
+
+#[test]
+fn a_tuple_structs_fields_have_their_types() {
+    let own = "struct Byte(u8); struct Two(u64, pub u8);";
+    for f in [
+        "fn out(b: Byte) -> u64 { (b.0 as u64) << 56 }",
+        "fn out(t: &Two) -> u64 { (t.1 as u64) << 56 }",
+    ] {
+        let d = found(&format!("{own} {f}"), "");
+        assert!(d.is_empty(), "{f}\n{d:?}");
+    }
+    for f in [
+        "fn out(b: Byte) -> u64 { (b.0 as u64) << 57 }",
+        "fn out(t: &Two) -> u64 { t.0 << 56 }",
+    ] {
+        assert_eq!(found(&format!("{own} {f}"), "").len(), 1, "{f}");
+    }
+}
+
+#[test]
+fn a_macro_named_like_a_check_does_not_hide_a_shift() {
+    let own = "macro_rules! assert { ($($t:tt)*) => {}; } internal fn out(x: u64) -> u64 { assert!(x < 8); x << 9 }";
+    let d = transpile(&program(own, ""), &Options::default()).expect_err("refused");
+    let codes: Vec<_> = d.iter().filter(|d| d.is_error()).map(|d| d.code).collect();
+    // the shift, and the name taken
+    assert_eq!(codes, [Some("SHI013"), Some("SHI012")], "{d:?}");
 }

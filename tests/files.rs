@@ -121,3 +121,24 @@ fn no_new_program_takes_the_old_name() {
         );
     }
 }
+
+#[test]
+fn a_let_inside_a_program_is_not_the_other_language() {
+    for src in [
+        "program p {\ninstruction fn go(ctx) -> Result<()> {\nlet n = 1;\nOk(())\n}\n}",
+        "/*\nlet me explain\n*/\nprogram p { }",
+        "program p {\nconst OPEN: char = '{'; const TEXT: &str = \"}\";\nfn f() {\nlet n = 1;\n}\n}",
+        "#[cfg(test)] mod t {\nlet x = 1;\n}",
+    ] {
+        assert!(!is_experimental(src), "{src}");
+    }
+    for src in [
+        "let x = 1",
+        "fn add(a, b) { a + b }",
+        "# { a note\nlet x = 1",
+        "fn f(a) {\n  a\n}\nlet x = f(1)",
+        "print(\"{\")\nlet x = 1",
+    ] {
+        assert!(is_experimental(src), "{src}");
+    }
+}

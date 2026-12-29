@@ -1147,6 +1147,7 @@ impl<'a> Cx<'a> {
         let mut tables: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
         let mut declared = shift::Declared::default();
         let mut macros = vec![];
+        let mut own = body::Macros::default();
         for (data, field, ty) in shift::BUILT_IN {
             declared.field(data, field, syn::parse_str(ty).expect("a type's name"));
         }
@@ -1157,6 +1158,7 @@ impl<'a> Cx<'a> {
         }
         for it in items {
             let b = it.after_vis();
+            own.find(b);
             match it.keyword().as_str() {
                 kw @ ("instruction" | "entry") => funcs.extend(instruction_body(b, kw)),
                 "event" | "errors" | "unit" | "price" | "type" => {}
@@ -1181,6 +1183,7 @@ impl<'a> Cx<'a> {
                     // rustc says what is wrong with one that doesn't parse
                     if let Ok(item) = syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
                         declared.item(&item);
+                        own.brought(&item);
                         shift::macros(&item, &[], &mut macros);
                         body::functions(item, &[], &mut funcs);
                     }
@@ -1208,6 +1211,7 @@ impl<'a> Cx<'a> {
             data_fields: &self.data_fields,
             data_keys: &self.data_keys,
             owed: &self.owed,
+            macros: &own,
         };
         found.extend(limits::check(&funcs, &world));
         found.sort_by_key(|d| (d.line, d.col));
