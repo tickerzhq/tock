@@ -4,17 +4,16 @@ import Inline from "@/components/Inline";
 import content from "@/generated/content.json";
 import type { Example } from "@/lib/types";
 import s from "./opinions.module.css";
-import { wbr } from "@/lib/wbr";
 
 const examples = content.examples as Example[];
-const showcase = ["no_disclaimer", "edit_a_print", "warnings"].map((id) => examples.find((e) => e.id === id)!);
+const showcase = ["open_vault", "edit_a_print", "moves_money"].map((id) => examples.find((e) => e.id === id)!);
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Reveal />
-      <Plate page="/opinions" title="It says no." action={{ href: "#banned-h", label: "What it won’t compile" }}>
-        {content.banned.length} moves the compiler refuses, with a reason each time.
+      <Plate page="/opinions" title="It says no." action={{ href: "#checks-h", label: "What it won’t compile" }}>
+        {content.checks.length} checks. Each refuses a program and says how to fix it.
       </Plate>
       {children}
       <PageEnd from="/opinions" />
@@ -22,14 +21,19 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Banned() {
+const CHECKS = "https://github.com/tickerzhq/tock/blob/main/docs/checks";
+
+export function Refused() {
   return (
-    <section id="banned-h" aria-label="Banned moves" className="frame scroll-mt-16 pt-14 md:pt-28">
+    <section id="checks-h" aria-label="The checks" className="frame scroll-mt-16 pt-14 md:pt-28">
       <div className="border-t border-line-strong">
-        {content.banned.map(([name, why]) => (
-          <Drawer key={name} title={<span className="text-error">{wbr(name)}!</span>}>
-            <p className="m-0 text-subhead">{why}</p>
-            <a className="mt-3 inline-flex min-h-11 items-center" href={`/play#code=${content.bannedTry[name as keyof typeof content.bannedTry]}`}>Try it<span className="visually-hidden">: {name}!</span></a>
+        {content.checks.map(({ code, title, says, tryCode }) => (
+          <Drawer key={code} title={<><span className="text-error">{code}</span> <Inline text={title} /></>}>
+            <pre className={s.says}>{says}</pre>
+            <p className="m-0 mt-3 flex flex-wrap gap-6">
+              {tryCode ? <a className="inline-flex min-h-11 items-center" href={`/play#code=${tryCode}`}>Try it<span className="visually-hidden">: {code}</span></a> : null}
+              <a className="inline-flex min-h-11 items-center" href={`${CHECKS}/${code}.md`}>Read the check<span className="visually-hidden">: {code}</span></a>
+            </p>
           </Drawer>
         ))}
       </div>
@@ -58,7 +62,7 @@ export function Says() {
                   {d.rendered}
                 </span>
               ))}
-              <span className={ex.ok ? s.good : s.bad}>{ex.ok ? "wagmi" : "ngmi"}</span>
+              <span className={ex.ok ? s.good : s.bad}>{ex.ok ? "ok" : "failed"}</span>
             </pre>
           </figure>
         ))}
@@ -67,23 +71,11 @@ export function Says() {
   );
 }
 
-export function Escalation() {
-  return (
-    <Fold id="escalate-h" title="Fail again, it gets worse">
-      <ol className={s.escalate}>
-        {content.escalation.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ol>
-    </Fold>
-  );
-}
-
 export function Codes() {
   return (
     <Fold id="codes-h" title="Six errors, forever">
       <p className={s.sub}>
-        Every program gets <code>enum Cope</code>, and these six are the same in all of them.
+        Every program gets <code>enum ErrorCode</code>, and these six are the same in all of them.
       </p>
       <table className={s.codes}>
         <caption className="visually-hidden">the six fixed error codes in every tock program</caption>
@@ -101,25 +93,6 @@ export function Codes() {
           ))}
         </tbody>
       </table>
-    </Fold>
-  );
-}
-
-export function Diagnostics() {
-  return (
-    <>
-      <Escalation />
-      <Codes />
-    </>
-  );
-}
-
-export function Confessions() {
-  return (
-    <Fold id="confess-h" title="Confessions">
-      <p className={s.prose}>
-        <Inline text={content.confessions} />
-      </p>
     </Fold>
   );
 }

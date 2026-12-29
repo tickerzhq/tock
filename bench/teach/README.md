@@ -83,12 +83,10 @@ So `loop.mjs` runs every agent from a new empty directory and refuses an answer 
 
 ```
 (cd site && npm ci)
-export TYPESHI_BIN="$(bench/teach/compiler.sh)"  # builds the compiler the answers are graded with, from its pinned commit
-node bench/teach/loop.mjs regrade              # grades every raw answer again and compares ledger.json. No model, no network
-node --test bench/test/teach-loop.test.mjs
+bench/old/teach.sh   # builds the compiler of the pinned commit, grades every raw answer again, compares ledger.json, runs the tests. No model
 ```
 
-The compiler is pinned because the language has changed since. The learners were taught that a row keyed on another day is skipped, and the hidden files of RECALLS and BIGQUAKES each hold one such row. Today's compiler refuses such files ([why](../../docs/rules.md#rows-on-another-day)), so it would mark right answers wrong.
+The compiler and the rules it reads are pinned because the language has changed since. The learners were taught that a row keyed on another day is skipped, and the hidden files of RECALLS and BIGQUAKES each hold one such row. Today's compiler refuses such files ([why](../../docs/rules.md#rows-on-another-day)), so it would mark right answers wrong.
 
 `runs/<run>/` holds every prompt, raw answer and token count. Regrading proves the grades and the arithmetic. It cannot prove which model wrote an answer.
 

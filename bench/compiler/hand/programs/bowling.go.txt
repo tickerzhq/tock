@@ -1,0 +1,31 @@
+package main
+
+type In = []int
+type Out = []int
+
+func solve(x *In) Out {
+	balls := *x
+	totals := []int{}
+	i, total := 0, 0
+	for frame := 0; frame < 10; frame++ {
+		strike := i < len(balls) && balls[i] == 10
+		spare := !strike && i+1 < len(balls) && balls[i]+balls[i+1] == 10
+		n := 2
+		if strike || spare {
+			n = 3
+		}
+		if i+n > len(balls) {
+			break
+		}
+		for _, b := range balls[i : i+n] {
+			total += b
+		}
+		totals = append(totals, total)
+		if strike {
+			i++
+		} else {
+			i += 2
+		}
+	}
+	return totals
+}

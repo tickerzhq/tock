@@ -30,7 +30,7 @@
   --color-error: var(--state-error);
   --color-warn: var(--state-warning);
   --color-hover: var(--overlay-hover);
-  --color-slang: var(--syntax-slang);
+  --color-syntax-word: var(--syntax-word);
   --color-transparent: transparent;
 
   /* The type steps (tokens.json font.step) as Tailwind sizes: text-display, text-section, text-lede ... */

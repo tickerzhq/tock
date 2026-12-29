@@ -1,0 +1,53 @@
+# Tock's mark. This program is the logo. Change a number and run it.
+# A disk is cut once, in two. The upper piece is a T. The lower one is the socket it came from.
+let DISK = 89
+let SOCKET = 55
+let PEG = 34
+let DEEP = 13
+let CUT = SOCKET - PEG
+# rules: every length in the mark is a Fibonacci number, so whole numbers draw it exactly. The language has no decimals.
+# rules: the cut is 21 wide everywhere, 55 - 34. The floor under the socket is 21 too, 89 - 55 - 13.
+# rules: the other cuts are the language's kinds of value. Each bends the same cut another way, so a piece fits only its own socket.
+# rules: only the points where a cut meets the rim are rounded.
+# state: ten units to one, y down, the middle of the disk at MID, MID.
+let MID = 10 * DISK
+fn root(n) {
+  let r = n
+  while r * r > n { r = (r + n / r) / 2 }
+  return r
+}
+fn rim(y) { return root(100 * (DISK * DISK - y * y)) }
+fn point(x, y) { return str(MID + x) + " " + str(MID + y) }
+fn at(x, y) { return point(10 * x, 10 * y) }
+fn edge(side, y) { return point(side * rim(y), 10 * y) }
+fn arc(r, turn, x, y) { return "A" + str(10 * r) + " " + str(10 * r) + " 0 0 " + str(turn) + " " + at(x, y) }
+fn sweep(side, y) { return "A" + str(MID) + " " + str(MID) + " 0 0 1 " + edge(side, y) }
+fn line(x, y) { return "L" + at(x, y) }
+# number is a wedge with sides of 3, 4 and 5, the triangle whose edges can sit exactly 21 apart: 35 straight down.
+# The upper piece: over the rim from left to right, then back along the cut.
+fn upper(left, right, cut) {
+  return "M" + edge(-1, left) + arc(DISK, 1, 0, -DISK) + sweep(1, right) + join(cut, "") + "Z"
+}
+# The lower piece: under the rim from right to left, then back along the cut.
+fn lower(left, right, cut) {
+  return "M" + edge(1, right) + arc(DISK, 1, 0, DISK) + sweep(-1, left) + join(cut, "") + "Z"
+}
+fn pair(left, right, over, under) {
+  return {piece: upper(left, right, over), socket: lower(left + CUT, right + CUT, under)}
+}
+# A round peg `r` wide each way at x, down to `deep`, and the socket around it.
+fn peg(x, r, top, deep) { return [line(x + r, top), line(x + r, deep), arc(r, 1, x - r, deep), line(x - r, top)] }
+fn hole(x, r, top, deep) { return [line(x - r, top), line(x - r, deep), arc(r, 0, x + r, deep), line(x + r, top)] }
+fn cuts() {
+  let low = CUT - 34
+  return {
+    mark: pair(-PEG, -PEG, peg(0, PEG, -PEG, DEEP), hole(0, SOCKET, CUT - PEG, DEEP)),
+    null: pair(-34, -34, [], []),
+    bool: pair(-34, -34, peg(-34, 21, -34, 0), hole(-34, 42, low, 0)),
+    number: pair(-34, -34, [line(54, -34), line(0, 38), line(-54, -34)], ["L" + point(-645, 10 * low), line(0, 73), "L" + point(645, 10 * low)]),
+    text: pair(-11, -11, [line(58, -11), line(58, -21), arc(34, 0, -10, -21), line(-10, 21), arc(13, 1, -36, 21), line(-36, -11)], [line(-57, 10), line(-57, 21), arc(34, 0, 11, 21), line(11, -21), arc(13, 1, 37, -21), line(37, 10)]),
+    list: pair(13, -55, [line(34, -55), line(34, -21), line(-21, -21), line(-21, 13)], [line(0, 34), line(0, 0), line(55, 0), line(55, -34)]),
+    map: pair(-34, -34, peg(34, 21, -34, 3) + peg(-50, 8, -34, -5), hole(-50, 29, low, -5) + hole(34, 42, low, 3))
+  }
+}
+fn main(input) { return {side: 2 * MID, cuts: cuts()} }

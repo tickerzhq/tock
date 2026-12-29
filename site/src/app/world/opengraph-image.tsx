@@ -1,19 +1,10 @@
-import { CARD, card } from "@/lib/card";
-export const alt = "First contact. Two populations evolve their own signals in tock.";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
+
+const page = "/world";
+const line = "First contact";
+
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
-export default function Image() {
-  return card({
-    path: "/world",
-    title: "First contact",
-    lede: "If two worlds invented their own languages, could they understand each other?",
-    terminal: {
-      caption: "tock / Artificial life",
-      lines: [
-        { text: "01    Evolve 160 agents in two worlds" },
-        { text: "02    Let them invent their own signals" },
-        { text: "03    Bring the worlds together", tone: "slang" },
-      ],
-    },
-  });
-}
+export const contentType = CARD_TYPE;
+
+export default () => card({ page, line });

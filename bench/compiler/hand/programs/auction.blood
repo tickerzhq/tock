@@ -1,0 +1,46 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Bid {
+    who: str
+    amount: i64
+}
+
+@derive(std.Json)
+pub struct In {
+    reserve: i64
+    bids: Vec<Bid>
+}
+
+@derive(std.Json)
+pub struct Sale {
+    winner: str
+    pays: i64
+}
+
+pub fn solve(x: In) -> Option<Sale> {
+    let last: Map<str, u64> = Map.new()
+    for i in 0..x.bids.len() {
+        last.insert(x.bids[i].who.clone(), i)
+    }
+    let best: Option<u64> = .None
+    let second = x.reserve
+    for i in 0..x.bids.len() {
+        let amount = x.bids[i].amount
+        if amount < x.reserve || (last.lookup(x.bids[i].who) ?? i) != i {
+            continue
+        }
+        if best is .Some(b) {
+            if amount > x.bids[b].amount {
+                second = x.bids[b].amount
+                best = .Some(i)
+            } else if amount > second {
+                second = amount
+            }
+        } else {
+            best = .Some(i)
+        }
+    }
+    let .Some(b) = best else { return .None }
+    .Some(Sale { winner: x.bids[b].who.clone(), pays: second })
+}

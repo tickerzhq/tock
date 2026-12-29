@@ -1,0 +1,42 @@
+// What desk.shi, print_feed.shi and layoffs.shi do not use, so that every old word is in this folder once.
+gm!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+pocket_money bot {
+    ticker USDC = 6;
+    mint USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    cap USDC = 250;
+    pay USDC => ["7h44au9S2DwyKgAbsepUv459K59cEHBqE9EjSCtC15bi"];
+}
+
+stealth_launch rest {
+    ticker USDC = 6;
+    ticker SOL = 9;
+    ticker SOL_USDC = 8 USDC / SOL;
+
+    term_sheet Loan {
+        owner: Pubkey,
+        #[iou]
+        debt: USDC,
+    }
+
+    // not financial advice
+    #[printer_go_brrr]
+    lock_in fn lend(ctx, amount: USDC) -> W {
+        send_it!(from => to, amount, ser);
+        full_send!(ser => kol, 5);
+        trust_me_bro!(amount mogs 0, cuz "zero? ser.");
+        fren!(ser.key() in [Pubkey::default()], Cope::RuggedByA19YearOld);
+        were_so_back!()
+    }
+
+    lock_in fn exit(ctx) -> W {
+        rug!(loan);
+        honeypot!();
+        insider_trading!(loan);
+        dev_sold!();
+        exit_scam!();
+        ponzi!();
+        deploy_on_friday!();
+        were_so_back!()
+    }
+}

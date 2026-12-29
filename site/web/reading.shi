@@ -1,28 +1,28 @@
-deadass OPINIONS: Page = Page::new(
+pub const OPINIONS: Page = Page::new(
     "/opinions", 60, "opinions",
-    "The compiler has opinions: banned moves that don't compile, six error codes that never change, and what tock build says when you fail again.",
-    &[Block::Banned, Block::Says, Block::Diagnostics, Block::Confessions],
+    "The checks tock runs on every program: what each one refuses, the program it stops, and the six error codes that never change.",
+    &[Block::Refused, Block::Says, Block::Codes],
 );
 
-deadass EXPLOITS: Page = Page::new(
+pub const EXPLOITS: Page = Page::new(
     "/exploits", 80, "exploits",
     "{exploitCount} real exploits, about {exploitTotal} of losses, rewritten in tock. None of them compile, a fixed version of each does, and near misses that still compile show where the checks stop.",
     &[Block::Ledger, Block::Limits],
 );
 
-deadass KEYWORDS: Page = Page::new(
+pub const KEYWORDS: Page = Page::new(
     "/keywords", 60, "keywords",
-    "Every tock keyword, and the Rust or Anchor it becomes. Plus how the compiler works.",
+    "Every word of tock, and the Rust or Anchor it becomes. Plus how the compiler works.",
     &[Block::Words, Block::How],
 );
 
-deadass ROADMAP: Page = Page::new(
+pub const ROADMAP: Page = Page::new(
     "/roadmap", 60, "roadmap",
     "What tock does today, what it is building next, the targets measured on a public scoreboard, and clearly labeled projections from five to forty years out.",
     &[Block::Vision, Block::Horizons],
 );
 
-deadass SCOREBOARD: Page = Page::new(
+pub const SCOREBOARD: Page = Page::new(
     "/scoreboard", 80, "scoreboard",
     "Can agents use less code and make fewer mistakes? Inspect the programs, agent replies and compiler checks behind the results.",
     &[
@@ -31,13 +31,13 @@ deadass SCOREBOARD: Page = Page::new(
     ],
 );
 
-deadass HISTORY: Page = Page::new(
+pub const HISTORY: Page = Page::new(
     "/history", 50, "history",
-    "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind {exploitCount} real exploits. Archived, and it still compiles.",
+    "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind {exploitCount} real exploits. The slang is gone, and one command rewrites an old program in the words of today.",
     &[
         Block::Intro(
             "It started with money.",
-            "The first version was a Solana language in crypto slang, called typeshi. It still compiles.",
+            "The first version was a Solana language in crypto slang, called typeshi. One command rewrites its programs in the words of today.",
         ),
         Block::Compiler("Playground", "/play", "Compile tock to Anchor Rust in your browser.", Link::new("/keywords", "See the keywords")),
         Block::Cases("Exploits", "/exploits", "The compiler rejects all {exploitCount} examples based on real incidents.", Link::new("/scoreboard", "See the benchmarks")),

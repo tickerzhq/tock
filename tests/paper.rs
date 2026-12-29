@@ -116,26 +116,18 @@ fn the_program_places_nothing() {
         .join("\n")
         .to_lowercase();
     for word in [
-        "gm!",
         "declare_id",
-        "stealth_launch",
         "program",
-        "cap_table",
         "accounts",
         "context<",
-        "lock_in",
-        "ape fn",
-        "instruction",
         "entry fn",
-        "send_it",
-        "full_send",
+        "instruction",
         "transfer",
         "invoke",
         "cpi",
         "lamports",
         "signer",
         "pubkey",
-        "printer_go_brrr",
         "mint!",
         "burn!",
     ] {

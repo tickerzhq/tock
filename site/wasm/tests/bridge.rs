@@ -3,16 +3,16 @@
 use serde_json::Value;
 
 const GOOD: &str = r#"
-gm!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
-stealth_launch gm_program {
-    frame Counter { n: u64 }
-    cap_table Bump {
+declare_id!("Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS");
+program counting {
+    account Counter { n: u64 }
+    accounts Bump {
         #[account(mut)]
         counter: Account<Counter>,
     }
-    lock_in fn bump(ctx) -> W {
-        number_go_up!(counter.n);
-        were_so_back!()
+    instruction fn bump(ctx) -> Result<()> {
+        add!(counter.n);
+        Ok(())
     }
 }
 "#;
@@ -25,7 +25,7 @@ fn parse(s: &str) -> Value {
 fn a_good_program_returns_rust() {
     let v = parse(&tock_wasm::transpile(GOOD, false));
     assert_eq!(v["ok"], true);
-    assert_eq!(v["program"], "gm_program");
+    assert_eq!(v["program"], "counting");
     assert!(v["rust"]
         .as_str()
         .unwrap()
@@ -34,15 +34,30 @@ fn a_good_program_returns_rust() {
 }
 
 #[test]
-fn a_rug_is_an_error_with_a_location() {
-    let src = GOOD.replace("number_go_up!(counter.n);", "rug!(counter);");
+fn an_old_word_is_an_error_with_a_location() {
+    let src = GOOD.replace("add!(counter.n);", "number_go_up!(counter.n);");
     let v = parse(&tock_wasm::transpile(&src, false));
     assert_eq!(v["ok"], false);
     let d = &v["diags"][0];
     assert_eq!(d["severity"], "error");
+    assert_eq!(d["code"], "SHI011");
     assert!(d["line"].as_u64().unwrap() > 0);
-    assert!(d["rendered"].as_str().unwrap().contains("not on our watch, anon"));
-    assert!(d["code"].is_null(), "a banned move has no check code");
+    assert!(d["rendered"].as_str().unwrap().contains("write `add!`"), "{d}");
+}
+
+#[test]
+fn plain_rewrites_an_old_program() {
+    let old = include_str!("../../../tests/fixtures/old/layoffs.shi");
+    let v = parse(&tock_wasm::plain(old));
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["plain"], include_str!("../../../tests/fixtures/old/now/layoffs.shi"));
+    assert_eq!(v["left"].as_array().unwrap().len(), 0);
+    let rest = parse(&tock_wasm::plain(include_str!("../../../tests/fixtures/old/desk.shi")));
+    assert!(rest["renamed"].as_array().unwrap().contains(&serde_json::json!(["cabal", "admin"])));
+    assert!(!rest["left"].as_array().unwrap().is_empty());
+    let same = parse(&tock_wasm::plain(GOOD));
+    assert_eq!(same["plain"], GOOD);
+    assert_eq!(parse(&tock_wasm::plain("fn ( {"))["ok"], false);
 }
 
 #[test]
@@ -62,13 +77,8 @@ fn garbage_does_not_panic() {
 }
 
 #[test]
-fn the_lists_are_valid_json() {
-    assert_eq!(
-        parse(&tock_wasm::banned()).as_array().unwrap().len(),
-        tock::BANNED.len()
-    );
+fn the_fixed_errors_are_valid_json() {
     assert_eq!(parse(&tock_wasm::fixed_errors()).as_array().unwrap().len(), 6);
-    assert_eq!(tock_wasm::wen_moon(), "soon\u{2122}");
 }
 
 const LAYOFFS: &str = include_str!("../../../rules/layoffs.shi");
@@ -96,7 +106,7 @@ fn words_that_disagree_with_the_code_are_shi009() {
 }
 
 const DAILY_FILINGS: &str = r#"
-no_cap FILES {
+rule FILES {
     version 1 from "2026-01-01";
     rulebook "Daily filings fixture";
     counts "Records filed each day, one per row.";
@@ -165,16 +175,13 @@ fn lean_replay_reports_unsupported_rules_and_oversize_inputs() {
 
 #[test]
 fn a_dialect_table_rewrites_checks_and_compiles() {
-    let table = r#"{"words": [["inc", "number_go_up", "Macro"]], "rust": ["Result<()>"]}"#;
+    let table = r#"{"words": [["inc", "add", "Macro"]]}"#;
     assert_eq!(parse(&tock_wasm::table_check(table, ""))["ok"], true);
     assert_eq!(parse(&tock_wasm::table_check(table, GOOD))["ok"], true);
     let written = parse(&tock_wasm::rewrite_with(GOOD, table));
     assert_eq!(written["ok"], true);
     let source = written["source"].as_str().unwrap();
-    assert!(
-        source.contains("inc!(counter.n);") && source.contains("-> Result<()>"),
-        "{source}"
-    );
+    assert!(source.contains("inc!(counter.n);"), "{source}");
     let a = parse(&tock_wasm::transpile_with(source, table, false));
     let b = parse(&tock_wasm::transpile(GOOD, false));
     assert_eq!(a["ok"], true);
@@ -183,12 +190,10 @@ fn a_dialect_table_rewrites_checks_and_compiles() {
     let taken = parse(&tock_wasm::table_check(table, &GOOD.replace("Counter", "inc")));
     assert_eq!(taken["ok"], false);
     let kw = parse(&tock_wasm::table_check(
-        r#"{"words": [["fn", "lock_in", "Fn"]], "rust": []}"#,
+        r#"{"words": [["fn", "instruction", "Fn"]]}"#,
         "",
     ));
     assert!(kw["error"].as_str().unwrap().contains("Rust keyword"));
     assert_eq!(parse(&tock_wasm::transpile_with(GOOD, "[", false))["ok"], false);
     assert_eq!(parse(&tock_wasm::rewrite_with(GOOD, "{}"))["ok"], true);
-    let committed = parse(&tock_wasm::neuralese());
-    assert!(!committed["words"].as_array().unwrap().is_empty());
 }

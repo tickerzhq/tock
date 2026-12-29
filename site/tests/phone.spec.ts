@@ -26,7 +26,7 @@ const source = (page: Page) => page.getByRole("textbox", { name: /tock source/ }
 async function open(page: Page, path: string) {
   await page.goto(path);
   if (!EDITOR.has(path)) return;
-  await expect(log(page)).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+  await expect(log(page)).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
   await expect(source(page)).toBeVisible();
 }
 
@@ -89,7 +89,7 @@ async function use(page: Page, path: string, width: number, wide: string[]) {
   if (path === "/keywords") {
     const search = page.getByRole("searchbox", { name: "find a keyword" });
     await search.click();
-    await search.pressSequentially("rug");
+    await search.pressSequentially("transfer");
     await fits(page, width, `${path} after a search`, wide);
     await search.fill("x".repeat(80));
     await fits(page, width, `${path} after a long search`, wide);
@@ -102,8 +102,8 @@ async function use(page: Page, path: string, width: number, wide: string[]) {
   await source(page).click();
   await fits(page, width, `${path} with the editor focused`, wide);
   await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type("\n// gm ");
-  await page.keyboard.insertText(`${long}\nrug!(${long});`);
+  await page.keyboard.type("\n// ");
+  await page.keyboard.insertText(`${long}\nentry fn ${long}() {}`);
   await expect(log(page)).toContainText(long.slice(0, 40));
   await fits(page, width, `${path} after typing a long line`, wide);
 
@@ -113,7 +113,7 @@ async function use(page: Page, path: string, width: number, wide: string[]) {
     await expect(log(page)).toContainText("$ tock build");
   } else {
     await page.keyboard.press("ControlOrMeta+Enter");
-    await expect(log(page)).toContainText(/wagmi|ngmi/);
+    await expect(log(page)).toContainText(/\b(ok|failed)\b/);
   }
   await fits(page, width, `${path} after a build`, wide);
 

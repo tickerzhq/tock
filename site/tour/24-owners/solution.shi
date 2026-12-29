@@ -1,0 +1,19 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program vault {
+    account Vault {
+        admin: Pubkey,
+        limit: u64,
+    }
+
+    accounts SetLimit {
+        #[account(mut, has_one = admin)]
+        vault: Account<Vault>,
+        admin,
+    }
+
+    instruction fn set_limit(ctx, limit: u64) -> Result<()> {
+        set!(vault.limit = limit);
+        Ok(())
+    }
+}

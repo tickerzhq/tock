@@ -113,3 +113,17 @@ test("a population loses languages, and a visitor can add one",async({page})=>{
   await page.locator(".pop-field").click();
   await expect(page.locator(".pop-yours")).toContainText("speak yours");
 });
+test("every page shares its own card, at the size it says, light enough for WhatsApp",async({request})=>{
+  const seen=new Set<string>();
+  for(const path of ["/","/inheritance","/methods","/quant","/proven"]){
+    const html=await (await request.get(path)).text();
+    const meta=(p:string)=>html.match(new RegExp(`<meta (?:property|name)="${p}" content="([^"]*)"`))?.[1];
+    expect([meta("og:type"),meta("twitter:card"),meta("og:image:width"),meta("og:image:height")],path).toEqual(["website","summary_large_image","1200","630"]);
+    expect(meta("og:image:alt"),path).toMatch(/^Tickerz Labs\. .+\.$/);
+    expect(html,path).toContain('rel="manifest"');
+    const card=await (await request.get(new URL(meta("og:image")!).pathname)).body();
+    expect(card.length,path).toBeLessThan(300_000);
+    seen.add(card.toString("base64"));
+  }
+  expect(seen.size).toBe(5);
+});

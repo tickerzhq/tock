@@ -1,0 +1,143 @@
+// print_feed.shi: a tiny Tickerz print feed, written in tock.
+// everything gets a ticker.
+
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program print_feed {
+    /// eight bytes of ticker, e.g. b"CPI\0\0\0\0\0".
+    pub type Ticker = [u8; 8];
+
+    /// the biggest value a print can carry: 1,000,000 bps (10,000%).
+    #[immutable]
+    const MAX_PRINT: Bps = 1_000_000;
+
+    /// one feed per ticker. counts its prints, farms aura.
+    account Feed {
+        ticker: Ticker,
+        admin: Pubkey,
+        prints: u64,
+        aura: u64,
+    }
+
+    /// one print. written once, at init. nobody can edit it.
+    #[immutable]
+    account PrintRecord {
+        feed: Pubkey,
+        seq: u64,
+        value: Bps,
+        printed_by: Pubkey,
+        printed_at: i64,
+    }
+
+    /// leaked to every indexer watching. probably nothing.
+    event Printed {
+        ticker: Ticker,
+        seq: u64,
+        value: Bps,
+        pretty: String,
+    }
+
+    #[instruction(ticker: Ticker)]
+    accounts ListTicker {
+        #[account(init, payer = payer, space = 8 + Feed::INIT_SPACE,
+                  seeds = [b"feed", ticker.as_ref()], bump)]
+        feed: Account<Feed>,
+        payer,
+        system_program,
+    }
+
+    accounts Print {
+        #[account(mut, has_one = admin, seeds = [b"feed", feed.ticker.as_ref()], bump)]
+        feed: Account<Feed>,
+        #[account(init, payer = payer, space = 8 + PrintRecord::INIT_SPACE,
+                  seeds = [b"print", feed.key().as_ref(), &feed.prints.to_le_bytes()], bump)]
+        print: Account<PrintRecord>,
+        admin,
+        payer,
+        system_program,
+    }
+
+    accounts Gm {
+        feed: Account<Feed>,
+    }
+
+    /// list a ticker. whoever lists it is the cabal.
+    instruction fn list_ticker(ctx, ticker: Ticker) -> Result<()> {
+        require!(ticker[0] != 0, "a ticker needs a name. skill issue.");
+        set!(feed.ticker = ticker);
+        set!(feed.admin = get!(payer).key());
+        log!("gm. new ticker listed.");
+        Ok(())
+    }
+
+    /// print a value. it lives on-chain forever.
+    #[no_logs]
+    instruction fn print(ctx, value: Bps) -> Result<()> {
+        require!(value > 0, "a print of zero is not a print.");
+        require!(value <= MAX_PRINT, ErrorCode::OutOfRange);
+        let seq = get!(feed.prints);
+        let feed_key = get!(feed).key();
+        set!(print.feed = feed_key);
+        set!(print.seq = seq);
+        set!(print.value = value);
+        set!(print.printed_by = get!(admin).key());
+        set!(print.printed_at = Clock::get()?.unix_timestamp);
+        add!(feed.prints);
+        add!(feed.aura, 10);
+        log!("print #{} locked in", seq); // #[tokenmaxx] strips this log. CU is CU.
+        log!(Printed {
+            ticker: get!(feed.ticker),
+            seq,
+            value,
+            pretty: compact!(value),
+        });
+        Ok(())
+    }
+
+    /// say gm. it only reads, so it's an `ape fn`, not a `lock_in fn`.
+    entry fn gm(ctx) -> Result<()> {
+        let prints = get!(feed.prints);
+        if prints > 0 {
+            log!("gm. {} prints. nobody can edit them. wen moon? {}", compact!(prints), "soon\u{2122}");
+        } else {
+            log!("points are not a token. points will never be a token. wen token?");
+        }
+        Ok(())
+    }
+
+    /// there is no edit instruction. this fn exists to tell you why.
+    internal fn edit(_print: &PrintRecord, _value: Bps) -> Result<()> {
+        err!("nobody can edit it. skill issue.")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        fn a_print() -> PrintRecord {
+            PrintRecord { feed: Pubkey::default(), seq: 0, value: 425, printed_by: Pubkey::default(), printed_at: 0 }
+        }
+
+        #[test]
+        fn nobody_can_edit_it() {
+            assert!(edit(&a_print(), 9_000).is_err());
+        }
+
+        #[test]
+        fn looksmaxxed() {
+            assert_eq!(compact!(425u64), "425");
+            assert_eq!(compact!(1_234_567u64), "1.23M");
+        }
+
+        #[test]
+        fn wen_moon_is_soon() {
+            assert_eq!("soon\u{2122}", "soon\u{2122}");
+        }
+
+        #[test]
+        fn error_codes_are_tradition() {
+            assert_eq!(u32::from(ErrorCode::Failed), 1);
+            assert_eq!(u32::from(ErrorCode::InsufficientLamports), 6);
+        }
+    }
+}

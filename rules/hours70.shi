@@ -1,6 +1,6 @@
 // hours70.shi: the first rule with a filter and a window. One asset's hourly unusual trading scores from
 // tickerz.com, counted at 70 or more (the score an event opens at) over the 7 days ending each day.
-no_cap HOURS70 {
+rule HOURS70 {
     version 1 from "2026-12-24";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "Hourly readings of one asset's unusual trading score at 70 or more, the score an event opens at, in the 7 days ending that day (UTC). Each reading is the newest of its hour in the asset's 30 days of readings at tickerz.com/api/asset/{symbol}.";

@@ -1,0 +1,50 @@
+namespace prog
+
+@derive(std.Json)
+pub struct In {
+    cards: Vec<i64>
+    steps: Vec<str>
+}
+
+pub fn solve(x: In) -> Vec<i64> {
+    let cards = x.cards.clone()
+    for step in x.steps {
+        let space = step.find(" ") ?? step.len()
+        let what: view str = step[0..space]
+        let size = cards.len()
+        if what == "cut" {
+            let n = std.num.parse_i64(step[(space + 1)..]) ?? 0
+            let at = if n < 0 { (size.to_i64() + n).to_u64() } else { n.to_u64() }
+            let out = cards.slice(at, size)
+            out.append_copy(cards.slice(0, at))
+            cards = out
+        } else if what == "deal" {
+            let n = std.num.parse_u64(step[(space + 1)..]) ?? 1
+            let out: Vec<i64> = []
+            for pile in 0..std.num.min(n, size) {
+                let i = pile + (size - 1 - pile) / n * n
+                while true {
+                    out.push(cards[i])
+                    if i < n { break }
+                    i -= n
+                }
+            }
+            cards = out
+        } else if what == "flip" {
+            cards.reverse()
+        } else if what == "burn" {
+            if size > 0 {
+                let _ = cards.remove(0) ?? 0
+            }
+        } else {
+            let half = (size + 1) / 2
+            let out: Vec<i64> = []
+            for i in 0..half {
+                out.push(cards[i])
+                if half + i < size { out.push(cards[half + i]) }
+            }
+            cards = out
+        }
+    }
+    cards
+}

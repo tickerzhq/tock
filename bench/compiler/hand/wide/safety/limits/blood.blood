@@ -1,0 +1,17 @@
+namespace main
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Stdio } {
+    try {
+        let n = std.num.parse_i64(std.os.args()[0])?
+        let i: i64 = 0
+        while n == 0 {
+            i = (i + 1) % 1000
+        }
+        std.sys.Stdio.write_out("${n + 1} $i\n")?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 2,
+        std.Overflow {} => 3,
+    }
+}

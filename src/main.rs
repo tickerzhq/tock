@@ -1,6 +1,5 @@
-//! `tock`: the CLI. Exit code 0 is wagmi, 1 is ngmi.
+//! `tock`: the CLI. Exit code 0 when it worked, 1 when it did not.
 
-use std::collections::BTreeMap;
 use std::env;
 use std::fs;
 use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
@@ -9,37 +8,37 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use tock::banter;
 use tock::remap::{Generated, Remap};
 use tock::rule::Vintage;
 
-const WAGMI: i32 = 0;
-const NGMI: i32 = 1;
+const OK: i32 = 0;
+const FAILED: i32 = 1;
 
 const HELP: &str = "\
-tock: a programming language for checkable rules.
+tock: check, build and count the programs a person can read (.shi).
 
 usage:
   tock demo             recount archived permit filings offline, then remove one row and count again
   tock demo --emit lean print the standalone Lean proof for the original sample
   tock new <name>       a new project: a program, a LiteSVM test, Anchor.toml
   tock build [dir]      turn every .shi into Anchor Rust, then `anchor build`
-  tock test [dir]       build, then `cargo test`, then a verdict
+  tock test [dir]       build, then `cargo test`; prints the most compute a test used
   tock check [dir]      tock's own checks only. no anchor, no writes. fast, for CI
   tock expand <file>    print the Rust a .shi file turns into
-  tock plain <file>     the same program in the plain dialect: same Rust, same checks
-  tock slang <file>     a plain program back in the slang: same Rust, same checks
+  tock plain <path>     a program from before December 2026, in today's words (--write changes the files)
   tock explain [code]   what a check catches, the exploit behind it, the fix (e.g. SHI001)
-  tock allowance <file> an agent's pocket_money as wallet policy JSON: Coinbase CDP, Turnkey, Privy
-  tock rule <file>      a no_cap counting rule in plain English, with its hash (--emit for the rest)
-  tock count <file> <data> count a CSV or JSON source file under a no_cap rule: one line per closed period
+  tock allowance <file> an agent's `allowance` as wallet policy JSON: Coinbase CDP, Turnkey, Privy
+  tock rule <file>      a counting `rule` in plain English, with its hash (--emit for the rest)
+  tock count <file> <data> count a CSV or JSON source file under a `rule`: one line per closed period
   tock prove <file> <data> --day <YYYY-MM-DD>  a Linux program for one day of the rule, its Lean theorem,
                            and the count it prints for the data (research demo, needs lean/proven built)
   tock intent <file>    prove a rule meets its stated intent (a .intent file) in Lean, and print its receipt
   tock evolve [dir]     run each language proposal through its proof, differential and benchmark gates
   tock verify <replay>  check a sealed Lean replay's sha256 and ML-DSA-65 signature
-  tock fud [dir]        a roast of your code (also: tock --fud)
-  tock wen moon         answers the question
+
+flags for any command that reads a .shi file:
+  --old-words              read a file written before December 2026 as it was: `tock plain` in memory,
+                           for a record that may not change
 
 check flags:
   --json                   one JSON diagnostic per line on stdout, for editors and CI
@@ -77,23 +76,21 @@ verify flags:
 
 build flags:
   --emit-only              write the .rs files and stop
-  --tokenmaxx              build with Anchor's `no-log-ix-name` (fewer CU)
-  --gigamaxx               --tokenmaxx, every log stripped, release profile pinned to opt-level 3 / fat LTO / 1 codegen unit
-  --auramaxx               prettier, colored output
-  --leverage <N>x          compiling Nx faster. opt-in N-in-10,000 chance of liquidation (max 125x)
+  --no-log-ix-name         build with Anchor's `no-log-ix-name` (fewer CU)
+  --fastest                --no-log-ix-name, every log left out, opt-level 3, fat LTO, 1 codegen unit
+  --pretty                 colored output with headings
   --arch <v>               SBPF version for cargo build-sbf (the example's LiteSVM test wants v1)
 
-exit codes: 0 = wagmi, 1 = ngmi.
-made by Tickerz. tickerz.com. everything gets a ticker.
+exit codes: 0 when it worked, 1 when it did not.
+Made by Tickerz, tickerz.com.
 ";
 
 struct Flags {
     emit_only: bool,
-    tokenmaxx: bool,
-    gigamaxx: bool,
-    auramaxx: bool,
-    leverage: Option<u64>,
-    fud: bool,
+    no_ix_name: bool,
+    fastest: bool,
+    pretty: bool,
+    old_words: bool,
     arch: Option<String>,
     json: bool,
     locked: bool,
@@ -110,7 +107,7 @@ struct Flags {
 
 struct Out {
     color: bool,
-    aura: bool,
+    pretty: bool,
 }
 
 impl Out {
@@ -122,14 +119,14 @@ impl Out {
         }
     }
     fn say(&self, s: &str) {
-        if self.aura {
+        if self.pretty {
             println!("{} {}", self.paint("1;35", "\u{2503}"), self.paint("1;36", s));
         } else {
             println!("{s}");
         }
     }
     fn header(&self, s: &str) {
-        if self.aura {
+        if self.pretty {
             let bar = "\u{2501}".repeat(s.chars().count() + 4);
             println!("{}", self.paint("1;35", &format!("\u{250f}{bar}\u{2513}")));
             println!("{}", self.paint("1;35", &format!("\u{2503}  {s}  \u{2503}")));
@@ -138,11 +135,11 @@ impl Out {
     }
     fn verdict(&self, ok: bool) -> i32 {
         if ok {
-            println!("{}", self.paint("1;32", "wagmi"));
-            WAGMI
+            println!("{}", self.paint("1;32", "ok"));
+            OK
         } else {
-            println!("{}", self.paint("1;31", "ngmi"));
-            NGMI
+            println!("{}", self.paint("1;31", "failed"));
+            FAILED
         }
     }
 }
@@ -154,11 +151,10 @@ fn main() {
 fn run() -> i32 {
     let mut flags = Flags {
         emit_only: false,
-        tokenmaxx: false,
-        gigamaxx: false,
-        auramaxx: false,
-        leverage: None,
-        fud: false,
+        no_ix_name: false,
+        fastest: false,
+        pretty: false,
+        old_words: false,
         arch: None,
         json: false,
         locked: false,
@@ -178,36 +174,36 @@ fn run() -> i32 {
     // accept unrelated build or count flags, especially when piping a proof.
     if args.next_if(|arg| arg == "demo").is_some() {
         return match cmd_demo(&args.collect::<Vec<_>>()) {
-            Ok(()) => WAGMI,
+            Ok(()) => OK,
             Err(error) => {
                 eprintln!("error: {error}");
-                NGMI
+                FAILED
             }
         };
     }
     while let Some(a) = args.next() {
         match a.as_str() {
             "--emit-only" => flags.emit_only = true,
-            "--tokenmaxx" => flags.tokenmaxx = true,
-            "--gigamaxx" => {
-                flags.gigamaxx = true;
-                flags.tokenmaxx = true;
+            "--no-log-ix-name" => flags.no_ix_name = true,
+            "--fastest" => {
+                flags.fastest = true;
+                flags.no_ix_name = true;
             }
-            "--auramaxx" => flags.auramaxx = true,
+            "--pretty" => flags.pretty = true,
             "--arch" => match args.next() {
                 Some(a) => flags.arch = Some(a),
                 None => {
                     eprintln!("error: --arch takes an SBPF version like v1");
-                    return NGMI;
+                    return FAILED;
                 }
             },
-            "--fud" => flags.fud = true,
+            "--old-words" => flags.old_words = true,
             "--json" => flags.json = true,
             "--to" => match args.next() {
                 Some(t) if matches!(t.as_str(), "cdp" | "turnkey" | "privy") => flags.to = Some(t),
                 _ => {
                     eprintln!("error: --to takes cdp, turnkey or privy");
-                    return NGMI;
+                    return FAILED;
                 }
             },
             "--locked" => flags.locked = true,
@@ -216,7 +212,7 @@ fn run() -> i32 {
                 Some(k) if k.len() == 64 && k.bytes().all(|b| b.is_ascii_hexdigit()) => flags.key = Some(k),
                 _ => {
                     eprintln!("error: --key takes the sha256 of a public key, 64 hex digits");
-                    return NGMI;
+                    return FAILED;
                 }
             },
             "--emit" => match args.next() {
@@ -242,28 +238,28 @@ fn run() -> i32 {
                     eprintln!(
                         "error: --emit takes text, json, hash, bindings, code-hash, ts, blood, blood-package, anchor, manifest or lean"
                     );
-                    return NGMI;
+                    return FAILED;
                 }
             },
             "--at-least" => match args.next().and_then(|n| n.parse().ok()) {
                 Some(n) => flags.at_least = Some(n),
                 None => {
                     eprintln!("error: --at-least takes a whole number");
-                    return NGMI;
+                    return FAILED;
                 }
             },
             "--out" => match args.next() {
                 Some(dir) => flags.out = Some(PathBuf::from(dir)),
                 None => {
                     eprintln!("error: --out takes a folder");
-                    return NGMI;
+                    return FAILED;
                 }
             },
             "--day" => match args.next() {
                 Some(d) if tock::rule::days_from_civil(&d).is_some() => flags.day = Some(d),
                 _ => {
                     eprintln!("error: --day takes a date like 2026-12-07");
-                    return NGMI;
+                    return FAILED;
                 }
             },
             "--since" | "--today" => match args.next() {
@@ -276,149 +272,130 @@ fn run() -> i32 {
                 }
                 _ => {
                     eprintln!("error: {a} takes a date like 2026-12-07");
-                    return NGMI;
-                }
-            },
-            "--leverage" => match args.next().as_deref().and_then(banter::parse_leverage) {
-                Some(n) => flags.leverage = Some(n),
-                None => {
-                    eprintln!("error: --leverage takes a number like 100x");
-                    return NGMI;
+                    return FAILED;
                 }
             },
             "-h" | "--help" | "help" if pos.is_empty() => {
                 print!("{HELP}");
-                return WAGMI;
+                return OK;
             }
             "-V" | "--version" => {
                 println!("tock {}", env!("CARGO_PKG_VERSION"));
-                return WAGMI;
+                return OK;
             }
-            s if s.starts_with("--leverage=") => match banter::parse_leverage(&s["--leverage=".len()..]) {
-                Some(n) => flags.leverage = Some(n),
-                None => {
-                    eprintln!("error: --leverage takes a number like 100x");
-                    return NGMI;
-                }
-            },
             s if s.starts_with("--") => {
-                eprintln!("error: unknown flag `{s}`. skill issue. try `tock --help`");
-                return NGMI;
+                match renamed(s) {
+                    Some(now) => eprintln!("error: `{s}` is an old name: {now}"),
+                    None => eprintln!("error: unknown flag `{s}`. `tock --help` lists them"),
+                }
+                return FAILED;
             }
             _ => pos.push(a),
         }
     }
     let tty = std::io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none();
     let out = Out {
-        color: flags.auramaxx || tty,
-        aura: flags.auramaxx,
+        color: flags.pretty || tty,
+        pretty: flags.pretty,
     };
-    if flags.fud {
-        return cmd_fud(&out, pos.get(1).or(pos.first()).map(|s| s.as_str()).unwrap_or("."));
-    }
     let cmd = pos.first().map(|s| s.as_str()).unwrap_or("help");
     if flags.emit.as_deref() == Some("lean") && (cmd != "count" || flags.json) {
         eprintln!("error: use `tock count ... --emit lean` or `tock demo --emit lean` without --json");
-        return NGMI;
+        return FAILED;
     }
     let dir = PathBuf::from(pos.get(1).map(|s| s.as_str()).unwrap_or("."));
     match cmd {
         "build" => {
             out.header("tock build");
-            let mut st = State::load(&dir);
-            let (ok, _) = build(&out, &dir, &flags, &mut st);
-            let code = after_build(&out, &dir, ok, &mut st);
-            st.save(&dir);
-            code
+            let (ok, _) = build(&out, &dir, &flags);
+            out.verdict(ok)
         }
         "test" => cmd_test(&out, &dir, &flags),
         "check" => cmd_check(&out, &dir, &flags),
         "new" => match pos.get(1) {
             Some(name) => cmd_new(&out, name),
             None => {
-                eprintln!("error: new what, ser? `tock new gm_counter`");
-                NGMI
+                eprintln!("error: `new` needs a name: `tock new counter`");
+                FAILED
             }
         },
         "expand" => match pos.get(1) {
             Some(f) => cmd_expand(&out, Path::new(f), &flags),
             None => {
-                eprintln!("error: expand what, ser? `tock expand lib.shi`");
-                NGMI
+                eprintln!("error: `expand` needs a file: `tock expand lib.shi`");
+                FAILED
             }
         },
-        "plain" => cmd_dialect(pos.get(1), "plain", tock::dialect::to_plain),
-        "slang" => cmd_dialect(pos.get(1), "slang", tock::dialect::to_slang),
+        "plain" => match pos.get(1) {
+            Some(path) => cmd_plain(&out, Path::new(path), &flags),
+            None => {
+                eprintln!("error: `plain` needs a file: `tock plain lib.shi`");
+                FAILED
+            }
+        },
         "explain" => cmd_explain(pos.get(1).map(|s| s.as_str())),
         "allowance" => match pos.get(1) {
             Some(f) => cmd_allowance(Path::new(f), &flags),
             None => {
-                eprintln!("error: allowance for what, ser? `tock allowance agent.shi --to turnkey`");
-                NGMI
+                eprintln!("error: `allowance` needs a file: `tock allowance agent.shi --to turnkey`");
+                FAILED
             }
         },
         "rule" => match pos.get(1) {
             Some(f) => cmd_rule(Path::new(f), &flags),
             None => {
-                eprintln!("error: rule for what, ser? `tock rule rules/layoffs.shi`");
-                NGMI
+                eprintln!("error: `rule` needs a file: `tock rule rules/layoffs.shi`");
+                FAILED
             }
         },
         "count" => match (pos.get(1), pos.get(2)) {
             (Some(f), Some(data)) => cmd_count(Path::new(f), Path::new(data), &flags),
             _ => {
-                eprintln!("error: count what, ser? `tock count rules/layoffs.shi ar539.csv`");
-                NGMI
+                eprintln!("error: `count` needs a rule and its data: `tock count rules/layoffs.shi ar539.csv`");
+                FAILED
             }
         },
         "prove" => match (pos.get(1), pos.get(2), flags.day.as_deref()) {
             (Some(f), Some(data), Some(day)) => match cmd_prove(Path::new(f), Path::new(data), day, &flags) {
-                Ok(()) => WAGMI,
+                Ok(()) => OK,
                 Err(error) => {
                     eprintln!("error: {error}");
-                    NGMI
+                    FAILED
                 }
             },
             _ => {
-                eprintln!("error: prove what, ser? `tock prove rules/perm.shi perm.csv --day 2026-12-07`");
-                NGMI
+                eprintln!("error: `prove` needs a rule, its data and a day: `tock prove rules/perm.shi perm.csv --day 2026-12-07`");
+                FAILED
             }
         },
         "intent" => match pos.get(1) {
             Some(f) => cmd_intent(f, &flags),
             None => {
-                eprintln!("error: intent for what, ser? `tock intent rules/hours70.intent`");
-                NGMI
+                eprintln!("error: `intent` needs a file: `tock intent rules/hours70.intent`");
+                FAILED
             }
         },
         "evolve" => cmd_evolve(pos.get(1).map(String::as_str).unwrap_or("proposals"), &flags),
         "verify" => match pos.get(1) {
             Some(f) => cmd_verify(Path::new(f), &flags),
             None => {
-                eprintln!("error: verify what, ser? `tock verify replays/jobs.lean`");
-                NGMI
+                eprintln!("error: `verify` needs a file: `tock verify replays/jobs.lean`");
+                FAILED
             }
         },
-        "fud" => cmd_fud(&out, dir.to_str().unwrap_or(".")),
-        "wen" if pos.get(1).map(|s| s == "moon").unwrap_or(false) => {
-            println!("{}", tock::wen_moon());
-            WAGMI
-        }
-        "wen-moon" => {
-            println!("{}", tock::wen_moon());
-            WAGMI
-        }
-        "wen" => {
-            println!("wen what, ser? try `tock wen moon`.");
-            NGMI
+        "help" => {
+            print!("{HELP}");
+            OK
         }
         _ => {
-            print!("{HELP}");
-            if cmd == "help" {
-                WAGMI
-            } else {
-                NGMI
+            match renamed(cmd) {
+                Some(now) => eprintln!("error: `{cmd}` is an old name: {now}"),
+                None => {
+                    print!("{HELP}");
+                    eprintln!("error: no command `{cmd}`");
+                }
             }
+            FAILED
         }
     }
 }
@@ -428,44 +405,20 @@ fn now() -> (u64, u64) {
     (d.as_secs(), d.as_nanos() as u64)
 }
 
-// ---------------------------------------------------------------------------
-// state: target/tock/state
-
-struct State {
-    kv: BTreeMap<String, u64>,
+/// What an old flag or command is called now.
+fn renamed(old: &str) -> Option<&'static str> {
+    tock::old::COMMANDS.iter().find(|(w, _)| *w == old).map(|(_, now)| *now)
 }
 
-impl State {
-    fn path(dir: &Path) -> PathBuf {
-        dir.join("target").join("tock").join("state")
+/// A program's text. With `--old-words`, a file from before December 2026 is read in today's words.
+fn read_program(file: &Path, flags: &Flags) -> Result<String, String> {
+    let src = fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    if !flags.old_words {
+        return Ok(src);
     }
-    fn load(dir: &Path) -> State {
-        let mut kv = BTreeMap::new();
-        if let Ok(s) = fs::read_to_string(Self::path(dir)) {
-            for line in s.lines() {
-                if let Some((k, v)) = line.split_once('=') {
-                    if let Ok(n) = v.trim().parse() {
-                        kv.insert(k.trim().to_string(), n);
-                    }
-                }
-            }
-        }
-        State { kv }
-    }
-    fn save(&self, dir: &Path) {
-        let p = Self::path(dir);
-        if let Some(parent) = p.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        let body: String = self.kv.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
-        let _ = fs::write(p, body);
-    }
-    fn get(&self, k: &str) -> u64 {
-        *self.kv.get(k).unwrap_or(&0)
-    }
-    fn set(&mut self, k: &str, v: u64) {
-        self.kv.insert(k.to_string(), v);
-    }
+    tock::old::rewrite(&src)
+        .map(|r| r.source)
+        .map_err(|e| format!("{}: {e}", file.display()))
 }
 
 // ---------------------------------------------------------------------------
@@ -488,7 +441,7 @@ fn find_shi(dir: &Path, found: &mut Vec<PathBuf>) {
         let p = e.path();
         let name = e.file_name().to_string_lossy().to_string();
         if p.is_dir() {
-            if matches!(name.as_str(), "target" | "node_modules" | ".git" | ".anchor" | "banned") {
+            if matches!(name.as_str(), "target" | "node_modules" | ".git" | ".anchor") {
                 continue;
             }
             find_shi(&p, found);
@@ -556,16 +509,16 @@ fn transpile_all(out: &Out, dir: &Path, flags: &Flags) -> Transpiled {
         generated: vec![],
     };
     if files.is_empty() {
-        eprintln!("error: no .shi files under {}. nothing to lock in.", dir.display());
+        eprintln!("error: no .shi files under {}", dir.display());
         t.ok = false;
         return t;
     }
     let color = stderr_color(out);
     for f in files {
-        let src = match fs::read_to_string(&f) {
+        let src = match read_program(&f, flags) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("error: can't read {}: {e}", f.display());
+                eprintln!("error: {e}");
                 t.ok = false;
                 continue;
             }
@@ -575,7 +528,7 @@ fn transpile_all(out: &Out, dir: &Path, flags: &Flags) -> Transpiled {
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
         let opts = tock::Options {
-            strip_logs: flags.gigamaxx,
+            strip_logs: flags.fastest,
             source_name: name,
         };
         let shown = shown_path(&f, dir);
@@ -596,7 +549,7 @@ fn transpile_all(out: &Out, dir: &Path, flags: &Flags) -> Transpiled {
                     }
                 }
                 out.say(&format!(
-                    "locked in: {shown} -> {}",
+                    "wrote {shown} -> {}",
                     target.strip_prefix(dir).unwrap_or(&target).display()
                 ));
                 t.generated.push(Generated {
@@ -618,32 +571,12 @@ fn transpile_all(out: &Out, dir: &Path, flags: &Flags) -> Transpiled {
 }
 
 /// Build, and hand back the generated files so test failures can be mapped too.
-fn build(out: &Out, dir: &Path, flags: &Flags, st: &mut State) -> (bool, Vec<Generated>) {
-    if st.get("builds") == 0 && st.get("fails_total") == 0 {
-        out.say(banter::VESTING);
-        out.say(banter::VESTING_ANYWAY);
-    }
-    if let Some(n) = flags.leverage {
-        if n > banter::MAX_LEVERAGE {
-            eprintln!(
-                "error: max leverage is {}x. this isn't a casino. (it is.)",
-                banter::MAX_LEVERAGE
-            );
-            return (false, vec![]);
-        }
-        out.say(&format!("compiling {n}x faster."));
-        let (_, nanos) = now();
-        if banter::liquidated(n, nanos) {
-            eprintln!("liquidated. (no files were harmed. the build just didn't happen.)");
-            return (false, vec![]);
-        }
-    }
+fn build(out: &Out, dir: &Path, flags: &Flags) -> (bool, Vec<Generated>) {
     let t = transpile_all(out, dir, flags);
     if !t.tests && dir.is_dir() && !has_rust_tests(dir) {
-        let w = tock::Diag::warning("no tests found. the trenches are proud of you.", 0, 0, 1, "");
+        let w = tock::Diag::warning("no tests found.", 0, 0, 1, "");
         eprint!("{}", w.render("", "", out.color));
     }
-    st.set("last_programs", t.programs.len() as u64);
     if !t.ok {
         return (false, t.generated);
     }
@@ -660,7 +593,7 @@ fn build(out: &Out, dir: &Path, flags: &Flags, st: &mut State) -> (bool, Vec<Gen
         if let Some(a) = &flags.arch {
             c.args(["--arch", a]);
         }
-        if flags.tokenmaxx {
+        if flags.no_ix_name {
             c.args(["--", "--features", "no-log-ix-name"]);
         }
         c
@@ -671,7 +604,7 @@ fn build(out: &Out, dir: &Path, flags: &Flags, st: &mut State) -> (bool, Vec<Gen
             if let Some(a) = &flags.arch {
                 c.args(["--arch", a]);
             }
-            if flags.tokenmaxx {
+            if flags.no_ix_name {
                 c.args(["--features", "no-log-ix-name"]);
             }
             c
@@ -684,11 +617,11 @@ fn build(out: &Out, dir: &Path, flags: &Flags, st: &mut State) -> (bool, Vec<Gen
         out.say("no Anchor.toml or Cargo.toml here. transpiled only.");
         return (true, t.generated);
     };
-    if flags.gigamaxx {
+    if flags.fastest {
         cmd.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "3")
             .env("CARGO_PROFILE_RELEASE_LTO", "fat")
             .env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS", "1")
-            // overflow checks stay on. we're degens, not animals.
+            // overflow checks stay on: a wrapped balance is a bug.
             .env("CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS", "true");
     }
     cmd.current_dir(dir);
@@ -703,7 +636,7 @@ fn build(out: &Out, dir: &Path, flags: &Flags, st: &mut State) -> (bool, Vec<Gen
 }
 
 fn stderr_color(out: &Out) -> bool {
-    out.color && std::io::stderr().is_terminal() || out.aura
+    out.color && std::io::stderr().is_terminal() || out.pretty
 }
 
 /// Run a compiler with its stderr passed through [`Remap`], so errors in generated
@@ -746,42 +679,15 @@ fn pump_stderr<R: Read + Send + 'static>(stream: Option<R>, mut remap: Remap) ->
     })
 }
 
-fn after_build(out: &Out, dir: &Path, ok: bool, st: &mut State) -> i32 {
-    if ok {
-        st.set("builds", st.get("builds") + 1);
-        st.set("fail_streak", 0);
-        let (secs, _) = now();
-        let name = dir
-            .canonicalize()
-            .ok()
-            .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
-            .unwrap_or_else(|| "your program".into());
-        out.say(&banter::mcap_line(&name, secs));
-        let cu = st.kv.get("cu").copied();
-        out.say(&banter::cortisol_line(cu));
-    } else {
-        let streak = st.get("fail_streak") + 1;
-        st.set("fail_streak", streak);
-        st.set("fails_total", st.get("fails_total") + 1);
-        eprintln!("{}", out.paint("1;31", banter::escalation(streak)));
-    }
-    out.verdict(ok)
-}
-
 // ---------------------------------------------------------------------------
 // test
 
 fn cmd_test(out: &Out, dir: &Path, flags: &Flags) -> i32 {
     out.header("tock test");
-    let mut st = State::load(dir);
-    let (built, generated) = build(out, dir, flags, &mut st);
+    let (built, generated) = build(out, dir, flags);
     if !built {
-        let code = after_build(out, dir, false, &mut st);
-        st.save(dir);
-        return code;
+        return out.verdict(false);
     }
-    st.set("builds", st.get("builds") + 1);
-    st.set("fail_streak", 0);
     let color = stderr_color(out);
     let mut cmd = Command::new("cargo");
     cmd.args(["test", "--", "--nocapture"])
@@ -795,7 +701,7 @@ fn cmd_test(out: &Out, dir: &Path, flags: &Flags) -> i32 {
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: couldn't run cargo test: {e}");
-            return NGMI;
+            return FAILED;
         }
     };
     let pump = pump_stderr(child.stderr.take(), Remap::new(dir, generated, color));
@@ -830,31 +736,34 @@ fn cmd_test(out: &Out, dir: &Path, flags: &Flags) -> i32 {
     }
     let status = child.wait().map(|s| s.success()).unwrap_or(false);
     let _ = pump.join();
-    let first = st.get("test_runs") == 0;
-    st.set("test_runs", st.get("test_runs") + 1);
     if let Some(c) = cu {
-        st.set("cu", c);
-        out.say(&banter::cortisol_line(Some(c)));
+        out.say(&format!("compute: {} CU at most", group_digits(c)));
     }
     let ok = status && failed == 0;
     if passed + failed == 0 && status {
-        let w = tock::Diag::warning("no tests found. the trenches are proud of you.", 0, 0, 1, "");
+        let w = tock::Diag::warning("no tests found.", 0, 0, 1, "");
         eprint!("{}", w.render("", "", out.color));
     } else if !status && failed == 0 {
-        out.say("the tests didn't even compile. it's so over.");
+        out.say("the tests did not compile.");
     } else {
-        out.say(&banter::test_summary(passed, failed, first));
+        out.say(&format!("{passed} passed, {failed} failed"));
     }
-    if !ok {
-        let streak = st.get("fail_streak") + 1;
-        st.set("fail_streak", streak);
-        eprintln!("{}", out.paint("1;31", banter::escalation(streak)));
-    }
-    st.save(dir);
     out.verdict(ok)
 }
 
-/// "cortisol: 4,210 CU" or Solana's "consumed 4210 of 200000 compute units".
+fn group_digits(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// What a test printed as "compute: 4,210 CU", or Solana's "consumed 4210 of 200000 compute units".
 fn parse_cu(line: &str) -> Option<u64> {
     let digits = |s: &str| -> Option<u64> {
         let d: String = s
@@ -864,8 +773,11 @@ fn parse_cu(line: &str) -> Option<u64> {
             .collect();
         d.parse().ok()
     };
-    if let Some(i) = line.find("cortisol: ") {
-        return digits(&line[i + "cortisol: ".len()..]);
+    // projects made before December 2026 print the old word
+    for said in ["compute: ", tock::old::COMPUTE] {
+        if let Some(i) = line.find(said) {
+            return digits(&line[i + said.len()..]);
+        }
     }
     if let Some(i) = line.find(" consumed ") {
         if line.contains("compute units") {
@@ -902,25 +814,21 @@ fn cmd_check(out: &Out, dir: &Path, flags: &Flags) -> i32 {
     let mut files = vec![];
     find_shi(dir, &mut files);
     if files.is_empty() {
-        let msg = format!("no .shi files under {}. nothing to check.", dir.display());
+        let msg = format!("no .shi files under {}.", dir.display());
         report("", "", &tock::Diag::error(msg, 0, 0, 1, ""));
     }
     let mut tests = false;
     for f in &files {
         let shown = shown_path(f, dir);
-        let src = match fs::read_to_string(f) {
+        let src = match read_program(f, flags) {
             Ok(s) => s,
             Err(e) => {
-                report(
-                    &shown,
-                    "",
-                    &tock::Diag::error(format!("can't read it: {e}"), 0, 0, 1, ""),
-                );
+                report(&shown, "", &tock::Diag::error(e, 0, 0, 1, ""));
                 continue;
             }
         };
         let opts = tock::Options {
-            strip_logs: flags.gigamaxx,
+            strip_logs: flags.fastest,
             source_name: f
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
@@ -942,14 +850,14 @@ fn cmd_check(out: &Out, dir: &Path, flags: &Flags) -> i32 {
                             0,
                             0,
                             1,
-                            "or someone edited it. nobody can edit it.",
+                            "it does not match its .shi",
                         )),
                         Err(_) => Some(tock::Diag::error(
                             format!("`{rs}` is missing. run `tock build --emit-only` and commit it."),
                             0,
                             0,
                             1,
-                            "--locked wants the generated rust checked in",
+                            "--locked wants the generated Rust checked in",
                         )),
                     };
                     if let Some(d) = stale {
@@ -965,14 +873,10 @@ fn cmd_check(out: &Out, dir: &Path, flags: &Flags) -> i32 {
         }
     }
     if !files.is_empty() && !tests && dir.is_dir() && !has_rust_tests(dir) {
-        report(
-            "",
-            "",
-            &tock::Diag::warning("no tests found. the trenches are proud of you.", 0, 0, 1, ""),
-        );
+        report("", "", &tock::Diag::warning("no tests found.", 0, 0, 1, ""));
     }
     if flags.json {
-        return if errors == 0 { WAGMI } else { NGMI };
+        return if errors == 0 { OK } else { FAILED };
     }
     let n = |k: usize, what: &str| {
         if k == 1 {
@@ -989,13 +893,7 @@ fn cmd_check(out: &Out, dir: &Path, flags: &Flags) -> i32 {
     ));
     if !codes.is_empty() {
         let list: Vec<String> = codes.iter().map(|c| format!("`tock explain {c}`")).collect();
-        eprintln!(
-            "these guard real money. what each one catches and why: {}",
-            list.join(", ")
-        );
-    }
-    if errors > 0 {
-        eprintln!("{}", out.paint("1;31", banter::escalation(1)));
+        eprintln!("what each check catches and why: {}", list.join(", "));
     }
     out.verdict(errors == 0)
 }
@@ -1004,20 +902,20 @@ fn cmd_check(out: &Out, dir: &Path, flags: &Flags) -> i32 {
 fn cmd_explain(code: Option<&str>) -> i32 {
     match code {
         None => {
-            println!("the checks that guard money. `tock explain <code>` for one.\n");
+            println!("the checks. `tock explain <code>` for one.\n");
             for c in tock::guard::CHECKS {
                 println!("  {}  {}", c.code, c.title);
             }
-            WAGMI
+            OK
         }
         Some(code) => match tock::guard::explain(code) {
             Some(c) => {
                 print!("{}", c.doc);
-                WAGMI
+                OK
             }
             None => {
                 eprintln!("error: no check `{code}`. `tock explain` lists them.");
-                NGMI
+                FAILED
             }
         },
     }
@@ -1027,13 +925,13 @@ fn cmd_new(out: &Out, name: &str) -> i32 {
     use tock::scaffold;
     if let Some(why) = scaffold::check_name(name) {
         eprintln!("error: {why}");
-        return NGMI;
+        return FAILED;
     }
     let root = Path::new(name);
     let taken = root.exists() && fs::read_dir(root).map(|mut d| d.next().is_some()).unwrap_or(true);
     if taken {
-        eprintln!("error: `{name}` already exists and isn't empty. not rugging your files.");
-        return NGMI;
+        eprintln!("error: `{name}` already exists and isn't empty.");
+        return FAILED;
     }
     let id = scaffold::new_program_id();
     for (rel, body) in scaffold::files(name, &id) {
@@ -1045,7 +943,7 @@ fn cmd_new(out: &Out, name: &str) -> i32 {
             .and_then(|_| fs::write(&p, body));
         if let Err(e) = written {
             eprintln!("error: can't write {}: {e}", p.display());
-            return NGMI;
+            return FAILED;
         }
     }
     // write lib.rs now, so the Rust you're getting is right there to read
@@ -1056,24 +954,24 @@ fn cmd_new(out: &Out, name: &str) -> i32 {
         Ok(o) => {
             if let Err(e) = fs::write(shi.with_extension("rs"), o.rust) {
                 eprintln!("error: can't write lib.rs: {e}");
-                return NGMI;
+                return FAILED;
             }
         }
         Err(diags) => {
             for d in &diags {
                 eprint!("{}", d.render(&shi.display().to_string(), &src, stderr_color(out)));
             }
-            eprintln!("error: the template doesn't compile. that one's on us. open an issue.");
-            return NGMI;
+            eprintln!("error: the template does not compile. This is a bug in tock: please open an issue.");
+            return FAILED;
         }
     }
     out.header("tock new");
-    out.say(&format!("stealth launched {name}/"));
+    out.say(&format!("made {name}/"));
     let made = [
         (format!("programs/{program}/src/lib.shi"), "your program"),
         (
             format!("programs/{program}/src/lib.rs"),
-            "the rust it turns into. nobody can edit it",
+            "the Rust it turns into. Do not edit it",
         ),
         (format!("programs/{program}/tests/{program}.rs"), "a LiteSVM test"),
     ];
@@ -1086,20 +984,20 @@ fn cmd_new(out: &Out, name: &str) -> i32 {
     out.say("  tock check            tock's checks. needs nothing else");
     out.say("  tock test --arch v1   build and test. needs the Solana CLI and Anchor 1.2");
     out.say(&format!(
-        "program id {id} is fine for localnet. to deploy, put the address from `anchor keys list` in gm!() and Anchor.toml."
+        "program id {id} is fine for localnet. to deploy, put the address from `anchor keys list` in `declare_id!` and Anchor.toml."
     ));
     out.verdict(true)
 }
 
 // ---------------------------------------------------------------------------
-// expand, fud
+// expand
 
 fn cmd_expand(out: &Out, file: &Path, flags: &Flags) -> i32 {
-    let src = match fs::read_to_string(file) {
+    let src = match read_program(file, flags) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("error: can't read {}: {e}", file.display());
-            return NGMI;
+            eprintln!("error: {e}");
+            return FAILED;
         }
     };
     let name = file
@@ -1107,7 +1005,7 @@ fn cmd_expand(out: &Out, file: &Path, flags: &Flags) -> i32 {
         .map(|n| n.to_string_lossy().to_string())
         .unwrap_or_default();
     let opts = tock::Options {
-        strip_logs: flags.gigamaxx,
+        strip_logs: flags.fastest,
         source_name: name,
     };
     let shown = file.display().to_string();
@@ -1118,46 +1016,24 @@ fn cmd_expand(out: &Out, file: &Path, flags: &Flags) -> i32 {
                 eprint!("{}", d.render(&shown, &src, color));
             }
             print!("{}", o.rust);
-            WAGMI
+            OK
         }
         Err(diags) => {
             for d in &diags {
                 eprint!("{}", d.render(&shown, &src, color));
             }
-            NGMI
+            FAILED
         }
     }
 }
 
-fn cmd_fud(out: &Out, dir: &str) -> i32 {
-    let mut files = vec![];
-    find_shi(Path::new(dir), &mut files);
-    let mut longest: Option<(String, usize)> = None;
-    for f in files {
-        if let Ok(src) = fs::read_to_string(&f) {
-            if let Ok(o) = tock::transpile(&src, &tock::Options::default()) {
-                for (n, l) in o.fns {
-                    if longest.as_ref().map(|(_, m)| l > *m).unwrap_or(true) {
-                        longest = Some((n, l));
-                    }
-                }
-            }
-        }
-    }
-    let (_, nanos) = now();
-    out.say(&banter::fud(nanos, longest.as_ref().map(|(n, l)| (n.as_str(), *l))));
-    WAGMI
-}
-
-/// `tock allowance <file>`: every pocket_money in a file, as the policy JSON each wallet takes.
-/// JSON goes to stdout, so it can be piped into a wallet's API; notes and errors go to stderr.
 /// The one rule in a file, or the diagnostics that refuse it.
-fn load_rule(file: &Path) -> Result<tock::rule::Rule, i32> {
-    let src = match fs::read_to_string(file) {
+fn load_rule(file: &Path, flags: &Flags) -> Result<tock::rule::Rule, i32> {
+    let src = match read_program(file, flags) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("error: can't read {}: {e}", file.display());
-            return Err(NGMI);
+            eprintln!("error: {e}");
+            return Err(FAILED);
         }
     };
     let shown = file.display().to_string();
@@ -1165,15 +1041,14 @@ fn load_rule(file: &Path) -> Result<tock::rule::Rule, i32> {
     match tock::rule::from_source(&src) {
         Ok(mut rules) if rules.len() == 1 => Ok(rules.remove(0)),
         Ok(_) => {
-            eprintln!("error: one no_cap rule per file, ser: {shown} has more");
-            Err(NGMI)
+            eprintln!("error: one rule in a file: {shown} has more");
+            Err(FAILED)
         }
         Err(diags) => {
             for d in &diags {
                 eprint!("{}", d.render(&shown, &src, color));
             }
-            eprintln!("ngmi");
-            Err(NGMI)
+            Err(FAILED)
         }
     }
 }
@@ -1184,7 +1059,7 @@ fn rule_path(file: &Path) -> String {
 }
 
 fn cmd_rule(file: &Path, flags: &Flags) -> i32 {
-    let r = match load_rule(file) {
+    let r = match load_rule(file, flags) {
         Ok(r) => r,
         Err(c) => return c,
     };
@@ -1206,7 +1081,7 @@ fn cmd_rule(file: &Path, flags: &Flags) -> i32 {
         "blood" | "blood-package" => {
             if let Some(why) = tock::rule::blood::unsupported(&r) {
                 eprintln!("error: {why} ({from})");
-                return NGMI;
+                return FAILED;
             }
             if flags.emit.as_deref() == Some("blood") {
                 print!("{}", tock::rule::blood::counter(&r, &from));
@@ -1217,7 +1092,7 @@ fn cmd_rule(file: &Path, flags: &Flags) -> i32 {
         "anchor" | "manifest" => {
             if !tock::rule::settleable(&r) {
                 eprintln!("error: settlement requires `rights clean`, `grade reference` and a `vintage` that becomes final (`first_published` or `as_of`) in {from}");
-                return NGMI;
+                return FAILED;
             }
             let out = if flags.emit.as_deref() == Some("anchor") {
                 tock::rule::anchor(&r, &from)
@@ -1230,13 +1105,13 @@ fn cmd_rule(file: &Path, flags: &Flags) -> i32 {
                     eprintln!(
                         "error: {from} doesn't say how a market settles: add `settle on solana \"...\" when final;`"
                     );
-                    return NGMI;
+                    return FAILED;
                 }
             }
         }
         _ => print!("{}", tock::rule::text(&r, &from)),
     }
-    WAGMI
+    OK
 }
 
 /// Embed the same New Orleans sample as /play/lean so an installed binary works offline.
@@ -1306,11 +1181,11 @@ fn print_sealed(proof: Result<String, String>) -> i32 {
     match proof.and_then(|proof| tock::seal::seal(&proof, seed.as_deref())) {
         Ok(sealed) => {
             print!("{sealed}");
-            WAGMI
+            OK
         }
         Err(error) => {
             eprintln!("error: {error}");
-            NGMI
+            FAILED
         }
     }
 }
@@ -1372,7 +1247,7 @@ fn count_dated(r: &tock::rule::Rule, v: &Vintage, dir: &Path, since: &str, today
         Ok(c) => c,
         Err(e) => {
             eprintln!("error: {e}");
-            return NGMI;
+            return FAILED;
         }
     };
     if lean {
@@ -1393,24 +1268,24 @@ fn count_dated(r: &tock::rule::Rule, v: &Vintage, dir: &Path, since: &str, today
                     println!("{p} {} recorded {}", x.value, x.recorded);
                 }
             }
-            WAGMI
+            OK
         }
         Err(e) if e == "no_copy_on_as_of_day" => {
             eprintln!(
                 "error: {e}: the rule counts the copy of the source recorded on its `as_of` day, and {} has none. An older copy can't show what the source said that day",
                 dir.display()
             );
-            NGMI
+            FAILED
         }
         Err(e) => {
             eprintln!("error: {e}");
-            NGMI
+            FAILED
         }
     }
 }
 
 fn cmd_count(file: &Path, data: &Path, flags: &Flags) -> i32 {
-    let r = match load_rule(file) {
+    let r = match load_rule(file, flags) {
         Ok(r) => r,
         Err(c) => return c,
     };
@@ -1423,7 +1298,7 @@ fn cmd_count(file: &Path, data: &Path, flags: &Flags) -> i32 {
         Ok(b) => b,
         Err(e) => {
             eprintln!("error: can't read {}: {e}", data.display());
-            return NGMI;
+            return FAILED;
         }
     };
     if flags.emit.as_deref() == Some("lean") {
@@ -1443,11 +1318,11 @@ fn cmd_count(file: &Path, data: &Path, flags: &Flags) -> i32 {
                     println!("{p} {v}");
                 }
             }
-            WAGMI
+            OK
         }
         Err(e) => {
             eprintln!("error: {e}");
-            NGMI
+            FAILED
         }
     }
 }
@@ -1455,7 +1330,7 @@ fn cmd_count(file: &Path, data: &Path, flags: &Flags) -> i32 {
 /// One day of a rule as a Linux program. The compiler in `lean/proven` writes the program and its
 /// certificate, Lean's kernel checks the certificate, and only then the program runs on the data.
 fn cmd_prove(file: &Path, data: &Path, day: &str, flags: &Flags) -> Result<(), String> {
-    let r = load_rule(file).map_err(|_| "the rule does not compile".to_string())?;
+    let r = load_rule(file, flags).map_err(|_| "the rule does not compile".to_string())?;
     let sentence = tock::prove::sentence(&r, day, flags.at_least)?;
     let rows = fs::read(data).map_err(|e| format!("can't read {}: {e}", data.display()))?;
     let today = flags.today.clone().unwrap_or_else(today);
@@ -1531,7 +1406,7 @@ fn cmd_verify(file: &Path, flags: &Flags) -> i32 {
         Ok(s) => s,
         Err(e) => {
             eprintln!("error: can't read {}: {e}", file.display());
-            return NGMI;
+            return FAILED;
         }
     };
     let pin = flags.key.as_deref().unwrap_or(tock::seal::COMPANY_KEY_SHA256);
@@ -1543,26 +1418,28 @@ fn cmd_verify(file: &Path, flags: &Flags) -> i32 {
             println!("sha256 {sha256}");
             println!("ML-DSA-65 signature holds, key {key}");
             println!("now check the replay itself: lean {}", file.display());
-            WAGMI
+            OK
         }
         Ok(tock::seal::Checked { sha256, signer: None }) => {
             println!("sha256 {sha256}");
             eprintln!("unsigned: the hash holds, but no key signed this replay");
-            NGMI
+            FAILED
         }
         Err(error) => {
             eprintln!("error: {error}");
-            NGMI
+            FAILED
         }
     }
 }
 
+/// `tock allowance <file>`: every `allowance` in a file, as the policy JSON each wallet takes.
+/// JSON goes to stdout, so it can be piped into a wallet's API; notes and errors go to stderr.
 fn cmd_allowance(file: &Path, flags: &Flags) -> i32 {
-    let src = match fs::read_to_string(file) {
+    let src = match read_program(file, flags) {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("error: can't read {}: {e}", file.display());
-            return NGMI;
+            eprintln!("error: {e}");
+            return FAILED;
         }
     };
     let shown = file.display().to_string();
@@ -1573,8 +1450,7 @@ fn cmd_allowance(file: &Path, flags: &Flags) -> i32 {
             for d in &diags {
                 eprint!("{}", d.render(&shown, &src, color));
             }
-            eprintln!("ngmi");
-            return NGMI;
+            return FAILED;
         }
     };
     let formats: Vec<&str> = match flags.to.as_deref() {
@@ -1616,28 +1492,56 @@ fn cmd_allowance(file: &Path, flags: &Flags) -> i32 {
             eprintln!("note ({f}): {n}");
         }
     }
-    WAGMI
+    OK
 }
 
-/// `tock plain` and `tock slang`: print the file rewritten in the other dialect.
-fn cmd_dialect(file: Option<&String>, what: &str, rewrite: fn(&str) -> Result<String, String>) -> i32 {
-    let Some(file) = file else {
-        eprintln!("error: {what} what? `tock {what} lib.shi`");
-        return NGMI;
-    };
-    match std::fs::read_to_string(file)
-        .map_err(|e| e.to_string())
-        .and_then(|src| rewrite(&src))
-    {
-        Ok(out) => {
-            print!("{out}");
-            0
+/// `tock plain <path>`: a program from before December 2026 in today's words. Printed, or written back
+/// with `--write`; a folder is always written back. Fails when a word is left for a person to rewrite.
+fn cmd_plain(out: &Out, path: &Path, flags: &Flags) -> i32 {
+    let mut files = vec![];
+    if path.is_dir() {
+        if !flags.write {
+            eprintln!(
+                "error: {} is a folder: add --write to rewrite every .shi in it",
+                path.display()
+            );
+            return FAILED;
         }
-        Err(e) => {
-            eprintln!("error: {e}");
-            NGMI
+        find_shi(path, &mut files);
+    } else {
+        files.push(path.to_path_buf());
+    }
+    let mut code = OK;
+    for f in files {
+        let shown = f.display().to_string();
+        let read = fs::read_to_string(&f).map_err(|e| e.to_string());
+        let (src, now) = match read.and_then(|src| tock::old::rewrite(&src).map(|now| (src, now))) {
+            Ok(x) => x,
+            Err(e) => {
+                eprintln!("error: {shown}: {e}");
+                code = FAILED;
+                continue;
+            }
+        };
+        if !flags.write {
+            print!("{}", now.source);
+        } else if now.source != src {
+            if let Err(e) = fs::write(&f, &now.source) {
+                eprintln!("error: can't write {shown}: {e}");
+                code = FAILED;
+                continue;
+            }
+            out.say(&format!("rewrote {shown}"));
+        }
+        for (old, new) in &now.renamed {
+            eprintln!("note: {shown}: the account `{old}` is now `{new}`. A client that names it has to change too");
+        }
+        for d in &now.left {
+            eprint!("{}", d.render(&shown, &src, stderr_color(out)));
+            code = FAILED;
         }
     }
+    code
 }
 
 fn lean_bin() -> String {
@@ -1653,7 +1557,7 @@ fn cmd_intent(path: &str, flags: &Flags) -> i32 {
         Ok(o) => o,
         Err(e) => {
             eprintln!("error: {e}");
-            return NGMI;
+            return FAILED;
         }
     };
     for v in &out.verdicts {
@@ -1670,7 +1574,7 @@ fn cmd_intent(path: &str, flags: &Flags) -> i32 {
                 lean.display(),
                 receipt.display()
             );
-            return NGMI;
+            return FAILED;
         }
     } else if flags.write {
         if let Err(e) = std::fs::create_dir_all(&dir)
@@ -1678,16 +1582,16 @@ fn cmd_intent(path: &str, flags: &Flags) -> i32 {
             .and_then(|_| std::fs::write(&receipt, &out.receipt))
         {
             eprintln!("error: {e}");
-            return NGMI;
+            return FAILED;
         }
         eprintln!("wrote {} and {}", lean.display(), receipt.display());
     } else {
         print!("{}", out.receipt);
     }
     if out.meets() {
-        WAGMI
+        OK
     } else {
-        NGMI
+        FAILED
     }
 }
 
@@ -1698,7 +1602,7 @@ fn cmd_evolve(dir: &str, flags: &Flags) -> i32 {
         Ok(l) => l,
         Err(e) => {
             eprintln!("error: {e}");
-            return NGMI;
+            return FAILED;
         }
     };
     for e in &ledger.entries {
@@ -1711,23 +1615,23 @@ fn cmd_evolve(dir: &str, flags: &Flags) -> i32 {
             Ok(notes) => notes.iter().for_each(|n| eprintln!("note: {n}")),
             Err(e) => {
                 eprintln!("error: {e}: run `tock evolve {dir} --write`");
-                return NGMI;
+                return FAILED;
             }
         }
-        WAGMI
+        OK
     } else if flags.write {
         match std::fs::write(&file, ledger.json()) {
             Ok(()) => {
                 eprintln!("wrote {}", file.display());
-                WAGMI
+                OK
             }
             Err(e) => {
                 eprintln!("error: {e}");
-                NGMI
+                FAILED
             }
         }
     } else {
         print!("{}", ledger.json());
-        WAGMI
+        OK
     }
 }

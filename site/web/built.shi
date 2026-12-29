@@ -1,4 +1,4 @@
-deadass BUILT: Page = Page::new(
+pub const BUILT: Page = Page::new(
     "/built", 50, "how it's built",
     "See how tock defines the pages of this Next.js site and how its Rust compiler runs in the browser.",
     &[

@@ -1,0 +1,119 @@
+[
+  {
+    "id": "logo",
+    "title": "The logo",
+    "source": "# Tock's mark. This program is the logo. Change a number and run it.\n# A disk is cut once, in two. The upper piece is a T. The lower one is the socket it came from.\nlet DISK = 89\nlet SOCKET = 55\nlet PEG = 34\nlet DEEP = 13\nlet CUT = SOCKET - PEG\n# rules: every length in the mark is a Fibonacci number, so whole numbers draw it exactly. The language has no decimals.\n# rules: the cut is 21 wide everywhere, 55 - 34. The floor under the socket is 21 too, 89 - 55 - 13.\n# rules: the other cuts are the language's kinds of value. Each bends the same cut another way, so a piece fits only its own socket.\n# rules: only the points where a cut meets the rim are rounded.\n# state: ten units to one, y down, the middle of the disk at MID, MID.\nlet MID = 10 * DISK\nfn root(n) {\n  let r = n\n  while r * r > n { r = (r + n / r) / 2 }\n  return r\n}\nfn rim(y) { return root(100 * (DISK * DISK - y * y)) }\nfn point(x, y) { return str(MID + x) + \" \" + str(MID + y) }\nfn at(x, y) { return point(10 * x, 10 * y) }\nfn edge(side, y) { return point(side * rim(y), 10 * y) }\nfn arc(r, turn, x, y) { return \"A\" + str(10 * r) + \" \" + str(10 * r) + \" 0 0 \" + str(turn) + \" \" + at(x, y) }\nfn sweep(side, y) { return \"A\" + str(MID) + \" \" + str(MID) + \" 0 0 1 \" + edge(side, y) }\nfn line(x, y) { return \"L\" + at(x, y) }\n# number is a wedge with sides of 3, 4 and 5, the triangle whose edges can sit exactly 21 apart: 35 straight down.\n# The upper piece: over the rim from left to right, then back along the cut.\nfn upper(left, right, cut) {\n  return \"M\" + edge(-1, left) + arc(DISK, 1, 0, -DISK) + sweep(1, right) + join(cut, \"\") + \"Z\"\n}\n# The lower piece: under the rim from right to left, then back along the cut.\nfn lower(left, right, cut) {\n  return \"M\" + edge(1, right) + arc(DISK, 1, 0, DISK) + sweep(-1, left) + join(cut, \"\") + \"Z\"\n}\nfn pair(left, right, over, under) {\n  return {piece: upper(left, right, over), socket: lower(left + CUT, right + CUT, under)}\n}\n# A round peg `r` wide each way at x, down to `deep`, and the socket around it.\nfn peg(x, r, top, deep) { return [line(x + r, top), line(x + r, deep), arc(r, 1, x - r, deep), line(x - r, top)] }\nfn hole(x, r, top, deep) { return [line(x - r, top), line(x - r, deep), arc(r, 0, x + r, deep), line(x + r, top)] }\nfn cuts() {\n  let low = CUT - 34\n  return {\n    mark: pair(-PEG, -PEG, peg(0, PEG, -PEG, DEEP), hole(0, SOCKET, CUT - PEG, DEEP)),\n    null: pair(-34, -34, [], []),\n    bool: pair(-34, -34, peg(-34, 21, -34, 0), hole(-34, 42, low, 0)),\n    number: pair(-34, -34, [line(54, -34), line(0, 38), line(-54, -34)], [\"L\" + point(-645, 10 * low), line(0, 73), \"L\" + point(645, 10 * low)]),\n    text: pair(-11, -11, [line(58, -11), line(58, -21), arc(34, 0, -10, -21), line(-10, 21), arc(13, 1, -36, 21), line(-36, -11)], [line(-57, 10), line(-57, 21), arc(34, 0, 11, 21), line(11, -21), arc(13, 1, 37, -21), line(37, 10)]),\n    list: pair(13, -55, [line(34, -55), line(34, -21), line(-21, -21), line(-21, 13)], [line(0, 34), line(0, 0), line(55, 0), line(55, -34)]),\n    map: pair(-34, -34, peg(34, 21, -34, 3) + peg(-50, 8, -34, -5), hole(-50, 29, low, -5) + hole(34, 42, low, 3))\n  }\n}\nfn main(input) { return {side: 2 * MID, cuts: cuts()} }\n",
+    "input": {},
+    "answer": {
+      "side": 1780,
+      "cuts": {
+        "mark": {
+          "piece": "M68 550A890 890 0 0 1 890 0A890 890 0 0 1 1712 550L1230 550L1230 1020A340 340 0 0 1 550 1020L550 550Z",
+          "socket": "M1770 760A890 890 0 0 1 890 1780A890 890 0 0 1 10 760L340 760L340 1020A550 550 0 0 0 1440 1020L1440 760Z"
+        },
+        "null": {
+          "piece": "M68 550A890 890 0 0 1 890 0A890 890 0 0 1 1712 550Z",
+          "socket": "M1770 760A890 890 0 0 1 890 1780A890 890 0 0 1 10 760Z"
+        },
+        "bool": {
+          "piece": "M68 550A890 890 0 0 1 890 0A890 890 0 0 1 1712 550L760 550L760 890A210 210 0 0 1 340 890L340 550Z",
+          "socket": "M1770 760A890 890 0 0 1 890 1780A890 890 0 0 1 10 760L130 760L130 890A420 420 0 0 0 970 890L970 760Z"
+        },
+        "number": {
+          "piece": "M68 550A890 890 0 0 1 890 0A890 890 0 0 1 1712 550L1430 550L890 1270L350 550Z",
+          "socket": "M1770 760A890 890 0 0 1 890 1780A890 890 0 0 1 10 760L245 760L890 1620L1535 760Z"
+        },
+        "text": {
+          "piece": "M7 780A890 890 0 0 1 890 0A890 890 0 0 1 1773 780L1470 780L1470 680A340 340 0 0 0 790 680L790 1100A130 130 0 0 1 530 1100L530 780Z",
+          "socket": "M1774 990A890 890 0 0 1 890 1780A890 890 0 0 1 6 990L320 990L320 1100A340 340 0 0 0 1000 1100L1000 680A130 130 0 0 1 1260 680L1260 990Z"
+        },
+        "list": {
+          "piece": "M10 1020A890 890 0 0 1 890 0A890 890 0 0 1 1589 340L1230 340L1230 680L680 680L680 1020Z",
+          "socket": "M1712 550A890 890 0 0 1 890 1780A890 890 0 0 1 68 1230L890 1230L890 890L1440 890L1440 550Z"
+        },
+        "map": {
+          "piece": "M68 550A890 890 0 0 1 890 0A890 890 0 0 1 1712 550L1440 550L1440 920A210 210 0 0 1 1020 920L1020 550L470 550L470 840A80 80 0 0 1 310 840L310 550Z",
+          "socket": "M1770 760A890 890 0 0 1 890 1780A890 890 0 0 1 10 760L100 760L100 840A290 290 0 0 0 680 840L680 760L810 760L810 920A420 420 0 0 0 1650 920L1650 760Z"
+        }
+      }
+    }
+  },
+  {
+    "id": "coins",
+    "title": "Coins",
+    "source": "# Pay an amount with as few coins as possible. Null when the coins cannot make it.\nfn search(coins, i, left, n, used, best) {\n  if best[0] >= 0 and n >= best[0] { return }\n  if left == 0 {\n    best[0] = n\n    best[1] = copy(used)\n    return\n  }\n  if i == len(coins) { return }\n  let value, have = coins[i]\n  for k in range(min(have, left / value), -1, -1) {\n    used[i] = k\n    search(coins, i + 1, left - k * value, n + k, used, best)\n  }\n}\n\nfn main(input) {\n  let coins = []\n  for value, have in input[\"coins\"] {\n    push(coins, [int(value), have])\n  }\n  coins = sort(coins, c => -c[0])\n  let best = [-1, []]\n  search(coins, 0, input[\"pay\"], 0, map(coins, c => 0), best)\n  if best[0] < 0 { return null }\n  let out = []\n  for coin at i in coins {\n    let count = best[1][i]\n    if count > 0 { push(out, [coin[0], count]) }\n  }\n  return out\n}\n",
+    "input": {
+      "pay": 63,
+      "coins": {
+        "1": 9,
+        "5": 0,
+        "10": 3,
+        "25": 2
+      }
+    },
+    "answer": [
+      [
+        25,
+        2
+      ],
+      [
+        10,
+        1
+      ],
+      [
+        1,
+        3
+      ]
+    ]
+  },
+  {
+    "id": "chat",
+    "title": "Chat",
+    "source": "# Group a chat into blocks: one person, no gap over 5 minutes, replies on their own.\nfn main(messages) {\n  let blocks = []\n  for at, who, full in messages {\n    let text = full\n    let reply = null\n    if starts(full, \"@\") {\n      let space = find(full, \" \")\n      if space > 1 {\n        reply = full[1:space]\n        text = full[space + 1:]\n      }\n    }\n    let last = len(blocks) > 0 ? blocks[-1] : null\n    if reply == null and last != null and last[\"who\"] == who and at - last[\"to\"] <= 5 {\n      last[\"to\"] = at\n      last[\"text\"] += \" / \" + text\n    } else {\n      push(blocks, {\"who\": who, \"from\": at, \"to\": at, \"text\": text, \"reply\": reply})\n    }\n  }\n  return blocks\n}\n",
+    "input": [
+      [
+        0,
+        "ada",
+        "gm"
+      ],
+      [
+        2,
+        "ada",
+        "it compiled"
+      ],
+      [
+        3,
+        "bo",
+        "@ada show me"
+      ],
+      [
+        20,
+        "bo",
+        "still here"
+      ]
+    ],
+    "answer": [
+      {
+        "who": "ada",
+        "from": 0,
+        "to": 2,
+        "text": "gm / it compiled",
+        "reply": null
+      },
+      {
+        "who": "bo",
+        "from": 3,
+        "to": 3,
+        "text": "show me",
+        "reply": "ada"
+      },
+      {
+        "who": "bo",
+        "from": 20,
+        "to": 20,
+        "text": "still here",
+        "reply": null
+      }
+    ]
+  }
+]

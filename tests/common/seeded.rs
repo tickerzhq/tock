@@ -17,7 +17,7 @@ pub fn synth(op: &str, constant: &str, window: Option<u32>) -> String {
         None => (String::new(), String::new()),
     };
     format!(
-        r#"no_cap SYNTH {{
+        r#"rule SYNTH {{
     version 1 from "2026-12-24";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "Rows with a score {words} {constant}{span}.";

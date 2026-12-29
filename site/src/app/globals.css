@@ -51,7 +51,7 @@ body {
   font: var(--weight-regular) var(--step-body) / var(--leading-body) var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  /* A word longer than its line (golden_parachute in a lesson title, large system text on a small
+  /* A word longer than its line (a long name in a lesson title, large system text on a small
      phone) breaks where it must instead of pushing the page sideways. Normal words never break. */
   overflow-wrap: break-word;
 }
@@ -194,7 +194,7 @@ pre {
   border: 0;
 }
 
-/* --- layout primitives (Every Layout's stack and grid) ------------------------------ */
+/* --- layout primitives (Every Layout's stack) --------------------------------------- */
 
 /* Children in a column, one gap apart. */
 .stack {
@@ -202,13 +202,6 @@ pre {
   flex-direction: column;
   gap: var(--stack-gap, var(--space-s));
 }
-/* As many columns as fit, each at least --grid-min wide: no breakpoints. (Not .grid: that is Tailwind's.) */
-.auto-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(var(--grid-min, 16rem), 100%), 1fr));
-  gap: var(--grid-gap, var(--space-m));
-}
-
 }
 
 /* --- motion ------------------------------------------------------------------------------------ */

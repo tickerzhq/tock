@@ -1,19 +1,10 @@
-import { CARD, card } from "@/lib/card";
-export const alt = "The tock live experiment. Two networks, eight lights, four questions.";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
+
+const page = "/live";
+const line = "Watch two AIs talk.";
+
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
-export default function Image() {
-  return card({
-    path: "/live",
-    title: "Watch two AIs communicate.",
-    lede: "What would they say if they could choose their own signals?",
-    terminal: {
-      caption: "tock / Live experiments",
-      lines: [
-        { text: "01    Train two pairs of networks" },
-        { text: "02    Swap their partners" },
-        { text: "03    Learn which questions to ask", tone: "slang" },
-      ],
-    },
-  });
-}
+export const contentType = CARD_TYPE;
+
+export default () => card({ page, line });

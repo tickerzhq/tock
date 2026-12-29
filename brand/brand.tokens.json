@@ -1,21 +1,9 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
-  "$description": "tock's mark for the brand kit. The colors are the site tokens' (site/tokens, resolved by site/scripts/tokens.mjs); scripts/brand-kit.test.mjs fails if they drift.",
+  "$description": "tock's mark for the brand kit. scripts/icons.mjs writes the colors from the site tokens (site/tokens) and mark.svg from what brand/mark.tock answers; scripts/icons.test.mjs fails if they drift.",
   "color": {
     "$type": "color",
-    "accent-fill": {
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.2549,
-          0.8275,
-          0.8078
-        ],
-        "hex": "#41d3ce"
-      },
-      "$description": "The tile: the brand teal, accent-fill in both themes."
-    },
-    "text-on-accent": {
+    "surface-page": {
       "$value": {
         "colorSpace": "srgb",
         "components": [
@@ -25,7 +13,31 @@
         ],
         "hex": "#060e0f"
       },
-      "$description": "fn on the tile: text-on-accent."
+      "$description": "The tile: the site's page."
+    },
+    "mark-piece": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9176,
+          0.8627,
+          0.7725
+        ],
+        "hex": "#eadcc5"
+      },
+      "$description": "The upper piece, the T, in bone."
+    },
+    "mark-socket": {
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8784,
+          0.5922,
+          0.4275
+        ],
+        "hex": "#e0976d"
+      },
+      "$description": "The lower piece, in clay."
     }
   },
   "$extensions": {
@@ -34,7 +46,7 @@
       "slug": "tock",
       "mark": "../brand/mark.svg",
       "icon": {
-        "markSize": 0.56,
+        "markSize": 0.72,
         "offset": [
           0,
           0
@@ -43,14 +55,15 @@
       },
       "colorways": {
         "default": {
-          "ground": "{color.accent-fill}",
+          "ground": "{color.surface-page}",
           "roles": {
-            "fn": "{color.text-on-accent}"
+            "piece": "{color.mark-piece}",
+            "socket": "{color.mark-socket}"
           }
         }
       },
       "small": {
-        "markSize": 0.66,
+        "markSize": 0.88,
         "below": 64
       },
       "targets": {
@@ -61,9 +74,9 @@
         "public/icons/icon-maskable-512.png": "web/icon-mask.png"
       },
       "notes": [
-        "The mark is fn in Geist Mono Bold, its own outlines, dark on the brand teal. Don't redraw it, recolor it or set fn in another face.",
-        "At tab size (favicon.ico, icon.svg) fn spans 66% of a tile with corners a sixth of its side, so it reads at 16 px; app icons and avatars give it more room (56%) and stay square.",
-        "The live tab icon, src/app/icon.svg, is still drawn by scripts/icons.mjs: it adds a hairline in the light theme's dark teal on a light tab bar, which is a detail of the tab, not of the mark."
+        "The mark is a disk cut once into two pieces that fit: a T and its socket. brand/mark.tock draws it, in whole numbers. Don't redraw it: change the program or the tokens and run npm run icons.",
+        "On a tile the mark spans 72% of it, and 88% below 64 px so it reads at 16. App icons and avatars stay square.",
+        "The live tab icon, src/app/icon.svg, is the bare disk with no tile. scripts/icons.mjs draws it in the colors of the reader's light or dark tab bar."
       ]
     }
   }

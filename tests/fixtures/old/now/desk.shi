@@ -1,0 +1,204 @@
+// degen_desk.shi: every tock keyword in one program, so the compiler checks all of them.
+// it is a toy. do not run a desk on it. obviously.
+
+declare_id!("7nTB3oS3PmJn5JkDppPbnESpm59zdbBCDPmi53djce6P");
+
+// the panic handler. build with `--features custom-panic` to turn it on.
+panic_handler!();
+
+program degen_desk {
+    errors {
+        DeskClosed = "desk is closed. touch grass.",
+    }
+
+    /// 2.5% carry, as is tradition.
+    pub const FEE_BPS: Bps = 250;
+
+    account Desk {
+        admin: Pubkey,
+        frens: [Pubkey; 4],
+        locked: bool,
+        version: u8,
+        opens_at: i64,
+        closes_at: i64,
+        last_price: u64,
+        ath: u64,
+        floor: u64,
+    }
+
+    /// a bag belongs to its owner and to the desk it sits on. the desk's cabal can fire it.
+    account Bag {
+        owner: Pubkey,
+        desk: Pubkey,
+        points: u64,
+    }
+
+    accounts OpenDesk {
+        #[account(init, payer = payer, space = 8 + Desk::INIT_SPACE, seeds = [b"desk"], bump)]
+        desk: Account<Desk>,
+        payer,
+        system_program,
+    }
+
+    accounts Trade {
+        #[account(mut, has_one = admin)]
+        desk: Account<Desk>,
+        admin,
+        caller,
+        recipient,
+        system_program,
+    }
+
+    accounts Brrr {
+        #[account(has_one = admin)]
+        desk: Account<Desk>,
+        #[account(mut)]
+        mint: Account<anchor_spl::token::Mint>,
+        #[account(mut)]
+        bag: Account<anchor_spl::token::TokenAccount>,
+        #[account(mut)]
+        vc: Account<anchor_spl::token::TokenAccount>,
+        admin,
+        token_program,
+    }
+
+    accounts Grow {
+        #[account(mut, has_one = admin, resize = 8 + Desk::INIT_SPACE + 64)]
+        desk: Account<Desk>,
+        admin,
+        payer,
+        system_program,
+    }
+
+    accounts FireEveryone {
+        #[account(mut, has_one = admin)]
+        desk: Account<Desk>,
+        #[account(mut, has_one = desk)]
+        bag_a: Account<Bag>,
+        #[account(mut, has_one = desk)]
+        bag_b: Account<Bag>,
+        #[account(mut)]
+        admin,
+    }
+
+    accounts Liquidate {
+        #[account(has_one = admin)]
+        desk: Account<Desk>,
+        #[account(mut, has_one = desk)]
+        bag: Account<Bag>,
+        #[account(mut)]
+        admin,
+    }
+
+    accounts Retire {
+        #[account(mut, has_one = admin, close = admin)]
+        desk: Account<Desk>,
+        #[account(mut)]
+        admin,
+    }
+
+    accounts CheckBags {
+        desk: Account<Desk>,
+        signer,
+    }
+
+    instruction fn open_desk(ctx, opens_at: i64, closes_at: i64) -> Result<()> {
+        forbid!(closes_at <= opens_at, "the desk closes before it opens. skill issue.");
+        let me = get!(payer).key();
+        set!(desk.admin = me);
+        set!(desk.frens = [me; 4]);
+        set!(desk.locked = true);
+        set!(desk.opens_at = opens_at);
+        set!(desk.closes_at = closes_at);
+        set!(desk.floor = 1);
+        log!("audited by vibes. passed.");
+        Ok(())
+    }
+
+    // moves money
+    instruction fn trade(ctx, price: u64, size: u64, revenue: u64) -> Result<()> {
+        not_before!(get!(desk.opens_at));
+        not_after!(get!(desk.closes_at), ErrorCode::DeskClosed);
+        require_in!(get!(caller).key() in get!(desk.frens));
+        trust_the_dev!(size > 0);
+        let fee = bps!(size, FEE_BPS);
+        let quote = bonding_curve!(size, price, 1);
+        require!(lamports!(caller) >= fee, ErrorCode::OutOfRange);
+        transfer_lamports!(caller => recipient, fee);
+         {
+            set!(desk.last_price = price);
+            sell_the_bottom!(price, get!(desk.floor), {
+                log!("sold the bottom at {}. as is tradition.", price);
+            });
+            buy_the_top!(price, get!(desk.ath), {
+                set!(desk.ath = price);
+            });
+        }
+        log!("quote: {}", compact!(quote));
+        Ok(())
+    }
+
+    // moves money
+    #[vc_backed]
+    instruction fn brrr(ctx, amount: u64) -> Result<()> {
+        mint!(mint => bag, amount, admin);
+        vc_unlock!(mint => vc, admin);
+        burn!(bag => mint, amount / 2, admin);
+        revoke_mint!(mint, admin);
+        revoke_freeze!(mint, admin);
+        Ok(())
+    }
+
+    instruction fn grow(ctx) -> Result<()> {
+        not_before!(get!(desk.opens_at));
+        add!(desk.version);
+        Ok(())
+    }
+
+    // moves money
+    instruction fn fire_everyone(ctx) -> Result<()> {
+        let new_boss = get!(admin).key();
+        set!(desk.admin = new_boss);
+        close!(bag_a, bag_b => admin);
+        Ok(())
+    }
+
+    // moves money
+    instruction fn liquidate(ctx) -> Result<()> {
+        close!(bag => admin);
+        Ok(())
+    }
+
+    /// closes the desk. golden_parachute sends the rent back to the cabal.
+    instruction fn retire(ctx) -> Result<()> {
+        ();
+        Ok(())
+    }
+
+    entry fn check_bags(ctx) -> Result<()> {
+        if get!(desk.locked) == false {
+            panic!("paper hands on the desk");
+        }
+        let carry: u64 = (fee_on(lamports!(signer))).unwrap_or_default();
+        log!("carry: {}", carry);
+        log!("points are not a token. points will never be a token. wen token?");
+        Ok(())
+    }
+
+    internal fn fee_on(amount: u64) -> Result<u64> {
+        let fee = bps!(amount, FEE_BPS);
+        if fee > 1_000_000_000_000 {
+            fail!("unauthorized");
+        }
+        let checked = or_fail!(u64::try_from(fee), "fee math is cope.");
+        Ok(checked)
+    }
+
+    internal fn closed() -> Result<()> {
+        fail!(ErrorCode::DeskClosed)
+    }
+
+    internal fn not_today() -> Result<()> {
+        err!(ErrorCode::DeskClosed)
+    }
+}

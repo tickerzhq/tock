@@ -1,0 +1,20 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program hello {
+    account Counter {
+        admin: Pubkey,
+        count: u64,
+    }
+
+    accounts Create {
+        #[account(payer = payer, space = 8 + Counter::INIT_SPACE, seeds = [b"counter"], bump)]
+        counter: Account<Counter>,
+        payer,
+        system_program,
+    }
+
+    instruction fn create(ctx) -> Result<()> {
+        log!("created");
+        Ok(())
+    }
+}

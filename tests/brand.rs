@@ -1,5 +1,5 @@
 //! The social preview and the README header show real compiler output (brand/make.mjs draws them from
-//! `tock check` on tests/fixtures/rug.shi). If the compiler's words change, this fails until the pictures
+//! `tock check` on tests/fixtures/open_vault.shi). If the compiler's words change, this fails until the pictures
 //! are drawn again, so they never show a message tock no longer prints.
 mod common;
 
@@ -12,7 +12,7 @@ fn brand_pictures_show_what_the_compiler_says_today() {
         return;
     };
     let dir = common::scratch("brand");
-    std::fs::write(dir.join("rug.shi"), common::fixture("rug.shi")).unwrap();
+    std::fs::write(dir.join("vault.shi"), common::fixture("open_vault.shi")).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_tock"))
         .arg("check")
         .arg(&dir)

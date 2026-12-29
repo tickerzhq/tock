@@ -1,4 +1,4 @@
-no_cap STRPA {
+rule STRPA {
     version 1 from "2026-12-09";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "Rows of Short-Term Rental Permit Applications (data.nola.gov, dataset en36-xvxg) dated on the day in application_date, one per row of the file, as the publisher dates them. Rows dated before 2026-01-01 are not read.";

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import * as recorded from "../../bench/evolve/tree.mjs";
 import content from "../src/generated/content.json" with { type: "json" };
 
 test("English, code and JSON edits survive switching views in both directions", async ({ page, context }) => {
@@ -19,14 +20,14 @@ test("English, code and JSON edits survive switching views in both directions", 
   await expect(preview).toHaveText(content.views.code.trimEnd());
   await views.getByRole("button", { name: "Switch to withdrawal" }).click();
   await expect(input).toHaveValue(/Then subtract amount from position.usdc.\n  amount goes out of the vault./);
-  await expect(preview).toContainText("mark_to_market!(position.usdc = per_my_last_email!(position.usdc) - amount);");
-  await expect(preview).toContainText("send_it!(vault_tokens => to, amount, vault);");
+  await expect(preview).toContainText("set!(position.usdc = get!(position.usdc) - amount);");
+  await expect(preview).toContainText("transfer!(vault_tokens => to, amount, vault);");
   await expect(hash).not.toHaveAttribute("data-tree-id", initialHash);
   await input.fill((await input.inputValue()).replaceAll("amount", "fee"));
-  await expect(preview).toContainText("per_my_last_email!(position.usdc) - fee);");
+  await expect(preview).toContainText("get!(position.usdc) - fee);");
   await tab("English").press("ArrowRight");
   await expect(tab("Code")).toHaveAttribute("aria-selected", "true");
-  await expect(input).toHaveValue(/lock_in fn withdraw\(ctx, fee: USDC\) -> W \{/);
+  await expect(input).toHaveValue(/instruction fn withdraw\(ctx, fee: USDC\) -> Result<\(\)> \{/);
   await input.fill((await input.inputValue()).replaceAll("usdc", "cash"));
   await expect(preview).toContainText("Then subtract fee from position.cash.");
   await tab("JSON").click();
@@ -38,7 +39,7 @@ test("English, code and JSON edits survive switching views in both directions", 
   await tab("JSON").press("Home");
   await expect(input).toHaveValue(/It writes position, a Position anyone may write./);
   await views.getByRole("button", { name: "Switch to deposit" }).click();
-  await expect(preview).toContainText("send_it!(from => vault_tokens, fee, owner);");
+  await expect(preview).toContainText("transfer!(from => vault_tokens, fee, owner);");
   await views.getByRole("button", { name: "copy English program" }).click();
   await expect(views.getByText("copied")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toEqual(await input.inputValue());
@@ -57,7 +58,7 @@ test("recorded syntax mutations preserve an edited tree and remain editable", as
   await expect(hash).toBeVisible();
   const initial = (await hash.getAttribute("data-tree-id"))!;
   await change.click();
-  await expect(preview).toContainText("frame Position { owner: Pubkey, usdc: USDC }");
+  await expect(preview).toContainText("account Position { owner: Pubkey, usdc: USDC }");
   await expect(views.getByRole("status")).toContainText("code/pilot19");
   await expect(hash).toHaveAttribute("data-tree-id", initial);
   await views.getByRole("tab", { name: "Code", exact: true }).click();
@@ -65,14 +66,17 @@ test("recorded syntax mutations preserve an edited tree and remain editable", as
   await expect(preview).toContainText("Then add fee to position.usdc.");
   await expect(hash).not.toHaveAttribute("data-tree-id", initial);
   const edited = (await hash.getAttribute("data-tree-id"))!;
-  for (const code of ["term_sheet Position {", "-> ebitda {", "aura_farm!(position.usdc, fee);", "number_go_up!(position.usdc, fee);"]) {
+  // Every syntax still offered writes the program differently, and all of them hold the same tree.
+  const seen = new Set([await input.inputValue()]);
+  for (let i = 0; i < content.syntaxTrials.length; i++) {
     await change.click();
-    expect(await input.inputValue()).toContain(code);
+    seen.add(await input.inputValue());
     await expect(hash).toHaveAttribute("data-tree-id", edited);
   }
+  expect(seen.size).toBe(content.syntaxTrials.length + 1);
   await views.getByRole("tab", { name: "JSON" }).click();
   await change.click();
-  await expect(preview).toContainText("frame Position { owner: Pubkey, usdc: USDC }");
+  await expect(preview).toContainText("account Position { owner: Pubkey, usdc: USDC }");
   await views.getByRole("link", { name: "How the experiment works" }).click();
   await expect(page.locator("#evolution")).toBeInViewport();
 });
@@ -91,7 +95,7 @@ test("bad edits keep the draft and last valid program at phone width", async ({ 
   await expect(input).toHaveValue("please just add this");
   await expect(json).toBeDisabled();
   await expect(views.getByRole("button", { name: "Change syntax" })).toBeDisabled();
-  await expect(views.getByRole("region", { name: "Translated program" })).toContainText("mark_to_market");
+  await expect(views.getByRole("region", { name: "Translated program" })).toContainText("set!(");
   await views.getByRole("button", { name: "Undo edit" }).click();
   await expect(input).toHaveValue(/Function withdraw/);
   await json.click();
@@ -144,4 +148,15 @@ test("a link opens the edited program in the same syntax and view", async ({ pag
   await expect(tree).toHaveAttribute("data-tree-id", original!);
   await input.fill("broken");
   await expect(share).toBeDisabled();
+});
+
+test("a program link from before the words changed opens the same program in today's words", async ({ page }) => {
+  // The benchmark's own module still writes the words such a link holds, and a syntax that is gone.
+  const program = recorded.renderCode(recorded.DEMO, recorded.BASE.code);
+  expect(program).not.toBe(content.views.code);
+  await page.goto(`/#${new URLSearchParams({ program, syntax: "code/g10", view: "code" })}`);
+  const views = page.getByRole("region", { name: "Program views" });
+  await expect(views.getByRole("tab", { name: "Code", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(views.getByRole("textbox")).toHaveValue(content.views.code.trimEnd());
+  await expect(views.getByRole("status")).not.toContainText("Couldn’t open");
 });

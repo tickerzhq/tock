@@ -1,6 +1,6 @@
 // cpi.shi. The US Bureau of Labor Statistics, CUSR0000SA0.
 // Compile with tock rule rules/cpi.shi --emit json
-no_cap CPI {
+rule CPI {
     version 1 from "2026-10-07";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "The month over month percent change in the US Consumer Price Index for all urban consumers, seasonally adjusted, one decimal, computed from the published index.";

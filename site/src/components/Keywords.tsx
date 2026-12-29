@@ -22,7 +22,7 @@ export default function Keywords({ rows }: { rows: { shi: string; rust: string; 
         id={id}
         className={s.input}
         type="search"
-        placeholder="rug, bull, mint"
+        placeholder="transfer, price, mint"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         autoComplete="off"
@@ -52,7 +52,7 @@ export default function Keywords({ rows }: { rows: { shi: string; rust: string; 
             ))}
           </tbody>
         </table>
-        {shown.length === 0 && <p className={s.none}>nothing matches. skill issue.</p>}
+        {shown.length === 0 && <p className={s.none}>Nothing matches.</p>}
       {all || query ? null : <button type="button" className={s.more} onClick={() => setAll(true)}>All {rows.length}</button>}
     </div>
   );

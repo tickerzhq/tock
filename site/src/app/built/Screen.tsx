@@ -1,3 +1,4 @@
+import Sign, { type Cut } from "@/components/Sign";
 import Glyph from "@/components/ui/Glyph";
 import { Drawer, Drawers, PageEnd, Plate } from "@/components/Plate";
 import content from "@/generated/content.json";
@@ -78,8 +79,8 @@ const STACK: { title: string; rows: Row[] }[] = [
 ];
 
 const COLORS = [
-  { token: "accent-fill", name: "teal", job: "primary actions and successful builds." },
-  { token: "state-error", name: "red", job: "ngmi. errors and banned moves." },
+  { token: "accent-fill", name: "bone", job: "primary actions and successful builds." },
+  { token: "state-error", name: "red", job: "errors." },
   { token: "state-warning", name: "amber", job: "a warning." },
   { token: "syntax-keyword", name: "text", job: "keywords in the editor." },
 ] as const;
@@ -99,7 +100,7 @@ const CHECKS = [
 const OPEN = [
   { href: "/llms.txt", name: "llms.txt", text: "the language and examples for agents." },
   { href: "/tokens/tock.resolver.json", name: "/tokens/", text: "the design tokens, in their W3C format." },
-  { href: "/manifest.webmanifest", name: "manifest", text: "add it to a home screen. the icon is the fn tile." },
+  { href: "/manifest.webmanifest", name: "manifest", text: "add it to a home screen. the icon is the mark." },
   { href: "https://github.com/tickerzhq/tock", name: "github", text: "the compiler, the site, all of it. MIT." },
 ];
 
@@ -119,7 +120,7 @@ export function Source() {
   return (
     <Drawer id="source-h" title="This page, in tock">
       <p className={s.sub}>
-        In <a href="https://github.com/tickerzhq/tock/tree/main/site/web">site/web</a>, <code>deadass</code> declares
+        In <a href="https://github.com/tickerzhq/tock/tree/main/site/web">site/web</a>, <code>pub const</code> declares
         a constant. This one sets the URL, sitemap priority, title, description and section order for the page you’re reading.
       </p>
       <figure className="m-0 mb-6 overflow-hidden rounded-card border border-line-strong bg-raised">
@@ -190,6 +191,16 @@ export function Stack() {
   );
 }
 
+/** The language's kinds of value and the cut each one has in brand/mark.tock. */
+const CUTS: [Cut, string][] = [
+  ["null", "nothing to hold on to."],
+  ["bool", "one peg, on one side or the other."],
+  ["number", "a wedge, sides 3, 4 and 5."],
+  ["text", "one line, down and up."],
+  ["list", "steps, one after another."],
+  ["map", "two pegs: a small key, a large value."],
+];
+
 export function Design() {
   return (
     <Drawer id="system-h" title="The design system">
@@ -225,15 +236,24 @@ export function Design() {
             </figcaption>
           </figure>
           <figure className={s.spec}>
-            <span className={s.tile} aria-hidden="true">
-              fn
-            </span>
+            <Sign className={s.tile} />
             <figcaption>
-              <b>the mark</b> the header&apos;s fn, drawn from Geist Mono&apos;s own outlines into every icon a browser or
-              phone asks for.
+              <b>the mark</b> a disk cut into a T and the socket it fits. a tock program draws it.
             </figcaption>
           </figure>
         </div>
+        <ul className={s.cuts} aria-label="the cut of each kind of value">
+          {CUTS.map(([cut, why]) => (
+            <li key={cut}>
+              <figure className={s.spec}>
+                <Sign cut={cut} className={s.tile} />
+                <figcaption>
+                  <b>{cut}</b> {why}
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
       </div>
     </Drawer>
   );

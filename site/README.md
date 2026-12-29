@@ -26,7 +26,7 @@ this step. [home.shi](web/home.shi) sets section order, copy, actions and data b
 [navigation.shi](web/navigation.shi) defines the menu and footer. Each screen supplies its own
 React blocks. Next.js renders those blocks and handles client interactions.
 
-The [adapter](scripts/web.mjs) uses the released syntax for `deadass` constants. The real
+The [adapter](scripts/web.mjs) uses the released syntax for `pub const` constants. The real
 `tock.wasm` compiler emits Rust. [The reader](scripts/web-ast.mjs) parses the constants
 in that output. The site supplies the Page, Block and navigation constructors and checks their
 names, arguments and internal destinations before emitting TSX. These constructors belong to
@@ -41,7 +41,7 @@ fragment identifiers or network availability.
 ## How it stays honest
 
 - **The compiler is the compiler.** `wasm/` wraps `tock::transpile` for `wasm32-unknown-unknown`. `npm run wasm` rebuilds it (needs `rustup target add wasm32-unknown-unknown` and `cargo install wasm-bindgen-cli` at the version in `wasm/Cargo.lock`). The output, `public/tock.wasm` and `src/wasm/`, is committed so Vercel never needs Rust.
-- **Nothing is retyped.** `scripts/sync.mjs` runs before every build and writes `src/generated/content.json` from the repo: the examples, `BANNED`, `FIXED_ERRORS`, the escalation and fud lines, the README's keyword table, and the editor's keyword lists from the VS Code grammar. It runs every example through the wasm and fails the build if the result differs from the committed `lib.rs`, or if the grammar and the compiler disagree on the banned moves. The home's phrasebook (lines of `gm_counter` beside the Rust they become) is checked the same way: each pair must be a whole line of the program and a whole line of what the compiler writes for it.
+- **Nothing is retyped.** `scripts/sync.mjs` runs before every build and writes `src/generated/content.json` from the repo: the examples, the checks, `FIXED_ERRORS`, the table of words in `docs/words.md`, and the editor's keyword lists from the VS Code grammar. It runs every example through the wasm and fails the build if the result differs from the committed `lib.rs`, or if the table and the compiler disagree on the words. The home's phrasebook (lines of the starter program beside the Rust they become) is checked the same way: each pair must be a whole line of the program and a whole line of what the compiler writes for it.
 - **The tour is test data.** Each lesson is a folder in `tour/`: `lesson.md` (a few `key: value` lines, `---`, then the text), `start.shi` and `solution.shi`. The header names a `chapter` and `title`, then what passes: `check: ok` plus any `rust: <text>` the generated Rust must contain, `check: error` plus `error: <text>` an error must say, or `check: warning` plus `warning: <text>` a warning must say. The build runs both files through the compiler and fails if a lesson starts out already passing or its solution doesn't pass. To add a lesson, add a folder; the number in its name sets the order.
 - **CI runs it all.** The `site` job in `.github/workflows/ci.yml` runs the wasm bridge's tests, the type check, the token and contrast tests, the build, and the Playwright suite (desktop and phone, axe in both themes, 320 px, 44 px touch targets, no field under 16 px on a touch screen, and no sideways scroll at 320 to 430 px before or after you use a page).
 

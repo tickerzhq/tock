@@ -1,0 +1,48 @@
+// Runs one program on many inputs: main <inputs.json> <repeats>, writes out.json. Making the inputs is not timed. A fifth of the repeats run first, untimed.
+// GIVEN, ANSWER and KEEP are filled in by time.mjs, since Blood has no name for a plain list of a type.
+namespace main
+
+/// Kept out of line, so that no work of a program can be left out because its answer is not read.
+@inline(never)
+fn run(x: GIVEN) -> ANSWER {
+    prog.solve(x)
+}
+
+/// Tells the compiler that an answer is used.
+@inline(never)
+fn keep(o: ANSWER) {
+    KEEP
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    try {
+        let args = std.os.args()
+        let text = std.sys.Fs.read_text(args[0])?
+        let reps = std.num.parse_u64(args[1])?
+        let raw: Vec<GIVEN> = std.json.decode<Vec<GIVEN>>(text)?
+        let rows: Vec<ANSWER> = []
+        for x in raw {
+            rows.push(run(x))
+        }
+        let ns: u64 = 0
+        let warm = reps / 5
+        for k in 0..(reps + warm) {
+            let xs = raw.clone()
+            let t = std.perf.now_ns()
+            for x in xs {
+                keep(run(x))
+            }
+            if k >= warm {
+                ns += std.perf.now_ns() - t
+            }
+            let _ = xs.len().black_box()
+        }
+        std.sys.write_text("out.json", "{\"ns\":$ns,\"rows\":${std.json.encode(rows)}}")?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 2,
+        std.Overflow {} => 3,
+        std.json.Bad { .. } => 4,
+    }
+}

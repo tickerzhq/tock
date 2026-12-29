@@ -1,0 +1,29 @@
+fn main(input) {
+  let places = input["places"]
+  let inside = []
+  let earned = 0
+  let refused = 0
+  for at, what, car in input["events"] {
+    let i = -1
+    for x at j in inside {
+      if x[0] == car {
+        i = j
+        break
+      }
+    }
+    if what == "in" {
+      if i >= 0 or len(inside) >= places {
+        refused += 1
+      } else {
+        push(inside, [car, at])
+      }
+    } else if i >= 0 {
+      let stay = at - inside[i][1]
+      if stay > 15 {
+        earned += min(12, 2 * ((stay + 59) / 60))
+      }
+      remove(inside, i)
+    }
+  }
+  return {"earned": earned, "refused": refused, "inside": map(inside, x => x[0])}
+}

@@ -1072,7 +1072,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "degen_desk"
+name = "desk"
 version = "0.1.0"
 dependencies = [
  "anchor-lang",

@@ -1,0 +1,19 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program desk {
+    account Desk {
+        traders: [Pubkey; 4],
+        trades: u64,
+    }
+
+    accounts Trade {
+        #[account(mut)]
+        desk: Account<Desk>,
+        caller,
+    }
+
+    instruction fn trade(ctx) -> Result<()> {
+        add!(desk.trades);
+        Ok(())
+    }
+}

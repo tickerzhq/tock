@@ -7,14 +7,14 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { passes } from "@/lib/check.mjs";
 import { compiler } from "@/lib/compiler";
-import { type Dialect, type Memo, rewrite, storedDialect, storeDialect } from "@/lib/dialect";
+import { inPlainWords } from "@/lib/plain";
+import { MOVED, NEW_SUBJECT } from "@/lib/tour-moved.mjs";
 import { SLIDE_KEY } from "@/lib/head";
 import type { CompileResult, EditorWords } from "@/lib/types";
 import type { Lesson } from "@/lib/types-tour";
 import { tile } from "@/lib/tile";
 import { wbr } from "@/lib/wbr";
 import BootCode from "./BootCode";
-import DialectSwitch from "./DialectSwitch";
 import Prose from "./Prose";
 import { useTabs } from "./Tabs";
 import s from "./TourLesson.module.css";
@@ -50,7 +50,9 @@ const store = {
 
 export function doneSet(): Set<string> {
   try {
-    return new Set(JSON.parse(store.get(DONE_KEY) ?? "[]") as string[]);
+    const done = JSON.parse(store.get(DONE_KEY) ?? "[]") as string[];
+    // Lessons finished under their old names count for the ones that teach the same thing now.
+    return new Set(done.map((slug) => MOVED[slug] && !NEW_SUBJECT.includes(MOVED[slug]) ? MOVED[slug] : slug).filter((slug) => !(slug in MOVED)));
   } catch {
     return new Set();
   }
@@ -77,18 +79,11 @@ export default function TourLesson({
   const cm = useRef<Editor | null>(null);
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Slang or plain words in the editor, the slang a plain rewrite came from, and the start in plain words. */
-  const dialectRef = useRef<Dialect>("slang");
-  const memo = useRef<Memo>(null);
-  const plainStart = useRef<string | null>(null);
-
   const [result, setResult] = useState<CompileResult | null>(null);
   const [passed, setPassed] = useState(false);
   const [view, setView] = useState<(typeof VIEWS)[number]>("term");
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [dialect, setDialect] = useState<Dialect>("slang");
-  const [notice, setNotice] = useState("");
   const tabs = useTabs(VIEWS, view, setView);
 
   const run = useCallback(
@@ -129,33 +124,19 @@ export default function TourLesson({
   useEffect(() => {
     let cancelled = false;
     const saved = store.get(codeKey(lesson.slug));
-    const doc = saved ?? lesson.start;
     // Start the compiler while CodeMirror downloads; neither waits for the other.
-    void run(doc);
+    if (saved === null) void run(lesson.start);
     (async () => {
-      const ed = await import("./editor");
+      // A saved lesson from before December 2026 holds the old words: open it in today's.
+      const [ed, doc] = await Promise.all([import("./editor"), saved === null ? lesson.start : inPlainWords(saved).catch(() => saved)]);
       if (cancelled || !srcEl.current || !outEl.current) return;
-      // A reader who picked plain words reads every lesson in them.
-      let shown = doc;
-      plainStart.current = null;
-      if (storedDialect() === "plain") {
-        const [r, start] = await Promise.all([rewrite(doc, "plain", null, words), rewrite(lesson.start, "plain", null, words)]);
-        if (cancelled || !srcEl.current || !outEl.current) return;
-        if (start.ok) plainStart.current = start.doc;
-        if (r.ok) {
-          shown = r.doc;
-          memo.current = r.memo;
-          dialectRef.current = "plain";
-          setDialect("plain");
-        }
-      }
       cm.current = ed;
       srcView.current = ed.sourceEditor({
         parent: srcEl.current,
-        doc: shown,
+        doc,
         words,
         onChange: (d) => {
-          store.set(codeKey(lesson.slug), d === lesson.start || d === plainStart.current ? null : d);
+          store.set(codeKey(lesson.slug), d === lesson.start ? null : d);
           if (timer.current) clearTimeout(timer.current);
           timer.current = setTimeout(() => void run(d), 110);
         },
@@ -163,7 +144,7 @@ export default function TourLesson({
       });
       outView.current = ed.outputEditor(outEl.current);
       setReady(true);
-      void run(shown); // again, now there is an editor to put the diagnostics on
+      void run(doc); // again, now there is an editor to put the diagnostics on
     })();
     return () => {
       cancelled = true;
@@ -175,41 +156,10 @@ export default function TourLesson({
     };
   }, [lesson, words, run]);
 
-  const load = async (code: string) => {
-    let doc = code;
-    memo.current = null;
-    if (dialectRef.current === "plain") {
-      const r = await rewrite(code, "plain", null, words);
-      if (r.ok) {
-        doc = r.doc;
-        memo.current = r.memo;
-      }
-    }
+  const load = (code: string) => {
     if (!srcView.current || !cm.current) return;
-    cm.current.replaceDoc(srcView.current, doc);
+    cm.current.replaceDoc(srcView.current, code);
     srcView.current.focus();
-  };
-
-  /** Rewrites the lesson's program in the other dialect. Same program, same Rust, same goal. */
-  const switchDialect = async (next: Dialect) => {
-    const cur = srcView.current?.state.doc.toString();
-    if (cur === undefined) return;
-    const [r, start] = await Promise.all([
-      rewrite(cur, next, memo.current, words),
-      next === "plain" ? rewrite(lesson.start, "plain", null, words) : null,
-    ]);
-    if (!r.ok) {
-      setNotice("plain words need a program that parses. fix the .shi first.");
-      return;
-    }
-    setNotice("");
-    plainStart.current = start?.ok ? start.doc : null;
-    memo.current = r.memo;
-    dialectRef.current = next;
-    setDialect(next);
-    storeDialect(next);
-    track("dialect", { dialect: next });
-    if (srcView.current && cm.current) cm.current.replaceDoc(srcView.current, r.doc);
   };
 
   const errors = result?.diags.filter((d) => d.severity === "error").length ?? 0;
@@ -239,7 +189,7 @@ export default function TourLesson({
             <span>loading the compiler…</span>
           ) : passed ? (
             <span>
-              <b>done. wagmi.</b> {next ? "on to the next one." : "that's the whole tour."}
+              <b>done.</b> {next ? "on to the next one." : "that's the whole tour."}
             </span>
           ) : (
             <span>{goal}</span>
@@ -247,7 +197,7 @@ export default function TourLesson({
         </div>
 
         <div className={s.actions}>
-          <button type="button" className={s.btn} onClick={() => void load(lesson.start)}>
+          <button type="button" className={s.btn} onClick={() => load(lesson.start)}>
             reset
           </button>
           <button
@@ -255,7 +205,7 @@ export default function TourLesson({
             className={s.btn}
             onClick={() => {
               track("solution_shown", { lesson: lesson.slug });
-              void load(lesson.solution);
+              load(lesson.solution);
             }}
           >
             show solution
@@ -290,7 +240,6 @@ export default function TourLesson({
           <span>lib.shi</span>
           <span className={s.headEnd}>
             <span className={s.muted}>⌘↵ to check</span>
-            <DialectSwitch value={dialect} onChange={(d) => void switchDialect(d)} disabled={!ready} />
           </span>
         </div>
         <div className={s.code}>
@@ -310,14 +259,13 @@ export default function TourLesson({
               <pre className={s.dim}>loading the compiler…</pre>
             ) : (
               <>
-                {notice && <pre className={s.warn}>{notice}</pre>}
-                <pre className={s.dim}>$ tock check</pre>
+                <pre className={s.dim}>{"$ tock check\n"}</pre>
                 {result.diags.map((d, i) => (
                   <pre key={i} className={d.severity === "error" ? s.err : s.warn}>
-                    {d.rendered.trimEnd()}
+                    {d.rendered.trimEnd() + "\n"}
                   </pre>
                 ))}
-                <pre className={result.ok ? s.good : s.bad}>{result.ok ? "wagmi" : "ngmi"}</pre>
+                <pre className={result.ok ? s.good : s.bad}>{result.ok ? "ok" : "failed"}</pre>
               </>
             )}
             </div>

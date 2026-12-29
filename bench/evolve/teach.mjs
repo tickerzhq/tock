@@ -26,7 +26,7 @@ import { BudgetExceeded, codeOf, createClient, keyStatus } from "../lib/model.mj
 import { CORPUS, PROGRAM_ID, SPEC_TREE, intent } from "./tree.mjs";
 import { codeView, renderCode } from "../native/tree.mjs";
 import { Judge, OPT_IN, RUST_FORMS, WORDS, corpus, evaluate } from "../native/neuralese.mjs";
-import { rewrite_with, transpile, transpile_with } from "../../site/src/wasm/tock_wasm.js";
+import { rewrite_with, transpile, transpile_with } from "../old/tock_wasm.js";
 
 export const TASKS = CORPUS;
 export const MAX_CHANGES = 8;

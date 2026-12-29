@@ -4,13 +4,13 @@
 // It covers 977 of 1096 train readings and 395 of 494 test readings.
 // Index numbers are positions in INDEXES; bands and directions in BANDS and DIRECTIONS.
 
-deadass BITS: u8 = 8;
-deadass INDEXES: [&str; 70] = ["AIFIRED", "AIGF", "BIGQUAKE", "BITE", "BOOM", "BROKE", "CHAPTER11", "CLEARED", "COE", "CORECPI", "COYOTE", "CPI", "DARKWEB", "DEFENSE", "DELIST", "DUMP", "EBT", "EO", "EVICTED", "FLYBY", "FORMD", "GOINGCONCERN", "GOON", "GRID", "H100", "ICE", "JOBS", "JUNKER", "KENO", "KPSTORM", "LASTCALL", "LAYOFFS", "LEAF", "LEMON", "LONELY", "MINTS", "MWH", "NAIRA", "NEWBIZ", "OD", "PARLAY", "PERM", "POTHOLE", "PPM", "PWNED", "QFEAR", "QUEUE", "REAIS", "RECALLED", "RESTATED", "ROADKILL", "ROBOCAR", "ROCKS", "SAD", "SHELTER", "SPIN", "STRAPPED", "STRAY", "STRPA", "SURRENDER", "TAG", "TAXMAN", "TENTS", "TILT", "TRENCHES", "TSA", "UNDERWATER", "UNEMP", "YESNO", "ZERODAY"];
-deadass BANDS: [&str; 5] = ["Quiet", "Normal", "Elevated", "High", "Rare"];
-deadass DIRECTIONS: [&str; 3] = ["down", "flat", "up"];
+pub const BITS: u8 = 8;
+pub const INDEXES: [&str; 70] = ["AIFIRED", "AIGF", "BIGQUAKE", "BITE", "BOOM", "BROKE", "CHAPTER11", "CLEARED", "COE", "CORECPI", "COYOTE", "CPI", "DARKWEB", "DEFENSE", "DELIST", "DUMP", "EBT", "EO", "EVICTED", "FLYBY", "FORMD", "GOINGCONCERN", "GOON", "GRID", "H100", "ICE", "JOBS", "JUNKER", "KENO", "KPSTORM", "LASTCALL", "LAYOFFS", "LEAF", "LEMON", "LONELY", "MINTS", "MWH", "NAIRA", "NEWBIZ", "OD", "PARLAY", "PERM", "POTHOLE", "PPM", "PWNED", "QFEAR", "QUEUE", "REAIS", "RECALLED", "RESTATED", "ROADKILL", "ROBOCAR", "ROCKS", "SAD", "SHELTER", "SPIN", "STRAPPED", "STRAY", "STRPA", "SURRENDER", "TAG", "TAXMAN", "TENTS", "TILT", "TRENCHES", "TSA", "UNDERWATER", "UNEMP", "YESNO", "ZERODAY"];
+pub const BANDS: [&str; 5] = ["Quiet", "Normal", "Elevated", "High", "Rare"];
+pub const DIRECTIONS: [&str; 3] = ["down", "flat", "up"];
 
 // (code, index, band, direction)
-deadass WORDS: [(u16, u8, u8, u8); 175] = [
+pub const WORDS: [(u16, u8, u8, u8); 175] = [
     (0, 66, 0, 0), // UNDERWATER Quiet down
     (1, 68, 0, 2), // YESNO Quiet up
     (3, 15, 0, 2), // DUMP Quiet up
@@ -189,9 +189,9 @@ deadass WORDS: [(u16, u8, u8, u8); 175] = [
 ];
 
 // The reading a message names, or None for a code no sender uses.
-few_understand fn decode(code: u16) -> Option<(u8, u8, u8)> {
+internal fn decode(code: u16) -> Option<(u8, u8, u8)> {
     for w in WORDS.iter() {
-        bull w.0 == code {
+        if w.0 == code {
             return Some((w.1, w.2, w.3));
         }
     }

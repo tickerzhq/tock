@@ -1,9 +1,9 @@
-import { CARD, card, diagLines, type Line } from "@/lib/card";
+import { CARD, CARD_TYPE, diagLines, programCard, type Line } from "@/lib/card";
 import { decodeShared, verdict } from "@/lib/server-compile";
 
 export const alt = "A shared tock program and what the compiler said about it.";
 export const size = CARD;
-export const contentType = "image/png";
+export const contentType = CARD_TYPE;
 
 /** The program's first real lines (comments and blank lines skipped) with their real line numbers,
  * in rustc's gutter style, so the card reads like the error card does. */
@@ -24,11 +24,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   // A program that doesn't compile shows its first error exactly as the CLI prints it; one that does
   // shows its first lines.
   const lines: Line[] = v.rendered ? diagLines(v.rendered) : firstLines(src, 6);
-  const res = await card({
-    kicker: "a shared program",
-    title: v.program ?? "a tock program",
-    terminal: { caption: v.program ? `${v.program}.shi` : "lib.shi", lines, verdict: v.ok ? "wagmi" : "ngmi", size: 22 },
-  });
+  const res = await programCard({ name: v.program ?? "a tock program", ok: v.ok, lines });
   // A link's program never changes, so its card can live at the edge for good.
   res.headers.set("Cache-Control", "public, max-age=86400, s-maxage=31536000, immutable");
   return res;

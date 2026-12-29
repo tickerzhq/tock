@@ -1,0 +1,30 @@
+fn pass(times, start, off, x, y, minutes) {
+  let at = times[x]
+  if at == null or (x != start and x in off) { return false }
+  let known = times[y]
+  if known != null and known <= at + minutes { return false }
+  times[y] = at + minutes
+  return true
+}
+
+fn main(input) {
+  let links = input["links"]
+  let start = input["start"]
+  let off = input["off"]
+  let times = {}
+  times[start] = 0
+  let changed = true
+  while changed {
+    changed = false
+    for a, b, minutes in links {
+      if pass(times, start, off, a, b, minutes) { changed = true }
+      if pass(times, start, off, b, a, minutes) { changed = true }
+    }
+  }
+  let missed = []
+  for a, b in links {
+    if a not in times and a not in missed { push(missed, a) }
+    if b not in times and b not in missed { push(missed, b) }
+  }
+  return {"times": sort(entries(times), p => [p[1], p[0]]), "missed": sort(missed)}
+}

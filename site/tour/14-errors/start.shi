@@ -1,0 +1,25 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program desk {
+    errors {
+        DeskClosed = "the desk is closed",
+    }
+
+    account Desk {
+        open: bool,
+        trades: u64,
+    }
+
+    accounts Trade {
+        #[account(mut)]
+        desk: Account<Desk>,
+        caller,
+    }
+
+    instruction fn trade(ctx) -> Result<()> {
+        if get!(desk.open) == false {
+        }
+        add!(desk.trades);
+        Ok(())
+    }
+}

@@ -1,7 +1,5 @@
 # Contributing
 
-Roast the code, not the people.
-
 ## Build and test
 
 ```sh
@@ -25,14 +23,13 @@ cargo run -- build examples/trenches --emit-only
 
 `tests/fixtures/rustc` holds real rustc output for the error mapping. The test moves its line numbers to match today's output by itself. If it says the fixture is out of date, the erroring lines themselves changed: rerun `cargo check` on that `.shi` with Anchor 1.2 and replace the file.
 
-## Add a banned move
+## Add a word
 
-1. Add `("name", "the joke")` to `BANNED` in `src/transpile.rs`. The joke is the error message, so make it good.
-2. Add the name to the banned-move pattern in `editors/vscode/syntaxes/tock.tmLanguage.json`.
-3. Add it to the banned moves line in the README.
-4. `cargo test`. `banned_moves_refuse_to_compile` tries every entry in `BANNED`, and `grammar_knows_every_banned_move` checks the grammar.
+1. Add it to `WORDS` in `src/dialect.rs`, with the place where it counts, and say what it writes in `src/transpile.rs`.
+2. Add a row to `docs/words.md` and the word to `editors/vscode/syntaxes/tock.tmLanguage.json`. `cargo test` fails until both list it.
+3. Test it in `tests/transpile.rs`, and use it in `examples/trenches/programs/desk/src/lib.shi`, which holds every word.
 
-A new keyword or macro goes the same way: the transpiler, a test in `tests/transpile.rs`, the grammar, the README tables.
+A word says what it does, in plain English or in Rust's own word for it. The words from before December 2026 live in `src/old.rs` and [`docs/old-words.md`](docs/old-words.md) only. `tests/reader.rs` fails if one comes back anywhere a reader looks.
 
 ## The website
 
@@ -54,6 +51,6 @@ If you change the compiler, `npm run wasm` rebuilds the browser's copy (see [`si
 
 ## Pull requests
 
-Small and focused. Say what changed and how you checked it. Commit messages start with gm, wagmi or "it's so over" ([`hooks/commit-msg`](hooks/commit-msg) enforces it if you install it). No em dashes. No exclamation points.
+Small and focused. Say what changed and how you checked it. Commit messages start with `gm: ` ([`hooks/commit-msg`](hooks/commit-msg) checks it if you install it). No em dashes. No exclamation points.
 
 By contributing you agree your work is released under the MIT license.

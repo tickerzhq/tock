@@ -1,0 +1,45 @@
+package main
+
+import (
+	"strconv"
+)
+
+type In struct {
+	Debt    int
+	Percent int
+	Pay     int
+	Extra   map[string]int
+}
+
+type Plan struct {
+	Years    int `json:"years"`
+	Interest int `json:"interest"`
+	Last     int `json:"last"`
+}
+
+type Out = *Plan
+
+func solve(x *In) Out {
+	extra := map[int]int{}
+	lastExtra := 0
+	for text, amount := range x.Extra {
+		year, _ := strconv.Atoi(text)
+		extra[year] = amount
+		lastExtra = max(lastExtra, year)
+	}
+	debt := x.Debt
+	years, interest, last := 0, 0, 0
+	for debt > 0 {
+		before := debt
+		years++
+		added := (debt*x.Percent*2 + 100) / 200
+		interest += added
+		debt += added
+		last = min(debt, x.Pay+extra[years])
+		debt -= last
+		if debt >= before && lastExtra <= years {
+			return nil
+		}
+	}
+	return &Plan{years, interest, last}
+}

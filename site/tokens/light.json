@@ -149,8 +149,11 @@
       }
     },
     "mark": {
-      "edge": {
-        "$value": "{palette.paper.brand}"
+      "piece": {
+        "$value": "{palette.paper.text}"
+      },
+      "socket": {
+        "$value": "{palette.stone.clay-deep}"
       }
     }
   }

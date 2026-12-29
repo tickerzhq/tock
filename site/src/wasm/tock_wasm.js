@@ -1,38 +1,4 @@
 /**
- * `[[macro, why]]` for every banned move.
- * @returns {string}
- */
-export function banned() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.banned();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * @param {number} streak
- * @returns {string}
- */
-export function escalation(streak) {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.escalation(streak);
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
  * `[[name, message]]` for the six fixed error codes.
  * @returns {string}
  */
@@ -41,24 +7,6 @@ export function fixed_errors() {
     let deferred1_1;
     try {
         const ret = wasm.fixed_errors();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * One roast, picked by the caller (the page supplies the randomness).
- * @param {number} i
- * @returns {string}
- */
-export function fud(i) {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.fud(i);
         deferred1_0 = ret[0];
         deferred1_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -106,25 +54,9 @@ export function lean_replay(src, csv, since, today) {
 }
 
 /**
- * The committed neuralese table, as JSON.
- * @returns {string}
- */
-export function neuralese() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.neuralese();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * The escalating verdict after `streak` failed builds in a row.
- * The same program in the plain dialect: `{"ok":true,"plain":"..."}`, or `{"ok":false,"error":"..."}`.
+ * A program from before December 2026 in today's words (`tock plain`):
+ * `{ ok: true, plain, renamed: [[old, new]], left: [diags] }`, or `{ ok: false, error }`. `renamed`
+ * is the accounts whose name changed, `left` what only a person can rewrite.
  * @param {string} src
  * @returns {string}
  */
@@ -144,7 +76,7 @@ export function plain(src) {
 }
 
 /**
- * A slang source in the dialect `table` describes: `{"ok":true,"source":"..."}`, or `{"ok":false,"error":"..."}`.
+ * A program in the dialect `table` describes: `{"ok":true,"source":"..."}`, or `{"ok":false,"error":"..."}`.
  * @param {string} src
  * @param {string} table
  * @returns {string}
@@ -174,7 +106,7 @@ export function rewrite_with(src, table) {
 }
 
 /**
- * Check a `no_cap` rule file. Returns JSON:
+ * Check a counting rule file. Returns JSON:
  * `{ ok, ticker, hash, code_hash, text, diags: [...] }`: the plain words and both hashes when it holds,
  * the compiler's diagnostics when it doesn't (SHI009 when the words and the code disagree).
  * @param {string} src
@@ -260,8 +192,7 @@ export function transpile(src, strip_logs) {
 }
 
 /**
- * Transpile with a dialect table read first, the way `#![dialect(neuralese)]` reads the
- * neuralese one. `table` is the JSON of `tock::dialect::Table`. The same JSON as
+ * Transpile with a dialect table read first. `table` is the JSON of `tock::dialect::Table`. The same JSON as
  * [`transpile`], or `{"ok":false,"error":"..."}` when the table does not parse.
  * @param {string} src
  * @param {string} table
@@ -290,22 +221,6 @@ export function transpile_with(src, table, strip_logs) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * @returns {string}
- */
-export function wen_moon() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.wen_moon();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
 }
 function __wbg_get_imports() {

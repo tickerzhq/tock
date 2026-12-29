@@ -1,0 +1,32 @@
+fn main(patients) {
+  let seen = map(patients, p => false)
+  let visits = []
+  let now = 0
+  while len(visits) < len(patients) {
+    let pick = -1
+    let top = 0
+    let next = -1
+    for i in range(0, len(patients)) {
+      if seen[i] { continue }
+      let p = patients[i]
+      let arrives = p[1]
+      if arrives > now {
+        if next < 0 or arrives < next { next = arrives }
+        continue
+      }
+      let level = p[2] + (now - arrives) / 10
+      if pick < 0 or level > top or (level == top and arrives < patients[pick][1]) {
+        pick = i
+        top = level
+      }
+    }
+    if pick < 0 {
+      now = next
+      continue
+    }
+    seen[pick] = true
+    push(visits, [patients[pick][0], now])
+    now += patients[pick][3]
+  }
+  return visits
+}

@@ -1,0 +1,20 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program desk {
+    account Desk {
+        trades: u64,
+    }
+
+    accounts Trade {
+        #[account(mut)]
+        desk: Account<Desk>,
+        caller,
+    }
+
+    instruction fn trade(ctx, size: u64) -> Result<()> {
+        if size > 1_000_000 {
+        }
+        add!(desk.trades);
+        Ok(())
+    }
+}

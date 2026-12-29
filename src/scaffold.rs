@@ -13,15 +13,15 @@ pub fn check_name(name: &str) -> Option<String> {
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
     if name.is_empty() || !ok_chars || !name.starts_with(|c: char| c.is_ascii_lowercase()) {
         return Some(format!(
-            "`{name}` won't work. lowercase letters, digits, `_` or `-`, starting with a letter. e.g. `gm_counter`"
+            "`{name}` won't work. Use lowercase letters, digits, `_` or `-`, starting with a letter. For example `my_counter`"
         ));
     }
     let program = program_name(name);
     if RESERVED.contains(&program.as_str()) {
-        return Some(format!("`{name}` is a Rust keyword. pick a name, not a keyword"));
+        return Some(format!("`{name}` is a Rust keyword. Pick another name"));
     }
     if program.ends_with('_') || program.contains("__") {
-        return Some(format!("`{name}`: no trailing or doubled `_` or `-`, ser"));
+        return Some(format!("`{name}`: no trailing or doubled `_` or `-`"));
     }
     None
 }
@@ -38,7 +38,7 @@ const RESERVED: [&str; 40] = [
 ];
 
 /// Every file of a new project, as (path relative to the project dir, contents).
-/// `program_id` goes into both `gm!(...)` and `Anchor.toml`.
+/// `program_id` goes into both `declare_id!(...)` and `Anchor.toml`.
 pub fn files(name: &str, program_id: &str) -> Vec<(PathBuf, String)> {
     let program = program_name(name);
     let fill = |s: &str| s.replace("__NAME__", &program).replace("__ID__", program_id);
@@ -66,11 +66,18 @@ pub fn new_program_id() -> String {
             .unwrap_or_default();
         let mut seed = t.as_nanos() as u64 ^ (u64::from(std::process::id()) << 32);
         for chunk in bytes.chunks_mut(8) {
-            seed = crate::banter::splitmix(seed);
+            seed = splitmix(seed);
             chunk.copy_from_slice(&seed.to_le_bytes()[..chunk.len()]);
         }
     }
     base58(&bytes)
+}
+
+fn splitmix(seed: u64) -> u64 {
+    let mut z = seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
 }
 
 /// Bitcoin-alphabet base58, the way Solana writes addresses.
@@ -146,7 +153,7 @@ test-ledger
 const PROGRAM_TOML: &str = r#"[package]
 name = "__NAME__"
 version = "0.1.0"
-description = "Written in tock. lock in fn."
+description = "Written in tock."
 edition.workspace = true
 rust-version.workspace = true
 publish = false
@@ -179,53 +186,51 @@ solana-keypair = "3.0.1"
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
 "#;
 
-const LIB_SHI: &str = r#"// __NAME__: your first tock program. lock in fn.
-// `tock build` turns this into lib.rs, right next to it. don't edit lib.rs. nobody can edit it.
+const LIB_SHI: &str = r#"// __NAME__: a first tock program.
+// `tock build` writes lib.rs next to this file. Change this file, never lib.rs.
 
-gm!("__ID__");
+declare_id!("__ID__");
 
-stealth_launch __NAME__ {
-    /// one counter. counts gms, farms aura.
-    frame Counter {
-        cabal: Pubkey,
-        gms: u64,
-        aura: u64,
+program __NAME__ {
+    /// One counter, and who made it.
+    account Counter {
+        admin: Pubkey,
+        count: u64,
     }
 
-    cap_table Launch {
-        #[account(rent_free, payer = exit_liquidity, space = 8 + Counter::INIT_SPACE, seeds = [b"counter"], bump)]
+    accounts Create {
+        #[account(init, payer = payer, space = 8 + Counter::INIT_SPACE, seeds = [b"counter"], bump)]
         counter: Account<Counter>,
-        exit_liquidity,
+        payer,
         system_program,
     }
 
-    /// anyone can say gm, so the counter is `public`: tock refuses a write that no signer
-    /// owns unless you say it's on purpose (SHI001).
-    cap_table Gm {
+    /// Anyone may add one, so the counter is `public`: tock refuses a write that no signer
+    /// owns unless the program says it is on purpose (SHI001).
+    accounts Increment {
         #[account(mut, public, seeds = [b"counter"], bump)]
         counter: Account<Counter>,
-        anon,
+        signer,
     }
 
-    /// make the counter. whoever launches it is the cabal.
-    lock_in fn launch(ctx) -> W {
-        mark_to_market!(counter.cabal = per_my_last_email!(exit_liquidity).key());
-        probably_nothing!("gm. we're live.");
-        were_so_back!()
+    /// Make the counter. Whoever pays for it is its admin.
+    instruction fn create(ctx) -> Result<()> {
+        set!(counter.admin = get!(payer).key());
+        log!("counter created");
+        Ok(())
     }
 
-    /// say gm. number go up. anyone can.
-    lock_in fn gm(ctx) -> W {
-        number_go_up!(counter.gms);
-        aura_farm!(counter.aura, 10);
-        were_so_back!()
+    /// Add one.
+    instruction fn increment(ctx) -> Result<()> {
+        add!(counter.count);
+        Ok(())
     }
 }
 "#;
 
-const TEST_RS: &str = r#"//! Runs the compiled __NAME__ program in LiteSVM: launch, gm twice, check the count.
+const TEST_RS: &str = r#"//! Runs the compiled __NAME__ program in LiteSVM: create, increment twice, check the count.
 //! Needs target/deploy/__NAME__.so: `tock test --arch v1` builds it, then runs this.
-//! Prints `cortisol: <n> CU` so `tock build` can rate your compute.
+//! Prints `compute: <n> CU`, which `tock test` reports.
 
 use {
     anchor_lang::{
@@ -249,7 +254,7 @@ fn send(svm: &mut LiteSVM, payer: &Keypair, ix: Instruction) -> u64 {
 }
 
 #[test]
-fn gm_number_go_up() {
+fn counts_two() {
     let program_id = __NAME__::id();
     let payer = Keypair::new();
     let mut svm = LiteSVM::new();
@@ -260,8 +265,8 @@ fn gm_number_go_up() {
 
     let ix = Instruction::new_with_bytes(
         program_id,
-        &__NAME__::instruction::Launch {}.data(),
-        __NAME__::accounts::Launch { counter, exit_liquidity: payer.pubkey(), system_program: system_program::ID }
+        &__NAME__::instruction::Create {}.data(),
+        __NAME__::accounts::Create { counter, payer: payer.pubkey(), system_program: system_program::ID }
             .to_account_metas(None),
     );
     send(&mut svm, &payer, ix);
@@ -270,16 +275,16 @@ fn gm_number_go_up() {
     for _ in 0..2 {
         let ix = Instruction::new_with_bytes(
             program_id,
-            &__NAME__::instruction::Gm {}.data(),
-            __NAME__::accounts::Gm { counter, anon: payer.pubkey() }.to_account_metas(None),
+            &__NAME__::instruction::Increment {}.data(),
+            __NAME__::accounts::Increment { counter, signer: payer.pubkey() }.to_account_metas(None),
         );
         cu = send(&mut svm, &payer, ix);
     }
-    println!("cortisol: {cu} CU (one gm)");
+    println!("compute: {cu} CU (one increment)");
 
     let acct = svm.get_account(&counter).unwrap();
     let c = __NAME__::Counter::try_deserialize(&mut &acct.data[..]).unwrap();
-    assert_eq!((c.gms, c.aura, c.cabal), (2, 20, payer.pubkey()));
+    assert_eq!((c.count, c.admin), (2, payer.pubkey()));
 }
 "#;
 

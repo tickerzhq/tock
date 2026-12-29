@@ -1,4 +1,4 @@
-//! `no_cap` counting rules. The live `$LAYOFFS` rule, written in tock, has to compile to the
+//! `rule` counting rules. The live `$LAYOFFS` rule, written in tock, has to compile to the
 //! exact bytes tickerz.com serves and hashes, and its counter has to reproduce the published weeks
 //! from the Labor Department's own file. Every generated file is checked fresh.
 
@@ -162,7 +162,7 @@ fn a_week_not_closed_or_not_complete_is_not_counted() {
 
 #[test]
 fn a_rule_is_not_a_program() {
-    // `tock check` reads a rule file without asking for a stealth_launch, and finds nothing wrong.
+    // `tock check` reads a rule file without asking for a program, and finds nothing wrong.
     let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
     let o = transpile(&src, &Options::default()).unwrap_or_else(|d| panic!("{d:?}"));
     assert!(o.diags.iter().all(|d| !d.is_error()), "{:?}", o.diags);
@@ -493,7 +493,7 @@ fn a_month_is_keyed_by_its_first_day_only() {
 // ---------------------------------------------------------------------------------------------
 
 const EVICTIONS: &str = r#"
-no_cap EVICTIONS {
+rule EVICTIONS {
     version 1 from "2026-12-09";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "Eviction filings logged in the day, added across the five boroughs.";

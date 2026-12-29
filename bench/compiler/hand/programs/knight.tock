@@ -1,0 +1,33 @@
+let JUMPS = [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]
+
+fn main(input) {
+  let rows = input["rows"]
+  let fromR, fromC = input["from"]
+  let toR, toC = input["to"]
+  if fromR == toR and fromC == toC { return 0 }
+  let h = len(rows)
+  let w = len(rows[0])
+  let seen = grid(h, w, false)
+  seen[fromR][fromC] = true
+  let queue = [[fromR, fromC, 0, false]]
+  let head = 0
+  while head < len(queue) {
+    let r, c, moves, wait = queue[head]
+    head += 1
+    if wait {
+      push(queue, [r, c, moves + 1, false])
+      continue
+    }
+    for dr, dc in JUMPS {
+      let y = r + dr
+      let x = c + dc
+      if y < 0 or y >= h or x < 0 or x >= w or seen[y][x] { continue }
+      let cell = rows[y][x]
+      if cell == "#" { continue }
+      if y == toR and x == toC { return moves + 1 }
+      seen[y][x] = true
+      push(queue, [y, x, moves + 1, cell == "~"])
+    }
+  }
+  return -1
+}
