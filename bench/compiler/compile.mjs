@@ -418,6 +418,12 @@ export function rust(ast, { guess = true } = {}) {
     }
     const inner = (c, fr = c.fr) => ({ ...c, fr, sure: new Set(c.sure) });
     const within = (b, c, loop) => paid(c.w, () => `${block(b, c, loop)}`).replace(/^(?!\{ w \+=)([\s\S]*)$/, "{ $1 }");
+    /** How often each name is given a value in a loop's body. A function in it that does so makes the name a shared one, which `tallied` never takes. */
+    const writes = (b, m = new Map()) => { const one = (n) => m.set(n, (m.get(n) ?? 0) + 1), to = (t) => (t.k === "list" ? t.xs.forEach(to) : t.k === "var" && one(t.n)); for (const x of b) { if (x.k === "let") names(x.p).forEach(one); else if (x.k === "set") to(x.to); else if (x.k === "if") writes(x.b, writes(x.a, m)); } return m; };
+    /** `if test { x += 1 }` where nothing else in the loop changes x: the sum is made without a branch, which a processor cannot foresee, and the steps of that branch are paid after the loop, from how far x came. */
+    const tallied = (x, q, code, c) => { const to = x.a.length === 1 && !x.b.length && x.a[0].k === "set" && x.a[0].to, v = to && c.tally?.once(to.n) && code.match(/^\{ w \+= (\d+); \{ let n = \((v\d+_\w+) \+ 1i64\); \2 = n; \}\s*\}$/); if (!v) return null; c.tally.paid.push([v[2], v[1]]); return `${v[2]} += (${q}) as i64;`; };
+    /** Looking at a place of a value that the loop never changes: whether it is a text is found once, before the loop. */
+    const kinds = (code) => { const vs = [...new Set([...code.matchAll(/\bat\((v\d+_\w+), V::Num\(/g)].map((x) => x[1]))].filter((v) => !new RegExp(`\\b${v} = |raw mut ${v}\\b`).test(code)); return [vs.map((v) => `let u_${v} = is_text1(${v}); `).join(""), code.replace(/\bat\((v\d+_\w+), V::Num\(/g, (all, v) => (vs.includes(v) ? `at_known(${v}, u_${v}, V::Num(` : all))]; };
     /** `x = x + 1` and the like, with a small number, keep a name a counter. */
     const counts = (n, e, x) => (e.k === "bin" && (e.op === "+" || e.op === "-") && e.a.k === "var" && e.a.n === n && e.b.k === "lit" && typeof e.b.v === "number" && Math.abs(e.b.v) <= 1024 && x.t.k === NUM ? { ...x, t: { ...x.t, counts: true } } : x);
     function statement(x, c, loop) {
@@ -434,7 +440,7 @@ export function rust(ast, { guess = true } = {}) {
         }
         case "return": return `{ return ${leave(c, ex(x.e, c))}; }`;
         case "break": case "continue": return loop ? `${x.k};` : `return ${leave(c, val("V::Null", type(NUL)))};`;
-        case "if": { const q = is(x.c, c); return deeper(c, () => `if ${q} ${within(x.a, inner(c), loop)}${x.b.length ? ` else ${within(x.b, inner(c), loop)}` : ""}`); }
+        case "if": { const q = is(x.c, c); return deeper(c, () => { const a = within(x.a, inner(c), loop); return tallied(x, q, a, c) ?? `if ${q} ${a}${x.b.length ? ` else ${within(x.b, inner(c), loop)}` : ""}`; }); }
         case "while": { const [t, k] = seg(c.w, () => is(x.c, c)); return `loop { w += ${k}; tick(&mut w); if !(${t}) { break; } ${within(x.b, inner(c), true)} }`; }
         case "set": {
           if (x.to.k === "list") {
@@ -470,10 +476,11 @@ export function rust(ast, { guess = true } = {}) {
               }
             }
           }
-          const fr = frame("for", c.fr, ns, x.key ??= key); fr.writer = c.w; const cc = inner(c, fr), set = setter(fr); fr.vars.forEach((v) => define(v, c));
+          const fr = frame("for", c.fr, ns, x.key ??= key); fr.writer = c.w; const cc = inner(c, fr), set = setter(fr), many = few && !returns(x.b) && writes(x.b); cc.tally = many ? { once: (n) => many.get(n) === 1 && !ns.includes(n), paid: [] } : null; fr.vars.forEach((v) => define(v, c));
           const b = both && x.p.xs.every((p) => !p.xs) ? `${both.head ?? ""} ${set(x.p.xs[0].n, both[0])} ${set(x.p.xs[1].n, both[1])}` : both ? `${both.head ?? ""} ${bind(x.p.xs[0], both[0], set)} ${bind(x.p.xs[1], both[1], set)}` : bind(x.p, get, set);
           const at = x.at ? set(x.at, num(`(${j} as i64)`, number(2 ** 32, false))) : "";
-          return `${head} for ${j} in 0..${end} { ${few ? "" : "tick(&mut w);"} ${b} ${at} ${within(x.b, cc, true)} }${few ? " tick(&mut w);" : ""}`;
+          const [known, code] = kinds(`${b} ${at} ${within(x.b, cc, true)}`), paid = cc.tally?.paid ?? [];
+          return `${paid.map(([v]) => `let s_${v} = ${v}; `).join("")}${head} ${known}for ${j} in 0..${end} { ${few ? "" : "tick(&mut w);"} ${code} }${paid.map(([v, k]) => ` w += ${k} * (${v} - s_${v});`).join("")}${few ? " tick(&mut w);" : ""}`;
         }
       }
       throw new Error(`no statement ${x.k}`);
