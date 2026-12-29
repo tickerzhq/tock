@@ -1,0 +1,43 @@
+// The program `tock new` writes, with three mistakes only rustc sees.
+// cargo_check.stderr is what `cargo check` really said about the Rust tock writes for it.
+
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program counter {
+    /// One counter.
+    account Counter {
+        admin: Pubkey,
+        count: u64,
+        total: u64,
+        name: String,
+    }
+
+    accounts Create {
+        #[account(init, payer = payer, space = 8 + Counter::INIT_SPACE, seeds = [b"counter"], bump)]
+        counter: Account<Counter>,
+        payer,
+        system_program,
+    }
+
+    accounts Increment {
+        #[account(mut, public, seeds = [b"counter"], bump)]
+        counter: Account<Counter>,
+        signer,
+    }
+
+    /// Make the counter. Whoever makes it is its admin.
+    instruction fn create(ctx) -> Result<()> {
+        set!(counter.admin = get!(payer).key());
+        log!("created");
+        Ok(())
+    }
+
+    /// Add one.
+    instruction fn increment(ctx) -> Result<()> {
+        add!(counter.count);
+        set!(counter.total = "lots");
+        let step = get!(counter.step);
+        add!(counter.total, 10);
+        Ok(())
+    }
+}

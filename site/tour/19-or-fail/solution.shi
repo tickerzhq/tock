@@ -1,0 +1,19 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program desk {
+    account Desk {
+        small: u32,
+    }
+
+    accounts Trade {
+        #[account(mut)]
+        desk: Account<Desk>,
+        caller,
+    }
+
+    instruction fn trade(ctx, size: u64) -> Result<()> {
+        let small = or_fail!(u32::try_from(size), "too big for a u32");
+        set!(desk.small = small);
+        Ok(())
+    }
+}

@@ -3,7 +3,7 @@
 //
 //   tock rule  examples/vintage/jobs_first.shi
 //   tock count examples/vintage/jobs_first.shi examples/vintage/releases --today 2026-12-23
-no_cap JOBS {
+rule JOBS {
     version 2 from "2026-12-23";
     rulebook "Example, 2026-12-23";
     counts "The monthly change in total nonfarm payroll employment in the United States, seasonally adjusted, in jobs, as first published.";

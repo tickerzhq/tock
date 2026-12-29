@@ -1,0 +1,26 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program desk {
+    pub const FEE_BPS: Bps = 250;
+
+    account Desk {
+        fees: u64,
+    }
+
+    accounts Trade {
+        #[account(mut)]
+        desk: Account<Desk>,
+        caller,
+    }
+
+    instruction fn trade(ctx, size: u64) -> Result<()> {
+        let fee = bps!(size, FEE_BPS);
+        add!(desk.fees, fee);
+        Ok(())
+    }
+
+    internal fn fee_on(amount: u64) -> Result<u64> {
+        let fee = bps!(amount, FEE_BPS);
+        Ok(fee)
+    }
+}

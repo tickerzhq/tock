@@ -3,6 +3,6 @@
   "rounds": 11332,
   "kept": 938,
   "minutes": 2,
-  "previous": "deadass MASK: u8 = 31;\npub fn predict(x: u8) -> u8 {\n    let x = x & MASK;\n    ((x & 3) != 0) as u8\n}\n",
+  "previous": "pub const MASK: u8 = 31;\npub fn predict(x: u8) -> u8 {\n    let x = x & MASK;\n    ((x & 3) != 0) as u8\n}\n",
   "next": "pub fn predict(x: u8) -> u8 {\n    (x | (x >> 1)) & 1\n}\n"
 }

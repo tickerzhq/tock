@@ -64,19 +64,16 @@ export type Exploit = {
   tryCode: string;
 };
 
+/** tock's own words, for the editor: from the VS Code grammar, and `WORDS` in src/dialect.rs. */
 export type EditorWords = {
-  banned: string[];
-  confessions: string[];
   macros: string[];
   attributes: string[];
   accounts: string[];
-  control: string[];
-  values: string[];
-  /** The plain dialect: [plain word, slang word, where it counts], from `WORDS` in src/dialect.rs. */
-  dialect: [string, string, DialectPlace][];
+  /** Every word and where it is a keyword. Anywhere else it is an ordinary name. */
+  places: [string, WordPlace][];
 };
 
-export type DialectPlace = "Block" | "BareBlock" | "Alias" | "Constant" | "Fn" | "Macro" | "Attr";
+export type WordPlace = "Block" | "BareBlock" | "Alias" | "Fn" | "Macro" | "Attr";
 
 /** `plain()` from the browser compiler. */
 export type PlainResult = { ok: true; plain: string } | { ok: false; error: string };

@@ -14,7 +14,7 @@
 .h2 code {
   font-size: 0.92em;
   letter-spacing: -0.03em;
-  color: var(--syntax-slang);
+  color: var(--syntax-word);
 }
 .h3 {
   margin: 0 0 var(--space-2xs);
@@ -196,7 +196,7 @@
 .mono {
   font: var(--weight-bold) var(--step-heading) / 1 var(--font-mono);
   letter-spacing: -0.04em;
-  color: var(--syntax-slang);
+  color: var(--syntax-word);
 }
 /* The six cuts of the mark's disk, one for each kind of value. */
 .cuts {

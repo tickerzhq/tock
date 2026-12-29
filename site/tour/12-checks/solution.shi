@@ -1,19 +1,19 @@
-gm!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
 
-stealth_launch desk {
-    frame Desk {
+program desk {
+    account Desk {
         volume: u64,
     }
 
-    cap_table Trade {
+    accounts Trade {
         #[account(mut)]
         desk: Account<Desk>,
-        ser,
+        caller,
     }
 
-    lock_in fn trade(ctx, size: u64) -> W {
-        trust_me_bro!(size mogs 0, "zero is not a trade");
-        number_go_up!(desk.volume, size);
-        were_so_back!()
+    instruction fn trade(ctx, size: u64) -> Result<()> {
+        require!(size > 0, "zero is not a trade");
+        add!(desk.volume, size);
+        Ok(())
     }
 }

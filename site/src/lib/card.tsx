@@ -138,7 +138,7 @@ export async function programCard({ name, ok, lines }: { name: string; ok: boole
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: `${PAD - 8}px ${PAD}px` }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <Mark />
-        <span style={{ fontFamily: MONO, fontWeight: 700, fontSize: 40, color: ok ? c["accent-text"] : c["state-error"] }}>{ok ? "wagmi" : "ngmi"}</span>
+        <span style={{ fontFamily: MONO, fontWeight: 700, fontSize: 40, color: ok ? c["accent-text"] : c["state-error"] }}>{ok ? "ok" : "failed"}</span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
         <div style={{ display: "flex", fontFamily: DISPLAY, fontSize: Math.min(120, Math.floor(1072 / (name.length * 0.52))), lineHeight: 0.98, letterSpacing: "-0.03em", color: c["text-primary"] }}>{name}</div>

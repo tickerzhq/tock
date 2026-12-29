@@ -1,6 +1,6 @@
 // jobs.shi. The US Bureau of Labor Statistics, CES0000000001.
 // Compile with tock rule rules/jobs.shi --emit json
-no_cap JOBS {
+rule JOBS {
     version 1 from "2026-10-07";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "The monthly change in total nonfarm payroll employment in the United States, seasonally adjusted, in jobs. The Bureau of Labor Statistics publishes the level in thousands. This index stores the change from the previous month, in jobs.";

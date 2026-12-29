@@ -19,10 +19,10 @@ function relay(a: Partner, b: Partner) {
 export function relaySource(a: Partner, b: Partner): string {
   const { sendA, readA, sendB, readB } = relay(a, b);
   return `// tock / Frozen food relay. Direction order: up, right, down, left.
-deadass SEND_A: [u8; 4] = [${sendA.join(", ")}];
-deadass READ_A: [u8; 4] = [${readA.join(", ")}];
-deadass SEND_B: [u8; 4] = [${sendB.join(", ")}];
-deadass READ_B: [u8; 4] = [${readB.join(", ")}];
+pub const SEND_A: [u8; 4] = [${sendA.join(", ")}];
+pub const READ_A: [u8; 4] = [${readA.join(", ")}];
+pub const SEND_B: [u8; 4] = [${sendB.join(", ")}];
+pub const READ_B: [u8; 4] = [${readB.join(", ")}];
 
 pub fn a_to_b() -> [u8; 4] {
     SEND_A.map(|signal| READ_B[usize::from(signal)])

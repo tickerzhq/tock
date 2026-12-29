@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { neuralese, transpile } from "../../site/src/wasm/tock_wasm.js";
+import { neuralese, transpile } from "../old/tock_wasm.js";
 import { Judge, OPT_IN, corpus, evaluate, search, tableJson } from "./neuralese.mjs";
 
 const result = search();
@@ -44,7 +44,7 @@ test("neuralese beats plain and slang on o200k tokens", () => {
 });
 
 test("the committed table is the winner, and the committed compiler reads it behind the opt-in", () => {
-  const committed = readFileSync(new URL("../../src/neuralese.json", import.meta.url), "utf8");
+  const committed = readFileSync(new URL("./neuralese.json", import.meta.url), "utf8");
   assert.equal(tableJson(result.table), committed);
   assert.equal(neuralese(), committed);
   const programs = corpus();

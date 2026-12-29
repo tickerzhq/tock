@@ -153,6 +153,8 @@ fn a_rule_with_no_vintage_compiles_to_the_bytes_it_always_did() {
         );
         // The compiler was named typeshi until Dec 25 2026. With the old name back, every byte is the one pinned.
         let compiled = compiled.replace("tock", "typeshi");
+        // The block a rule is written in took a plain name on Dec 29 2026, and the manifest's description with it.
+        let compiled = compiled.replace("from a counting rule. Settles", "from a no_cap rule. Settles");
         // Index reads were written out for noUncheckedIndexedAccess on Dec 26 2026, with the same results. Undone here.
         let compiled = compiled
             .replace("    const line = lines[i];\n    if (!line) continue;\n    const f = fields(line);", "    if (!lines[i]) continue;\n    const f = fields(lines[i]);")
@@ -206,7 +208,7 @@ fn words(vintage: &str) -> String {
 /// The $JOBS rows of two daily proofs (tickerz-open daily-proofs), counted as a JSON source.
 fn proofs(vintage: &str) -> Rule {
     let src = read("rules/layoffs.shi");
-    let head = &src[src.find("no_cap").unwrap()..src.find("    // where the data comes from").unwrap()];
+    let head = &src[src.find("\nrule ").unwrap() + 1..src.find("    // where the data comes from").unwrap()];
     one(&format!(
         r#"{}
     read json "https://github.com/tickerzhq/tickerz-open/tree/main/daily-proofs" {{
@@ -465,7 +467,7 @@ fn a_newest_month_that_cannot_be_counted_makes_no_revision_first() {
 #[test]
 fn a_json_row_with_no_figure_still_names_its_day() {
     let r = one(r#"
-no_cap EVICTIONS {
+rule EVICTIONS {
     version 1 from "2026-12-23";
     rulebook "Example";
     counts "Eviction filings logged in the day, added across the two boroughs, as first published.";

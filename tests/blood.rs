@@ -319,7 +319,7 @@ fn the_seeded_files_count_the_same_in_blood_and_rust() {
 // ---------------------------------------------------------------------------------------------------------------
 
 const EVICTIONS: &str = r#"
-no_cap EVICTIONS {
+rule EVICTIONS {
     version 1 from "2026-12-09";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "Eviction filings logged in the day, added across the five boroughs.";

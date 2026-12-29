@@ -1,0 +1,21 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program desk {
+    account Desk {
+        admin: Pubkey,
+        version: u8,
+    }
+
+    accounts Grow {
+        #[account(mut, has_one = admin)]
+        desk: Account<Desk>,
+        admin,
+        payer,
+        system_program,
+    }
+
+    instruction fn grow(ctx) -> Result<()> {
+        add!(desk.version);
+        Ok(())
+    }
+}

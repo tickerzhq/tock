@@ -186,7 +186,7 @@
   --syntax-type: var(--sky-150);
   --syntax-function: var(--teal-120);
   --syntax-macro: var(--mint-140);
-  --syntax-slang: var(--accent-text);
+  --syntax-word: var(--accent-text);
   --syntax-comment: var(--text-tertiary);
   --overlay-subtle: oklch(100% 0 0 / 0.03);
   --overlay-hover: oklch(100% 0 0 / 0.05);

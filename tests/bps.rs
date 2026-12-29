@@ -5,21 +5,21 @@ use std::process::Command;
 #[test]
 fn checked_bps_operands_and_floor_division() {
     let src = r#"
-        fn wide(a: u128, r: u128) -> W<u64> { were_so_back!(bps!(a, r)) }
-        fn signed(a: i128, r: i64) -> W<u64> { were_so_back!(bps!(a, r)) }
-        fn ordinary(a: u64) -> W<u64> { were_so_back!(bps!(a, 250)) }
+        fn wide(a: u128, r: u128) -> Result<u64> { Ok(bps!(a, r)) }
+        fn signed(a: i128, r: i64) -> Result<u64> { Ok(bps!(a, r)) }
+        fn ordinary(a: u64) -> Result<u64> { Ok(bps!(a, 250)) }
     "#;
     let out = tock::transpile(src, &tock::Options::default()).unwrap_or_else(|e| panic!("{e:?}"));
     let (calls, rest) = out.rust.split_once("/// Error codes.").unwrap();
     let (_, helper) = rest.split_once("/// bps!(").unwrap();
     let host = r#"
         #[derive(Debug, PartialEq)]
-        enum Cope { FundsAreNotSafu }
-        type Result<T> = std::result::Result<T, Cope>;
+        enum ErrorCode { OutOfRange }
+        type Result<T> = std::result::Result<T, ErrorCode>;
         macro_rules! error { ($e:expr) => { $e } }
         fn main() {
             let max = u128::from(u64::MAX);
-            let err = Err(Cope::FundsAreNotSafu);
+            let err = Err(ErrorCode::OutOfRange);
             assert_eq!(wide(0, max), Ok(0));
             assert_eq!(wide(max, 0), Ok(0));
             assert_eq!(ordinary(u64::MAX), Ok(u64::MAX / 40));

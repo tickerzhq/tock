@@ -8,6 +8,7 @@ registerHooks({
   load: (url, c, next) => next(url, url.endsWith(".json") ? { ...c, importAttributes: { type: "json" } } : c),
 });
 const { loop, readLoop } = await import("../src/lib/loop.ts");
+const { plainOnServer } = await import("../src/lib/server-compile.ts");
 const copy = JSON.parse(readFileSync(new URL("../src/data/loop.json", import.meta.url), "utf8"));
 const feed = () => ({
   research: { count: 10, adoptions: 3, recent: [{ at: "2026-12-29T02:00:00.000Z", adopted: 0 }, { at: "2026-12-29T01:58:00.000Z", adopted: 2 }], example: { previous: "a longer one\n", source: "short\n" } },
@@ -38,4 +39,11 @@ test("the copy's two programs answer the same on all 256 inputs", () => {
   assert.match(copy.best.before, /let x = x & MASK;\n    \(\(x & 3\) != 0\) as u8/);
   assert.match(copy.best.after, /\(x \| \(x >> 1\)\) & 1/);
   for (let x = 0; x < 256; x++) assert.equal(Number(((x & 31) & 3) !== 0), (x | (x >> 1)) & 1);
+});
+
+test("an early round is shown in today's words", () => {
+  const old = feed();
+  old.research.example.previous = "deadass MASK: u8 = 31;\npub fn predict(x: u8) -> u8 {\n    x & MASK\n}\n";
+  assert.equal(readLoop(old).best.before, "pub const MASK: u8 = 31;\npub fn predict(x: u8) -> u8 {\n    x & MASK\n}\n");
+  for (const s of [copy.best.before, copy.best.after]) assert.equal(plainOnServer(s), s);
 });

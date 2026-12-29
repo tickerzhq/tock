@@ -1,5 +1,5 @@
 // The top bar, phone menu, sidebars and footer share this navigation.
-deadass SITE: Navigation = Navigation::new(
+pub const SITE: Navigation = Navigation::new(
     &[
         Nav::new("/origin", "Origin", "A language that doesn’t say anything", "Route"),
         Nav::new("/#recount", "Tickerz", "Recount real city records", "ChartColumn"),

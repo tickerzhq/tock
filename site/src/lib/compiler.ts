@@ -68,17 +68,6 @@ class Compiler {
     return result;
   }
 
-  async escalation(streak: number): Promise<string> {
-    if (this.worker) {
-      try {
-        return await this.ask<string>({ kind: "escalation", streak });
-      } catch {
-        this.fallBack();
-      }
-    }
-    return (await this.mainThread()).escalation(streak);
-  }
-
   async rule(src: string, file: string): Promise<RuleResult> {
     if (this.worker) {
       try {
@@ -90,7 +79,7 @@ class Compiler {
     return JSON.parse((await this.mainThread()).rule(src, file));
   }
 
-  /** The same program in the plain dialect. Plain words already in it stay as they are. */
+  /** A program with the words from before December 2026, in today's words. A program without them stays as it is. */
   async plain(src: string): Promise<PlainResult> {
     if (this.worker) {
       try {

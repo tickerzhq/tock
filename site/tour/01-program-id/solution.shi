@@ -1,0 +1,5 @@
+// Every program starts with its address.
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program hello {
+}

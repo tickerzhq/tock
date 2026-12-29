@@ -79,7 +79,7 @@ function Program({ era }: { era: Era }) {
           className="min-h-12 cursor-pointer border-0 border-b-2 border-transparent bg-transparent px-0 text-small text-ink-2 hover:text-ink aria-pressed:border-brand aria-pressed:text-brand-text">{name}</button>)}
       </div>
       <div className="flex flex-1 flex-col justify-center px-3 py-4 sm:px-6">
-        <pre tabIndex={0} aria-label={tabs[tab] + " output"} className="m-0 max-h-60 overflow-auto whitespace-pre-wrap font-mono text-code leading-[1.85] text-ink sm:text-small">{code.split(/\b(deadass|pub|fn|let|predict|theorem|def|u8)\b/g).map((token, i) =>
+        <pre tabIndex={0} aria-label={tabs[tab] + " output"} className="m-0 max-h-60 overflow-auto whitespace-pre-wrap font-mono text-code leading-[1.85] text-ink sm:text-small">{code.split(/\b(pub|const|fn|let|predict|theorem|def|u8)\b/g).map((token, i) =>
           i % 2 ? <span key={i} className={token === "predict" ? "text-(--syntax-string)" : "text-brand-text"}>{token}</span> : token)}</pre>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line px-3 py-3 text-small sm:px-5">

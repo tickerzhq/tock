@@ -1,5 +1,5 @@
 // This is the program that builds the tock homepage.
-deadass HOME: Page = Page::new(
+pub const HOME: Page = Page::new(
     "/", 100,
     "tock · A language that doesn’t say anything",
     "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data.",

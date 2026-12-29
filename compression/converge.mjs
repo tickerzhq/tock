@@ -242,8 +242,8 @@ theorem convergeChecks :
 end TypeshiConverge
 `;
 
-// The same protocol for people, in typeshi: three dictionaries and a decoder.
-const arr = (name, type, t) => `deadass ${name}: [${type}; ${t.length}] = [${[...t].join(", ")}];`;
+// The same protocol for people, in tock: three dictionaries and a decoder.
+const arr = (name, type, t) => `pub const ${name}: [${type}; ${t.length}] = [${[...t].join(", ")}];`;
 const shi = [
   `// Written by node compression/converge.mjs. Do not edit by hand.`,
   `// The 12 bit code by parts that ${label[chosen.arm].toLowerCase()} produced (seed ${chosen.seed}). A message is three codes:`,
@@ -259,12 +259,12 @@ const shi = [
   arr("READ_DIRECTION", "u8", chosen.receiver[2]),
   "",
   `// The three codes a sender puts on the wire for a reading.`,
-  `few_understand fn encode(index: u8, band: u8, direction: u8) -> (u8, u8, u8) {`,
+  `internal fn encode(index: u8, band: u8, direction: u8) -> (u8, u8, u8) {`,
   `    (SEND_INDEX[index as usize], SEND_BAND[band as usize], SEND_DIRECTION[direction as usize])`,
   `}`,
   "",
   `// The reading a receiver takes three codes to mean.`,
-  `few_understand fn decode(index: u8, band: u8, direction: u8) -> (u8, u8, u8) {`,
+  `internal fn decode(index: u8, band: u8, direction: u8) -> (u8, u8, u8) {`,
   `    (READ_INDEX[index as usize], READ_BAND[band as usize], READ_DIRECTION[direction as usize])`,
   `}`,
   "",

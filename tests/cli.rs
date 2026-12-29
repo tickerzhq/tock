@@ -87,7 +87,7 @@ fn demo_rejects_unrelated_flags_and_extra_inputs() {
         &["demo", "--emit", "ts"],
         &["demo", "--emit", "lean", "--json"],
         &["demo", "--emit", "lean", "--emit", "lean"],
-        &["demo", "--fud"],
+        &["demo", "--old-words"],
         &["rule", "rule.shi", "--emit", "lean"],
     ] {
         let out = tock(&dir, args);
@@ -146,43 +146,43 @@ fn a_candidate_rule_is_countable_but_cannot_settle() {
 #[test]
 fn new_scaffolds_a_project_that_checks_out() {
     let tmp = scratch("new");
-    let o = tock(&tmp, &["new", "gm-app"]);
+    let o = tock(&tmp, &["new", "my-app"]);
     assert!(o.status.success(), "{}{}", text(&o.stdout), text(&o.stderr));
-    assert!(text(&o.stdout).contains("stealth launched gm-app/"));
+    assert!(text(&o.stdout).contains("made my-app/"));
 
-    let p = tmp.join("gm-app");
+    let p = tmp.join("my-app");
     for f in [
         "Anchor.toml",
         "Cargo.toml",
         ".gitignore",
-        "programs/gm_app/Cargo.toml",
-        "programs/gm_app/src/lib.shi",
-        "programs/gm_app/src/lib.rs",
-        "programs/gm_app/tests/gm_app.rs",
+        "programs/my_app/Cargo.toml",
+        "programs/my_app/src/lib.shi",
+        "programs/my_app/src/lib.rs",
+        "programs/my_app/tests/my_app.rs",
     ] {
         assert!(p.join(f).is_file(), "missing {f}");
     }
-    let shi = std::fs::read_to_string(p.join("programs/gm_app/src/lib.shi")).unwrap();
-    let rs = std::fs::read_to_string(p.join("programs/gm_app/src/lib.rs")).unwrap();
+    let shi = std::fs::read_to_string(p.join("programs/my_app/src/lib.shi")).unwrap();
+    let rs = std::fs::read_to_string(p.join("programs/my_app/src/lib.rs")).unwrap();
     let out = transpile(&shi);
     assert_eq!(out.rust, rs, "lib.rs is what lib.shi compiles to");
     assert!(out.diags.is_empty(), "{:?}", out.diags);
-    assert_eq!(out.program.as_deref(), Some("gm_app"));
+    assert_eq!(out.program.as_deref(), Some("my_app"));
 
     // one program id, in both places
-    let id = shi.split("gm!(\"").nth(1).unwrap().split('"').next().unwrap();
+    let id = shi.split("declare_id!(\"").nth(1).unwrap().split('"').next().unwrap();
     let anchor = std::fs::read_to_string(p.join("Anchor.toml")).unwrap();
-    assert!(anchor.contains(&format!("gm_app = \"{id}\"")), "{anchor}");
-    let test = std::fs::read_to_string(p.join("programs/gm_app/tests/gm_app.rs")).unwrap();
-    assert!(test.contains("gm_app::instruction::Gm"), "{test}");
+    assert!(anchor.contains(&format!("my_app = \"{id}\"")), "{anchor}");
+    let test = std::fs::read_to_string(p.join("programs/my_app/tests/my_app.rs")).unwrap();
+    assert!(test.contains("my_app::instruction::Increment"), "{test}");
 
     let c = tock(&p, &["check", "--locked"]);
     assert!(c.status.success(), "{}{}", text(&c.stdout), text(&c.stderr));
     assert!(text(&c.stdout).contains("checked 1 file. 0 errors, 0 warnings."));
 
-    // no rugging an existing project, no names Rust can't use
-    assert!(!tock(&tmp, &["new", "gm-app"]).status.success());
-    for bad in ["GmApp", "fn", "9lives"] {
+    // an existing project stays, and a name Rust can't use is refused
+    assert!(!tock(&tmp, &["new", "my-app"]).status.success());
+    for bad in ["MyApp", "fn", "9lives"] {
         let o = tock(&tmp, &["new", bad]);
         assert!(!o.status.success(), "{bad}");
         assert!(text(&o.stderr).contains("error:"), "{bad}");
@@ -190,29 +190,29 @@ fn new_scaffolds_a_project_that_checks_out() {
 }
 
 #[test]
-fn check_fails_on_a_banned_move() {
-    let tmp = scratch("check-rug");
-    std::fs::write(tmp.join("lib.shi"), fixture("rug.shi")).unwrap();
+fn check_fails_on_an_error() {
+    let tmp = scratch("check-error");
+    std::fs::write(tmp.join("lib.shi"), fixture("open_vault.shi")).unwrap();
     let o = tock(&tmp, &["check"]);
     assert_eq!(o.status.code(), Some(1));
     let err = text(&o.stderr);
-    assert!(err.contains("error: not on our watch, anon"), "{err}");
-    assert!(err.contains(" --> lib.shi:13:9"), "{err}");
+    assert!(err.contains("error[SHI001]: anyone can write `vault`"), "{err}");
+    assert!(err.contains(" --> lib.shi:14:9"), "{err}");
     assert!(err.contains("warning: no tests found."), "{err}");
     assert!(text(&o.stdout).contains("checked 1 file. 1 error, 1 warning."));
-    assert!(text(&o.stdout).contains("ngmi"));
+    assert!(text(&o.stdout).contains("failed"));
     assert!(!tmp.join("lib.rs").exists(), "check writes nothing");
 }
 
 #[test]
 fn check_takes_a_single_file() {
     let tmp = scratch("check-one");
-    std::fs::write(tmp.join("rug.shi"), fixture("rug.shi")).unwrap();
+    std::fs::write(tmp.join("vault.shi"), fixture("open_vault.shi")).unwrap();
     std::fs::write(tmp.join("other.shi"), "this is not tock").unwrap();
-    let o = tock(&tmp, &["check", "rug.shi"]);
+    let o = tock(&tmp, &["check", "vault.shi"]);
     assert_eq!(o.status.code(), Some(1));
     let err = text(&o.stderr);
-    assert!(err.contains(" --> rug.shi:13:9"), "{err}");
+    assert!(err.contains(" --> vault.shi:14:9"), "{err}");
     assert!(!err.contains("no tests found"), "one file is not a project: {err}");
     assert!(
         text(&o.stdout).contains("checked 1 file. 1 error, 0 warnings."),
@@ -224,8 +224,12 @@ fn check_takes_a_single_file() {
 #[test]
 fn check_json_is_one_object_per_line() {
     let tmp = scratch("check-json");
-    std::fs::write(tmp.join("lib.shi"), fixture("rug.shi")).unwrap();
-    std::fs::write(tmp.join("warnings.shi"), fixture("warnings.shi")).unwrap();
+    std::fs::write(tmp.join("lib.shi"), fixture("open_vault.shi")).unwrap();
+    std::fs::write(
+        tmp.join("private.shi"),
+        "instruction fn go(ctx) -> Result<()> { Ok(()) }",
+    )
+    .unwrap();
     let o = tock(&tmp, &["check", "--json"]);
     assert_eq!(o.status.code(), Some(1));
     assert_eq!(text(&o.stderr), "", "--json keeps stderr quiet");
@@ -233,16 +237,16 @@ fn check_json_is_one_object_per_line() {
         .lines()
         .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("{e}: {l}")))
         .collect();
-    let rug = &rows[0];
-    assert_eq!(rug["severity"], "error");
-    assert_eq!(rug["message"], "not on our watch, anon");
-    assert_eq!(rug["label"], "`rug!` is a banned move");
-    assert_eq!(rug["file"], "lib.shi");
-    assert_eq!((rug["line"].as_u64(), rug["column"].as_u64()), (Some(13), Some(9)));
-    assert_eq!(rug["end_column"].as_u64(), Some(13));
+    let first = &rows[0];
+    assert_eq!(first["severity"], "error");
+    assert_eq!(first["code"], "SHI001");
+    assert_eq!(first["label"], "any signer passes for `admin` here");
+    assert_eq!(first["file"], "lib.shi");
+    assert_eq!((first["line"].as_u64(), first["column"].as_u64()), (Some(14), Some(9)));
+    assert_eq!(first["end_column"].as_u64(), Some(14));
     assert!(rows
         .iter()
-        .any(|r| r["message"] == "you trusted the dev. classic." && r["severity"] == "warning"));
+        .any(|r| r["file"] == "private.shi" && r["severity"] == "error"));
     let none = rows.iter().find(|r| r["file"].is_null()).expect("the no-tests warning");
     assert!(none["line"].is_null());
 }
@@ -254,13 +258,13 @@ fn check_locked_catches_a_stale_rs() {
     let p = tmp.join("desk");
     let rs = p.join("programs/desk/src/lib.rs");
     let good = std::fs::read_to_string(&rs).unwrap();
-    std::fs::write(&rs, good.replace("Ok(())", "Ok(()) // gm")).unwrap();
+    std::fs::write(&rs, good.replace("Ok(())", "Ok(()) // edited")).unwrap();
 
     let o = tock(&p, &["check", "--locked"]);
     assert_eq!(o.status.code(), Some(1));
     let err = text(&o.stderr);
     assert!(err.contains("`programs/desk/src/lib.rs` is stale."), "{err}");
-    assert!(err.contains("nobody can edit it."), "{err}");
+    assert!(err.contains("it does not match its .shi"), "{err}");
     assert!(tock(&p, &["check"]).status.success(), "without --locked, stale is fine");
 
     std::fs::remove_file(&rs).unwrap();
@@ -269,7 +273,7 @@ fn check_locked_catches_a_stale_rs() {
 }
 
 /// `anchor build` fails with real rustc output (captured from a `cargo check` of
-/// tests/fixtures/rustc/gm_counter.shi). tock passes it through and points
+/// tests/fixtures/rustc/counter.shi). tock passes it through and points
 /// each error at the .shi. A stand-in `anchor` on PATH replays that output.
 #[cfg(unix)]
 #[test]
@@ -277,10 +281,10 @@ fn build_points_rustc_errors_at_the_shi() {
     use std::os::unix::fs::PermissionsExt;
 
     let tmp = scratch("build-maps");
-    assert!(tock(&tmp, &["new", "gm_counter"]).status.success());
-    let p = tmp.join("gm_counter");
-    let src = fixture("rustc/gm_counter.shi");
-    std::fs::write(p.join("programs/gm_counter/src/lib.shi"), &src).unwrap();
+    assert!(tock(&tmp, &["new", "counter"]).status.success());
+    let p = tmp.join("counter");
+    let src = fixture("rustc/counter.shi");
+    std::fs::write(p.join("programs/counter/src/lib.shi"), &src).unwrap();
     let stderr = resync(&fixture("rustc/cargo_check.stderr"), &transpile(&src).rust);
     std::fs::write(tmp.join("rustc.stderr"), stderr).unwrap();
 
@@ -306,26 +310,25 @@ fn build_points_rustc_errors_at_the_shi() {
     let err = text(&o.stderr);
     let (l, c) = find(&src, "\"lots\"");
     for want in [
-        "error[E0308]: mismatched types\n  --> programs/gm_counter/src/lib.rs:".to_string(),
+        "error[E0308]: mismatched types\n  --> programs/counter/src/lib.rs:".to_string(),
         format!(
-            "error[E0308]: mismatched types\n  --> programs/gm_counter/src/lib.shi:{l}:{}",
+            "error[E0308]: mismatched types\n  --> programs/counter/src/lib.shi:{l}:{}",
             c + 1
         ),
         "^^^^^^ expected `u64`, found `&str`".to_string(),
-        "error: could not compile `gm_counter` (lib) due to 3 previous errors".to_string(),
-        "skill issue.".to_string(),
+        "error: could not compile `counter` (lib) due to 3 previous errors".to_string(),
     ] {
         assert!(err.contains(&want), "missing `{want}` in:\n{err}");
     }
     assert_eq!(err.matches("lib.shi:").count(), 3, "{err}");
-    assert!(text(&o.stdout).contains("ngmi"));
+    assert!(text(&o.stdout).contains("failed"));
 }
 
 #[test]
 fn allowance_prints_a_wallet_policy_and_refuses_a_blank_check() {
     let tmp = scratch("allowance");
-    let good = "pocket_money bot {
-        ticker USDC = 6;
+    let good = "allowance bot {
+        unit USDC = 6;
         mint USDC = \"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v\";
         cap USDC = 250;
         pay USDC => [\"7h44au9S2DwyKgAbsepUv459K59cEHBqE9EjSCtC15bi\"];
@@ -360,25 +363,4 @@ fn allowance_prints_a_wallet_policy_and_refuses_a_blank_check() {
         "nothing a wallet could take: {}",
         text(&o.stdout)
     );
-}
-
-#[test]
-fn plain_and_slang_rewrite_a_file_both_ways() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let lib = "examples/trenches/programs/degen_desk/src/lib.shi";
-    let slang = std::fs::read_to_string(root.join(lib)).unwrap();
-    let plain = tock(root, &["plain", lib]);
-    assert!(plain.status.success(), "{}", text(&plain.stderr));
-    let plain = text(&plain.stdout);
-    assert!(plain.contains("program degen_desk"), "{plain}");
-    let dir = scratch("dialects");
-    std::fs::write(dir.join("plain.shi"), &plain).unwrap();
-    let back = tock(&dir, &["slang", "plain.shi"]);
-    assert!(back.status.success(), "{}", text(&back.stderr));
-    let back = text(&back.stdout);
-    assert!(back.contains("stealth_launch degen_desk"), "{back}");
-    assert_eq!(transpile(&back).rust, transpile(&slang).rust);
-    let none = tock(&dir, &["slang"]);
-    assert!(!none.status.success());
-    assert!(text(&none.stderr).contains("tock slang lib.shi"));
 }

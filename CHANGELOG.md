@@ -4,6 +4,15 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### One set of words
+
+- A person now reads and writes every `.shi` program in one set of plain words: `program`, `account`, `instruction fn`, `transfer!`, `pub const`, `rule` ([docs/words.md](docs/words.md)). They are how a person reads tock, not the point of it ([docs/DIRECTION.md](docs/DIRECTION.md)). The slang it started with no longer compiles. An old word is `error[SHI011]`, which names the word to write.
+- `tock plain <path> --write` rewrites an old file or folder. The Rust does the same thing. Accounts that had no type (`ser`, `cabal`) get new names, the error enum is `ErrorCode` and its messages are plain, and four macros no longer write a joke to the log.
+- A record keeps its words. `--old-words` on a command, or `plain()` in the WebAssembly build, reads one in memory, and [docs/old-words.md](docs/old-words.md) lists who does. A counting rule's hash is over its meaning, so all 11 rules keep theirs.
+- The compiler's messages say what is wrong and how to fix it, and nothing else. It answers `ok` or `failed`. The moves that existed only to be refused are gone.
+- The playground, the tour and every page show one language, with no switch. Old links, drafts and lesson addresses still open. `/opinions` shows the ten checks and the program each one refuses.
+
+
 ### A month counts every row or none
 
 - A rule with `period month` or `period week ending ...`, whether it counts rows or sums over members, now refuses a file with a row dated any other day than the one that names the period, with `source_row_on_another_day`. Before, it skipped those rows in silence: over a file of daily dates it printed the 1st as the whole month. The Rust, TypeScript and Blood counters all refuse, and RULE.md says so. Files keyed by month or week give the same numbers, and every committed rule keeps its rule hash and code hash. $LAYOFFS counts the same: all 113,074 rows of the Labor Department's file, 1984 to 2026-12-19, are dated on a Saturday.

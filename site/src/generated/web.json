@@ -1,5 +1,5 @@
 {
-  "sourceHash": "f7dfdfac8e54da135ad73b4e3be2e8803bd2d25cb7c2d724c23cbd54603fa86b",
+  "sourceHash": "cd316d6f17a91ed811fbc81e32cb709f5b4c4d8db64382f577b32bfade351757",
   "home": {
     "title": "tock · A language that doesn’t say anything",
     "description": "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data."
@@ -77,7 +77,7 @@
       "path": "/opinions",
       "priority": 0.6,
       "title": "opinions",
-      "description": "The compiler has opinions: banned moves that don't compile, six error codes that never change, and what tock build says when you fail again."
+      "description": "The checks tock runs on every program: what each one refuses, the program it stops, and the six error codes that never change."
     },
     {
       "path": "/exploits",
@@ -89,7 +89,7 @@
       "path": "/keywords",
       "priority": 0.6,
       "title": "keywords",
-      "description": "Every tock keyword, and the Rust or Anchor it becomes. Plus how the compiler works."
+      "description": "Every word of tock, and the Rust or Anchor it becomes. Plus how the compiler works."
     },
     {
       "path": "/roadmap",
@@ -107,7 +107,7 @@
       "path": "/history",
       "priority": 0.5,
       "title": "history",
-      "description": "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind 8 real exploits. Archived, and it still compiles."
+      "description": "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind 8 real exploits. The slang is gone, and one command rewrites an old program in the words of today."
     }
   ],
   "nav": {

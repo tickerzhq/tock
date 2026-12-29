@@ -96,8 +96,8 @@ provide rendering and interaction. The source view on `/built` reads its own pro
   another). The brand mark and the four
   language diagrams are original artwork. Status icons always accompany readable text.
 
-Before Nov 22 2026 the home also held every banned move, three error transcripts, the escalation, the
-error codes, the confessions, the keyword table and how it works: 5,879 px at 1440 and 8,412 px on a
+Before Nov 22 2026 the home also held three error transcripts, the
+error codes, the keyword table and how it works: 5,879 px at 1440 and 8,412 px on a
 phone. Those now live on `/opinions` and `/keywords`; `tests/site.spec.ts` holds the home to 5,000 px on desktop and 6,400 on a phone. The research behind this, with screenshots of
 bun.sh, gleam.run, ziglang.org, deno.com, roc-lang.org, astro.build, svelte.dev, biomejs.dev,
 tailwindcss.com, Geist and linear.app, is in the pull request that made the change.
@@ -216,11 +216,11 @@ home's.
 |---|---|
 | `/` | the home, above |
 | `/play` | the playground, full screen |
-| `/p/<code>` | a shared program: the playground opened on it. Share makes these (the program is in the path, compressed), so the server can run the compiler and the link preview shows the program's first error as the CLI prints it, or its first lines and wagmi. Rendered per request, the card cached at the edge, kept out of search. Old `/play#code=` links still open |
+| `/p/<code>` | a shared program: the playground opened on it. Share makes these (the program is in the path, compressed), so the server can run the compiler and the link preview shows the program's first error as the CLI prints it, or its first lines and ok. Rendered per request, the card cached at the edge, kept out of search. Old `/play#code=` links still open |
 | `/tour`, `/tour/<lesson>` | the tour index and its 25 lessons |
 | `/exploits` | the exploit benchmark: every file in `docs/exploits`, biggest loss first. A hairline ledger (name, loss in red, year, check), then one case per exploit: the facts and the source beside the error the compiler prints for it, and a try-it link. `sync.mjs` fails the build if the wasm accepts one or refuses it with another check. It ends on what no compiler stops (stolen keys, prices) |
 | `/history` | the archive of the Solana language: playground, exploits, checks and tour, as the home once ended |
-| `/opinions` | banned moves (each with a try-it link), three real error transcripts, the escalation, codes 0x1 to 0x6, the confessions |
+| `/opinions` | the checks (each with the program it refuses, the error and a try-it link), three real transcripts, codes 0x1 to 0x6 |
 | `/keywords` | the keyword table with search, and how the compiler works |
 | `/built` | how it's built: from `.shi` to the screen, the stack with versions read at build, the design system, the checks, the open files |
 | any other path | our own 404 (`not-found.tsx`): the site's header, tokens and theme, and every page as a row |
@@ -271,7 +271,7 @@ build on the same values.
   bright teal fails contrast as text on paper; the bright teal stays as the button fill.
 - **More contrast** follows the system (`prefers-contrast: more`): secondary and tertiary text move to
   near-primary, borders darken, the error red lightens.
-- **Display P3**: `red-290` (ngmi) is mapped into sRGB as its token value; screens with P3 get its full
+- **Display P3**: `red-290` (failed) is mapped into sRGB as its token value; screens with P3 get its full
   chroma from the token's extension (`@media (color-gamut: p3)`). Everything else already fits sRGB, so
   nothing else changes on a P3 screen.
 
@@ -293,7 +293,7 @@ so lines keep their length while the font loads.
 Three roles. **Marcellus** (SIL OFL 1.1, one weight, 14 KB) sets every headline and any number set as large as one: its
 letters come from Roman inscriptions, cut with the same flare as the marks. **Geist Sans** is the reading face: body,
 navigation, buttons and labels. **Geist Mono** is
-for code: code samples, the terminal, the editor, the `tock` wordmark, `--gigamaxx`, file names. Before
+for code: code samples, the terminal, the editor, the `tock` wordmark, `--fastest`, file names. Before
 Nov 22 2026 mono did every job and the site read as a terminal printout; Vercel's Geist, Bun, Deno and
 Biome all keep mono for what you type.
 
@@ -335,17 +335,16 @@ keeps pinch zoom: no `maximum-scale`, no `user-scalable=no`. `--step-input` neve
 ## Space and layout
 
 Space steps are multiples of 4 px; the larger ones grow from 320 px to 1240 px (`--space-3xs` 4 px up to
-`--space-3xl` 72 to 112 px). Three layout primitives in `globals.css`, after Every Layout: `.stack`
-(a column with one gap), `.cluster` (a row that wraps) and `.grid` (as many columns as fit, no
-breakpoints). The banned-move cards and the how-it-works steps use `subgrid`, so each card's name, joke
-and link line up with their neighbours.
+`--space-3xl` 72 to 112 px). One layout primitive in `globals.css`, after Every Layout: `.stack`
+(a column with one gap). The how-it-works steps use `subgrid`, so each step's name
+and text line up with their neighbours.
 
 Components fit their box, not the viewport: the header and the playground use container queries
 (`container: header`, `container: playground`). The header gives way in order (the section links, then
 the version, then the word ground and the GitHub label, then the GitHub icon, which is in the footer
 too, then the name beside the mark) so it fits at 320 px. Its breakpoints are in em, so they move
 with the reader's text size. Long words wrap: the body sets `overflow-wrap: break-word`, so a word longer
-than its line (a lesson name like `golden_parachute`, a move like `deploy_on_friday!`) breaks where it
+than its line (a lesson name, or a word like `transfer_lamports!`) breaks where it
 must and nowhere else, and a one-column grid is `minmax(0, 1fr)`, never `auto`, so its longest word can't
 widen it. Buttons, the lesson tabs and a chapter's progress meter wrap to a second line before they leave
 the screen. On a touch screen its targets are 44 px, so below 400 px its gaps close up: with them, the row
@@ -366,18 +365,17 @@ stay. `tests/share.spec.ts` fails if a page renders all-caps text outside code.
 ## Analytics
 
 Vercel Web Analytics and Speed Insights, on Vercel only (no cookies, nothing to consent to). Events:
-`build` (with `ok`), `share`, `example`, `dialect` (with `slang` or `plain`), `lesson_passed` (with the
+`build` (with `ok`), `share`, `example`, `lesson_passed` (with the
 lesson), `solution_shown`, `tour_finished`. Both have to be turned on in the Vercel project.
 
 ## Color with a job
 
 | color | token | means | where |
 |---|---|---|---|
-| bone | `accent-*` | wagmi: it worked, and go | the one button per page, `fn` in the headline, passes, the slang in the editor, the tour's door |
-| red (Tickerz's down) | `state-error` | ngmi: it didn't | errors, banned moves, `rug!()` in the lede, the opinions door |
-| amber | `state-warning` | a warning | warnings, the first strike of the escalation |
-| amber to red | `color-mix` of the two | it's getting worse | the escalation on the home, one step per failure |
-| plain text | `syntax-keyword` | a Rust keyword | keywords stay plain so the slang carries the color. No violet: Tickerz has no purple (Nov 6 2026) |
+| bone | `accent-*` | it worked, and go | the one button per page, `fn` in the headline, passes, tock's words in the editor, the tour's door |
+| red (Tickerz's down) | `state-error` | it didn't | errors, the opinions door |
+| amber | `state-warning` | a warning | warnings |
+| plain text | `syntax-keyword` | a Rust keyword | keywords stay plain so tock's own words carry the color. No violet: Tickerz has no purple (Nov 6 2026) |
 
 Nothing is colored for decoration. A new color needs a job first.
 
@@ -389,18 +387,7 @@ Nothing is colored for decoration. A new color needs a job first.
 - One tabs primitive (`src/components/Tabs.tsx`) for the playground and the lesson, after the WAI-ARIA
   tabs pattern: one tab in the tab order, arrow keys and Home and End move, each tab names its panel.
 - Native elements first: `select`, `button`, `details` where it's enough.
-- One slang/plain switch (`src/components/DialectSwitch.tsx`) wherever the site edits a program: the
-  playground (home, `/play`, `/p/<code>`, every example and every exploit's "try it") and each tour
-  lesson. A switch holding two mono words, `slang` and `plain`, the chosen one on `overlay-strong`; after
-  the WAI-ARIA radio group pattern (one option in the tab order, arrow keys and Home and End move and
-  choose, `aria-checked`). In the playground it sits beside the example picker and takes the rest of that
-  row on a narrow box; in a lesson it ends the `lib.shi` bar, where a touch screen drops the `⌘↵` hint
-  to make room. Plain words come from the compiler's own rewrite (`plain()` in the wasm), so the Rust
-  never changes. Back without an edit gives the exact slang; after an edit `src/lib/dialect.ts` puts the
-  slang words back and keeps them only if the compiler's plain rewrite agrees, else the text stays as
-  typed, which compiles the same. The choice is kept in `localStorage` (`tock:dialect`, like the
-  theme) and every program the reader opens follows it. The editor colors a plain keyword like the slang
-  it stands for, only where the compiler reads it as one (`program vault {`, `instruction fn`, not a
+- The editor colors a tock word only where the compiler reads it as one (`program vault {`, `instruction fn`, not a
   field called `unit`), from `WORDS` in `src/dialect.rs` via `sync.mjs`. `tests/dialect.spec.ts` checks it.
 - Every control has hover, `:focus-visible` (a 2 px accent outline), active (pressed buttons scale to
   0.97) and disabled. The playground is `aria-busy` and its build button is disabled until the compiler
@@ -422,7 +409,7 @@ where the browser has one). `prefers-reduced-motion` turns every transition and 
 ## Agents
 
 `/llms.txt` is built from the same `content.json` as the pages: what tock is, every keyword and the
-Rust it becomes, the banned moves, the fixed error codes, a whole program and the tour. The tokens are at
+Rust it becomes, the checks, the fixed error codes, a whole program and the tour. The tokens are at
 `/tokens/`. This file is the design source of truth.
 
 ## Checks
@@ -443,16 +430,18 @@ Rust it becomes, the banned moves, the fixed error codes, a whole program and th
 
 ## Changes
 
+- **Dec 29 2026, one set of words**: the slang is gone from the language, so the slang/plain switch is gone from the
+  playground and the tour. A link or a draft in the old words opens in today's, through the compiler's own rewrite
+  (`plain()` in the wasm, `src/lib/plain.ts`). `/opinions` shows the checks instead of the banned moves.
 - **Dec 25 2026, one object a page**: every page rebuilt round a carved object, phone first, with the long text closed. Headlines
   are Marcellus, the demos are bone and clay instead of teal, the clay shader is gone, and the menu is the collection.
 
-- **Dec 14 2026, plain words**: the compiler reads a plain dialect (`program`, `instruction fn`,
-  `transfer!`) as well as the slang, to the same Rust. The playground and the tour gained one slang/plain
-  switch (Components and states). On a narrow playground the example picker keeps at least 9rem, the
-  switch sits beside it, and `/play`'s Lean replay link takes its own row when the three don't fit.
+- **Dec 14 2026, plain words**: the playground and the tour gained a switch between two spellings of the language.
+  Removed on Dec 29 2026. On a narrow playground the example picker keeps at least 9rem, and `/play`'s Lean replay link
+  takes its own row when they don't fit.
 
 - **Nov 23 2026, large text**: with 200% system text (Android's largest) on a 320 px phone, 30 pages
-  scrolled sideways, and three lessons did at 150%: one-word names like `golden_parachute` didn't fit
+  scrolled sideways, and three lessons did at 150%: one-word names like `close` didn't fit
   their column, buttons didn't wrap, and the lesson tabs, the playground's buttons and a chapter's meter
   stayed on one row. The layout test checked one lesson and stopped at 150%, so it never saw them. It now
   checks every page and lesson up to 200%, 34 pages at 15 sizes. Making it fit wasn't enough: words broke

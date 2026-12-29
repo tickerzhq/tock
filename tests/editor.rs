@@ -28,117 +28,39 @@ fn pattern(v: &Value, scope: &str) -> Option<String> {
 }
 
 #[test]
-fn grammar_knows_every_banned_move() {
-    let g = json("editors/vscode/syntaxes/tock.tmLanguage.json");
-    assert_eq!(g["scopeName"], "source.tock");
-    let banned = pattern(&g, "invalid.illegal.banned-move.tock").expect("banned-move pattern");
-    for (name, _) in tock::BANNED {
-        assert!(
-            banned.contains(name),
-            "`{name}!` is banned but the grammar doesn't flag it"
-        );
-    }
-}
-
-#[test]
-fn grammar_knows_the_slang() {
+fn the_grammar_knows_every_word_and_no_old_one() {
     let raw = std::fs::read_to_string(root().join("editors/vscode/syntaxes/tock.tmLanguage.json")).unwrap();
-    for word in [
-        // items
-        "stealth_launch",
-        "pocket_money",
-        "no_cap",
+    assert_eq!(
+        json("editors/vscode/syntaxes/tock.tmLanguage.json")["scopeName"],
+        "source.tock"
+    );
+    let words: Vec<&str> = raw.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').collect();
+    let more = [
+        "caller",
+        "payer",
+        "admin",
+        "signer",
+        "recipient",
+        "public",
+        "resize",
+        "Bps",
         "row_limit",
         "vintage",
         "first_published",
         "as_of",
-        "frame",
-        "term_sheet",
-        "cap_table",
-        "alpha_leak",
-        "cope",
-        "type_shi",
-        "deadass",
-        "ticker",
-        // fns, types, values, flow
-        "lock_in",
-        "ape",
-        "few_understand",
-        "ebitda",
-        "Bps",
-        "bull",
-        "bear",
-        "mogs",
-        "cuz",
-        "diamond_hands",
-        "paper_hands",
-        "wen_moon",
-        // attributes, cap table words
-        "on_god",
-        "tokenmaxx",
-        "vc_backed",
-        "iou",
-        "rent_free",
-        "golden_parachute",
-        "graduate",
-        "public",
-        "exit_liquidity",
-        "cabal",
-        "anon",
-        "kol",
-        // statements
-        "were_so_back",
-        "its_so_over",
-        "rekt",
-        "seethe",
-        "fired",
-        "trust_me_bro",
-        "funds_are_safu",
-        "margin_call",
-        "hodl",
-        "touch_grass",
-        "fren",
-        "per_my_last_email",
-        "mark_to_market",
-        "number_go_up",
-        "aura_farm",
-        "ascend",
-        "bags",
-        "probably_nothing",
-        "looksmaxx",
-        "bonding_curve",
-        "bundled",
-        "full_send",
-        "send_it",
-        "printer_go_brrr",
-        "lp_burned",
-        "mint_revoked",
-        "freeze_revoked",
-        "liquidated",
-        "layoffs",
-        "hostile_takeover",
-        "mew",
-        "this_is_fine",
-        // confessions
-        "vc_unlock",
-        "kol_promo",
-        "airdrop",
-        "audit",
-        "bullish",
-        "trust_the_dev",
-        "sell_the_bottom",
-        "buy_the_top",
-    ] {
-        assert!(raw.contains(word), "the grammar doesn't know `{word}`");
+    ];
+    for word in tock::dialect::WORDS.iter().map(|(w, _)| *w).chain(more) {
+        assert!(words.contains(&word), "the grammar doesn't know `{word}`");
     }
-}
-
-#[test]
-fn grammar_knows_the_plain_dialect() {
-    let raw = std::fs::read_to_string(root().join("editors/vscode/syntaxes/tock.tmLanguage.json")).unwrap();
-    for (plain, _, _) in tock::dialect::WORDS {
-        assert!(raw.contains(plain), "the grammar doesn't know the plain word `{plain}`");
+    for (old, _, _) in tock::old::WORDS {
+        assert!(!words.contains(&old), "the grammar still knows the old word `{old}`");
     }
+    // a banned move is not a thing the language has any more
+    assert!(pattern(
+        &json("editors/vscode/syntaxes/tock.tmLanguage.json"),
+        "invalid.illegal.banned-move.tock"
+    )
+    .is_none());
 }
 
 #[test]

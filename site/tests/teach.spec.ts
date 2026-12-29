@@ -8,7 +8,7 @@ test("a stranger hears nonsense, and understands everything after four examples"
   await expect(status).toHaveText("The stranger understands 0 of 64.");
   await expect(heard.nth(0)).toHaveAttribute("data-listener", "0");
   await expect(heard.nth(1)).not.toHaveAttribute("data-listener", "0");
-  const signal = teach.getByRole("img", { name: "The signal made for these lights" }), first = await signal.getAttribute("data-signal");
+  const signal = teach.getByRole("img", { name: "The signal" }), first = await signal.getAttribute("data-signal");
   await teach.getByRole("button", { name: "Light 1" }).click();
   await expect(teach.getByRole("button", { name: "Light 1" })).toHaveAttribute("aria-pressed", "true");
   await expect(signal).not.toHaveAttribute("data-signal", first!);
@@ -18,7 +18,7 @@ test("a stranger hears nonsense, and understands everything after four examples"
   await expect(status).toHaveText("After 4 examples the stranger understands 64 of 64.");
   await expect(heard.nth(1)).toHaveAttribute("data-listener", "0");
   await expect(show).toBeDisabled();
-  await teach.getByRole("button", { name: "Two new minds" }).click();
+  await teach.getByRole("button", { name: "New minds" }).click();
   await expect(status).toHaveText(/^The stranger understands \d of 64\.$/);
   await expect(show).toBeEnabled();
 });

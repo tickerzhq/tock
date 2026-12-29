@@ -90,7 +90,7 @@ function Examples() {
             <div className="mt-4 grid gap-2 font-mono text-code [overflow-wrap:anywhere]">
               {content.phrasebook.map(([shi, rs]) => (
                 <div key={shi}>
-                  <div className="text-slang">{shi}</div>
+                  <div className="text-syntax-word">{shi}</div>
                   <div>→ {rs}</div>
                 </div>
               ))}
