@@ -90,7 +90,7 @@ In `lean/proven`, with no `sorry` and Lean's three usual axioms:
 
 ### On a published code
 
-The quantum Golay code [[23,1,7]], from the cyclic binary Golay code (`Distance/golay.py` writes its 22 rows from `g(x) = x^11 + x^10 + x^6 + x^5 + x^4 + x^2 + 1`): with `t = 3` the certificate has 50,164 Paulis and 2.4 MB, and the checker prints 1 in about a second, so its distance is at least 7. With `t = 4` it prints 0. The lists of published codes that this was meant to run on, 22 of distance at most 7 by Girard and 63 by Marchesi, have not been read yet.
+The quantum Golay code [[23,1,7]], from the cyclic binary Golay code (`Distance/golay.py` writes its 22 rows from `g(x) = x^11 + x^10 + x^6 + x^5 + x^4 + x^2 + 1`): with `t = 3` the certificate has 50,164 Paulis and 2.4 MB, and the checker prints 1 in about a second, so its distance is at least 7. With `t = 4` it prints 0. Girard's [[62,33,7]] code (`Distance/codes/girard-n062-k033-d07.txt`, from [qubit-stabilizer-codes-2026](https://github.com/MarinAndreGirard/qubit-stabilizer-codes-2026), CC BY 4.0, sha256 `0f0506bc36b84be4ef0b9b0911271b718857e51521da5ab7914cb6b39d59ee19`): with `t = 3` the certificate has 1,038,346 Paulis and 96.6 MB, and the checker prints 1 in 53 seconds, so its distance is at least 7. With `t = 4` (46,223,791 Paulis, 4.3 GB, written by `certify_big.py`) it prints 0 after 40 minutes, and the sorted list does hold Paulis with one syndrome. The other codes of Girard's list and Marchesi's 63 have not been run.
 
 ### What you still trust
 
