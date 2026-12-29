@@ -48,14 +48,56 @@ The theorem is about the rows of a file. It does not know what day it is or whic
 
 The rest come from reading both, and the made-up files stay clear of them. The program looks at bytes and tock at Unicode text, so it does not trim the wider set of Unicode spaces from a cell. It does not skip a byte order mark, so a file that starts with one gives minus 1. It matches a column name in any case for ASCII letters only. A file whose last line is a lone carriage return can count as one more row toward the limit.
 
-## Toward a distance checker
+## A distance checker
 
-The aim is a checker for the distance of a qubit stabilizer code whose machine code is proved, in the same way: one Linux file, one theorem from its bytes to a sentence about the code. Two parts of it are done, in `lean/proven`.
+A second program with a theorem from its bytes: a checker for the distance of a qubit stabilizer code. It reads a certificate, prints 1 or 0, and its 1 is proved to mean that the rows in the certificate leave every Pauli of weight at most `t` with its own syndrome, so no Pauli other than the identity of weight at most `2t` commutes with every row: the pure distance is at least `2t + 1`.
 
-- `Proven/Distance.lean`, in core Lean alone, says what a Pauli, its weight, the symplectic product and a syndrome are, and proves `quiet_of_distinct`: if every Pauli of weight at most `t` has its own syndrome, no Pauli other than the identity of weight at most `2t` commutes with every check row. That is the pure distance above `2t`, so the distance is at least `2t + 1`. It rests on `propext` and `Quot.sound`. A degenerate code, whose stabilizer holds an element of weight below its distance, cannot pass this way.
-- The machine language has two more expressions, `xor a b` and `get base i`, which reads variable `base + i` for a place `i` computed while the program runs. The compiler checks that every place it can reach is a variable, and `compile_correct` covers both, so every program that uses them keeps the theorem. `Distance/IndexTest.lean` runs a program with both on Linux and compares it with `Machine.run` (`lake build indexed && .lake/build/bin/indexed`).
+```sh
+sh lean/proven/build.sh
+cd lean/proven
+lake build distance && .lake/build/bin/distance Distance/out/checker Distance/out/Checker.lean
+lake env lean Distance/out/Checker.lean      # the kernel compiles the checker again and checks every byte
+python3 Distance/certify.py 1 XZZXI IXZZX XIXZZ ZXIXZ | Distance/out/checker      # prints 1
+```
 
-Not done: the checker itself as a machine, the theorem that its 1 means `DistinctUpTo` for the rows it read, and its run on published codes. Until then nothing here checks a code.
+### The format
+
+Lines end with a newline (byte 10) and words are cut at single spaces (byte 32). Nothing else separates anything.
+
+```
+n m t                     the qubits, the rows and the half distance, in decimal
+x z                       a line for each qubit: the syndromes of X and of Z on it, m bits each
+P s                       each Pauli of weight at most t: n letters of I, X, Y, Z, then its syndrome in m bits
+N                         the number of Pauli lines
+```
+
+Bit `r` of a syndrome, counted from the left, belongs to row `r`. So `x` says which rows hold a Z or a Y on the qubit, and `z` which hold an X or a Y. The Pauli lines come in strictly increasing order of their syndromes read as binary numbers. For the [[5,1,3]] code with `t = 1` the file starts `5 4 1`, then `0001 1010` for the first qubit, and ends with `IIIYI 1111` and `16`. `Distance/certify.py` writes a certificate from rows given as Pauli strings; it is not trusted, since the checker checks what it writes.
+
+### What the checker checks
+
+As it reads, one byte at a time: three numbers in the header, with `n` at most 63, `m` at most 62 and `t` at most 7. A line for each qubit with two words of exactly `m` bits. Each Pauli line has exactly `n` letters and a syndrome of `m` bits; the checker computes the syndrome itself, as the exclusive or of the syndromes of X and Z on the qubits the Pauli acts on, compares it with the one written, and needs it above the one before. The weight is at most `t`. Last, the count, which must equal the number of Pauli lines and `total n t`, the number of Paulis of weight at most `t`, which the checker works out one qubit at a time as it reads the qubit lines (`total (k + 1) w = total k w + 3 total k (w - 1)`, the sum over `j ≤ w` of `C(k, j) 3^j`). Anything else gives 0: a missing newline, a byte after the count, a lower-case letter, two spaces.
+
+### What is proven
+
+In `lean/proven`, with no `sorry` and Lean's three usual axioms:
+
+- `checker_correct` (`Proven/Checker.lean`): if the checker compiles to `file`, every fair run of `file` reads the whole input and prints `checker.run input`, or prints nothing if a read fails. It is `compile_correct` for this machine.
+- `verdict_pass` (`Proven/CheckerCorrect.lean`): `checker.run input = 1 → DistinctUpTo (rowsOf input) (halfOf input)`. The core is the counting argument in `Proven/Code.lean`: Paulis of weight at most `t` in strictly increasing order of a number that two Paulis with one syndrome share are distinct, and when there are `total n t` of them, as many as there are such Paulis, every such Pauli is among them (`all_listed`, by pigeonhole against `upTo`, a list of all of them). The rest is an invariant over the byte loop that ties every variable of the machine to the lines read so far.
+- `distance_pass`: the same 1 gives `NoQuietPauli (rowsOf input) (2 * halfOf input)`, by `quiet_of_distinct`.
+- `Distance/out/Checker.lean`, written by `distance`, holds all 40,209 bytes of the checker and `program_checks`, both theorems for those bytes. The kernel compiles the checker again to check them.
+
+`Distance/refusals.json` has what Lean says to four broken copies of that certificate: a bit of the program flipped, a claim of one more than the half distance, a claim of distance `2t + 2`, and a missing proof. `Distance/differential.json` has the checker against a brute force written apart from it, on 600 random sets of rows (1 to 7 qubits, 1 to 8 rows, `t` from 0 to 2: they agree on all 600) and on twelve broken certificates of the [[5,1,3]] code, each of which gets 0.
+
+### On a published code
+
+The quantum Golay code [[23,1,7]], from the cyclic binary Golay code (`Distance/golay.py` writes its 22 rows from `g(x) = x^11 + x^10 + x^6 + x^5 + x^4 + x^2 + 1`): with `t = 3` the certificate has 50,164 Paulis and 2.4 MB, and the checker prints 1 in about a second, so its distance is at least 7. With `t = 4` it prints 0. The lists of published codes that this was meant to run on, 22 of distance at most 7 by Girard and 63 by Marchesi, have not been read yet.
+
+### What you still trust
+
+- **The reader.** `lines`, `wordOf`, `decimal`, `bit`, `rowsOf` and `halfOf` in `Proven/Code.lean`, about 40 lines with their comments, are what Lean takes the file to mean. Read them.
+- **That the rows are the code.** The theorem is about the rows in the file. Whether they are the stabilizer generators of a published code is a step outside Lean: whoever wrote the file, and `certify.py`, which is short.
+- **From no quiet Pauli to the distance.** `NoQuietPauli rows (2t)` says every Pauli other than the identity of weight at most `2t` anticommutes with some row, so none of them is a logical operator, and the distance is at least `2t + 1`. That last step is the definition of the distance of a stabilizer code, which Lean here does not state. It is the pure distance: a degenerate code, with a stabilizer element of weight at most `2t`, cannot pass, even if its distance is `2t + 1`. Only odd distances can be shown, `2t + 1`.
+- **The model and Lean's kernel**, as for the counts above.
 
 ## Who else does this
 

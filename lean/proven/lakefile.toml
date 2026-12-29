@@ -26,3 +26,8 @@ root = "Main"
 [[lean_exe]]
 name = "indexed"
 root = "Distance.IndexTest"
+
+# The distance checker and its certificate: `lake build distance && .lake/build/bin/distance OUT CERT.lean`.
+[[lean_exe]]
+name = "distance"
+root = "Distance.Build"

@@ -36,7 +36,12 @@ A sentence is `count rows` or `at least 3 rows`, then `where`, then tests joined
 | [`Proven/Machine.lean`](Proven/Machine.lean) | A small language with one loop over the bytes, its compiler to x86-64, and `AnswersWhenRun`, what the theorem promises |
 | `Proven/RuleCorrect.lean` | `rule_correct`, the theorem for every rule and every file |
 | `Proven/MachineCorrect.lean`, `Logic.lean`, `Read.lean`, `Streams.lean` | The steps to it |
-| `Proven/Distance.lean` | The first part of a distance checker for qubit codes, in core Lean: distinct syndromes up to weight `t` leave no quiet Pauli up to `2t` ([docs/proven.md](../../docs/proven.md)) |
+| `Proven/Distance.lean` | Paulis, syndromes and `quiet_of_distinct`, in core Lean: distinct syndromes up to weight `t` leave no quiet Pauli up to `2t` ([docs/proven.md](../../docs/proven.md)) |
+| [`Proven/Code.lean`](Proven/Code.lean) | What a distance certificate means: `lines`, `rowsOf`, `halfOf`. This is the part to read for the checker. Below it, the counting argument |
+| `Proven/Checker.lean`, `CheckerCorrect.lean`, `Verdict.lean` | The distance checker as a machine, `checker_correct`, and `verdict_pass`: its 1 means `DistinctUpTo (rowsOf input) (halfOf input)` |
+| `Distance/Build.lean` | `lake build distance && .lake/build/bin/distance OUT CERT.lean` writes the checker and a certificate with both theorems for its bytes |
+| `Distance/certify.py`, `golay.py` | Write a certificate from check rows (not trusted), and the rows of the Golay [[23,1,7]] code |
+| `Distance/differential.json`, `refusals.json` | The checker against a brute force on random codes and broken certificates, and what Lean says to broken proofs, written by `differential.py` and `refusals.py` |
 | `Distance/IndexTest.lean` | Runs a program that uses `xor` and `get` and compares it with its meaning |
 | `Proven/Fast.lean`, `Certificate.lean` | The same compiler laid out so that the kernel can run it in little memory, proved equal |
 | `Main.lean` | The command. Its programs are not trusted: a wrong one gets a certificate that Lean refuses. Its reading of your sentence is trusted, and the certificate shows the rule it read |

@@ -3,7 +3,8 @@
 # Everything a stranger needs to check a count. For each name in counts.tsv (perm and quakes unless you
 # name others): build the program from its sentence, let Lean's kernel check the certificate, compare the
 # hashes with the record, then run the program on the frozen public file and compare what it prints. Last,
-# make its reads fail and see that it prints nothing.
+# make its reads fail and see that it prints nothing. Then the distance checker: the kernel checks its
+# certificate, and it is compared with a brute force (Distance/differential.py).
 #   sh check.sh                 perm and quakes
 #   sh check.sh 2026-10-06      one day of October 2026
 #   sh check.sh all             every line of counts.tsv
@@ -48,6 +49,17 @@ for name in $names; do
   fi
   echo "ok $name: Lean's kernel accepts the certificate, and the program prints $(cut -f7 out/line.tsv)"
 done
+# The distance checker: build it, let the kernel check its certificate, and compare it with a brute force.
+lake build distance
+.lake/build/bin/distance Distance/out/checker Distance/out/Checker.lean
+said=$(lake env lean Distance/out/Checker.lean) || { echo "$said" >&2; exit 1; }
+if [ "$said" != "'program_checks' depends on axioms: [propext, Classical.choice, Quot.sound]" ]; then
+  echo "$said" >&2
+  exit 1
+fi
+python3 Distance/differential.py
+python3 Distance/golay.py | python3 Distance/certify.py 3 | Distance/out/checker | grep -qx 1
+echo "ok distance: Lean's kernel accepts the checker's certificate, and the checker agrees with a brute force"
 # RECORD=out/record.tsv keeps the lines instead of comparing them. checks.json then says what was checked.
 if [ -n "${RECORD:-}" ]; then
   {
