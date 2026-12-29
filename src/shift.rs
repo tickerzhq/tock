@@ -6,7 +6,8 @@
 //! unless the value is a constant or nothing can be lost.
 
 use crate::body::{
-    self, bare, bound, leaves, macro_args, macro_name, name_of, type_args, type_name, written, Func, Home,
+    self, bare, bound, called, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, written, Func,
+    Home,
 };
 use crate::diag::Diag;
 use proc_macro2::Span;
@@ -551,52 +552,69 @@ impl Walk<'_> {
                     "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
                     "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
                     | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
-                    name => self.returned(name, |h| h.ty.is_some()),
+                    name => self.method_gives(name),
                 }
             }
             Expr::Call(c) => {
-                let Expr::Path(p) = &*c.func else {
-                    return Known::default();
-                };
-                let segs: Vec<String> = p.path.segments.iter().map(|s| s.ident.to_string()).collect();
-                let segs: Vec<&str> = segs.iter().map(|s| s.as_str()).collect();
+                let path = path_of(&c.func);
+                let segs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
                 let arg = || c.args.first().map(|a| self.known(a)).unwrap_or_default();
                 match segs.as_slice() {
                     ["Some" | "Ok"] => arg(),
                     [ty, "get"] if self.world.fields.contains_key(*ty) => self.named_type(ty).unwrap_or_default(),
                     [ty, "from" | "try_from"] => match self.named_type(ty).and_then(|k| k.int) {
-                        // one that doesn't fit is an error, so what comes out is what went in
-                        Some(to) => Known::at_most(Some(to), arg().max().or(Some(to.max())).filter(|_| !to.signed)),
+                        Some(to) => self.converted(arg(), to),
                         None => Known::default(),
                     },
                     [ty, _] if Int::named(ty).is_some() => Int::named(ty).map(Known::of).unwrap_or_default(),
-                    [.., "Self", name] => self.returned(name, |h| h.ty == self.home.ty),
-                    ["self", name] | [name] => self.returned(name, |h| h.ty.is_none() && h.module == self.home.module),
-                    [.., of, name] => {
-                        self.returned(name, |h| h.ty.as_ref().or(h.module.as_ref()).is_some_and(|x| x == of))
-                    }
-                    [] => Known::default(),
+                    _ => self.call_gives(&path),
                 }
             }
             _ => Known::default(),
         }
     }
 
-    /// What a call of `name` gives: of the functions called that, the ones written where the call says, or all of them
-    /// if none is (`super::read`, or one a `use` brought in). Two that return different types could be either, so
-    /// nothing is known, and a shift of it is refused.
-    fn returned(&self, name: &str, here: impl Fn(&Home) -> bool) -> Known {
+    /// What a method called `name` gives. Which type's isn't known, so every method called that has to give the same.
+    fn method_gives(&self, name: &str) -> Known {
         let all = self.world.returns.get(name).map(|v| v.as_slice()).unwrap_or_default();
-        let named = all.iter().any(|(h, _)| here(h));
-        let mut each = all
-            .iter()
-            .filter(|(h, _)| !named || here(h))
-            .map(|(_, t)| t.map(|t| self.typed(t)).unwrap_or_default());
-        let first = each.next().unwrap_or_default();
-        if each.all(|k| k == first) {
+        self.same(all.iter().filter(|(h, _)| h.ty.is_some()).map(|(_, t)| *t))
+    }
+
+    /// What a call by this path gives.
+    fn call_gives(&self, path: &[String]) -> Known {
+        let all = path
+            .last()
+            .and_then(|n| self.world.returns.get(n))
+            .map(|v| v.as_slice());
+        let all = all.unwrap_or_default();
+        let homes: Vec<&Home> = all.iter().map(|(h, _)| *h).collect();
+        self.same(called(path, &self.home, &homes).into_iter().map(|i| all[i].1))
+    }
+
+    /// What they all return. Two that differ could be either, so nothing is known, and a shift of it is refused.
+    fn same<'t>(&self, mut types: impl Iterator<Item = Option<&'t Type>>) -> Known {
+        let known = |t: Option<&Type>| t.map(|t| self.typed(t)).unwrap_or_default();
+        let first = types.next().map(known).unwrap_or_default();
+        if types.all(|t| known(t) == first) {
             first
         } else {
             Known::default()
+        }
+    }
+
+    /// `i128::from(x)`, `u64::try_from(x)`: one that doesn't fit is an error, so what comes out is what went in.
+    fn converted(&self, from: Known, to: Int) -> Known {
+        let size = match from.size {
+            Some(Size::UpTo(m)) => Size::UpTo(m.min(to.max())),
+            Some(Size::Signed(n)) if to.signed => Size::Signed(n.min(to.width)),
+            // a negative one doesn't fit
+            Some(Size::Signed(n)) => Size::UpTo(to.max().min(u128::MAX >> (129 - n))),
+            None => Known::of(to).size.unwrap(),
+        };
+        Known {
+            int: Some(to),
+            size: Some(size),
+            ..Known::default()
         }
     }
 

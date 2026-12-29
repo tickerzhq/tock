@@ -24,7 +24,48 @@ pub struct Func {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Home {
     pub ty: Option<String>,
-    pub module: Option<String>,
+    /// Outermost first.
+    pub module: Vec<String>,
+}
+
+/// Which of the functions written in `homes` a call means, as Rust reads its path from `here`: `read`, `Self::read`,
+/// `super::small::read`. A path that names none of them is some other crate's. A bare name that isn't in this
+/// module was brought in by a `use`, so it can be any of them.
+pub fn called(path: &[String], here: &Home, homes: &[&Home]) -> Vec<usize> {
+    let of = &path[..path.len().saturating_sub(1)];
+    let up = of
+        .iter()
+        .take_while(|s| matches!(s.as_str(), "self" | "super" | "crate"))
+        .count();
+    let supers = of[..up].iter().filter(|s| *s == "super").count();
+    let mut at = here.module.clone();
+    at.truncate(at.len().saturating_sub(supers));
+    if of.first().is_some_and(|s| s == "crate") {
+        at.clear();
+    }
+    let named: Vec<&String> = match of.get(up).map(|s| s.as_str()) {
+        Some("Self") => here.ty.iter().collect(),
+        _ => of[up..].iter().collect(),
+    };
+    let full = |h: &Home| h.module.iter().chain(&h.ty).cloned().collect::<Vec<_>>();
+    let all = |keep: &dyn Fn(&Home) -> bool| (0..homes.len()).filter(|i| keep(homes[*i])).collect::<Vec<_>>();
+    let exact: Vec<String> = at.iter().chain(named.iter().copied()).cloned().collect();
+    let found = all(&|h| full(h) == exact);
+    if !found.is_empty() {
+        found
+    } else if named.is_empty() {
+        all(&|h| h.ty.is_none())
+    } else {
+        all(&|h| full(h).iter().rev().take(named.len()).eq(named.iter().rev().copied()))
+    }
+}
+
+/// The names in the path a call is made by, or none.
+pub fn path_of(e: &Expr) -> Vec<String> {
+    match bare(e) {
+        Expr::Path(p) => p.path.segments.iter().map(|s| s.ident.to_string()).collect(),
+        _ => vec![],
+    }
 }
 
 impl Func {
@@ -56,10 +97,10 @@ impl Func {
 }
 
 /// Every function a Rust item holds: itself, the methods of an `impl`, what a `mod` has inside.
-pub fn functions(item: Item, module: Option<&str>, out: &mut Vec<Func>) {
+pub fn functions(item: Item, module: &[String], out: &mut Vec<Func>) {
     let home = |ty| Home {
         ty,
-        module: module.map(String::from),
+        module: module.to_vec(),
     };
     match item {
         Item::Fn(f) => out.push(Func::new(f.sig, *f.block, home(None))),
@@ -72,9 +113,9 @@ pub fn functions(item: Item, module: Option<&str>, out: &mut Vec<Func>) {
             }
         }
         Item::Mod(m) => {
-            let name = m.ident.to_string();
+            let inside = [module, &[m.ident.to_string()]].concat();
             for i in m.content.map(|c| c.1).unwrap_or_default() {
-                functions(i, Some(&name), out);
+                functions(i, &inside, out);
             }
         }
         _ => {}

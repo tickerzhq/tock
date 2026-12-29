@@ -261,3 +261,26 @@ fn two_functions_with_one_name_keep_their_own_types() {
         }
     }
 }
+
+#[test]
+fn a_conversion_keeps_how_large_the_number_was() {
+    let items = "";
+    for body in [
+        "let y = i128::from(s) << 64;",
+        "let y = i128::try_from(s).unwrap() << 64;",
+        "let y = i64::from(n) << 31;",
+        // a negative one is an error, so 63 bits are left
+        "let y = u64::try_from(s).unwrap() << 1;",
+    ] {
+        let d = found(items, body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    for body in [
+        "let y = i128::from(s) << 65;",
+        "let y = i64::from(n) << 32;",
+        "let y = u64::try_from(s).unwrap() << 2;",
+        "let t = i128::from(s) * i128::from(s); let y = i64::try_from(t).unwrap() << 1;",
+    ] {
+        assert!(!found(items, body).is_empty(), "{body}");
+    }
+}

@@ -1180,7 +1180,7 @@ impl<'a> Cx<'a> {
                             let of = fields.entry(s.ident.to_string()).or_default();
                             of.extend(s.fields.into_iter().filter_map(|f| Some((f.ident?.to_string(), f.ty))));
                         }
-                        Ok(item) => body::functions(item, None, &mut funcs),
+                        Ok(item) => body::functions(item, &[], &mut funcs),
                         // rustc says what is wrong with it
                         Err(_) => {}
                     }

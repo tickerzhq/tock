@@ -9,7 +9,9 @@
 //! was worked out from and whether a larger field makes it larger. What can't be followed (a loop's
 //! total, a function from another crate) is unknown, and nothing is refused because of it.
 
-use crate::body::{self, bare, bound, leaves, macro_args, macro_name, name_of, type_args, type_name, Func};
+use crate::body::{
+    self, bound, called, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, Func, Home,
+};
 use crate::diag::Diag;
 use crate::guard::{Account, Table};
 use proc_macro2::Span;
@@ -818,11 +820,20 @@ impl<'w> Reader<'w> {
 
     fn call(&mut self, c: &syn::ExprCall) -> Val {
         let mut args: Vec<Val> = c.args.iter().map(|a| self.eval(a)).collect();
-        let name = match bare(&c.func) {
-            Expr::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default(),
-            _ => String::new(),
-        };
-        if let Some(i) = self.funcs.iter().position(|f| f.name == name && !f.instruction) {
+        let path = path_of(&c.func);
+        let name = path.last().cloned().unwrap_or_default();
+        let here = self
+            .calls
+            .last()
+            .map(|i| self.funcs[*i].home.clone())
+            .unwrap_or_default();
+        let (at, homes): (Vec<usize>, Vec<&Home>) = (self.funcs.iter().enumerate())
+            .filter(|(_, f)| f.name == name && !f.instruction)
+            .map(|(i, f)| (i, &f.home))
+            .unzip();
+        // a name that could be either of two is read as one that isn't here
+        if let [i] = called(&path, &here, &homes)[..] {
+            let i = at[i];
             let me = (self.funcs[i].self_ty.is_some() && !args.is_empty()).then(|| args.remove(0));
             return self.enter(i, me, args);
         }

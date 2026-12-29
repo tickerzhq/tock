@@ -329,3 +329,23 @@ fn the_message_names_the_instruction_that_checks() {
     );
     assert!(d.label.starts_with("`withdraw` makes that check (line "), "{}", d.label);
 }
+
+#[test]
+fn a_helper_is_the_one_its_path_names() {
+    let modules = "mod unrelated { pub fn healthy(loan: &Loan) -> bool { true } }
+        mod lending {
+            pub fn healthy(loan: &Loan) -> bool { loan.debt <= loan.collateral * 9 / 10 }
+        }";
+    let lower = |module: &str| {
+        lending(&format!(
+            "{modules} {}",
+            go(&format!(
+                "let loan = &mut ctx.accounts.loan; loan.collateral -= amount;
+                require!({module}::healthy(loan), \"under water\");"
+            ))
+        ))
+    };
+    assert!(found(&lower("lending")).is_empty());
+    // the other one checks nothing
+    assert_eq!(found(&lower("unrelated")).len(), 1);
+}
