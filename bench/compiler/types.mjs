@@ -31,7 +31,7 @@ export class Types {
   handed = new Set();
   /** `far`: no number among OPEN values is further from 0. */
   further = 0;
-  constructor(far = TOP) { this.far = far; this.anyList = { any: true, loose: true, f: new Map(), r: open(far), tuple: false, min: 0 }; this.anyMap = { any: true, f: new Map(), r: open(far), need: new Set(), order: null, far: 0, further: 0 }; }
+  constructor(far = TOP) { this.far = far; this.anyList = { any: true, loose: true, wide: true, f: new Map(), r: open(far), tuple: false, min: 0 }; this.anyMap = { any: true, f: new Map(), r: open(far), need: new Set(), order: null, far: 0, further: 0 }; }
   /** Any value of the input, or that the program put among them. */
   any() { return open(this.far); }
   cell(key) { let c = this.cells.get(key); if (!c) this.cells.set(key, c = type(0)); return c; }
@@ -64,7 +64,7 @@ export class Types {
   either(...ts) { const out = type(0); for (const t of ts) this.join(out, t, false); return this.read(out); }
   unify(a, b, what) {
     a = this.find(a); b = this.find(b); if (a === b) return; if (b.any) [a, b] = [b, a];
-    b.up = a; this.changed = true; if (b.moves) a.moves = true; if (b.loose) a.loose = true; if (a.any) { this.mix(); for (const c of [...b.f.values(), b.r]) this.reach(this.read(c)); }
+    b.up = a; this.changed = true; if (b.moves) a.moves = true; if (b.loose) a.loose = true; if (b.wide) a.wide = true; if (a.any) { this.mix(); for (const c of [...b.f.values(), b.r]) this.reach(this.read(c)); }
     if (what === "list") {
       const min = a.any ? 0 : Math.min(a.min, b.min), f = [...b.f];
       if (a.tuple && b.tuple) { a.min = min; for (const [i, c] of f) this.join(this.field(a, i), this.whole(c)); } else { this.spread(a); for (const [, c] of f) this.join(this.find(a).r, this.whole(c)); }
@@ -78,6 +78,8 @@ export class Types {
   field(r, i) { let c = r.f.get(i); if (!c) r.f.set(i, c = type(0)); return c; }
   /** Items of this region may move, or its lists get shorter: every item may be at every place. */
   spread(l) { l = this.find(l); if (!l.tuple && !l.f.size && !l.min) return; l.tuple = false; l.min = 0; this.changed = true; const f = [...l.f.values()]; l.f = new Map(); for (const c of f) this.join(this.find(l).r, this.whole(c)); }
+  /** Something that knows lists only as words may look at this, and at all the lists in it. */
+  widen(t, seen = new Set()) { if (!t || !this.slims) return; for (let g of [t.l, t.m]) if (g && !seen.has(g = this.find(g))) { seen.add(g); if (!g.wide) { g.wide = true; this.changed = true; } for (const c of [...g.f.values(), g.r]) this.widen(c, seen); } }
   /** Numbers of this type may now lie among OPEN values. */
   reach(t) { if (t.mag > this.far) { this.far = ++this.further > 3 ? TOP : t.mag; this.changed = true; } }
   /** What this holds may now be reached, and changed, by code that is not followed. */
@@ -88,7 +90,7 @@ export class Types {
   site(node, tag, make) { let s = this.sites.get(node); if (!s) this.sites.set(node, s = {}); return this.find(s[tag] ??= make()); }
   /** A new list: `items` as they are written, or `item` for a list of any length. `close`: it is made with all its room at once, so its items come right after it (`H` in rt.rs). */
   list(node, items, item, tag = "list", close = tag === "list" && !!items) {
-    const fixed = !!items && items.length <= 8; this.site(node, tag, () => ({ f: new Map(), r: type(0), tuple: fixed, min: fixed ? items.length : 0, loose: !close })); const r = () => this.site(node, tag); if (!close && !r().loose) { r().loose = true; this.changed = true; }
+    const fixed = !!items && items.length <= 8; this.site(node, tag, () => ({ f: new Map(), r: type(0), tuple: fixed, min: fixed ? items.length : 0, loose: !close, wide: tag !== "flags" })); if (tag === "flags") this.slims = true; const r = () => this.site(node, tag); if (!close && !r().loose) { r().loose = true; this.changed = true; }
     (items ?? []).forEach((t, i) => this.join(r().tuple ? this.field(r(), i) : r().r, t)); if (item) this.join(r().r, item); return type(LST, { l: r() });
   }
   /** A new map: `entries` with the keys written out (null for one that is not), or `item` for the values of any keys. */

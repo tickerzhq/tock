@@ -132,11 +132,14 @@ export function rust(ast, { guess = true } = {}) {
 
     // ---- values: `s` is Rust, `r` its form ("v" a V, "n" an i64, "b" a bool), `t` its type
     const val = (s, t, r = "v") => ({ s, t, r }), num = (s, t) => val(s, t, "n"), bool = (s) => val(s, type(BOO), "b");
-    const V = (x) => (x.r === "n" ? `V::Num(${x.s})` : x.r === "b" ? `V::Bool(${x.s})` : x.r === "l" ? `${x.s}.v` : x.s);
+    const V0 = (x) => (x.r === "n" ? `V::Num(${x.s})` : x.r === "b" ? `V::Bool(${x.s})` : x.r === "l" ? `${x.s}.v` : x.s);
     /** Whether the items of this list come right after it: it was made with all its room at once, and gets no longer. */
+    const V = (x) => (T.widen(x.t), V0(x));
     const close = (t) => steady(t) && !T.find(t.l).loose;
     /** For what takes a list in any form. */
-    const L = (x) => (x.r === "l" ? x.s : close(x.t) ? `close(${V(x)})` : V(x));
+    const L0 = (x) => (x.r === "l" ? x.s : close(x.t) ? `close(${V0(x)})` : V0(x)), L = (x) => (T.widen(x.t), L0(x));
+    /** A list that keeps its length, holds nothing but true and false, and is seen by nothing but the few operations that know it: a byte an item. Whatever else is given one, by way of `V` or `L`, makes them all words again. */
+    const slim = (t) => { if (!near || t.k !== LST) return false; const g = T.find(t.l); return !g.wide && !g.moves && !g.loose && T.all(g).k === BOO; };
     /** Whether the lists of this type keep the length they are made with. A write that would make one longer is then taken for a wrong guess. */
     const steady = (t) => near && t.k === LST && !T.find(t.l).moves;
     /** As a bare number. Only for what is surely a number, or null where null counts as 0: a null holds 0. */
@@ -146,7 +149,7 @@ export function rust(ast, { guess = true } = {}) {
     const wants = (x) => x.from?.forEach((q) => { q.want = true; });
     const guessed = (x) => { if (isNum(x)) return x; if (!mayBe(x)) return null; guesses++; wants(x); return num(x.sure ?? `a_number(${V(x)})`, { ...number(x.t.mag, x.t.neg, false), ...goes(x.t) }); };
     const asNumber = (x) => (asZero(x) ? num(N(x), { ...x.t, k: NUM, l: null, m: null }) : guessed(x));
-    const shape = (t) => (t.k === NUM ? "n" : t.k === BOO ? "b" : "v"), put = (x, r) => (r === "n" ? N(x) : r === "b" ? B(x) : r === "l" ? (x.r === "l" ? x.s : close(x.t) ? `view_close(${V(x)})` : `view(${V(x)})`) : V(x)), RUST = { n: "i64", b: "bool", v: "V" };
+    const shape = (t) => (t.k === NUM ? "n" : t.k === BOO ? "b" : "v"), put = (x, r) => (r === "n" ? N(x) : r === "b" ? B(x) : r === "l" ? (x.r === "l" ? x.s : close(x.t) ? `view_close(${V0(x)})` : `view(${V0(x)})`) : V0(x)), RUST = { n: "i64", b: "bool", v: "V" };
     const cellOf = (v) => T.cell(v.key), shapeOf = (v) => (v.top || captured.has(v.key) || late.has(v.key) ? "v" : steady(T.read(cellOf(v))) ? "l" : shape(cellOf(v))), taken = (v) => { const r = shapeOf(v); return r === "l" ? "v" : r; };
     /** As a list, if it is some value of the input. */
     const listed = (x) => { if (!GUESS || !(x.t.k & OPEN) || x.t.k & ~(OPEN | MISS | LST)) return x; guesses++; return val(`a_list(${V(x)})`, type(LST, { l: T.anyList })); };
@@ -219,6 +222,7 @@ export function rust(ast, { guess = true } = {}) {
     function look(a, i, k) {
       const t = T.at(a.t, k, i.t), only = a.t.k, l = only === LST && T.find(a.t.l), from = l && !l.any ? cells(l, typeof k === "number" && l.tuple ? k : null) : undefined;
       if (l && isNum(i)) {
+        if (slim(a.t)) return inside(i.t, l) ? bool(`flag(${L0(a)}, ${N(i)})`) : { ...val(`flag_at(${L0(a)}, ${N(i)})`, t), from };
         if (typeof k === "number" ? l.tuple && k < l.min : inside(i.t, l)) return { ...val(`item(${L(a)}, ${N(i)})`, t), from };
         const x = { ...val(`list_at(${L(a)}, ${N(i)})`, t), from, listed: true }; if (T.all(l).k === NUM) x.sure = `number_at(${L(a)}, ${N(i)})`; return x;
       }
@@ -226,7 +230,7 @@ export function rust(ast, { guess = true } = {}) {
       if (typeof k === "string") { const j = T.slot(a.t, k); if (j >= 0) return val(`slot(${V(a)}, ${j})`, t); if (k !== "length" && k.length <= 16 && /^[\0-\xff]*$/.test(k)) return val(`{ static mut H: u32 = 0; at_key(${V(a)}, ${V(i)}, &raw mut H) }`, t); }
       return val(`at(${V(a)}, ${V(i)})`, t);
     }
-    const count = (x) => (x.t.k === LST ? num(`list_len(${L(x)})`, number(2 ** 29, false)) : num(`len(${V(x)}).n()`, number(2 ** 32, false)));
+    const count = (x) => (x.t.k === LST ? num(`list_len(${L0(x)})`, number(2 ** 29, false)) : num(`len(${V(x)}).n()`, number(2 ** 32, false)));
     /** An index: a negative number written out counts from the end, and then costs nothing. */
     /** What looks into a list is a number, or was a wrong guess. A place that is not there, looked up for it, is null, and the list has nothing at that. */
     const placing = (k, e, i, c) => { if (GUESS < 2 || k !== LST || isNum(i) || !mayBe(i)) return i; ask(e, c); return guessed(i); };
@@ -274,7 +278,7 @@ export function rust(ast, { guess = true } = {}) {
       switch (e.k) {
         case "lit": return literal(e.v);
         case "var": return read(e.n, c);
-        case "list": { const xs = e.xs.map((x) => placed(x, ex(x, c))), t = T.list(e, xs.map((x) => x.t)); e.xs.forEach((x, j) => flows.push([x, c, t.l, j])); return val(`list(&[${xs.map(V).join(", ")}])`, t); }
+        case "list": { const xs = e.xs.map((x) => placed(x, ex(x, c))), t = T.list(e, xs.map((x) => x.t)); e.xs.forEach((x, j) => flows.push([x, c, t.l, j])); return { ...val(`list(&[${xs.map(V).join(", ")}])`, t), one: xs.length === 1 && xs[0] }; }
         case "map": {
           if (e.xs.length > 0 && e.xs.length <= 8 && e.xs.every(([k]) => k.k === "lit" && typeof k.v === "string") && new Set(e.xs.map(([k]) => k.v)).size === e.xs.length) { const xs = e.xs.map(([k, x]) => [k.v, V(ex(k, c)), ex(x, c)]); return val(`map_of([${xs.map(([, k, x]) => `(${k}, ${V(x)})`).join(", ")}])`, T.map(e, xs.map(([k, , x]) => [k, x.t]))); }
           const t = fresh("m"), all = [], s = e.xs.map(([k, x]) => { const q = fresh("k"), kx = ex(k, c), vx = ex(x, c); all.push([typeof fixed(k) === "string" ? k.v : null, vx.t]); if (kx.t.k & LST) T.mix(); return `let ${q} = real_key(${V(kx)}); map_set(${t}, ${q}, ${V(vx)});`; }).join(" ");
@@ -377,6 +381,7 @@ export function rust(ast, { guess = true } = {}) {
     const YES = new Set("isdigit isalpha isalnum isupper islower isspace starts ends any all leap".split(" ")), WORDS = new Set("str join upper lower trim replace pad padr clock chr kind".split(" ")), COUNTS = new Set("ord abs count find monthdays sum".split(" ")), PERHAPS = new Set("int days weekday minutes".split(" "));
     function builtin(nat, e, xs, c) {
       if (CHANGES.has(nat)) T.join(T.cell(e), T.read(xs[0].t));
+      if (nat === "len") return count(xs[0]);
       const n = xs.length, [a, b, d] = xs, args = xs.map(V).join(", "), own = e.xs[1]?.k === "lam" && INNER.has(nat);
       const one = own && n === 2 && nat === "map" && e.xs[1].k === "lam" && e.xs[1].args.length === 1 && !e.xs[1].args[0].xs && e.xs[1].body.length === 1 && e.xs[1].body[0].k === "return" && e.xs[1].body[0].e.k === "lit" && (e.xs[1].body[0].e.v === null || ["number", "boolean"].includes(typeof e.xs[1].body[0].e.v)) ? e.xs[1].body[0].e : null;
       const by = one ? `map_one(${V(a)}, ${V(literal(one.v))}, ${calls})` : own && n === 2 && BY.has(nat) ? `${nat === "sort" && e.xs[1].args.length === 2 ? "order" : nat}_by(${V(a)}, ${b.direct})` : null, slow = by ?? (n === 1 && ["int", "ord", "chr"].includes(nat) ? `${nat}(${args})` : n === 2 && ["starts", "ends"].includes(nat) ? `V::Bool(${nat}(${args}))` : `(NAT[${NAT.indexOf(nat)}].2)(&[${args}])`);
@@ -385,7 +390,6 @@ export function rust(ast, { guess = true } = {}) {
       if (INNER.has(nat) && n > 1 && !own && b.t.k & (FUN | (T.mixed ? OPEN : 0)) || nat === "reduce") { xs.forEach((x) => T.escape(x.t)); return val(nat === "sort" ? `sort(&[${args}])` : slow, YES.has(nat) ? type(BOO) : COUNTS.has(nat) ? number() : open()); }
       const each = () => T.items(a.t), gives = () => T.read(T.cell(lams.get(e.xs[1]).key + " gives")), list = (t, tag) => T.list(e, null, t, tag);
       switch (nat) {
-        case "len": return count(a);
         case "push": if (a.t.l) flows.push([e.xs[1], c, a.t.l, null]); T.join(T.cell(e), T.read(a.t)); return pushed(a, placed(e.xs[1], b));
         case "has": return bool(`has(${args})`);
         case "min": case "max":
@@ -413,7 +417,7 @@ export function rust(ast, { guess = true } = {}) {
         case "ymd": return val(slow, T.either(T.list(e, [number(), number(), number()]), type(MISS)));
         case "date": return val(slow, type(TXT | MISS));
         case "copy": return val(slow, a.t);
-        case "repeat": return val(slow, a.t.k & OPEN ? T.any() : T.either(...(a.t.k & TXT ? [type(TXT)] : []), ...(a.t.l ? [list(T.all(a.t.l))] : [])));
+        case "repeat": if (e.xs[0].k === "list" && n === 2) { const t = T.list(e, null, a.one ? a.one.t : T.all(a.t.l), "flags", true), one = a.one && isNum(b); if (!one) T.widen(t); return val(one && slim(t) ? `flags(${B(a.one)}, ${N(b)})` : slow, t); } return val(slow, a.t.k & OPEN ? T.any() : T.either(...(a.t.k & TXT ? [type(TXT)] : []), ...(a.t.l ? [list(T.all(a.t.l))] : [])));
         case "desc": T.escape(a.t); return val(slow, type(DSC));
       }
       if (n === 2 && ["starts", "ends"].includes(nat)) return bool(slow.slice(8, -1)); if (YES.has(nat) && (n === 1 || own || !INNER.has(nat))) return val(slow, type(BOO)); if (WORDS.has(nat)) return val(slow, type(nat === "chr" ? LET : TXT)); if (COUNTS.has(nat)) return num(`${slow}.n()`, nat === "abs" ? number(isNum(a) ? a.t.mag : TOP, false) : nat === "sum" ? number() : number(2 ** 32)); if (near && nat === "int" && n === 1) { guesses++; return val(`a_near(${slow})`, T.either(number(NEAR), type(MISS))); } if (PERHAPS.has(nat)) return val(nat === "days" ? `days(&[${args}])` : slow, T.either(number(), type(MISS)));
@@ -429,11 +433,11 @@ export function rust(ast, { guess = true } = {}) {
     function store(to, c, value, op) {
       if (to.k === "var") return write(to.n, c, value, op);
       const a = fresh(), i = fresh(), v = fresh(), h = hold(to.a, c, () => val("V::Map(map_new(4))", T.map(to, [], null, "held"))), k = h.t.k & (LST | MAP | OPEN), box = val(a, { ...h.t, k: k || h.t.k });
-      const iv = placing(k, to.i, index(to.i, box, c), c), key = isNeg(to.i) ? null : fixed(to.i), at = { ...iv, s: i, sure: undefined }, l = k === LST && isNum(iv) && T.find(h.t.l), only = h.t.k === LST || h.t.k === MAP, j = typeof key === "string" ? T.slot(box.t, key) : -1;
-      const held = l && steady(box.t); if (held && (h.r === "l" || close(h.t))) { box.r = "l"; if (isNeg(to.i)) iv.s = index(to.i, box, c).s; } const first = `let ${a} = ${only ? (held ? L(h) : V(h)) : `holder(${V(h)})`}; let ${i} = ${iv.s};`, spot = fresh("s"); let mid;
+      const iv = placing(k, to.i, index(to.i, box, c), c), key = isNeg(to.i) ? null : fixed(to.i), at = { ...iv, s: i, sure: undefined }, l = k === LST && isNum(iv) && T.find(h.t.l), flags = l && slim(h.t), only = h.t.k === LST || h.t.k === MAP, j = typeof key === "string" ? T.slot(box.t, key) : -1;
+      const held = l && steady(box.t); if (held && (h.r === "l" || close(h.t))) { box.r = "l"; if (isNeg(to.i)) iv.s = index(to.i, box, c).s; } const first = `let ${a} = ${only ? (flags ? L0(h) : held ? L(h) : V(h)) : `holder(${V(h)})`}; let ${i} = ${iv.s};`, spot = fresh("s"); let mid;
       if (op) { if (k === MAP && j < 0) { const x = op(val(`${spot}.0`, T.at(box.t, key, iv.t))); T.put(box.t, key, iv.t, x.t); T.join(T.cell(to), T.read(box.t)); return `{ ${first} let ${spot} = map_spot(${a}, ${V(at)}); let ${v} = ${V(x)}; map_put(${a}, ${V(at)}, ${spot}, ${v}); }`; } mid = op(look(box, at, key)); } else mid = value();
       T.put(box.t, key, iv.t, mid.t); T.join(T.cell(to), T.read(box.t));
-      const put = j >= 0 ? `slot_put(${a}, ${j}, ${v});` : l && (typeof key === "number" ? l.tuple && key < l.min : inside(iv.t, l)) ? `item_put(${a}, ${N(at)}, ${v});` : l ? `${held ? "place_put" : "list_put"}(${a}, ${N(at)}, ${v});` : `${near && !T.anyList.moves && !(k & LST && !(k & OPEN)) ? "set_there" : (T.move(h.t), "set_at")}(${a}, ${V(at)}, ${v});`;
+      const put = flags ? `flag_put(${a}, ${N(at)}, ${v});` : j >= 0 ? `slot_put(${a}, ${j}, ${v});` : l && (typeof key === "number" ? l.tuple && key < l.min : inside(iv.t, l)) ? `item_put(${a}, ${N(at)}, ${v});` : l ? `${held ? "place_put" : "list_put"}(${a}, ${N(at)}, ${v});` : `${near && !T.anyList.moves && !(k & LST && !(k & OPEN)) ? "set_there" : (T.move(h.t), "set_at")}(${a}, ${V(at)}, ${v});`;
       return `{ ${first} let ${v} = ${V(mid)}; ${put} }`;
     }
     /** Takes a value apart into the names of a pattern. */
@@ -471,7 +475,7 @@ export function rust(ast, { guess = true } = {}) {
       const simple = (o) => !o || typeof o !== "object" || (Array.isArray(o) ? o.every(simple) : !["let", "for", "while", "lam", "do"].includes(o.k) && !(o.k === "set" && o.to.k !== "at") && !(o.k === "call" && (has(o.f) || variables.has(o.f))) && !(o.k === "var" && own.includes(o.n)) && Object.values(o).every(simple));
       let k = 0; if (n !== "main" && plain && seen.has(n)) while (k < f.body.length - 1 && k < 6 && f.body[k].k === "if" && simple(f.body[k])) k++; starts.set(n, k); return k;
     }
-    const leave = (c, x) => { T.join(c.gives, x.t); return `${c.boxed ? "done" : "gives"}(w, ${put(x, c.boxed ? "v" : shape(c.gives))})`; };
+    const leave = (c, x) => { T.join(c.gives, x.t); return `${c.boxed ? "done" : "gives"}(w, ${c.boxed ? V(x) : put(x, shape(c.gives))})`; };
     /** Whether the end of a statement list may be reached. */
     const falls = (b) => !b.some((x) => ["return", "break", "continue"].includes(x.k) || (x.k === "if" && x.b.length && !falls(x.a) && !falls(x.b)));
     /** Each function in place is compiled into the built-in that calls it. Rust follows such calls into each other only so deep, so a program with very many hands them over by their address. */
@@ -602,7 +606,7 @@ export function rust(ast, { guess = true } = {}) {
       // A name given its value by the globals themselves has one in every function, unless a function runs before that.
       const ready = new Set(calm(globals) && !leaves(globals) ? globals.filter((x) => x.k === "let").flatMap((x) => names(x.p)).map((n) => top.vars.get(n).key) : []);
       const main = fns.main, mainArgs = main.args.length, from = (x) => heads.get("main").map((p, j) => { const y = val(x(j), T.any()); return p.v ? give(p.v, y, taken(p.v)) : (T.join(T.cell(p.key), y.t), V(y)); }).join(", ");
-      const [spread, whole] = [mainArgs > 1 ? from((j) => `at(x, V::Num(${j}))`) : "", from((j) => (j ? "V::Null" : "x"))], out = T.read(back("main")), all = Object.entries(fns);
+      const [spread, whole] = [mainArgs > 1 ? from((j) => `at(x, V::Num(${j}))`) : "", from((j) => (j ? "V::Null" : "x"))], out = (T.widen(T.read(back("main"))), T.read(back("main"))), all = Object.entries(fns);
       for (const [n, f] of turned ? all.reverse() : all) {
         const ps = heads.get(n), fr = ps.fr, w = fr.writer; if (loose.has(n)) { for (const p of ps) T.join(T.cell(p.v ? p.v.key : p.key), open()); T.escape(back(n)); }
         const shapes = ps.map((p) => (p.v ? taken(p.v) : "v"));

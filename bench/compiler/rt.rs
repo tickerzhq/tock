@@ -515,6 +515,11 @@ impl Row for H { #[inline(always)] fn row(self) -> (*mut V, usize) { let l = sel
 #[inline(always)] pub fn row_close(l: V, i: i64) -> V { if l.is_null() { V::Null } else { list_at(close(l), i) } }
 /// Only for a list that keeps its length: a write that would make it longer is a wrong guess.
 #[inline(always)] pub fn place_put(l: impl Row, i: i64, v: V) { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { *p.add(i as usize) = v } } else if i == n as i64 { wrong() } else { stop("no such place in the list") } }
+/// A list of true and false alone, a byte for each. Only `list_len` and the three after this may see it: the compiler gives it to nothing else.
+pub fn flags(b: bool, n: i64) -> V { let n = n.max(0); spend((n as f64 / 8.0).min(1e18) as i64); let l = raw(16 + n as usize) as *mut ListObj; unsafe { let p = l.add(1) as *mut u8; l.write(ListObj { ptr: p as *mut V, len: n as u32, cap: n as u32 }); std::ptr::write_bytes(p, b as u8, n as usize) } V::List(l) }
+#[inline(always)] pub fn flag(l: impl Row, i: i64) -> bool { let (p, n) = l.row(); debug_assert!((i as u64) < n as u64); unsafe { *(p as *const u8).add(i as usize) != 0 } }
+#[inline(always)] pub fn flag_at(l: impl Row, i: i64) -> V { if (i as u64) < l.row().1 as u64 { V::Bool(flag(l, i)) } else { V::Null } }
+#[inline(always)] pub fn flag_put(l: impl Row, i: i64, v: V) { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { *(p as *mut u8).add(i as usize) = v.b() as u8 } } else if i == n as i64 { wrong() } else { stop("no such place in the list") } }
 /// `set_at` where no list may get longer.
 #[inline(always)] pub fn set_there(a: V, i: V, v: V) { if a.is_list() && i.is_num() { place_put(a, i.n(), v) } else { set_at(a, i, v) } }
 /// Only for a list, or null.
