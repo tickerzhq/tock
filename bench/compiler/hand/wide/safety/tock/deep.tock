@@ -1,0 +1,6 @@
+fn down(n) {
+  return down(n + 1)
+}
+fn main(n) {
+  return down(n)
+}

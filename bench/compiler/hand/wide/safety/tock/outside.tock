@@ -1,0 +1,3 @@
+fn main(items) {
+  return items[len(items) + 5]
+}
