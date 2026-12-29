@@ -207,6 +207,8 @@ export function rust(ast, { guess = true } = {}) {
     }
     const count = (x) => (x.t.k === LST ? num(`list_len(${L(x)})`, number(2 ** 29, false)) : num(`len(${V(x)}).n()`, number(2 ** 32, false)));
     /** An index: a negative number written out counts from the end, and then costs nothing. */
+    /** What looks into a list is a number, or was a wrong guess. A place that is not there, looked up for it, is null, and the list has nothing at that. */
+    const placing = (k, e, i, c) => { if (GUESS < 2 || k !== LST || isNum(i) || !mayBe(i)) return i; ask(e, c); return guessed(i); };
     const index = (e, a, c) => (!isNeg(e) ? ex(e, c) : a.t.k === LST ? num(`(${count(a).s} - ${e.a.v})`, number(2 ** 32)) : val(`from_end(${V(a)}, ${e.a.v})`, number()));
 
     // ---- arithmetic
@@ -259,7 +261,7 @@ export function rust(ast, { guess = true } = {}) {
         case "lam": return lambda(e, c);
         case "neg": { const a = ex(e.a, c), n = asNumber(a); if (n) return num(n.t.mag < TOP ? `(-${N(n)})` : `whole_n(-${N(n)})`, { ...number(n.t.mag, true), ...goes(n.t) }); if (a.t.k & OPEN) T.mix(); T.escape(a.t); return val(`neg(${V(a)})`, isText(a.t) ? type(DSC) : type(OPEN, { mag: TOP, neg: true })); }
         case "cond": { const q = is(e.c, c), [a, pa] = branch(c, () => ex(e.a, c)), [b, pb] = branch(c, () => ex(e.b, c)), [x, y, t, r] = merge(a, b, asked.n.has(e)); return val(`(if ${q} ${pa(x)} else ${pb(y)})`, t, r); }
-        case "at": { let a = ex(e.a, c); ask(e.a, c, "c"); if (e.a.k !== "var" && asked.l.has(e.a)) a = listed(a); if (!isNeg(e.i)) { const i = ex(e.i, c), x = look(a, i, fixed(e.i)); if (asked.n.has(e)) wants(x); if (a.t.k & OPEN && i.t.k === NUM && (asked.n.has(e) || asked.c.has(e) || a.t.k & LST)) { ask(e.a, c, "l"); if (e.a.k === "var" && a.t.k & LST) homes(e.a.n, c.fr, c.sure).forEach((h) => learned.l.add(h.v.key)); } return x; } const q = fresh(), x = look({ ...a, s: q }, index(e.i, { ...a, s: q }, c), null); return { ...x, s: `{ let ${q} = ${a.s}; ${x.s} }`, sure: x.sure && `{ let ${q} = ${a.s}; ${x.sure} }` }; }
+        case "at": { let a = ex(e.a, c); ask(e.a, c, "c"); if (e.a.k !== "var" && asked.l.has(e.a)) a = listed(a); if (!isNeg(e.i)) { const i = placing(a.t.k & ~MISS, e.i, ex(e.i, c), c), x = look(a, i, fixed(e.i)); if (asked.n.has(e)) wants(x); if (a.t.k & OPEN && i.t.k === NUM && (asked.n.has(e) || asked.c.has(e) || a.t.k & LST)) { ask(e.a, c, "l"); if (e.a.k === "var" && a.t.k & LST) homes(e.a.n, c.fr, c.sure).forEach((h) => learned.l.add(h.v.key)); } return x; } const q = fresh(), x = look({ ...a, s: q }, index(e.i, { ...a, s: q }, c), null); return { ...x, s: `{ let ${q} = ${a.s}; ${x.s} }`, sure: x.sure && `{ let ${q} = ${a.s}; ${x.sure} }` }; }
         case "cut": { const a = fresh(), x = ex(e.a, c); return val(`{ let ${a} = ${V(x)}; slice(&[${a}, ${e.xs.map((y) => V(index(y, val(a, x.t), c))).join(", ")}]) }`, sliced(e, x.t)); }
         case "call": return call(e, c);
         case "not": case "chain": c.w.cost--; return bool(is(e, c));
@@ -406,7 +408,7 @@ export function rust(ast, { guess = true } = {}) {
     function store(to, c, value, op) {
       if (to.k === "var") return write(to.n, c, value, op);
       const a = fresh(), i = fresh(), v = fresh(), h = hold(to.a, c, () => val("V::Map(map_new(4))", T.map(to, [], null, "held"))), k = h.t.k & (LST | MAP | OPEN), box = val(a, { ...h.t, k: k || h.t.k });
-      const iv = index(to.i, box, c), key = isNeg(to.i) ? null : fixed(to.i), at = { ...iv, s: i, sure: undefined }, l = k === LST && isNum(iv) && T.find(h.t.l), only = h.t.k === LST || h.t.k === MAP, j = typeof key === "string" ? T.slot(box.t, key) : -1;
+      const iv = placing(k, to.i, index(to.i, box, c), c), key = isNeg(to.i) ? null : fixed(to.i), at = { ...iv, s: i, sure: undefined }, l = k === LST && isNum(iv) && T.find(h.t.l), only = h.t.k === LST || h.t.k === MAP, j = typeof key === "string" ? T.slot(box.t, key) : -1;
       const held = l && steady(box.t); if (held && (h.r === "l" || close(h.t))) { box.r = "l"; if (isNeg(to.i)) iv.s = index(to.i, box, c).s; } const first = `let ${a} = ${only ? (held ? L(h) : V(h)) : `holder(${V(h)})`}; let ${i} = ${iv.s};`, spot = fresh("s"); let mid;
       if (op) { if (k === MAP && j < 0) { const x = op(val(`${spot}.0`, T.at(box.t, key, iv.t))); T.put(box.t, key, iv.t, x.t); T.join(T.cell(to), T.read(box.t)); return `{ ${first} let ${spot} = map_spot(${a}, ${V(at)}); let ${v} = ${V(x)}; map_put(${a}, ${V(at)}, ${spot}, ${v}); }`; } mid = op(look(box, at, key)); } else mid = value();
       T.put(box.t, key, iv.t, mid.t); T.join(T.cell(to), T.read(box.t));
