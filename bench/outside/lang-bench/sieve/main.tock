@@ -1,0 +1,25 @@
+// Sieve of Eratosthenes: count the primes up to n and find the largest one.
+
+// BEGIN ALGORITHM
+fn main(n) {
+  let composite = repeat([false], n + 1)
+  let p = 2
+  while p * p <= n {
+    if not composite[p] {
+      for m in range(p * p, n + 1, p) {
+        composite[m] = true
+      }
+    }
+    p += 1
+  }
+  let count = 0
+  let largest = 0
+  for i in range(2, n + 1) {
+    if not composite[i] {
+      count += 1
+      largest = i
+    }
+  }
+  return [count, largest]
+}
+// END ALGORITHM

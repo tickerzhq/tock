@@ -1,0 +1,22 @@
+// Base64 decoding (RFC 4648, standard alphabet, no padding, no whitespace).
+
+// BEGIN ALGORITHM
+let ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+// The decoded bytes as a text, or null if the text is not valid Base64.
+fn main(text) {
+  if len(text) % 4 != 0 { return null }
+  let invalid = 16777216
+  let table = repeat([invalid], 256)
+  for letter at i in ALPHABET {
+    table[ord(letter)] = i
+  }
+  let out = []
+  for i in range(0, len(text), 4) {
+    let word = table[ord(text[i])] * 262144 + table[ord(text[i + 1])] * 4096 + table[ord(text[i + 2])] * 64 + table[ord(text[i + 3])]
+    if word >= invalid { return null }
+    push(out, chr(word / 65536) + chr(word / 256 % 256) + chr(word % 256))
+  }
+  return join(out)
+}
+// END ALGORITHM

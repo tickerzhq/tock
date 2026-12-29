@@ -124,6 +124,8 @@ jobs:
           node --test bench/test/film.test.mjs
           # The race on the home page: 23 languages, and every table and place follows from what was measured.
           node --test bench/test/wide.test.mjs
+          # Suites other people wrote, with tock added: the pages follow from the results, and the programs are right.
+          node --test bench/test/suites.test.mjs
 
   blood:
     name: blood counter (pre-alpha)
