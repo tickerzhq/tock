@@ -3,6 +3,9 @@
   "files": {
     "Main.lean": "2f86e3fb2fa2efc8c0eae1a7f305233052e72e05c5f6c67e94f37a4f4d6abc8b",
     "Proven/Certificate.lean": "dda9bcfaf65efb09ab648c974021ad23e92982b7d3c0a0606906998548f77a6d",
+    "Proven/Checker.lean": "2484f834ad71d1fb57e86522ca9ed95c9a465fff5f87e3a6ce33ee951c2d87e0",
+    "Proven/CheckerCorrect.lean": "60a47715cb6f599447ca66544d6749e8a4c1cb3c98b72883d3a5cd31823a2ed3",
+    "Proven/Code.lean": "a21670772f782d34bdf9b020684ee217dcf201f4112e4905ef51d1cf3504a02b",
     "Proven/Distance.lean": "488c8852a83299ff80c5bb21f1f7a9834589e3a0f86e328ec3bcafca1a3af492",
     "Proven/Fast.lean": "a4b443eb65a132023e528d3566338fe0e413358560dccfd668c6f519e95ab794",
     "Proven/Logic.lean": "04bd404c574f9fd352402bd0408c5006a4d8556cd26383810423db9459abaa6e",
@@ -12,8 +15,9 @@
     "Proven/Rule.lean": "f938e02eb63f2a6d526e5677930825824c3c462176fdaf9efb3bcdcb522806cb",
     "Proven/RuleCorrect.lean": "29357285a1a8aa0d64295a70b863113e2451973e301761b264311911af7a20f9",
     "Proven/Streams.lean": "dbeb3b649dca54344381babc75351f21b9656d44d9b484c5babbe09f182f8ef2",
+    "Proven/Verdict.lean": "01cbf561564efdf117acd7c92b265ac669f65dbb534e862f0f60907ec7a0183d",
     "lake-manifest.json": "4e90e0ab9c69f858aac45c9c37bce6944cd610c0332c8250a48e8881de719ae1",
-    "lakefile.toml": "f31aba5d841fc757f6ce9bac146aa0d3262aa7d636847edabeb8f46fa5d68aba",
+    "lakefile.toml": "70a7ca0d6343e2388d743c9bddc8b0b139ed772ce2a692cf5f1e45688d2a985b",
     "lean-toolchain": "3aac669c7a910ec2389f4e4f921b605adf6ebf2d1e0c9b9cd0be4d33f3f5db71",
     "upstream.sh": "b20f8154f76d3ac48b4cd3c96eb38d2560f41a02a8a08e6b48c0a0164cae1a79"
   }
