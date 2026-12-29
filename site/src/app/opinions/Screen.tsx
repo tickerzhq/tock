@@ -34,9 +34,9 @@ export function Refused() {
             <li key={code} id={code} className="grid scroll-mt-16 grid-cols-1 gap-x-6 gap-y-4 border-b border-line py-8 lg:grid-cols-12">
               <h2 className="m-0 min-w-0 font-display text-subhead font-normal text-ink lg:col-span-4"><Inline text={sentence(title).slice(0, -1)} /></h2>
               <div className="min-w-0 lg:col-span-8">
-                <p className="m-0 font-mono text-lede wrap-anywhere text-ink-2">
+                <code className="block font-mono text-lede wrap-anywhere text-ink-2">
                   {no.before}<strong className="font-normal text-error underline decoration-wavy decoration-1 underline-offset-4">{no.wrong}</strong>{no.after}
-                </p>
+                </code>
                 <p className="m-0 mt-3 text-body text-ink"><Inline text={sentence(no.why)} /></p>
                 <p className="m-0 mt-1 text-small text-ink-2"><Inline text={sentence(no.fix)} /></p>
                 <p className="m-0 mt-2 flex flex-wrap items-center gap-x-6 text-small">

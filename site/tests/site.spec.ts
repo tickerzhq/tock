@@ -219,7 +219,7 @@ test("the exploit and opinion pages show the compiler’s own output", async ({ 
   // Every check shows the line it refuses, the reason and the way out, as the compiler prints them, with nothing to open first.
   for (const { code, says } of content.checks) {
     const row = page.locator(`#${code}`), no = refusal(says);
-    await expect(row.locator("p").first()).toHaveText(no.before + no.wrong + no.after);
+    await expect(row.locator("code").first()).toHaveText(no.before + no.wrong + no.after);
     expect(says).toContain(no.before + no.wrong + no.after);
     await expect(row).toContainText(no.why.replaceAll("`", ""), { ignoreCase: true });
     await expect(row).toContainText(no.fix.replaceAll("`", ""), { ignoreCase: true });
