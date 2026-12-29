@@ -880,7 +880,7 @@ fn padded(a: &[V], left: bool, c: V) -> V {
     let u = units(c); let fill = from_units(&(0..w as usize - n as usize).map(|i| u[i % u.len()]).collect::<Vec<_>>()); if left { concat(fill, s) } else { concat(s, fill) }
 }
 /// A stable merge sort. What the order function costs is counted per comparison, as in the interpreter, but not in the same number of comparisons.
-fn merge_sort<F: FnMut(V, V) -> bool>(a: &mut [(V, V)], less: &mut F) {
+#[inline] fn merge_sort<F: FnMut(V, V) -> bool>(a: &mut [(V, V)], less: &mut F) {
     let n = a.len(); if n < 2 { return } let p = a.as_mut_ptr();
     // SAFETY: every place is below n. In the first part j is at most i. In the second the two halves are read below h and below n, and as many places are written as were read. A stop in `less` leaves some items twice, which are only words.
     unsafe {
@@ -921,7 +921,7 @@ fn ymd3(v: V) -> Option<(i64, i64, i64)> {
 }
 pub fn enumerate(a: &[V]) -> V { let l = items_of(items(a[0])); let r = list_cap(l.len()); for (i, &x) in l.iter().enumerate() { spend(1); append(r, list(&[V::Num(i as i64), x])) } V::List(r) }
 /// Goes over the items as JavaScript does: as many as there were at the start, each read when its turn comes.
-fn each(xs: V, mut f: impl FnMut(V, usize) -> bool) { let l = items(xs); let n = items_of(l).len(); for i in 0..n { let s = items_of(l); if i >= s.len() || !f(s[i], i) { break } } }
+#[inline] fn each(xs: V, mut f: impl FnMut(V, usize) -> bool) { let l = items(xs); let n = items_of(l).len(); for i in 0..n { let s = items_of(l); if i >= s.len() || !f(s[i], i) { break } } }
 fn first_like(xs: V, v: V) -> V { let mut at = -1; each(xs, |x, j| { if if let Fun(_) = v.k() { truth(back(v, &[x, V::Num(j as i64)])) } else { same(x, v) } { at = j as i64; false } else { true } }); V::Num(at) }
 fn entries(v: V) -> V { let Map(m) = v.k() else { if let Null = v.k() { return list(&[]) } stop("expected map") }; let r = list_cap(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { spend(1); append(r, list(&[unkey(e.k), e.v])) } } V::List(r) }
 fn keep(xs: V, f: V) -> *mut ListObj { let r = list_cap(4); each(xs, |x, j| { if truth(back(f, &[x, V::Num(j as i64)])) { append(r, x) } true }); r }
@@ -932,7 +932,7 @@ fn tokens(s: V) -> V {
 }
 fn cut_words(s: V) -> V { let u = units(text(s)); let r = list_cap(4); let mut i = 0; while i < u.len() { if space(u[i]) { i += 1; continue } let a = i; while i < u.len() && !space(u[i]) { i += 1 } append(r, part(s, a, i)) } V::List(r) }
 fn two(n: i64) -> V { padded(&[V::Num(n), V::Num(2)], true, tiny(b"0")) }
-fn free(f: impl FnOnce() -> V) -> V { unsafe { let was = FUEL; let r = f(); FUEL = was; r } }
+#[inline] fn free(f: impl FnOnce() -> V) -> V { unsafe { let was = FUEL; let r = f(); FUEL = was; r } }
 type Nat = (&'static str, usize, fn(&[V]) -> V);
 /// Name, how many values it needs, and what it does.
 pub const NAT: &[Nat] = &[
