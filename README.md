@@ -1,5 +1,16 @@
 # tock
 
+<p align="center">
+  <a href="https://tock.tickerz.com/#run">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="brand/mark-live-dark.svg">
+      <img src="brand/mark-live-light.svg" width="664" alt="Four lines of code beside tock's logo. Someone changes the numbers and the logo redraws.">
+    </picture>
+  </a>
+</p>
+
+This logo is [a program](brand/mark.tock). [Change it in your browser](https://tock.tickerz.com/#run).
+
 **What if AI could redesign its own programming language?**
 
 We want a language any AI can learn, change and teach to another AI. Programming is the first test. We want tock to power every coding agent. What happens when we take away the words?
@@ -60,6 +71,24 @@ The offline demo counts permit filings twice, removing a row on the second pass.
 tock demo --emit lean > Replay.lean
 lean Replay.lean
 ```
+
+## How fast is it
+
+The experimental tock, the one that draws the logo, compiled. It is not the one you install yet. Each language runs the same 14 programs, written by one AI, and every answer is checked.
+
+<!-- race: site/scripts/run.mjs writes this table -->
+
+| | Microseconds per input, geometric mean |
+|---|---|
+| Blood 0.0.26 | 0.098 |
+| Rust 1.100.1 | 0.110 |
+| Go 1.27.5 | 0.187 |
+| **tock** | **0.199** |
+| TypeScript Node 22.24.0 | 0.254 |
+
+<!-- /race -->
+
+[Run it yourself](bench/compiler/hand), one task at a time.
 
 ## Run the syntax search
 
@@ -159,7 +188,7 @@ Zerolang's v1 contract covers Linux x86-64 code in named ranges, each at most 12
 | [`llms.txt`](https://tock.tickerz.com/llms.txt) | the whole language on one page, for an AI agent asked to write tock |
 | [`docs/rules.md`](docs/rules.md) | counting rules: the grammar and every command |
 | [`site/`](site) | the website: how it stays honest ([`site/README.md`](site/README.md)) and how it looks ([`site/DESIGN.md`](site/DESIGN.md)) |
-| [`brand/`](brand) | the `fn` mark, the colors, the voice |
+| [`brand/`](brand) | the mark and the program that draws it, the colors, the voice |
 
 ## Contributing
 

@@ -6,6 +6,7 @@
 //   ../editors/vscode/icon.png           the VS Code extension's icon, a tile with rounded corners
 //   ../brand/mark.svg, brand.tokens.json the brand kit's sources; `npm run brand` then draws favicon.ico,
 //                                        apple-icon.png, the manifest's icons and public/brand/kit
+//   ../brand/mark-live-*.svg            the README's header: the mark while someone edits its numbers
 //   drawing()                            the mark in brand/make.mjs's pictures
 //
 // Each PNG carries a hash of the drawing it was made from, so scripts/icons.test.mjs fails when a drawing changes and
@@ -17,7 +18,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
-import { draw } from "./mark.mjs";
+import { draw, redraws } from "./mark.mjs";
 import { build, site } from "./tokens.mjs";
 
 const { colors } = build();
@@ -51,11 +52,30 @@ export function drawing({ share = 1, tile, on = INK.dark }) {
 const rule = ({ piece, socket }) => `.piece{fill:${piece}}.socket{fill:${socket}}`;
 export const tab = () => svg(`<style>${rule(INK.light)}@media (prefers-color-scheme:dark){${rule(INK.dark)}}</style>${pieces(1, (role) => `class="${role}"`)}`);
 
+/** The README's header: the program's four numbers beside the mark, edited once and left as they were. */
+export function live(theme) {
+  const { drawn, steps } = redraws(), { socket } = INK[theme], t = colors[theme];
+  /** A value over the edits, keeping only the moments it changes. */
+  const play = (attribute, value) => {
+    const kept = steps.map((s) => [n(s.when), value(s)]).filter(([, v], i, all) => i === 0 || v !== all[i - 1][1]);
+    return `<animate attributeName="${attribute}" calcMode="discrete" begin="1s" dur="5s" keyTimes="${kept.map(([when]) => when).join(";")}" values="${kept.map(([, v]) => v).join(";")}"/>`;
+  };
+  const shape = (role) => `<path fill="${INK[theme][role]}" d="${cuts.mark[role]}">${play("d", (s) => drawn[s.key][role])}</path>`;
+  const lines = Object.entries(steps[0].numbers).map(([name, home], row) => {
+    const y = 78 + row * 52, seen = [...new Set(steps.map((s) => s.numbers[name]))];
+    const number = (v) => `<text x="${40 + 16.8 * (name.length + 7)}" y="${y}" fill="${socket}" visibility="${v === home ? "visible" : "hidden"}">${v}${seen.length > 1 ? play("visibility", (s) => (s.numbers[name] === v ? "visible" : "hidden")) : ""}</text>`;
+    return `<text x="40" y="${y}" fill="${t["text-secondary"]}" xml:space="preserve">let ${name} = </text>${seen.map(number).join("")}`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 664 300"><g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="28">${lines.join("")}</g><g transform="translate(384 20) scale(${n(260 / side)})">${shape("piece")}${shape("socket")}</g></svg>\n`;
+}
+
 /** Every icon: its repo path, the drawing it comes from, and its pixel size (none for the SVG). */
 export const ICONS = [
   { path: "src/app/icon.svg", svg: tab() },
   // The VS Code extension's icon, in the marketplace and the extensions list (editors/vscode/package.json).
   { path: "../editors/vscode/icon.png", svg: drawing({ tile: 1 / 6, share: 0.72 }), size: 256 },
+  { path: "../brand/mark-live-dark.svg", svg: live("dark") },
+  { path: "../brand/mark-live-light.svg", svg: live("light") },
 ];
 
 /** The brand kit's two sources, as they should be today. */
