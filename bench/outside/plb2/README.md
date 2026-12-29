@@ -5,8 +5,8 @@ folder builds its programs unchanged, with the flags of its Makefiles, at commit
 
 tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
 
-**In short: tock prints exactly what the suite's C prints on all three, and is slower than C, Rust, Go, Nim, Swift and Julia on every one of them.** On nqueen it is
-behind every language that ran here.
+**In short: tock prints exactly what the suite's C prints on all three, and is slower than C, Rust, Go, Nim, Swift and Julia on every one of them.** Over the three
+together it takes less time than JavaScript and LuaJIT.
 
 <!-- made by run.mjs readme: do not edit -->
 

@@ -1,15 +1,16 @@
-# The Lean proofs, checked on GitHub's machine by kernels other people wrote (scripts/lean-outside.mjs), and the signature check, run on
-# cases other people wrote. The kernels have to give
+# The Lean proofs, checked on GitHub's machine by kernels other people wrote (scripts/lean-outside.mjs), the signature check, run on
+# cases other people wrote, and tock's speed, on programs other people wrote. The kernels have to give
 # the very file that is committed, replays/outside.json, and GitHub then signs that file, so anyone can ask who made it:
 #   gh attestation verify replays/outside.json --repo tickerzhq/tock
+# Times differ from machine to machine, so the file of the speed run is signed as it comes out and kept with the run, whatever it says.
 name: outside proof
 
 on:
   pull_request:
-    paths: ["**/*.lean", lean-toolchain, scripts/lean-outside.mjs, replays/outside.json, src/seal.rs, Cargo.lock, tests/outside_signatures.rs, .github/workflows/outside.yml]
+    paths: ["**/*.lean", lean-toolchain, scripts/lean-outside.mjs, replays/outside.json, src/seal.rs, Cargo.lock, tests/outside_signatures.rs, "bench/outside/plb2/**", "bench/compiler/*.mjs", bench/compiler/rt.rs, .github/workflows/outside.yml]
   push:
     branches: [main]
-    paths: ["**/*.lean", lean-toolchain, scripts/lean-outside.mjs, replays/outside.json, src/seal.rs, Cargo.lock, tests/outside_signatures.rs, .github/workflows/outside.yml]
+    paths: ["**/*.lean", lean-toolchain, scripts/lean-outside.mjs, replays/outside.json, src/seal.rs, Cargo.lock, tests/outside_signatures.rs, "bench/outside/plb2/**", "bench/compiler/*.mjs", bench/compiler/rt.rs, .github/workflows/outside.yml]
   workflow_dispatch:
 
 permissions:
@@ -63,3 +64,31 @@ jobs:
           curl -fsSL --retry 5 https://raw.githubusercontent.com/C2SP/wycheproof/cb2308fa39a7451e03405ef4796d62dc9924d82d/testvectors_v1/mldsa_65_verify_test.json -o "$RUNNER_TEMP/mldsa65.json"
           echo "1ca235f61928421a173a171780beb00264ae9155dc33c52a11e1766cc7979034  $RUNNER_TEMP/mldsa65.json" | sha256sum --check
       - run: MLDSA65_CASES="$RUNNER_TEMP/mldsa65.json" cargo test --locked --test outside_signatures -- --ignored
+
+  speed:
+    name: speed on plb2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The compilers are the ones GitHub puts on this machine. A program that answers differently from the suite's C ends the run.
+      - run: node bench/outside/plb2/run.mjs
+        env:
+          ONLY: c,rust,go,java,node,tock
+          NOTE: Run by GitHub on its own machine, which other people's work shares.
+      - run: sed -n '/^## The numbers/,/^### The middle half/p' bench/outside/plb2/README.md | sed '$d' >> "$GITHUB_STEP_SUMMARY"
+      - run: mv bench/outside/plb2/results.json plb2-github.json
+      - if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: plb2-github.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plb2-github
+          path: plb2-github.json

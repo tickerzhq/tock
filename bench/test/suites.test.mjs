@@ -44,6 +44,8 @@ test("lang-bench: every tock program, built as the suite builds it, is right on 
 test("plb2: the page says what the results say, and tock printed what the C printed", () => {
   const page = text("plb2/README.md"), r = JSON.parse(text("plb2/results.json")); assert.equal(plb.filled(page, r), page); assert.ok(!/[\u2013\u2014!]/.test(page.replace(/<!--/g, "")));
   assert.equal(r.suite.commit, plb.COMMIT); assert.deepEqual(Object.keys(r.tasks), plb.TASKS); assert.equal(r.other.tock, undefined);
+  // What the page says in its first lines.
+  const all = (l) => plb.TASKS.reduce((n, t) => n + r.tasks[t][l].median_ms, 0); for (const l of ["node", "bun", "luajit"]) assert.ok(all("tock") < all(l), l); for (const l of ["c", "rust", "go", "nim", "swift", "julia"]) for (const t of plb.TASKS) assert.ok(r.tasks[t].tock.median_ms > r.tasks[t][l].median_ms, `${l} ${t}`);
   for (const t of plb.TASKS) { assert.ok(r.tasks[t].tock && r.tasks[t].c); for (const c of Object.values(r.tasks[t])) { assert.equal(c.ms.length, r.runs); assert.ok(c.min_ms <= c.median_ms && c.median_ms <= c.max_ms); } }
 });
 test("plb2: every tock program is right on a small size", async () => {

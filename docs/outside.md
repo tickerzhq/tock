@@ -43,3 +43,20 @@ easily. It gave the published answer to all 210, and 131 of those are signatures
 test, and the same workflow runs it.
 
 What it does not say: anything about making a signature, or about how the key is kept.
+
+## Speed, on programs other people wrote
+
+Our own race of 23 languages uses tasks we chose and programs we wrote. So tock also runs in two benchmarks we didn't write, by their rules, with their programs left as they are:
+
+- [plb2](https://github.com/attractivechaos/plb2), three of its four tasks beside up to eleven languages: [the numbers](../bench/outside/plb2/README.md).
+- [lang-bench](https://github.com/zifter/lang-bench), all five of its tasks beside C++, Rust, Go and Blood: [the numbers](../bench/outside/lang-bench/README.md).
+
+tock gives the right answer everywhere and loses to the fast compiled languages on most of it. Each page says where and why.
+
+The plb2 run is made again on GitHub's machine whenever the compiler changes. GitHub signs the file of times as it comes out, whatever it says, and keeps it with the run:
+
+```sh
+gh attestation verify plb2-github.json --repo tickerzhq/tock
+```
+
+What it does not say: anything about the `.shi` language. This is the experimental one, which is compiled through Rust.
