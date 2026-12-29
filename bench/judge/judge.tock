@@ -1,0 +1,38 @@
+# The score of the index factory's forecasts, worked out a second time. The language has no decimals, so nothing drifts.
+# rules: a forecast is three counts: 1 in 10 answers should fall below the first, half below the second, 9 in 10 below the third.
+# rules: a miss costs each count its share: too low by d costs 1, 5 or 9 tenths of d, too high costs 9, 5 or 1 tenths.
+# rules: the error is the mean of the three, in units of the series' usual change, at most 10. Here in millionths, rounded down.
+# rules: every series weighs the same, however many mornings it has.
+# state: a row is [answer, usual change in thousandths, first forecaster's low, middle, high, the second's low, middle, high].
+let CAP = 10000000
+fn cost(answer, q) {
+  let tenths = 0
+  for v at i in q {
+    let share = [1, 5, 9][i]
+    let d = answer - v
+    tenths += d > 0 ? share * d : (share - 10) * d
+  }
+  return tenths
+}
+fn error(answer, usual, q) {
+  let tenths = cost(answer, q)
+  if tenths * 100 >= usual * 30 { return CAP }
+  return tenths * 1000000000 / (30 * usual)
+}
+fn series(rows) {
+  let first = 0
+  let second = 0
+  let held = 0
+  for r in rows {
+    first += error(r[0], r[1], r[2:5])
+    second += error(r[0], r[1], r[5:8])
+    if r[2] <= r[0] and r[0] <= r[4] { held += 1 }
+  }
+  let n = len(rows)
+  return [first / n, second / n, held * 1000000 / n]
+}
+fn main(input) {
+  if input["rows"] != null { return series(input["rows"]) }
+  let all = input["series"]
+  return map([0, 1, 2], k => sum(map(all, s => s[k])) / len(all))
+}
