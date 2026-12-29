@@ -1,0 +1,799 @@
+# The launch film. One run draws a strip of one row at one moment: give it the time and it gives back colors.
+# A place is in 16ths of a point of a page of 1920 by 1080. Colors are light: 4096 is white.
+# A thing is [from x, to x, shape, x, y, size, more, more, color, how solid of 256, style, bevel].
+let ONE = 4096
+let RATIO = [4096, 4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732]
+fn root(T, n) {
+  if n < 4096 { return n <= 0 ? 0 : T[n] / 64 }
+  # a first guess from the table, never below its 64th entry, then one step of Newton's: good to 1 part in 30,000
+  let r = 0
+  if n < 16777216 { r = n < 262144 ? T[n / 64] / 8 : T[n / 4096] }
+  else { r = n < 1073741824 ? T[n / 262144] * 8 : n < 68719476736 ? T[n / 16777216] * 64 : T[n / 1073741824] * 512 }
+  return (r + n / r) / 2
+}
+
+fn table() {
+  let T = []
+  let r = 0
+  for n in 4096 {
+    while (r + 1) * (r + 1) <= n * 4096 { r += 1 }
+    push(T, r)
+  }
+  return T
+}
+
+fn hash(x, y, z) {
+  let h = (x * 374761 + y * 668265 + z * 962287 + 7) % 1048573
+  h = h * h % 1048573
+  h = (h + x * 9176 + y * 3571) % 1048573
+  return h * h % 1048573 / 1024
+}
+
+fn noise(x0, y0, z0, size) {
+  let x = (2 * x0 + 2 * y0 + z0) / 3
+  let y = (2 * y0 - 2 * z0 - x0) / 3 + 40000
+  let z = (2 * z0 - 2 * x0 + y0) / 3
+  let a = x / size
+  let b = y / size
+  let c = z / size
+  let u = (x - a * size) * 1024 / size
+  let v = (y - b * size) * 1024 / size
+  let w = (z - c * size) * 1024 / size
+  u = u * u / 1024 * (3072 - 2 * u) / 1024
+  v = v * v / 1024 * (3072 - 2 * v) / 1024
+  w = w * w / 1024 * (3072 - 2 * w) / 1024
+  let p = hash(a, b, c) * (1024 - u) + hash(a + 1, b, c) * u
+  let q = hash(a, b + 1, c) * (1024 - u) + hash(a + 1, b + 1, c) * u
+  let r = hash(a, b, c + 1) * (1024 - u) + hash(a + 1, b, c + 1) * u
+  let s = hash(a, b + 1, c + 1) * (1024 - u) + hash(a + 1, b + 1, c + 1) * u
+  return ((p * (1024 - v) + q * v) / 1024 * (1024 - w) + (r * (1024 - v) + s * v) / 1024 * w) / 16384
+}
+
+fn sine(a) {
+  let k = a % 4096
+  let h = k < 2048 ? k : k - 2048
+  let p = h * (2048 - h)
+  let v = 65536 * p / (20971520 - 4 * p)
+  return k < 2048 ? v : 0 - v
+}
+
+fn ease(t, a, b) {
+  if t <= a { return 0 }
+  if t >= b { return ONE }
+  let u = (t - a) * ONE / (b - a)
+  return u * u / ONE * (3 * ONE - 2 * u) / ONE
+}
+
+fn swing(t, a, b) {
+  if t <= a { return 0 }
+  if t >= b { return ONE }
+  let u = (t - a) * ONE / (b - a)
+  let left = ONE - u
+  return ONE - left * left / ONE * left / ONE * sine(1024 + u * 7 / 4) / ONE
+}
+
+fn level(F, at, x, y) {
+  let c = ord(F[at + y * 48 + x])
+  return c > 91 ? c - 41 : c - 40
+}
+
+fn letter(F, at, u, v) {
+  if u < 32 or v < 32 or u >= 3000 or v >= 4000 { return 384 }
+  let x = (u - 32) / 64
+  let y = (v - 32) / 64
+  let p = u - 32 - x * 64
+  let q = v - 32 - y * 64
+  let a = level(F, at, x, y) * (64 - p) + level(F, at, x + 1, y) * p
+  let b = level(F, at, x, y + 1) * (64 - p) + level(F, at, x + 1, y + 1) * p
+  return (a * (64 - q) + b * q) * 768 / 348160 - 384
+}
+
+fn pitch(base, half) {
+  let p = base * RATIO[half % 12] / ONE
+  for k in half / 12 { p *= 2 }
+  return p
+}
+fn mix(a, b, u) { return a + (b - a) * u / ONE }
+let P = 16
+let COL = [[3750, 3300, 2620], [3500, 830, 250], [30, 98, 108], [1500, 1480, 1300], [3700, 130, 150], [640, 900, 900], [14, 46, 52], [4096, 3900, 3300], [900, 260, 90]]
+let CREAM = 0
+let CLAY = 1
+let DIM = 3
+let RED = 4
+let FAINT = 5
+let PIT = 6
+let HOT = 7
+# when each part starts, in thousandths of a second. A beat is 500.
+let NAME = 2500
+let RUST = 5000
+let BLOOD = 8000
+let RUN = 11000
+let BOARD = 15000
+let SHORT = 18500
+let MAP = 22500
+let TALK = 28500
+let FIELD = 33000
+let LOOP = 37000
+let MADE = 42500
+let END = 46000
+let LAST = 50000
+
+fn abs(a) { return a < 0 ? 0 - a : a }
+fn bit(x, k) {
+  for i in k { x = x / 2 }
+  return x % 2
+}
+# Fast away, soft in.
+fn whip(t, a, b) {
+  if t <= a { return 0 }
+  if t >= b { return ONE }
+  let u = (t - a) * ONE / (b - a)
+  let v = ONE - u
+  let w = v * v / ONE * v / ONE
+  return u < 1024 ? u * u / ONE * 2312 / 1024 * (ONE - w * v / ONE) / 1024 / 4 + (ONE - w * v / ONE) * u / 1024 / 4 * 3 : ONE - w * v / ONE
+}
+
+# Big letters: 112 by 112 points each, two characters a point, 88 points an em.
+fn deep(at, x, y) {
+  let i = at + (y * 112 + x) * 2
+  let a = ord(BIG[i])
+  let b = ord(BIG[i + 1])
+  return (a > 91 ? a - 41 : a - 40) * 85 + (b > 91 ? b - 41 : b - 40)
+}
+fn big(at, u, v) {
+  if u < 32 or v < 32 or u >= 7100 or v >= 7100 { return 768 }
+  let x = (u - 32) / 64
+  let y = (v - 32) / 64
+  let p = u - 32 - x * 64
+  let q = v - 32 - y * 64
+  let a = deep(at, x, y) * (64 - p) + deep(at, x + 1, y) * p
+  let b = deep(at, x, y + 1) * (64 - p) + deep(at, x + 1, y + 1) * p
+  return (a * (64 - q) + b * q) / 4096 * 1536 / 7224 - 768
+}
+
+# How far a place is from the edge of a thing. Below 0 is inside.
+fn dist(T, m, x, y) {
+  let k = m[2]
+  let s = m[5]
+  if k == 0 { return big(m[6], (x - m[3]) * 5632 / s + 768, (y - m[4]) * 5632 / s + 5120) * s / 5632 - s / 120 }
+  if k == 1 { return letter(FONT, m[6], (x - m[3]) * 2816 / s + 384, (y - m[4]) * 2816 / s + 3008) * s / 2816 }
+  if k == 2 {
+    let r = m[7]
+    let a = abs(x - m[3]) - s + r
+    let b = abs(y - m[4]) - m[6] + r
+    if a <= 0 or b <= 0 { return (a > b ? a : b) - r }
+    return root(T, a * a + b * b) - r
+  }
+  let u = x - m[3]
+  let v = y - m[4]
+  if k == 3 { return root(T, u * u + v * v) - s }
+  # the mark: a disk of 89, cut by a peg and its socket, 21 apart. 4 is the peg's half and 5 the socket's.
+  if m[7] == 1 {
+    u = 0 - u
+    v = 0 - v
+  }
+  v = k == 4 ? v + m[6] : v - m[6]
+  let disk = root(T, u * u + v * v) - s
+  let side = abs(u)
+  let w = v - s * 13 / 89
+  let peg = k == 4 ? s * 34 / 89 : s * 55 / 89
+  let arm = (w < 0 ? side : root(T, side * side + w * w)) - peg
+  let flat = v + (k == 4 ? s * 34 / 89 : s * 13 / 89)
+  let cut = flat < arm ? flat : arm
+  if k == 5 { cut = 0 - cut }
+  return disk > cut ? disk : cut
+}
+
+# Putting things on the page. C is the camera: where it looks and how near it is.
+fn sx(C, x) { return 960 * P + (x * P - C[0]) * C[2] / ONE }
+fn sy(C, y) { return 540 * P + (y * P - C[1]) * C[2] / ONE }
+fn put(out, x, wide, item) {
+  if x + wide < 0 or x - wide > 1920 * P { return }
+  push(out, [x - wide, x + wide] + item)
+}
+fn box(out, C, Y, x0, y0, x1, y1, r, color, solid, style) {
+  if x1 <= x0 or solid <= 0 { return }
+  let a = sx(C, x0)
+  let b = sx(C, x1)
+  let c = sy(C, y0)
+  let d = sy(C, y1)
+  if Y < c - 1400 or Y > d + 1400 { return }
+  let q = r * P * C[2] / ONE
+  let w = (b - a) / 2
+  let h = (d - c) / 2
+  put(out, (a + b) / 2, w + 1400, [2, (a + b) / 2, (c + d) / 2, w, h, q < h ? (q < w ? q : w) : h, color, solid, style, q < 8 ? 8 : q])
+}
+fn disc(out, C, Y, x, y, r, color, solid, style) {
+  let s = r * C[2] / 256
+  if s < 8 or solid <= 0 { return }
+  let c = sy(C, y)
+  if abs(Y - c) > s * 6 { return }
+  let a = sx(C, x)
+  put(out, a, s * 6, [3, a, c, s, 0, 0, color, solid, style, s / 3])
+}
+fn mark(out, C, Y, x, y, r, gap, turned, top, low, solid) {
+  let s = r * C[2] / 256
+  if s < 8 or solid <= 0 { return }
+  let c = sy(C, y)
+  if abs(Y - c) > s * 2 + 200 { return }
+  let a = sx(C, x)
+  let g = s * gap / 89
+  put(out, a, s * 2 + 200, [5, a, c, s, g, turned, low, solid, 1, s / 9])
+  put(out, a, s * 2 + 200, [4, a, c, s, g, turned, top, solid, 1, s / 9])
+}
+fn step(font, c) {
+  if font == 0 { return c == " " ? 270 : BIGWIDE[BIGAT[ord(c)]] }
+  if c == " " { return font == 1 ? 250 : 600 }
+  return WIDE[font - 1][ord(c) - 33] * 10 / 44
+}
+fn long(text, font, size) {
+  let sum = 0
+  for c in text { sum += step(font, c) }
+  return sum * size / 1000
+}
+# how: 0 stands there, 1 letters fall into place from time `a`, 2 it lands whole at time `a`
+fn say(out, C, Y, text, font, x, y, size, color, solid, align, style, how, t, a) {
+  if how > 0 and t < a { return }
+  let age = t - a
+  let near = 256
+  if how == 2 {
+    near = 256 + 150 * (ONE - whip(age, 0, 190)) / ONE
+    solid = age < 40 ? solid * (age + 10) / 50 : solid
+  }
+  let s = size * near / 256 * P * C[2] / ONE
+  let base = sy(C, y) + (how == 2 ? size * (near - 256) / 256 * 6 * C[2] / ONE : 0)
+  let reach = how == 1 ? s * 7 / 4 : s * 11 / 10
+  if solid <= 0 or Y < base - reach or Y > base + s * 7 / 10 { return }
+  let at = sx(C, x)
+  let full = long(text, font, s)
+  if align == 1 { at -= full / 2 }
+  if align == 2 { at -= full }
+  let sum = 0
+  let k = 0
+  for c in text {
+    if c != " " {
+      let here = base
+      let show = solid
+      let old = age - 26 * k
+      if how == 1 {
+        here -= s * (ONE - swing(old, 0, 300)) / ONE * 5 / 8
+        show = old <= 0 ? 0 : old < 60 ? solid * old / 60 : solid
+      }
+      let left = at + sum * s / 1000
+      if show > 0 and left < 1920 * P + 400 and left + s * 11 / 10 > 0 - 400 {
+        if font == 0 { push(out, [left - s / 6 - 200, left + s * 11 / 10 + 400, 0, left, here, s, BIGAT[ord(c)] * 25088, 0, color, show, style, s / 22]) }
+        else { push(out, [left - s / 8, left + s, 1, left, here, s, (ord(c) - 33) * 3072 + (font - 1) * 288768, 0, color, show, style, s / 22]) }
+      }
+    }
+    sum += step(font, c)
+    k += 1
+  }
+}
+fn digits(n) {
+  let text = ""
+  let k = 0
+  while n > 0 or k == 0 {
+    if k > 0 and k % 3 == 0 { text = "," + text }
+    text = "0123456789"[n % 10] + text
+    n = n / 10
+    k += 1
+  }
+  return text
+}
+# A line of code.
+fn code(out, C, Y, text, x, y, size, solid) {
+  say(out, C, Y, text, 2, x, y, size, 5, solid, 0, 0, 0, 0, 0)
+}
+
+# Two languages run the same work. The first is there at time b, the other has done `part` of 4096 by then.
+fn race(out, C, Y, t, a, b, x0, x1, y, name, part, color) {
+  let u = t < a ? 0 : t > b ? ONE : (t - a) * ONE / (b - a)
+  let wide = x1 - x0
+  for k in 2 {
+    let top = y + 230 * k
+    let to = x0 + 76 + (wide - 76) * (k == 0 ? u : u * part / ONE) / ONE
+    say(out, C, Y, k == 0 ? "tock" : name, 2, x0, top - 30, 54, k == 0 ? CREAM : DIM, 256, 0, 0, 0, 0, 0)
+    box(out, C, Y, x0, top, x1, top + 76, 38, PIT, 256, 0)
+    box(out, C, Y, x0, top, to, top + 76, 38, k == 0 ? CLAY : color, 256, 1)
+    if t > a - 200 and (k == 1 or t < b + 90) { disc(out, C, Y, to - 38, top + 38, 22, k == 0 ? HOT : DIM, k == 0 ? 256 : 120, k == 0 ? 2 : 0) }
+  }
+  box(out, C, Y, x1 + 14, y - 50, x1 + 20, y + 356, 2, t >= b ? CREAM : FAINT, 256, 0)
+}
+fn small(out, C, Y, text, solid) { say(out, C, Y, text, 2, 110, 1010, 25, FAINT, solid, 0, 0, 0, 0, 0) }
+
+fn things(t, Y, C) {
+  let out = []
+  let L = []
+  if t < NAME + 200 {
+    L = C
+    say(out, L, Y, "WHAT IF AI", 0, 960, 390, 190, CREAM, 256, 1, 1, 2, t, 0 - 60)
+    say(out, L, Y, "WROTE ITS OWN", 0, 960, 600, 190, CREAM, 256, 1, 1, 1, t, 700)
+    say(out, L, Y, "LANGUAGE?", 0, 960, 840, 250, CLAY, 256, 1, 1, 2, t, 1500)
+  }
+  if t >= NAME - 200 and t < RUST + 200 {
+    L = [C[0] - 2600 * P, C[1], C[2]]
+    say(out, L, Y, "TO", 0, 185, 680, 575, CREAM, 256, 0, 1, 2, t, NAME)
+    say(out, L, Y, "CK", 0, 1003, 680, 575, CREAM, 256, 0, 1, 2, t, NAME + 250)
+    say(out, L, Y, "A LANGUAGE AI CAN CHANGE", 0, 960, 890, 104, CLAY, 256, 1, 1, 1, t, NAME + 1000)
+  }
+  if t >= RUST - 200 and t < BLOOD + 200 {
+    L = [C[0] - 5200 * P, C[1], C[2]]
+    race(out, L, Y, t, RUST + 150, RUST + 1000, 990, 1800, 370, "Rust", PARTS[0], DIM)
+    if t < RUST + 1000 {
+      say(out, L, Y, "TOCK", 0, 110, 480, 230, CREAM, 256, 0, 1, 0, t, 0)
+      say(out, L, Y, "RUST", 0, 110, 720, 230, DIM, 256, 0, 1, 0, t, 0)
+    }
+    say(out, L, Y, SAYS[0], 0, 96, 440, 420, CLAY, 256, 0, 1, 2, t, RUST + 1000)
+    say(out, L, Y, "FASTER", 0, 110, 730, 170, CREAM, 256, 0, 1, 1, t, RUST + 1250)
+    say(out, L, Y, "THAN RUST", 0, 110, 885, 150, CREAM, 256, 0, 1, 1, t, RUST + 1500)
+    small(out, L, Y, "14 programs, 23 languages. One AI wrote every program. tock here is the experimental compiler.", 200)
+  }
+  if t >= BLOOD - 200 and t < RUN + 200 {
+    L = [C[0] - 7800 * P, C[1], C[2]]
+    race(out, L, Y, t, BLOOD + 150, BLOOD + 1500, 990, 1800, 370, "Blood", PARTS[1], RED)
+    if t < BLOOD + 1500 {
+      say(out, L, Y, "TOCK", 0, 110, 480, 230, CREAM, 256, 0, 1, 0, t, 0)
+      say(out, L, Y, "BLOOD", 0, 110, 720, 230, RED, 256, 0, 1, 0, t, 0)
+    }
+    say(out, L, Y, SAYS[1], 0, 96, 440, 420, CLAY, 256, 0, 1, 2, t, BLOOD + 1500)
+    say(out, L, Y, "FASTER", 0, 110, 730, 170, CREAM, 256, 0, 1, 1, t, BLOOD + 1750)
+    say(out, L, Y, "THAN BLOOD", 0, 110, 885, 150, RED, 256, 0, 1, 1, t, BLOOD + 2000)
+  }
+  if t >= RUN - 200 and t < BOARD + 200 {
+    for k in len(QUICK) {
+      let from = RUN + 500 * k
+      if t > from - 250 and (t < from + 700 or k == len(QUICK) - 1) {
+        L = [C[0] - 7800 * P, C[1] - 1300 * P * (k + 1), C[2]]
+        let q = QUICK[k]
+        say(out, L, Y, q[0], 0, 96, 450, 450, CLAY, 256, 0, 1, 2, t, from)
+        say(out, L, Y, q[1], 0, 110, 720, 150, CREAM, 256, 0, 1, 0, t, from)
+        say(out, L, Y, q[2], 0, 110, 870, 130, CREAM, 256, 0, 1, 0, t, from)
+        race(out, L, Y, t, from - 100, from + (k == len(QUICK) - 1 ? 500 : 180), 990, 1800, 370, q[3], q[4], DIM)
+      }
+    }
+  }
+  if t >= BOARD - 200 and t < SHORT + 200 {
+    L = [C[0] - 10400 * P, C[1] - 1300 * P * len(QUICK), C[2]]
+    let i = 0
+    for name, part in SPEED {
+      let top = 92 + 39 * i
+      let me = name == "tock"
+      let grow = whip(t, BOARD + 14 * i, BOARD + 450 + 14 * i)
+      say(out, L, Y, name, 2, 1150, top + 21, 25, me ? CREAM : i < 2 ? CREAM : DIM, 256, 2, 0, 0, 0, 0)
+      box(out, L, Y, 1170, top, 1170 + 14 + 620 * part / ONE * grow / ONE, top + 25, 12, me ? CLAY : i < 2 ? CREAM : FAINT, 256, 1)
+      i += 1
+    }
+    say(out, L, Y, "3RD", 0, 96, 400, 400, CLAY, 256, 0, 1, 2, t, BOARD + 500)
+    say(out, L, Y, "OF 23", 0, 110, 650, 190, CREAM, 256, 0, 1, 1, t, BOARD + 750)
+    say(out, L, Y, "ONLY C AND ZIG", 0, 110, 800, 92, CREAM, 256, 0, 1, 1, t, BOARD + 1500)
+    say(out, L, Y, "ARE FASTER", 0, 110, 905, 92, CREAM, 256, 0, 1, 1, t, BOARD + 2000)
+    small(out, L, Y, "Average speed over 14 programs", 200)
+  }
+  if t >= SHORT - 200 and t < MAP + 200 {
+    L = [C[0] - 13000 * P, C[1] - 1300 * P * len(QUICK), C[2]]
+    # the same program, twice: Rust's leaves upward, tock's takes its place
+    let up = 1000 * whip(t, SHORT + 1500, SHORT + 1900) / ONE
+    let i = 0
+    say(out, L, Y, up < 500 ? "The same program in Rust" : "The same program in tock", 2, 960, 70, 27, up < 500 ? DIM : CLAY, 256, 0, 0, 0, 0, 0)
+    for line in RUSTY {
+      if t > SHORT + 18 * i { code(out, L, Y, line, 960, 122 + 24 * i - up, 21, 256 - up * 256 / 700) }
+      i += 1
+    }
+    i = 0
+    for line in TOCKY {
+      let y = 122 + 24 * i + 1000 - up
+      if up > 0 and y < 1040 { say(out, L, Y, line, 2, 960, y, 21, CREAM, 256, 0, 0, 0, 0, 0) }
+      i += 1
+    }
+    say(out, L, Y, "SHORTER", 0, 110, 250, 170, CREAM, 256, 0, 1, 1, t, SHORT + 250)
+    say(out, L, Y, LESS, 0, 96, 590, 380, CLAY, 256, 0, 1, 2, t, SHORT + 2000)
+    say(out, L, Y, "FEWER TOKENS", 0, 110, 800, 106, CREAM, 256, 0, 1, 1, t, SHORT + 2250)
+    say(out, L, Y, "THAN RUST", 0, 110, 915, 106, CREAM, 256, 0, 1, 1, t, SHORT + 2500)
+  }
+  if t >= MAP - 200 and t < TALK + 200 {
+    L = [C[0] - 15600 * P, C[1] - 1300 * P * len(QUICK), C[2]]
+    box(out, L, Y, 900, 120, 903, 930, 1, FAINT, 256, 0)
+    box(out, L, Y, 900, 928, 1810, 931, 1, FAINT, 256, 0)
+    say(out, L, Y, "shorter", 2, 900, 96, 27, DIM, 256, 1, 0, 0, 0, 0)
+    say(out, L, Y, "faster", 2, 1810, 975, 27, DIM, 256, 2, 0, 0, 0, 0)
+    let i = 0
+    for name, x, y, group in PLACES {
+      let on = t - MAP - 200 - 30 * i
+      let lit = group == 1 ? t >= MAP + 1500 and t < MAP + 3000 : group == 2 ? t >= MAP + 3000 and t < MAP + 4000 : false
+      if on > 0 and group != 3 {
+        let r = 11 * swing(on, 0, 260) / ONE
+        disc(out, L, Y, x, y, lit ? 20 : r, lit ? RED : FAINT, 256, 1)
+        let where = TAGS[i]
+        if lit or where > 0 { say(out, L, Y, name, 2, lit ? (x > 1300 ? x - 36 : x + 36) : where == 1 ? x - 20 : where == 2 ? x + 20 : x, lit ? y + 14 : where == 3 ? y - 22 : where == 4 ? y + 38 : y + 9, lit ? 44 : 25, lit ? CREAM : DIM, on < 256 ? on : 256, lit ? (x > 1300 ? 2 : 0) : where == 1 ? 2 : where == 2 ? 0 : 1, 0, 0, 0, 0) }
+      }
+      if group == 3 and t >= MAP + 4000 {
+        mark(out, L, Y, x, y, 62 * swing(t, MAP + 4000, MAP + 4400) / ONE, 0, 0, CREAM, CLAY, 256)
+        say(out, L, Y, "tock", 2, x - 40, y - 86, 52, CREAM, 256, 0, 0, 0, 0, 0)
+      }
+      i += 1
+    }
+    if t < MAP + 1450 { say(out, L, Y, "FAST", 0, 110, 440, 210, CREAM, 256, 0, 1, 1, t, MAP + 100) }
+    if t < MAP + 1450 { say(out, L, Y, "OR SHORT?", 0, 110, 620, 130, CREAM, 256, 0, 1, 1, t, MAP + 600) }
+    if t < MAP + 2950 { say(out, L, Y, "THE TWO FASTEST", 0, 110, 480, 77, CREAM, 256, 0, 1, 2, t, MAP + 1500) }
+    if t < MAP + 2950 { say(out, L, Y, "ARE THE LONGEST", 0, 110, 578, 77, RED, 256, 0, 1, 1, t, MAP + 1800) }
+    if t < MAP + 3950 { say(out, L, Y, "THE TWO SHORTEST", 0, 110, 480, 77, CREAM, 256, 0, 1, 2, t, MAP + 3000) }
+    if t < MAP + 3950 { say(out, L, Y, "ARE THE SLOWEST", 0, 110, 578, 77, RED, 256, 0, 1, 1, t, MAP + 3250) }
+    say(out, L, Y, "BOTH", 0, 96, 520, 280, CLAY, 256, 0, 1, 2, t, MAP + 4000)
+    say(out, L, Y, "TOP 3 FASTEST", 0, 110, 670, 84, CREAM, 256, 0, 1, 1, t, MAP + 4350)
+    say(out, L, Y, "TOP 3 SHORTEST", 0, 110, 775, 84, CREAM, 256, 0, 1, 1, t, MAP + 4700)
+  }
+  if t >= TALK - 200 and t < FIELD + 200 {
+    L = [C[0] - 15600 * P, C[1] - 1300 * P * (len(QUICK) + 1), C[2]]
+    if t < TALK + 1500 {
+      say(out, L, Y, "TWO NETWORKS", 0, 960, 480, 208, CREAM, 256, 1, 1, 2, t, TALK)
+      say(out, L, Y, "NO WORDS", 0, 960, 740, 260, CLAY, 256, 1, 1, 2, t, TALK + 750)
+    } else {
+      let from = TALK + 1500
+      let e = t < from + 1000 ? 0 : t < from + 1500 ? 1 : t < from + 2000 ? 2 : 3
+      let since = t - from - (e == 0 ? 0 : 500 + 500 * e)
+      let was = e == 0 ? 0 : e - 1
+      say(out, L, Y, "ONE SEES", 0, 110, 290, 100, CREAM, 256, 0, 1, 1, t, from)
+      say(out, L, Y, "IT SAYS", 0, 110, 575, 100, CREAM, 256, 0, 1, 1, t, from + 250)
+      say(out, L, Y, "THE OTHER", 0, 110, 800, 100, CREAM, 256, 0, 1, 1, t, from + 500)
+      say(out, L, Y, "HEARS", 0, 110, 905, 100, CREAM, 256, 0, 1, 1, t, from + 600)
+      for k in 8 {
+        let x = 850 + 134 * k
+        let on = bit(TEST[SHOWN], k)
+        if t > from + 40 * k { disc(out, L, Y, x, 255, 46, on == 1 ? HOT : PIT, 256, on == 1 ? 2 : 1) }
+        let now = bit(HEARD[e][SHOWN][0], k)
+        let old = bit(HEARD[was][SHOWN][0], k)
+        if t > from + 250 + 40 * k { mark(out, L, Y, x, 540, 56, now != old and since < 220 ? 22 * (ONE - ease(since, 0, 220)) / ONE : 0, now, CREAM, CLAY, 256) }
+        let got = bit(HEARD[e][SHOWN][1], k)
+        if t > from + 500 + 40 * k { disc(out, L, Y, x, 840, 46, got != on ? RED : got == 1 ? HOT : PIT, 256, got == 1 ? 2 : 1) }
+      }
+    }
+  }
+  if t >= FIELD - 200 and t < LOOP + 200 {
+    L = [C[0] - 18200 * P, C[1] - 1300 * P * (len(QUICK) + 1), C[2]]
+    let e = t < FIELD + 1500 ? 0 : t < FIELD + 1750 ? 1 : t < FIELD + 2000 ? 2 : t < FIELD + 2250 ? 3 : 4
+    let from = FIELD + 1250 + 250 * e
+    for i in 64 {
+      let late = 24 * (i % 8 + i / 8)
+      let right = TOLD[e][i] == TEST[i]
+      let before = e > 0 and TOLD[e - 1][i] == TEST[i]
+      let u = right and not before ? swing(t, from + late, from + late + 320) : right ? ONE : 0
+      let show = t > FIELD + late
+      if show { mark(out, L, Y, 1070 + 102 * (i % 8), 185 + 102 * (i / 8), 36, 21 * (ONE - u) / ONE, 0, u > 0 ? CREAM : DIM, u > 0 ? CLAY : FAINT, 256) }
+    }
+    say(out, L, Y, "A STRANGER", 0, 110, 185, 118, CREAM, 256, 0, 1, 1, t, FIELD + 100)
+    say(out, L, Y, "UNDERSTANDS", 0, 110, 295, 104, CREAM, 256, 0, 1, 1, t, FIELD + 300)
+    say(out, L, Y, digits(e == 0 ? 0 : e < 3 ? 0 : e == 3 ? 6 : 64), 0, 96, 665, 400, e == 4 ? CLAY : RED, 256, 0, 1, e == 4 ? 2 : 0, t, from)
+    say(out, L, Y, "OF 64", 0, 110, 825, 150, CREAM, 256, 0, 1, 0, t, 0)
+    if t >= FIELD + 1500 { say(out, L, Y, "AFTER " + digits(e) + (e == 1 ? " EXAMPLE" : " EXAMPLES"), 0, 110, 950, 88, CLAY, 256, 0, 1, 0, t, 0) }
+  }
+  if t >= LOOP - 200 and t < MADE + 200 {
+    L = [C[0] - 20800 * P, C[1] - 1300 * P * (len(QUICK) + 1), C[2]]
+    if t < LOOP + 2500 {
+      say(out, L, Y, "IT KEEPS EVOLVING", 0, 960, 250, 170, CREAM, 256, 1, 1, 1, t, LOOP)
+      say(out, L, Y, "A NEW ROUND EVERY TWO MINUTES", 0, 960, 375, 88, CLAY, 256, 1, 1, 1, t, LOOP + 400)
+      let u = ease(t, LOOP + 1400, LOOP + 1800)
+      let i = 0
+      for line in BEFORE {
+        say(out, L, Y, line, 2, 540, 540 + 74 * i, 50, t < LOOP + 1300 ? DIM : RED, 256 - u / 16, 0, 0, 0, 0, 0)
+        i += 1
+      }
+      i = 0
+      for line in AFTER {
+        say(out, L, Y, line, 2, 420, 610 + 100 * i, 66, CREAM, u / 16, 0, 0, 0, 0, 0)
+        i += 1
+      }
+      if t > LOOP + 1750 { say(out, L, Y, "Same answers. Shorter program.", 2, 960, 985, 34, DIM, 256, 1, 0, 0, 0, 0) }
+      if t > LOOP + 1300 { box(out, L, Y, 470, 500 + 440 * ease(t, LOOP + 1300, LOOP + 1750) / ONE, 1450, 504 + 440 * ease(t, LOOP + 1300, LOOP + 1750) / ONE, 2, HOT, 256 - ease(t, LOOP + 1750, LOOP + 1900) / 16, 2) }
+    } else {
+      let from = LOOP + 2500
+      say(out, L, Y, digits(TRIED * whip(t, from, from + 1000) / ONE), 0, 960, 460, 330, CLAY, 256, 1, 1, 0, t, 0)
+      say(out, L, Y, "PROGRAMS TRIED", 0, 960, 700, 160, CREAM, 256, 1, 1, 1, t, from + 250)
+      say(out, L, Y, digits(KEPT) + " KEPT", 0, 960, 900, 160, CREAM, 256, 1, 1, 2, t, from + 1500)
+    }
+  }
+  if t >= MADE - 200 and t < END + 200 {
+    L = [C[0] - 23400 * P, C[1] - 1300 * P * (len(QUICK) + 1), C[2]]
+    let roll = (t - MADE + 400) * 3 / 4
+    let i = roll / 30
+    while i < roll / 30 + 40 {
+      if i >= 0 and i < len(SELF) { say(out, L, Y, SELF[i], 2, 90, 30 * i - roll + 20, 22, FAINT, 105, 0, 0, 0, 0, 0) }
+      i += 1
+    }
+    say(out, L, Y, "TOCK DREW THIS", 0, 960, 420, 205, CREAM, 256, 1, 1, 2, t, MADE)
+    say(out, L, Y, "EVERY PIXEL", 0, 960, 660, 170, CLAY, 256, 1, 1, 1, t, MADE + 1000)
+    say(out, L, Y, "EVERY SOUND", 0, 960, 850, 170, CLAY, 256, 1, 1, 1, t, MADE + 1500)
+  }
+  if t >= END - 200 {
+    L = [C[0] - 26000 * P, C[1] - 1300 * P * (len(QUICK) + 1), C[2]]
+    mark(out, L, Y, 960, 430, 215, 30 * (ONE - swing(t, END, END + 500)) / ONE, 0, CREAM, CLAY, 256)
+    say(out, L, Y, "tock.tickerz.com", 1, 960, 830, 92, CREAM, 256, 1, 0, 1, t, END + 500)
+  }
+  return out
+}
+
+# Where the camera is. A key is [when, x, y, how near, how long the move takes].
+fn keys() {
+  let K = [[0, 0, 0, 4096, 1], [NAME, 2600, 0, 4096, 300], [RUST, 5200, 0, 4096, 360], [BLOOD, 7800, 0, 4096, 360], [BLOOD + 1100, 7800 + 560, 20, 7400, 700], [BLOOD + 1650, 7800, 0, 4096, 260]]
+  let n = len(QUICK)
+  for k in n { push(K, [RUN + 500 * k - 40, 7800, 1300 * (k + 1), 4096, 220]) }
+  push(K, [BOARD, 10400, 1300 * n, 4096, 360])
+  push(K, [SHORT, 13000, 1300 * n, 4096, 360])
+  push(K, [MAP, 15600, 1300 * n, 4096, 360])
+  push(K, [TALK, 15600, 1300 * (n + 1), 4096, 300])
+  push(K, [FIELD, 18200, 1300 * (n + 1), 4096, 360])
+  push(K, [LOOP, 20800, 1300 * (n + 1), 4096, 360])
+  push(K, [MADE, 23400, 1300 * (n + 1), 4096, 360])
+  push(K, [END, 26000, 1300 * (n + 1), 4096, 360])
+  return K
+}
+# When something lands: [when, how hard].
+fn hits() {
+  let H = [[0, 10], [1500, 16], [NAME, 20], [NAME + 120, 12], [NAME + 250, 12], [RUST + 1000, 18], [BLOOD + 1500, 22], [BOARD + 500, 18], [SHORT + 2000, 18], [MAP + 1500, 8], [MAP + 3000, 8], [MAP + 4000, 22], [TALK, 14], [TALK + 750, 18], [FIELD + 2250, 22], [LOOP + 2500, 12], [LOOP + 4000, 16], [MADE, 20], [END, 22]]
+  for k in len(QUICK) { push(H, [RUN + 500 * k, k == len(QUICK) - 1 ? 20 : 11]) }
+  return H
+}
+# The camera at time t, the light, and how many looks the shutter takes.
+fn camera(t) {
+  let x = 0
+  let y = 0
+  let z = ONE
+  let looks = 1
+  let last = 0
+  for at, kx, ky, kz, wide in keys() {
+    let from = at - wide / 2
+    let u = whip(t, from, from + wide)
+    x += (kx * P - x) * u / ONE
+    y += (ky * P - y) * u / ONE
+    z += (kz - z) * u / ONE
+    if t >= from - 8 and t < from + wide * 3 / 5 { looks = 18 }
+    if t >= from { last = at }
+  }
+  # it is never quite still: it leans in a little on every part
+  let lean = (t - last) * 24 / 1000
+  z += z * (lean > 70 ? 70 : lean) / ONE
+  let flare = 0
+  for at, hard in hits() {
+    let age = t - at
+    if age >= 0 and age < 420 {
+      let v = ONE - age * ONE / 420
+      let w = v * v / ONE
+      x += sine(age * 30) * hard / ONE * w / ONE * 9
+      y += sine(age * 37 + 900) * hard / ONE * w / ONE * 12
+      flare += w * hard / 12
+    }
+  }
+  return [x + 960 * P, y + 540 * P, z, flare, looks]
+}
+
+fn strip(T, t, Y, X, n, w, C, red, green, blue) {
+  let M = things(t, Y, C)
+  let kept = []
+  let left = X - 64
+  let right = X + n * 30720 / w + 64
+  for m in M { if m[1] > left and m[0] < right { push(kept, m) } }
+  let lx = 620 * P + sine(t / 6) * 260 * P / ONE
+  let ly = 260 * P
+  let cast = false
+  for m in kept { if m[10] > 0 { cast = true } }
+  # the wall is rough: its grain is far wider than 8 points, so it is worked out at every eighth
+  let here = 0
+  let next = noise(X + 15360 / w + C[0] / 3, Y + C[1] / 3, 0, 900) / 64 + 3584
+  for i in n {
+    let x = X + (i * 2 + 1) * 15360 / w
+    let dx = (x - lx) / P
+    let dy = (Y - ly) / P
+    let r2 = dx * dx + dy * dy
+    let lamp = (ONE + C[3]) * 900000 / (900000 + r2) * 5 / 4 + 200
+    if i % 8 == 0 {
+      here = next
+      next = noise(x + 122880 / w + C[0] / 3, Y + C[1] / 3, 0, 900) / 64 + 3584
+    }
+    let rough = (here * (8 - i % 8) + next * (i % 8)) / 8
+    let g = lamp * rough / ONE
+    let r = 30 * g / ONE
+    let gg = 98 * g / ONE
+    let b = 108 * g / ONE
+    if cast {
+      let dark = ONE
+      for m in kept {
+        if x > m[0] and x < m[1] {
+          if m[10] == 1 {
+            let off = m[11] > 300 ? 415 : m[11] * 5 / 4 + 40
+            let d = dist(T, m, x - off, Y - off * 5 / 4)
+            let soft = off * 3 / 4
+            if d < soft { dark = dark * (ONE - (d < 0 - soft ? 2700 : (soft - d) * 1350 / soft) * m[9] / 256) / ONE }
+          } else if m[10] == 2 {
+            let d = dist(T, m, x, Y)
+            d = d < 0 ? 0 : d
+            let s = m[2] == 3 ? m[5] : 200
+            let q = d * 256 / s
+            let glow = 34000 * 16 / (65536 / 64 + q * q / 24) * (q > 1200 ? 0 : 1200 - q) / 1200 * m[9] / 256
+            r += glow * 3 / 2
+            gg += glow / 2
+            b += glow / 5
+          }
+        }
+      }
+      r = r * dark / ONE
+      gg = gg * dark / ONE
+      b = b * dark / ONE
+    }
+    for m in kept {
+      if x > m[0] and x < m[1] {
+        let d = dist(T, m, x, Y)
+        if d < 8 {
+          let ink = d < 0 - 8 ? 256 : (8 - d) * 16
+          ink = ink * m[9] / 256
+          let col = COL[m[8]]
+          let light = ONE
+          let shine = 0
+          if m[10] == 1 {
+            light = 3500
+            let edge = m[11]
+            if d > 0 - edge {
+              let e = 12
+              let gx = dist(T, m, x + e, Y) - dist(T, m, x - e, Y)
+              let gy = dist(T, m, x, Y + e) - dist(T, m, x, Y - e)
+              let lean = (edge + d) * 256 / edge
+              light -= (gx * 95 + gy * 118) * lean / 256 * 24 / (2 * e)
+              if light < 420 { light = 420 }
+              if light > 4500 { shine = (light - 4500) / 3 }
+            }
+            light = light * (lamp + 2100) / 5400
+          }
+          r += (col[0] * light / ONE + shine - r) * ink / 256
+          gg += (col[1] * light / ONE + shine * 7 / 8 - gg) * ink / 256
+          b += (col[2] * light / ONE + shine * 5 / 8 - b) * ink / 256
+        }
+      }
+    }
+    red[i] += r
+    green[i] += gg
+    blue[i] += b
+  }
+}
+fn shown(T, v, grain) {
+  if v <= 0 { return 0 }
+  # what is too bright rolls off, then the screen's curve
+  if v > 3000 { v = 3000 + (v - 3000) * 1500 / (v - 3000 + 1500) }
+  let s = (root(T, v * 4096) * 255 * 16 / 4300 * 16 + grain) / 256
+  return s > 255 ? 255 : s
+}
+fn main(input) {
+  if input["sound"] != null { return sound(input["sound"], input["n"]) }
+  let T = table()
+  let t = input["t"]
+  let w = input["w"]
+  let h = input["h"]
+  let n = input["n"]
+  let Y = (input["y"] * 2 + 1) * 8640 / h
+  let X = input["x"] * 30720 / w
+  let red = repeat([0], n)
+  let green = repeat([0], n)
+  let blue = repeat([0], n)
+  let looks = camera(t)[4]
+  for k in looks {
+    let at = looks == 1 ? t : t + 12 * k / looks
+    strip(T, at, Y, X, n, w, camera(at), red, green, blue)
+  }
+  let out = []
+  for i in n {
+    let grain = hash(input["x"] + i, input["y"], t) / 4
+    push(out, shown(T, red[i] / looks, grain) * 65536 + shown(T, green[i] / looks, grain) * 256 + shown(T, blue[i] / looks, grain))
+  }
+  return out
+}
+# The score: 120 beats a minute in D minor. A strike is [when, pitch in 16ths of a hertz, how loud, how long, where
+# from left -ONE to right ONE, what]: 0 clay, 1 drum, 2 air, 3 bass, 4 wood.
+let STEPS = [0, 3, 5, 7, 10]
+let ROOTS = [0, 0, 8, 10]
+let PLAY = [0, 2, 3, 0, 2, 4, 3, 2, 0, 3, 4, 2, 3, 4, 2, 3]
+fn slam(S, at, hard) {
+  push(S, [at, 58 * 16, 4300 * hard / 16, 620, 0, 1])
+  push(S, [at, 90 * 16, 2600 * hard / 16, 420, 0, 2])
+  for k in 3 { push(S, [at, pitch(147 * 16, [0, 7, 12][k]), 2600 * hard / 16, 1300, 1800 * k - 1800, 0]) }
+}
+fn strikes() {
+  let S = []
+  for at, hard in hits() { slam(S, at, hard) }
+  for at, x, y, z, wide in keys() { if wide > 250 { push(S, [at - wide, 90 * 16, 1700, wide * 2, 0, 2]) } }
+  # the clock, before the name
+  for k in 5 { push(S, [500 * k, (k % 2 == 0 ? 900 : 680) * 16, 2600, 90, k % 2 == 0 ? -1200 : 1200, 4]) }
+  for k in 13 { push(S, [700 + 26 * k, pitch(294 * 16, STEPS[k % 5]), 420, 220, 300 * k - 1800, 0]) }
+  let at = NAME
+  while at < END {
+    let quiet = at >= TALK and at < FIELD + 2250
+    let beat = (at - NAME) / 500
+    let root = ROOTS[beat / 4 % 4]
+    let full = at >= RUST
+    let race = at >= RUN and at < BOARD
+    if not quiet {
+      push(S, [at, 58 * 16, 2700, 260, 0, 1])
+      if full and beat % 2 == 1 { push(S, [at, 50000, 3000, 170, 300, 2]) }
+      for k in 4 {
+        let when = at + 125 * k
+        if full or k % 2 == 0 { push(S, [when, 50000, k == 2 ? 1300 : 600, k == 2 ? 90 : 45, k % 2 == 0 ? 1600 : -1600, 2]) }
+        if full { push(S, [when, pitch(147 * 16, root % 12 + STEPS[PLAY[(beat * 4 + k) % 16]] + (race ? (at - RUN) / 1000 * 2 : 0)), k == 0 ? 2100 : 1550, 330, 2600 * ((beat + k) % 3) - 2600, 0]) }
+      }
+      for k in 2 { push(S, [at + 250 * k, pitch(36 * 16 + 11, root + (k == 1 and beat % 4 == 3 ? 12 : 0) + 12), k == 0 ? 1450 : 1800, 235, 0, 3]) }
+    } else { push(S, [at, 44 * 16, 1500, 420, 0, 1]) }
+    push(S, [at + 250, (beat % 2 == 0 ? 900 : 680) * 16, quiet ? 1300 : 2600, 90, beat % 2 == 0 ? -1400 : 1400, 4])
+    at += 500
+  }
+  # one network speaks, the other answers: a wrong light is a wrong note
+  for e in 4 {
+    let from = TALK + 1500 + (e == 0 ? 0 : 500 + 500 * e)
+    for k in 8 {
+      let on = bit(TEST[SHOWN], k)
+      let got = bit(HEARD[e][SHOWN][1], k)
+      let note = STEPS[k % 5] + 12 * (k / 5)
+      let side = 700 * k - 2450
+      if e == 0 { push(S, [from + 40 * k, pitch(294 * 16, note), on == 1 ? 1300 : 400, 380, side, 0]) }
+      if e == 0 { push(S, [from + 250 + 40 * k, pitch(147 * 16, note), 1300, 420, side, 0]) }
+      push(S, [from + (e == 0 ? 500 : 60) + 40 * k, pitch(294 * 16, note + (on == got ? 0 : 1)), on == got ? 1100 : 1500, e == 3 ? 900 : 300, 0 - side, 0])
+    }
+  }
+  for e in 5 { for i in 64 { if TOLD[e][i] == TEST[i] and (e == 0 or TOLD[e - 1][i] != TEST[i]) { push(S, [FIELD + 1250 + 250 * e + 24 * (i % 8 + i / 8), pitch(147 * 16, STEPS[(7 - i / 8) % 5] + 12 * (1 + (7 - i / 8) / 5)), 420, 700, 800 * (i % 8) - 2800, 0]) } } }
+  for e in 3 { push(S, [FIELD + 1500 + 250 * e, pitch(73 * 16, 1), 1500, 260, 0, 0]) }
+  # the count runs up
+  for k in 40 { push(S, [LOOP + 2500 + 25 * k, pitch(147 * 16, STEPS[k % 5] + 12 * (k / 10)), 500, 160, 130 * k - 2600, 0]) }
+  push(S, [LOOP + 1300, 60000, 1500, 500, 0, 2])
+  for k in 4 { push(S, [END, pitch(73 * 16 + 6, [0, 7, 12, 15][k]), 2000, 3400, 1500 * k - 2250, 0]) }
+  push(S, [END, 73 * 16 + 6, 2400, 3600, 0, 5])
+  for k in 16 { push(S, [END + 500 + 26 * k, pitch(294 * 16, STEPS[k % 5] + 12 * (k / 5)), 380, 600, 300 * k - 2400, 0]) }
+  push(S, [END + 1000, 900 * 16, 1500, 90, -1200, 4])
+  push(S, [END + 1500, 680 * 16, 1500, 90, 1200, 4])
+  return S
+}
+# From sample `from`, `n` pairs of left and right, 48,000 a second.
+fn sound(from, n) {
+  let left = repeat([0], n)
+  let right = repeat([0], n)
+  for at, hz, loud, long, side, kind in strikes() {
+    let start = at * 48
+    let size = long * 48
+    if start >= 0 and start < from + n and start + size > from {
+      let i = start > from ? start - from : 0
+      let last = start + size - from
+      if last > n { last = n }
+      while i < last {
+        let k = from + i - start
+        let u = ONE - k * ONE / size
+        let shape = u * u / ONE * u / ONE
+        if kind == 0 or kind == 1 { shape = shape * u / ONE }
+        let turn = k * hz * 256 / 48000
+        let v = 0
+        if kind == 0 {
+          v = sine(turn) + sine(turn * 2) * u / 12000 + sine(turn * 4) * u / ONE * u / 8000 + sine(turn * 10) * u / ONE * u / ONE * u / 16000
+          if k < 240 { v += (hash(k, hz, 3) - 512) * (240 - k) / 80 }
+        } else if kind == 1 {
+          v = sine(turn + (4096 - 4096 * 700 / (700 + k)) * 5)
+          if k < 200 { v += (hash(k, at, 5) - 512) * (200 - k) / 60 }
+        } else if kind == 2 {
+          if hz > 40000 { v = hash(k, at, 2) * 8 - hash(k - 1, at, 2) * 8 }
+          else {
+            shape = u > 2048 ? (ONE - u) * 2 : u * 2
+            v = noise(k * 40, at, 0, 700) / 8 - 4096
+          }
+        } else if kind == 3 or kind == 5 {
+          if kind == 3 { shape = u > 1024 ? ONE : u * 4 }
+          v = sine(turn) + sine(turn * 2) / 2 + sine(turn * 3) / 3 + sine(turn * 5) / 6
+        } else {
+          shape = shape * u / ONE * u / ONE
+          v = sine(turn) + sine(turn * 27 / 10) / 2
+        }
+        if k < 48 { shape = shape * k / 48 }
+        v = v * shape / ONE * loud / ONE
+        left[i] += v * (ONE - side) / ONE
+        right[i] += v * (ONE + side) / ONE
+        i += 1
+      }
+    }
+  }
+  let out = []
+  for i in n {
+    push(out, left[i])
+    push(out, right[i])
+  }
+  return out
+}

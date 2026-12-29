@@ -3,6 +3,7 @@
 //   node film/make.mjs                       out/tock.mp4, 1920 by 1080, 60 frames a second
 //   node film/make.mjs --width 320 --fps 15  a small one in about a minute, to look at the motion
 //   node film/make.mjs --at 5000,19200       single moments, in thousandths of a second, as pictures in out/
+//   node film/make.mjs --film launch         the launch film, out/launch.mp4, with the same flags
 // Nothing here draws. film.tock gets a time and a row, and gives back colors. Frames are kept in out/ until the film
 // is whole, so a run that was stopped goes on where it was. Needs rustc and ffmpeg.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { compile } from "../bench/compiler/tock.mjs";
-const HERE = new URL("./", import.meta.url).pathname, OUT = join(HERE, "out"), LAST = 23500, STEP = 80;
+const HERE = new URL("./", import.meta.url).pathname, STEP = 80;
 const read = (name) => JSON.parse(readFileSync(join(HERE, name), "utf8"));
 const bits = (x) => x.toString(2).replaceAll("0", "").length;
 
@@ -38,9 +39,11 @@ export function program() {
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const flag = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
   const W = +flag("width", 1920), H = (W * 9) / 16, FPS = +flag("fps", 60), HANDS = +flag("hands", Math.max(1, cpus().length - 1)), at = flag("at");
+  const LAUNCH = flag("film") === "launch" ? await import("./launch/program.mjs") : null, NAME = LAUNCH ? "launch" : "tock", OUT = LAUNCH ? join(HERE, "out/launch") : join(HERE, "out");
+  const LAST = LAUNCH?.LAST ?? 23500, VOLUME = LAUNCH?.VOLUME ?? "volume=9dB,alimiter=limit=0.8:attack=2:release=60:level=false";
   const BUILD = join(OUT, "build"), FRAMES = join(OUT, `frames-${W}`), png = (t) => join(FRAMES, `${String(t).padStart(5, "0")}.png`), began = Date.now();
   mkdirSync(BUILD, { recursive: true }); mkdirSync(FRAMES, { recursive: true });
-  writeFileSync(join(BUILD, "prog.rs"), compile(program().text));
+  writeFileSync(join(BUILD, "prog.rs"), compile((LAUNCH ?? { program }).program().text));
   copyFileSync(join(HERE, "../bench/compiler/rt.rs"), join(BUILD, "rt.rs")); copyFileSync(join(HERE, "film.rs"), join(BUILD, "main.rs"));
   execFileSync("rustc", ["--edition=2024", "-O", "-Ctarget-cpu=native", "-Ccodegen-units=1", "-Awarnings", "-o", "film", "main.rs"], { cwd: BUILD, stdio: "inherit" });
   const run = (command, args) => new Promise((ok, no) => spawn(command, args.map(String), { stdio: ["ignore", "inherit", "inherit"] }).on("exit", (c) => (c ? no(new Error(`${command} stopped`)) : ok())));
@@ -62,7 +65,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     const order = join(FRAMES, "in-order"); rmSync(order, { recursive: true, force: true }); mkdirSync(order);
     times.forEach((t, i) => symlinkSync(png(t), join(order, `${String(i).padStart(5, "0")}.png`)));
     await run("ffmpeg", [...quiet, "-framerate", FPS, "-f", "image2", "-c:v", "png", "-i", join(order, "%05d.png"), "-f", "s16le", "-ar", 48000, "-ac", 2, "-i", sound, "-frames:v", times.length,
-      "-af", "volume=9dB,alimiter=limit=0.8:attack=2:release=60:level=false", "-ar", 48000, "-c:v", "libx264", "-preset", "slow", "-crf", 16, "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", join(OUT, W === 1920 ? "tock.mp4" : `tock-${W}.mp4`)]);
+      "-af", VOLUME, "-ar", 48000, "-c:v", "libx264", "-preset", "slow", "-crf", 16, "-pix_fmt", "yuv420p", "-colorspace", "bt709", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", join(HERE, "out", W === 1920 ? `${NAME}.mp4` : `${NAME}-${W}.mp4`)]);
   }
   console.log(`${times.length} frames in ${Math.round((Date.now() - began) / 1000)} s`);
 }
