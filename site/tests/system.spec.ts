@@ -313,3 +313,22 @@ test("/built is linked from the footer and names what the site really ships", as
   expect(JSON.parse(paths![1])).toEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname));
   expect(certificate).toContain("theorem navigationResolves");
 });
+
+test("the header follows the theme when it changes over reading", async ({ page }) => {
+  await page.goto("/opinions");
+  const under = () => page.evaluate(() => {
+    const bar = document.querySelector(".bar")!, layer = getComputedStyle(bar, "::before");
+    return { layer: layer.backgroundColor, shown: layer.opacity, bar: getComputedStyle(bar).backgroundColor, page: getComputedStyle(document.body).backgroundColor };
+  });
+  const seen = new Set<string>();
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => scrollTo(0, innerHeight * 1.5));
+    await expect.poll(async () => Number((await under()).shown)).toBeGreaterThan(0.99);
+    const now = await under();
+    expect(now.layer).toBe(now.page);
+    expect(now.bar).toBe("rgba(0, 0, 0, 0)");
+    seen.add(now.page);
+    await page.getByRole("button", { name: "light theme" }).first().click();
+  }
+  expect(seen.size).toBe(2);
+});

@@ -63,7 +63,9 @@
   /* The bar is glass over an object and solid over reading. */
   .bar { background: var(--surface-page); }
   @supports (animation-timeline: scroll()) {
-    body:has(.plate) .bar { background: linear-gradient(var(--surface-page) 30%, transparent); border-color: transparent; animation: settle linear both; animation-timeline: scroll(); animation-range: 60svh 92svh; }
+    body:has(.plate) .bar { background: linear-gradient(var(--surface-page) 30%, transparent); border-color: transparent; }
+    /* A layer that fades in, not a color that animates: Chrome keeps an animated color from before the theme changed. */
+    body:has(.plate) .bar::before { content: ""; position: absolute; inset: 0 0 -1px; z-index: -1; border-bottom: 1px solid var(--border-default); background: var(--surface-page); animation: settle linear both; animation-timeline: scroll(); animation-range: 60svh 92svh; }
     body:has(.plate[data-object="horizon"]) .bar { color-scheme: dark; }
   }
 
@@ -77,7 +79,7 @@
 @keyframes arrive { from { opacity: 0; scale: 1.08; } }
 @keyframes rise { from { opacity: 0; translate: 0 var(--space-m); } }
 @keyframes nearer { to { scale: 1.16; opacity: 0.25; } }
-@keyframes settle { to { background-color: var(--surface-page); border-color: var(--border-default); } }
+@keyframes settle { from { opacity: 0; } }
 @layer components {
   /* A working instrument: the width of the phone, no box round it. */
   .stage { overflow: hidden; margin-inline: calc(-1 * var(--gutter)); background: var(--surface-sunk); }

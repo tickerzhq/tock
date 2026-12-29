@@ -41,7 +41,7 @@ export function Refused() {
                 <p className="m-0 mt-1 text-small text-ink-2"><Inline text={sentence(no.fix)} /></p>
                 <p className="m-0 mt-2 flex flex-wrap items-center gap-x-6 text-small">
                   {tryCode ? <a className="inline-flex min-h-11 items-center" href={`/play#code=${tryCode}`}>Try it<span className="visually-hidden">: {code}</span></a> : null}
-                  <a className="inline-flex min-h-11 items-center" href={`${CHECKS}/${code}.md`}>{code}<span className="visually-hidden">, the check in full</span></a>
+                  <a className="inline-flex min-h-11 items-center" href={`${CHECKS}/${code}.md`}>{`Read ${code}`}</a>
                 </p>
               </div>
             </li>
