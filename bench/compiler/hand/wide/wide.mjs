@@ -1,0 +1,105 @@
+#!/usr/bin/env node
+// The same algorithm written by hand in every language here, on every hidden input of the 14 tasks, measured in more ways than time (README.md here).
+//   node bench/compiler/hand/wide/wide.mjs all             everything below in one go, then wide.json. Stopped half way, it goes on where it was
+//   node bench/compiler/hand/wide/wide.mjs check [lang..]  builds every program and holds it to every hidden input
+//   node bench/compiler/hand/wide/wide.mjs warm            the languages that make machine code while they run, with more and more untimed repeats: warm.json
+//   node bench/compiler/hand/wide/wide.mjs readme          the numbers in README.md, made again from wide.json, warm.json and safety.json. `all` ends with this too
+// ROUNDS and RUNS change the length of a run. FRESH=1 forgets what was built and measured before. Built programs are kept in target/wide and used again while
+// their source, harness, tools and flags are the same, so after a change to tock's compiler only tock is built again. The timing starts over when any program changed.
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { cpus, loadavg, totalmem } from "node:os";
+import { join, resolve } from "node:path";
+import { hidden, same, tokens } from "../../../solve/lib.mjs";
+import { TASKS } from "../tasks.mjs";
+import { given, plain, PLAIN, TYPED, value } from "./schema.mjs";
+import { code, LANGUAGES } from "./langs.mjs";
+import { ranks } from "./ranks.mjs";
+import { filled, report } from "./tables.mjs";
+const HERE = new URL("./", import.meta.url).pathname, WORK = resolve(process.env.WIDE ?? join(HERE, "../../../../target/wide")), ROUNDS = +(process.env.ROUNDS ?? 3), RUNS = +(process.env.RUNS ?? 3), WAIT = +(process.env.WAIT ?? 120), STARTS = +(process.env.STARTS ?? 10);
+const REPS = 1000, WARM = 200, JIT_MS = +(process.env.JIT_MS ?? 500);
+const [cmd = "", ...only] = process.argv.slice(2), IDS = TASKS.map((t) => t.id), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const LANGS = Object.keys(LANGUAGES).filter((l) => !only.length || only.includes(l)), sha = (...xs) => createHash("sha256").update(xs.join("\0")).digest("hex").slice(0, 16);
+const load = (f, or) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : or), save = (f, v) => writeFileSync(f, JSON.stringify(v, null, 1) + "\n");
+const typed = (L) => ["zig", "rs", "go.txt", "blood", "c", "cpp", "swift", "nim", "ml", "hs", "mojo", "java", "kt", "cs", "jl"].includes(L.ext), env = (L) => ({ ...process.env, ...L.env });
+const n4 = (x) => +x.toFixed(4), mid = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
+const versions = {};
+/** Waits for a quiet machine, WAIT seconds at most, and says how quiet it was. */
+async function quiet() { for (let w = 0; loadavg()[0] >= 1 && w < WAIT; w += 5) await sleep(5000); return n4(loadavg()[0]); }
+
+/** Builds one program unless the same one is there, and holds it to every hidden input. */
+async function make(t, lang) {
+  const L = LANGUAGES[lang], d = join(WORK, "build", `${t.id}-${lang}`), was = join(d, "made.json"), tmp = `${d}.new`, h = hidden(t);
+  versions[lang] ??= L.version() ?? `compile.mjs, types.mjs and rt.rs with sha256 ${sha(...["compile.mjs", "types.mjs", "rt.rs"].map((f) => readFileSync(join(HERE, "../..", f), "utf8"))).slice(0, 12)}`;
+  rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
+  const ms = (await L.put(t.id, tmp)) ?? 0, made = execFileSync("sh", ["-c", "find . -type f | sort | xargs cat"], { cwd: tmp, encoding: "utf8" }).replace(/^\/\/ \/.* \d+$/m, "");
+  const key = sha(versions[lang], made, JSON.stringify([L.build ?? null, L.run]), JSON.stringify(h)), old = load(was);
+  if (old?.key === key) { rmSync(tmp, { recursive: true, force: true }); return old; }
+  rmSync(d, { recursive: true, force: true }); execFileSync("mv", [tmp, d]);
+  const p = { key, task: t.id, lang, inputs: h.length };
+  if (L.build) { const s = performance.now(); for (const [c, ...a] of L.build) { const r = spawnSync(c, a, { cwd: d, encoding: "utf8", env: env(L) }); if (r.status !== 0) throw new Error(`${t.id} in ${L.name} does not build (${d}): ${r.error?.message ?? ""} ${r.stdout}${r.stderr}`.slice(0, 6000)); } p.build_ms = Math.round(ms + performance.now() - s); }
+  const input = (rows) => (L.json ? JSON.stringify(rows) : [rows.length, ...rows.flatMap((x) => given(t.id, typed(L), x)), ""].join("\n"));
+  writeFileSync(join(d, "in.txt"), input(h.map((x) => x[0]))); writeFileSync(join(d, "one.txt"), input([h[0][0]]));
+  const { rows } = once(p, "in.txt", 1, 1), wrong = rows.length === h.length ? h.findIndex(([, want], i) => !same(rows[i], want)) : 0;
+  if (wrong >= 0) throw new Error(`${t.id} in ${L.name} is wrong on ${JSON.stringify(h[wrong][0])}: ${JSON.stringify(rows[wrong])}, not ${JSON.stringify(h[wrong][1])}`);
+  Object.assign(p, L.ship(d, WORK)); const src = code(t.id, L.ext), more = /"table\.h"/.test(src) ? code("table", "h") : ""; p.tokens = tokens(src + more); p.lines = (src + more).split("\n").filter((l) => l.trim()).length; if (more) p.without = tokens(src);
+  save(was, p); return p;
+}
+/** Runs a program on a file of inputs: the nanoseconds it counted, and the answers when they are asked for. */
+function once(p, file, reps, warm, rows = true) {
+  const L = LANGUAGES[p.lang], d = join(WORK, "build", `${p.task}-${p.lang}`), outs = ["rows.txt", "ns.txt", "out.json"].map((f) => join(d, f)); for (const f of outs) rmSync(f, { force: true });
+  const r = spawnSync(L.run[0], [...L.run.slice(1), file, String(reps), String(warm)], { cwd: d, encoding: "utf8", timeout: 120000, env: env(L) });
+  if (!existsSync(outs[L.json ? 2 : 1])) throw new Error(`${p.task} in ${L.name} gave no answer (${d}): ${r.error?.message ?? r.status ?? r.signal} ${r.stdout}${r.stderr}`.slice(0, 4000));
+  if (L.json) return JSON.parse(readFileSync(outs[2], "utf8"));
+  const ns = +readFileSync(outs[1], "utf8"); if (!rows) return { ns };
+  const ls = readFileSync(outs[0], "utf8").split("\n").slice(0, -1), at = { i: 0 }, out = value({ list: (typed(L) ? TYPED : PLAIN)[p.task][1] }, ls, at); if (at.i !== ls.length) throw new Error(`${p.task} in ${L.name} wrote ${ls.length - at.i} lines too many`);
+  return { ns, rows: out.map((v) => plain(p.task, typed(L), v)) };
+}
+async function makeAll() {
+  const all = [], bad = []; mkdirSync(WORK, { recursive: true });
+  for (const lang of LANGS) for (const t of TASKS) { try { all.push(await make(t, lang)); } catch (e) { if (cmd !== "check") throw e; bad.push(e.message); console.log(`\n${e.message}`); } }
+  console.log(`${all.length} programs, ${all.reduce((n, p) => n + p.inputs, 0)} answers, all right${bad.length ? `, and ${bad.length} programs that are not` : ""}`); return all;
+}
+const reps = (p) => LANGUAGES[p.lang].reps ?? REPS, jit = (p) => LANGUAGES[p.lang].kind === "jit";
+/** Untimed passes. A language that makes machine code while it runs gets JIT_MS milliseconds of them, by the best time known for it, and never fewer than the others: some wait for a clock before they make their best code. */
+const warm = (p, best) => Math.max(reps(p) / 5, jit(p) ? Math.ceil((JIT_MS * 1000) / (best * p.inputs)) : 0);
+const micros = (p, w) => once(p, "in.txt", reps(p), w, false).ns / 1000 / reps(p) / p.inputs;
+
+async function measure(all) {
+  const file = join(WORK, "state.json"), key = sha(...all.map((p) => p.key), ROUNDS, RUNS, STARTS, JIT_MS), before = load(file), s = before?.key === key ? before : { key, started: new Date().toISOString(), times: [], load: [], process: null };
+  const T = (p) => `${p.task} ${p.lang}`, known = {}; for (const us of s.times) for (const k in us) known[k] = Math.min(known[k] ?? Infinity, us[k]);
+  while (s.times.length < RUNS) {
+    const l = await quiet(), begin = performance.now(), us = {};
+    for (let r = 0; r < ROUNDS; r++) for (const id of IDS) for (const p of all.filter((p) => p.task === id)) { known[T(p)] ??= micros(p, reps(p) / 5); us[T(p)] = Math.min(us[T(p)] ?? Infinity, micros(p, warm(p, known[T(p)]))); known[T(p)] = Math.min(known[T(p)], us[T(p)]); }
+    s.times.push(us); s.load.push({ what: "time", before: l, after: n4(loadavg()[0]), seconds: Math.round((performance.now() - begin) / 1000) }); save(file, s); console.log(JSON.stringify(s.load.at(-1)));
+  }
+  if (!s.process) {
+    const spawn = join(WORK, "spawn"), l = await quiet(), begin = performance.now(), got = {}; execFileSync("gcc", ["-O2", "-static", "-o", spawn, join(HERE, "spawn.c")]);
+    for (const p of all) { // One answer from one input, in a process of its own. The first run is not counted: it brings the program into the memory of the machine.
+      const L = LANGUAGES[p.lang], r = spawnSync(spawn, [String(STARTS + 1), ...L.run, "one.txt", "0", "0"], { cwd: join(WORK, "build", `${p.task}-${p.lang}`), encoding: "utf8", env: env(L) }); if (r.status !== 0) throw new Error(`${T(p)} does not start: ${r.stderr}`);
+      const rows = r.stdout.trim().split("\n").map((x) => x.split(" ").map(Number)).slice(1); got[T(p)] = { start_ms: n4(mid(rows.map((x) => x[0])) / 1e6), memory_kb: mid(rows.map((x) => x[1])) };
+    }
+    s.process = got; s.load.push({ what: "start and memory", before: l, after: n4(loadavg()[0]), seconds: Math.round((performance.now() - begin) / 1000) }); save(file, s); console.log(JSON.stringify(s.load.at(-1)));
+  }
+  const tasks = Object.fromEntries(IDS.map((id) => [id, Object.fromEntries(all.filter((p) => p.task === id).map((p) => { const xs = s.times.map((t) => t[T(p)]); return [p.lang, { us: n4(mid(xs)), low: n4(Math.min(...xs)), high: n4(Math.max(...xs)), ...s.process[T(p)], ...(p.build_ms ? { build_ms: p.build_ms } : {}), program_bytes: p.program, tokens: p.tokens, lines: p.lines }]; }))]));
+  const v = (c, ...a) => execFileSync(c, a, { encoding: "utf8" }).trim();
+  const r = { date: s.started.slice(0, 10), started: s.started, what: "One algorithm for each of 14 tasks, written by hand by one author (an AI) in every language. tock is the experimental language of bench/, compiled through Rust, not the .shi language.",
+    machine: { cpu: cpus()[0].model, cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30), os: v("uname", "-sr"), shared: true }, load: s.load,
+    method: { inputs: Object.fromEntries(TASKS.map((t) => [t.id, hidden(t).length])), repeats: REPS, untimed_repeats: WARM, untimed_ms_jit: JIT_MS, repeats_of_slow_languages: Object.fromEntries(LANGS.filter((l) => LANGUAGES[l].reps).map((l) => [l, LANGUAGES[l].reps])), rounds: ROUNDS, runs: RUNS, starts: STARTS, kept: "time: best round of each run, median of the runs, low and high are the runs. start and memory: median of the starts. build: one build each, median of the tasks" },
+    languages: Object.fromEntries(LANGS.map((l) => { const L = LANGUAGES[l], ps = all.filter((p) => p.lang === l); return [l, { name: L.name, version: versions[l], flags: L.flags, kind: L.kind, runtime_bytes: Math.round(mid(ps.map((p) => p.runtime ?? 0))), needs: ps[0].needs ?? [], ...(ps.some((p) => p.without) ? { tokens_without_table: ps.reduce((n, p) => n + (p.without ?? p.tokens), 0) } : {}) }]; })), tasks };
+  r.ranks = ranks(r); save(join(HERE, "wide.json"), r); readme();
+}
+/** More and more untimed repeats, best of three each: does the number still fall? */
+async function study(all) {
+  const steps = [200, 1000, 2000, 5000, 20000], out = { date: new Date().toISOString().slice(0, 10), what: "Microseconds an input, geometric mean of the 14 tasks, best of three, after so many untimed passes over all inputs", load: await quiet(), passes: steps, languages: {} };
+  for (const l of LANGS.filter((l) => ["jit", "bytecode"].includes(LANGUAGES[l].kind))) { const ps = all.filter((p) => p.lang === l); out.languages[l] = steps.map((w) => (reps(ps[0]) < REPS && w > 5000 ? null : n4(Math.exp(ps.reduce((s, p) => s + Math.log(Math.min(...[1, 2, 3].map(() => micros(p, w)))), 0) / ps.length)))); console.log(l, out.languages[l].join(" ")); save(join(WORK, "warm.json"), out); }
+  save(join(HERE, "warm.json"), out);
+}
+function readme() { const f = join(HERE, "README.md"), at = (p) => load(join(HERE, p)); writeFileSync(f, filled(readFileSync(f, "utf8"), report(at("wide.json"), at("warm.json"), at("safety.json")))); console.log("README.md is up to date"); }
+if (cmd === "readme") readme();
+else if (!["all", "check", "warm"].includes(cmd)) throw new Error("all, check, warm or readme");
+else {
+  if (process.env.FRESH) rmSync(WORK, { recursive: true, force: true });
+  const all = await makeAll(); if (cmd === "all") await measure(all); if (cmd === "warm") await study(all);
+}
