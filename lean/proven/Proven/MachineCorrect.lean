@@ -24,6 +24,15 @@ theorem Env.get_set {i j v} : (env.set i v) j = if j = i then v else env j := rf
 /-- The first `n` variables stay within their bounds. -/
 def Within (n : Nat) (most env : Env) : Prop := ∀ i, i < n → env i ≤ most i
 
+theorem mostFrom_le {base j k : Nat} (le : j ≤ k) : most (base + j) ≤ mostFrom most base k := by
+  induction k with
+  | zero => cases Nat.le_zero.mp le; exact Nat.le_refl _
+  | succ k ih =>
+    rw [mostFrom]
+    by_cases h : j ≤ k
+    · exact Nat.le_trans (ih h) (Nat.le_max_left _ _)
+    · rw [show j = k + 1 by omega]; exact Nat.le_max_right _ _
+
 theorem Expr.within {e : Expr} (ok : e.ok n most) (w : Within n most env) :
     e.eval env ≤ e.bound most ∧ e.bound most < limit := by
   induction e with
@@ -53,6 +62,22 @@ theorem Expr.within {e : Expr} (ok : e.ok n most) (w : Within n most env) :
     have := iha ok.1
     simp only [eval, bound]
     omega
+  | xor a b iha ihb =>
+    simp only [Expr.ok, Bool.and_eq_true, ltb_iff] at ok
+    have ha := (iha ok.1.1).1
+    have hb := (ihb ok.1.2).1
+    refine ⟨?_, ok.2⟩
+    simp only [eval, bound, wide]
+    have top := Nat.lt_log2_self (n := max (a.bound most) (b.bound most))
+    have := Nat.xor_lt_two_pow (Nat.lt_of_le_of_lt (Nat.le_trans ha (Nat.le_max_left _ _)) top)
+      (Nat.lt_of_le_of_lt (Nat.le_trans hb (Nat.le_max_right _ _)) top)
+    omega
+  | get base i ih =>
+    simp only [Expr.ok, Bool.and_eq_true, ltb_iff] at ok
+    have hi := (ih ok.1.1).1
+    refine ⟨?_, ok.2⟩
+    simp only [eval, bound]
+    exact Nat.le_trans (w _ (by omega)) (mostFrom_le hi)
 
 theorem Expr.small {e : Expr} (ok : e.ok n most) (w : Within n most env) :
     e.eval env < limit := Nat.lt_of_le_of_lt (e.within ok w).1 (e.within ok w).2
@@ -155,6 +180,21 @@ theorem load {dst i} (inside : i < n) (rsp : g.get .rsp = pointer (temps ++ fram
     simpa [Table.get_set', other.2.symm] using rsp
   · simp [Table.get_set', other.1, other.1.symm]
 
+/-- As `load`, from the slot whose address is in `rcx`. -/
+theorem loadFrom {i} (inside : i < n) (rsp : g.get .rsp = pointer (temps ++ frame env n))
+    (rcx : g.get .rcx = above (i + 1))
+    (k : ∀ g', g'.get .rsp = pointer (temps ++ frame env n) → g'.get .rax = num (env i) →
+      Ends X rest g' (temps ++ frame env n) out) :
+    Ends X ([Demo.mov .rdx .rsp, Demo.mov .rsp .rcx, Demo.pop .rax, Demo.mov .rsp .rdx] ++ rest) g (temps ++ frame env n) out := by
+  have ⟨front, here, _⟩ := frame_split (env := env) inside
+  refine .mov (.mov ?_)
+  rw [here, ← List.append_assoc] at rsp k ⊢
+  refine .popAt (front := temps ++ front) ?_ (.mov (k _ ?_ ?_))
+  · simpa [Table.get_set', rcx] using (above_eq (env := env) (i := i) (w := num (env i))).1
+  · rw [Table.get_set', if_pos rfl]
+    simpa [Table.get_set'] using rsp
+  · simp [Table.get_set']
+
 theorem store {src i w} (inside : i < n) (rsp : g.get .rsp = pointer (frame env n))
     (value : g.get src = num w) (other : src ≠ .rsp ∧ src ≠ .rdx)
     (k : ∀ g', g'.get .rsp = pointer (frame (env.set i w) n) →
@@ -191,6 +231,12 @@ theorem sub_num {a b : Nat} (le : b ≤ a) (ha : a < limit) : num a - num b = nu
   omega
 
 theorem mul_num {a b : Nat} : num a * num b = num (a * b) := (BitVec.ofNat_mul ..).symm
+
+theorem above_sub {base v : Nat} (room : 8 * (base + v + 1) ≤ stackTop) :
+    above (base + 1) - num v * num 8 = above (base + v + 1) := by
+  rw [mul_num, ← BitVec.toNat_inj]
+  simp only [above, BitVec.toNat_sub, BitVec.toNat_ofNat, stackTop, ELF_ET_DYN_BASE] at room ⊢
+  omega
 
 theorem num_zero {a : Nat} (ha : a < limit) : num a = 0#64 ↔ a = 0 := by
   rw [← BitVec.toNat_inj, toNat_num ha]
@@ -271,6 +317,30 @@ theorem Ends.expr {e : Expr} (ok : e.ok n most) (w : Within n most env)
       rw [value, msb_sub ok.2 sa, decide_eq_false_iff_not, Nat.not_lt] at no
       rw [Expr.eval, Nat.min_eq_left no]
       exact value
+  | xor a b iha ihb =>
+    simp only [Expr.ok, Bool.and_eq_true, ltb_iff] at ok
+    simp only [Expr.code, List.append_assoc, assemble_append, List.length_append] at room ⊢
+    refine ihb ok.1.2 rsp (by simp; omega) fun g rsp second => .push second rsp (by simp; omega) ?_
+    refine iha (temps := _ :: temps) ok.1.1 rfl (by simp; omega) fun g rsp first => .pop rsp ?_
+    refine .alu <| k _ rfl ?_
+    erw [first]
+    exact BitVec.ofNat_xor.symm
+  | get base i ih =>
+    simp only [Expr.ok, Bool.and_eq_true, ltb_iff] at ok
+    have hi := (i.within ok.1.1 w).1
+    have fits : 8 * (base + i.eval env + 1) ≤ stackTop := by
+      have := X.small
+      have : (temps ++ frame env n).length = temps.length + n := by simp [length_frame]
+      show 8 * (base + i.eval env + 1) ≤ 0x555555554000
+      omega
+    simp only [Expr.code, List.append_assoc, assemble_append, List.length_append] at room ⊢
+    refine ih ok.1.1 rsp (by simp; omega) fun g rsp value => ?_
+    refine .movImm <| .binary <| .movImm <| .alu ?_
+    refine .loadFrom (i := base + i.eval env) (by omega) ?_ ?_ k
+    · simpa [Table.get_set'] using rsp
+    · simp only [Table.get_set']
+      erw [value]
+      exact above_sub fits
 
 theorem Ends.stmt {s : Stmt} (ok : s.ok n most) (w : Within n most env)
     (rsp : g.get .rsp = pointer (frame env n))

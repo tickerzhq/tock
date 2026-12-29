@@ -29,6 +29,10 @@ inductive Expr
   | isZero (a : Expr)
   /-- The smaller of the two. -/
   | cap (a : Expr) (most : Nat)
+  /-- Bitwise exclusive or. -/
+  | xor (a b : Expr)
+  /-- Variable `base + i`, where `i` is the value of the expression. -/
+  | get (base : Nat) (i : Expr)
 
 def Expr.eval (env : Env) : Expr → Nat
   | const n => n
@@ -38,6 +42,8 @@ def Expr.eval (env : Env) : Expr → Nat
   | mul a b => a.eval env * b.eval env
   | isZero a => if a.eval env = 0 then 1 else 0
   | cap a most => min (a.eval env) most
+  | xor a b => a.eval env ^^^ b.eval env
+  | get base i => env (base + i.eval env)
 
 inductive Stmt
   | skip
@@ -82,6 +88,14 @@ end Machine
 
 abbrev limit : Nat := 2 ^ 63
 
+/-- All ones, as wide as `m`: no exclusive or of two numbers up to `m` is larger. -/
+def wide (m : Nat) : Nat := 2 ^ (m.log2 + 1) - 1
+
+/-- The largest bound of variables `base` to `base + k`. -/
+def mostFrom (most : Env) (base : Nat) : Nat → Nat
+  | 0 => most base
+  | k + 1 => max (mostFrom most base k) (most (base + (k + 1)))
+
 def Expr.bound (most : Env) : Expr → Nat
   | const n => n
   | var i => most i
@@ -90,6 +104,8 @@ def Expr.bound (most : Env) : Expr → Nat
   | mul a b => a.bound most * b.bound most
   | isZero _ => 1
   | cap a c => min (a.bound most) c
+  | xor a b => wide (max (a.bound most) (b.bound most))
+  | get base i => mostFrom most base (i.bound most)
 
 def Expr.ok (n : Nat) (most : Env) : Expr → Bool
   | const c => c <ᵇ limit
@@ -99,6 +115,8 @@ def Expr.ok (n : Nat) (most : Env) : Expr → Bool
   | mul a b => a.ok n most && b.ok n most && (a.bound most * b.bound most) <ᵇ limit
   | isZero a => a.ok n most
   | cap a c => a.ok n most && c <ᵇ limit
+  | xor a b => a.ok n most && b.ok n most && wide (max (a.bound most) (b.bound most)) <ᵇ limit
+  | get base i => i.ok n most && base + i.bound most <ᵇ n && mostFrom most base (i.bound most) <ᵇ limit
 
 def Stmt.ok (n : Nat) (most : Env) : Stmt → Bool
   | skip => true
@@ -122,6 +140,11 @@ def above (i : Nat) : U64 := .ofNat 64 (stackTop - 8 * i)
 def load (dst : Gpr) (i : Nat) : Code :=
   [mov rdx rsp, movImm rsp (above (i + 1)), pop dst, mov rsp rdx]
 
+/-- Reads variable `base + rax`, into `rax`. -/
+def loadAt (base : Nat) : Code :=
+  [movImm rcx 8, BinOp.mul.instr rax rcx, movImm rcx (above (base + 1)), alu .sub rcx rax,
+    mov rdx rsp, mov rsp rcx, pop rax, mov rsp rdx]
+
 def store (src : Gpr) (i : Nat) : Code :=
   [mov rdx rsp, movImm rsp (above i), push src, mov rsp rdx]
 
@@ -139,6 +162,8 @@ def Expr.code : Expr → Code
   | isZero a => a.code ++ [mov rcx rax, movImm rax 1] ++ ifNonzero rcx [movImm rax 0]
   | cap a c => a.code ++ [movImm rcx (.ofNat 64 c), alu .sub rcx rax] ++
       ifNegative rcx [movImm rax (.ofNat 64 c)]
+  | xor a b => b.code ++ [push rax] ++ a.code ++ [pop rcx, alu .xor rax rcx]
+  | get base i => i.code ++ loadAt base
 
 /-- Jumps over `body`. -/
 def skipOver (body : Code) : Code := [movImm rcx 0, test rcx, jumpIf .equal (codeSize body)]

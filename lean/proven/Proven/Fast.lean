@@ -49,10 +49,12 @@ def Expr.size : Expr → Nat
   | isZero a => added (Count.size ([mov rcx rax, movImm rax 1] ++ ifNonzero rcx [movImm rax 0])) a.size
   | cap a c => added (Count.size ([movImm rcx (.ofNat 64 c), alu .sub rcx rax] ++
       ifNegative rcx [movImm rax (.ofNat 64 c)])) a.size
+  | xor a b => added (Count.size [push rax, pop rcx, alu .xor rax rcx]) (added b.size a.size)
+  | get base i => added (Count.size (loadAt base)) i.size
 
 theorem Expr.size_eq (e : Expr) : e.size = Count.size e.code := by
   induction e <;> simp only [size, code, added_eq, List.append_assoc, size_append, *] <;>
-    simp only [size_cons (b := _ :: _)] <;> omega
+    (try simp only [size_cons (b := _ :: _)]) <;> omega
 
 /-- The code of the expression, then `k`. -/
 def Expr.onto : Expr → Code → Code
@@ -65,6 +67,8 @@ def Expr.onto : Expr → Code → Code
   | isZero a, k => a.onto (mov rcx rax :: movImm rax 1 :: (ifNonzero rcx [movImm rax 0] ++ k))
   | cap a c, k => a.onto (movImm rcx (.ofNat 64 c) :: alu .sub rcx rax ::
       (ifNegative rcx [movImm rax (.ofNat 64 c)] ++ k))
+  | xor a b, k => b.onto (push rax :: a.onto (pop rcx :: alu .xor rax rcx :: k))
+  | get base i, k => i.onto (loadAt base ++ k)
 
 theorem Expr.onto_eq (e : Expr) (k : Code) : e.onto k = e.code ++ k := by
   induction e generalizing k <;> simp_all [onto, code]

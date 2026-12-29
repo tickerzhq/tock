@@ -21,3 +21,8 @@ leanOptions = { autoImplicit = false, maxRecDepth = 2048, linter.unusedSimpArgs 
 [[lean_exe]]
 name = "proven"
 root = "Main"
+
+# The test of `xor` and `get`: `lake build indexed && .lake/build/bin/indexed`.
+[[lean_exe]]
+name = "indexed"
+root = "Distance.IndexTest"

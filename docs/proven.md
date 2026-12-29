@@ -48,6 +48,15 @@ The theorem is about the rows of a file. It does not know what day it is or whic
 
 The rest come from reading both, and the made-up files stay clear of them. The program looks at bytes and tock at Unicode text, so it does not trim the wider set of Unicode spaces from a cell. It does not skip a byte order mark, so a file that starts with one gives minus 1. It matches a column name in any case for ASCII letters only. A file whose last line is a lone carriage return can count as one more row toward the limit.
 
+## Toward a distance checker
+
+The aim is a checker for the distance of a qubit stabilizer code whose machine code is proved, in the same way: one Linux file, one theorem from its bytes to a sentence about the code. Two parts of it are done, in `lean/proven`.
+
+- `Proven/Distance.lean`, in core Lean alone, says what a Pauli, its weight, the symplectic product and a syndrome are, and proves `quiet_of_distinct`: if every Pauli of weight at most `t` has its own syndrome, no Pauli other than the identity of weight at most `2t` commutes with every check row. That is the pure distance above `2t`, so the distance is at least `2t + 1`. It rests on `propext` and `Quot.sound`. A degenerate code, whose stabilizer holds an element of weight below its distance, cannot pass this way.
+- The machine language has two more expressions, `xor a b` and `get base i`, which reads variable `base + i` for a place `i` computed while the program runs. The compiler checks that every place it can reach is a variable, and `compile_correct` covers both, so every program that uses them keeps the theorem. `Distance/IndexTest.lean` runs a program with both on Linux and compares it with `Machine.run` (`lake build indexed && .lake/build/bin/indexed`).
+
+Not done: the checker itself as a machine, the theorem that its 1 means `DistinctUpTo` for the rows it read, and its run on published codes. Until then nothing here checks a code.
+
 ## Who else does this
 
 [LeanExe](https://github.com/exaspec/leanexe) compiles programs written in a subset of Lean, including programs that read standard input, with theorems down to the machine code on several targets. It is broader and older than this. [Verified room rates](https://github.com/LukeLamb/verified-room-rates) proves a hotel's price rules in the Rattle language, and [FormSpec](https://github.com/shiqimei/formspec) proves code against written requirements. What is different here is narrow: the input is a sentence about a table that a person can read, and the output is one Linux file with one theorem from its bytes to that sentence.

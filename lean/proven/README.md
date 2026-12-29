@@ -36,6 +36,8 @@ A sentence is `count rows` or `at least 3 rows`, then `where`, then tests joined
 | [`Proven/Machine.lean`](Proven/Machine.lean) | A small language with one loop over the bytes, its compiler to x86-64, and `AnswersWhenRun`, what the theorem promises |
 | `Proven/RuleCorrect.lean` | `rule_correct`, the theorem for every rule and every file |
 | `Proven/MachineCorrect.lean`, `Logic.lean`, `Read.lean`, `Streams.lean` | The steps to it |
+| `Proven/Distance.lean` | The first part of a distance checker for qubit codes, in core Lean: distinct syndromes up to weight `t` leave no quiet Pauli up to `2t` ([docs/proven.md](../../docs/proven.md)) |
+| `Distance/IndexTest.lean` | Runs a program that uses `xor` and `get` and compares it with its meaning |
 | `Proven/Fast.lean`, `Certificate.lean` | The same compiler laid out so that the kernel can run it in little memory, proved equal |
 | `Main.lean` | The command. Its programs are not trusted: a wrong one gets a certificate that Lean refuses. Its reading of your sentence is trusted, and the certificate shows the rule it read |
 | `counts.tsv` | The sentence, file, hashes and printed number of 33 programs |
