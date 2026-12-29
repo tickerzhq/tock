@@ -1,0 +1,14 @@
+fn main(input) {
+  let a = input["a"]
+  let b = input["b"]
+  let row = range(0, len(b) + 1)
+  for x at i in a {
+    let next = [i + 1]
+    for y at j in b {
+      let cost = x == y ? 0 : 1
+      push(next, min(row[j] + cost, min(row[j + 1], next[j]) + 1))
+    }
+    row = next
+  }
+  return row[len(b)]
+}
