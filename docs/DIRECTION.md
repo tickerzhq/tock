@@ -85,7 +85,7 @@ about every amount and every account, on every target it compiles to.
    Sui and Aptos through linear types; tock checks it for the plain integers a Solana
    program keeps its balances in.
 
-The slang stays in the keywords and the voice. The refusals are real, coded (`SHI001`),
+A person reads a `.shi` program in plain words that say what they do. They are not the point of the language. The refusals are coded (`SHI001`),
 explained (`tock explain`), and every explanation's examples are tests.
 
 ## Why this, with evidence
@@ -131,27 +131,27 @@ explained (`tock explain`), and every explanation's examples are tests.
 ## The order
 
 1. **Owners on Solana.** Done: `SHI001`, `public`, `tock explain`, tested pages.
-2. **Units.** Done: `ticker USDC = 6;`, and `SHI002` refuses adding, comparing or writing
-   two different units. Prices too (2026-11-24): `ticker SOL_USDC = 8 USDC / SOL;`, and
+2. **Units.** Done: `unit USDC = 6;`, and `SHI002` refuses adding, comparing or writing
+   two different units. Prices too (2026-11-24): `price SOL_USDC = 8 USDC / SOL;`, and
    `SHI007` follows every `*` and `/` to the unit and decimals a conversion comes out in.
 3. **The rest of Solana's gaps.** Done (2026-11-24): `SHI003` unchecked raw accounts
    (Wormhole, Crema), `SHI004` program accounts the caller picks (Loopscale), `SHI005`
    `init_if_needed`.
-4. **Conservation.** Done (2026-11-24): `SHI006`, with `send_it!` (SPL transfers whose
+4. **Conservation.** Done (2026-11-24): `SHI006`, with `transfer!` (SPL transfers whose
    signer seeds tock writes) as the way money comes in and goes out, and
-   `#[printer_go_brrr]` for an instruction that mints on purpose. Each way through a
-   `bull`/`bear` is checked on its own, and the error names the one that doesn't add up.
-   `#[iou]` marks money owed, so lending adds up. Next: loops and `match`.
+   `#[mints]` for an instruction that mints on purpose. Each way through an
+   `if`/`else` is checked on its own, and the error names the one that doesn't add up.
+   `#[owed]` marks money owed, so lending adds up. Next: loops and `match`.
 5. **The proof.** Done (2026-11-24): `docs/exploits` holds eight real incidents rewritten in
    tock, about $469M and 1,027 SOL of losses, each refused with the check that would have
    stopped it. `cargo test` and the site build both fail if one ever compiles. Shown at
    [tock.tickerz.com/exploits](https://tock.tickerz.com/exploits).
-6. **Agent spending policies.** Started (2026-11-24): `pocket_money` compiles one allowance
+6. **Agent spending policies.** Started (2026-11-24): `allowance` compiles one allowance
    (per-transfer caps in whole units, recipients) to Coinbase CDP, Turnkey and Privy policies,
    and `SHI008` refuses a blank check. Next: rolling limits where a wallet has them (Privy),
    EVM, and Stripe and AP2 mandates.
 7. **EVM**, then off-chain Rust and TypeScript, where Tickerz, trading and payments code live.
-8. **Counting rules.** Started (2026-12-07): `no_cap` writes one index rule once and compiles
+8. **Counting rules.** Started (2026-12-07): `rule` writes one index rule once and compiles
    it to the words and hash a market lists on, a TypeScript counter, the Rust counter behind
    `tock count`, and an Anchor program that settles only on a final print under that hash.
    `SHI009` refuses a rule whose words and code disagree. Proof: `rules/layoffs.shi` compiles

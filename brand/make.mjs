@@ -1,5 +1,5 @@
 // Draws tock's pictures from what the compiler really says: the GitHub social preview and the README header
-// (light and dark). It runs `tock check` on tests/fixtures/rug.shi, keeps the error and the verdict, writes them
+// (light and dark). It runs `tock check` on tests/fixtures/open_vault.shi, keeps the error and the verdict, writes them
 // to brand/preview.txt, and sets them in the site's look: the mark (site/scripts/icons.mjs), Marcellus and Geist
 // Mono (site/src/fonts), the home page's stone (site/public/objects) and the site's token colors (site/scripts/tokens.mjs). tests/brand.rs fails when the
 // compiler's words change and these pictures still show the old ones, so they can't go stale.
@@ -24,18 +24,18 @@ const { chromium } = require("playwright");
 // 1. What the compiler says today.
 const bin = join(root, "target/release/tock");
 const dir = mkdtempSync(join(tmpdir(), "tock-brand-"));
-copyFileSync(join(root, "tests/fixtures/rug.shi"), join(dir, "rug.shi"));
+copyFileSync(join(root, "tests/fixtures/open_vault.shi"), join(dir, "vault.shi"));
 let stdout = "", stderr = "";
 try {
   execFileSync(bin, ["check", dir], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 } catch (e) {
-  // A banned move exits 1 (ngmi). That's the point.
+  // A refused program exits 1. That's the point.
   stdout = e.stdout;
   stderr = e.stderr;
 }
 const block = stderr.split("\n").slice(0, stderr.split("\n").indexOf(""));
 const verdict = stdout.trim().split("\n").at(-1);
-if (!block[0]?.startsWith("error:") || verdict !== "ngmi") {
+if (!block[0]?.startsWith("error[") || verdict !== "failed") {
   throw new Error(`tock said something unexpected:\n${stderr}\n${stdout}`);
 }
 const lines = [...block, verdict];
@@ -45,8 +45,8 @@ writeFileSync(join(here, "preview.txt"), lines.join("\n") + "\n");
 // the code plain, the verdict red.
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 function paint(line) {
-  if (line.startsWith("error:")) return `<b class="err">${esc(line)}</b>`;
-  if (line === "ngmi") return `<b class="err verdict">ngmi</b>`;
+  if (line.startsWith("error[")) return `<b class="err">${esc(line)}</b>`;
+  if (line === "failed") return `<b class="err verdict">failed</b>`;
   const m = line.match(/^(\s*\d*\s*)(\||-->)(.*)$/);
   if (!m) return esc(line);
   const [, num, bar, rest] = m;
@@ -96,8 +96,8 @@ const SHOTS = [
   // GitHub social preview: 1280×640 is GitHub's "best display" size; the file must stay under 1 MB.
   { file: "social-preview.png", theme: "card", w: 1280, h: 640, tile: 60, name: 46, title: 100, code: 21, pad: 64, gap: 30, scale: 1, card: true },
   // README header, drawn at twice its 830 px display width.
-  { file: "readme-dark.png", theme: "dark", w: 830, h: 380, tile: 36, name: 28, title: 72, code: 14.5, pad: 34, gap: 18, scale: 2 },
-  { file: "readme-light.png", theme: "light", w: 830, h: 380, tile: 36, name: 28, title: 72, code: 14.5, pad: 34, gap: 18, scale: 2 },
+  { file: "readme-dark.png", theme: "dark", w: 830, h: 380, tile: 36, name: 28, title: 72, code: 12.4, pad: 34, gap: 18, scale: 2 },
+  { file: "readme-light.png", theme: "light", w: 830, h: 380, tile: 36, name: 28, title: 72, code: 12.4, pad: 34, gap: 18, scale: 2 },
 ];
 
 const browser = await chromium.launch(

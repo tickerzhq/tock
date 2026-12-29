@@ -1,6 +1,6 @@
-# Counting rules: `no_cap`
+# Counting rules: `rule`
 
-no cap: the number, no lies. A `no_cap` block is one counting rule, written once. tock
+A `rule` block is one counting rule, written once. tock
 compiles it to every place the rule has to be the same:
 
 | target | command | what it is |
@@ -190,7 +190,7 @@ lean jobs.lean             # the readings themselves
 ## A whole rule
 
 ```text
-no_cap LAYOFFS {
+rule LAYOFFS {
     version 1 from "2026-10-07";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "People filing a first claim ... Not seasonally adjusted. The week ends Saturday.";
@@ -493,5 +493,5 @@ bindings into the published hash itself is a new rule version, and goes through 
   from the CLI (`lean/WindowCount.lean` holds the cases `tests/window.rs` writes).
 - Verifying the publisher's Ed25519 signature on the report inside the settlement program; it
   trusts the oracle program's account, which only the publisher can write.
-- The playground and the tour: they run the compiler as WebAssembly, which checks `no_cap` blocks
+- The playground and the tour: they run the compiler as WebAssembly, which checks `rule` blocks
   but has no page for the other targets yet.

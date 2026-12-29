@@ -1,6 +1,7 @@
-error: not on our watch, anon
-  --> rug.shi:13:9
+error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.
+  --> vault.shi:14:9
    |
-13 |         rug!(pool);
-   |         ^^^^ `rug!` is a banned move
-ngmi
+14 |         vault: Account<Vault>,
+   |         ^^^^^ any signer passes for `admin` here
+   = help: add `has_one = admin` to `vault`'s #[account(...)], or `public` if anyone may write it
+failed

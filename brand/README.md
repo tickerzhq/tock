@@ -50,7 +50,7 @@ the social preview, is a token from `site/tokens/`:
 | page | `#0d1117` (GitHub), `#060e0f` on the social preview (`surface-page`) | `#ffffff` (GitHub) |
 | text (`text-primary`) | `#eaf2f1` | `#07191d` |
 | quiet: `$`, rustc's gutter (`text-tertiary`) | `#839797` | `#596a6b` |
-| error and ngmi (`state-error`) | `#fd736d` | `#be3313` |
+| errors and the verdict (`state-error`) | `#fd736d` | `#be3313` |
 
 ## Keeping it true
 
@@ -59,7 +59,7 @@ cargo build --release
 node brand/make.mjs
 ```
 
-`make.mjs` runs the compiler on `tests/fixtures/rug.shi` and redraws the pictures: the README header from what it says, the social preview from the home page, in
+`make.mjs` runs the compiler on `tests/fixtures/open_vault.shi` and redraws the pictures: the README header from what it says, the social preview from the home page, in
 Marcellus and Geist Mono from `site/src/fonts`, with the mark from `site/scripts/icons.mjs` and the colors from
 `site/scripts/tokens.mjs`.
 `tests/brand.rs` compares today's output with `preview.txt`, so when a message changes, `cargo test` fails
@@ -67,9 +67,8 @@ until the pictures are redrawn. On a new machine: `cd brand && npm install && np
 
 ## Voice
 
-The compiler is the voice: lowercase, deadpan, short, trench slang that is always precise about what went
-wrong. A joke that hides the error is a bad joke. Every message still says the file, the line and the reason.
+The compiler is the voice: plain and short. Every message says what is wrong, where, and what to write instead.
 
-- Do: `error: not on our watch, anon` then the exact line and `` `rug!` is a banned move``.
-- Don't: a joke with no location, or a location with no joke.
-- Do: name the real Rust it becomes (`declare_id!`, `Result<()>`). Don't: hide the generated code.
+- Do: ``error[SHI001]: anyone can write `vault` ``, then the exact line, then the fix.
+- Don't: a message with no location, or a location with no reason.
+- Do: name the real Rust it becomes (`#[account]`, `Result<()>`). Don't: hide the generated code.
