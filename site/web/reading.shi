@@ -26,6 +26,11 @@ pub const SCOREBOARD: Page = Page::new(
     "/scoreboard", 80, "scoreboard",
     "Can agents use less code and make fewer mistakes? Inspect the programs, agent replies and compiler checks behind the results.",
     &[
+        Block::Places(
+            "Every language, every measure.",
+            "The same {programs} programs in {languages} languages, each program written by one AI and every answer checked. The number is the place: 1 is best. tock here is the experimental one, not the one you install.",
+            Link::new("https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand/wide", "The numbers behind the places"),
+        ),
         Block::Pilot, Block::Signals, Block::Repair, Block::Refusals, Block::Views,
         Block::Speed, Block::Targets, Block::Tools, Block::Models,
     ],

@@ -6,3 +6,5 @@
 - **How it came to be.** `Block::Evolve` in `site/web/home.shi`: five steps from a signal to a compiler. `scripts/run.mjs` reads every
   figure and program from the kept runs into `src/generated/evolution.json`.
 - **Budget.** The home page may now be 9.25 screens tall on a desktop and 10.75 on a phone. It was 7.5 on both.
+- **The scoreboard opens on the race.** `Block::Places` in `site/web/reading.shi`: every language's place on all eight measures, in one
+  table that sorts by any of them. The places come from `src/generated/race.json`, and the ones tock loses are there too.

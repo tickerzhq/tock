@@ -1,4 +1,6 @@
-import { Drawer, Drawers, PageEnd, Plate } from "@/components/Plate";
+import { Children } from "react";
+import Table from "@/components/Places";
+import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
 import { signalResults } from "@/lib/signal-results";
 import pilot from "./pilot.json";
 import followup from "./feedback.json";
@@ -48,6 +50,8 @@ const ev = S.evolve;
 const SHOWN = [["Partners", 0], ["Strangers", 1], ["Any 4", 2], ["The right 4", 3]] as const;
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  // The race stands open. Every other block is a drawer.
+  const [race, ...drawers] = Children.toArray(children);
   const { rows } = signalResults();
   const pct = (i: number) => `${Number((100 * rows[i].exact / rows[i].total).toFixed(1))}%`;
   return (
@@ -60,9 +64,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ))}
           </dl>
         } />
-      <Drawers>{children}</Drawers>
+      {race}
+      <Drawers>{drawers}</Drawers>
       <PageEnd from="/scoreboard" />
     </>
+  );
+}
+
+/** The race of 23 languages, open: every place tock and the others take, on all eight measures. */
+export function Places({ title, description, source }: { title: string; description: string; source: { href: string; label: string } }) {
+  return (
+    <Scene id="places" title={title}>
+      <p className="-mt-3 mb-6 max-w-[56ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <Table source={source} />
+    </Scene>
   );
 }
 

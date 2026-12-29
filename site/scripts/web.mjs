@@ -124,7 +124,7 @@ function bindings(paths, values) {
     OPINIONS: { Refused: {}, Says: {}, Codes: {} },
     KEYWORDS: { Words: {}, How: {} },
     ROADMAP: { Vision: {}, Horizons: {} },
-    SCOREBOARD: { Pilot: {}, Signals: {}, Repair: {}, Refusals: {}, Views: {}, Speed: {}, Targets: {}, Tools: {}, Models: {} },
+    SCOREBOARD: { Places: { ...heading, source: link }, Pilot: {}, Signals: {}, Repair: {}, Refusals: {}, Views: {}, Speed: {}, Targets: {}, Tools: {}, Models: {} },
   };
   function block(page, node) {
     const name = node?.call?.split("::")[1];
@@ -189,10 +189,11 @@ export function compileSite(files) {
   }
   const { A, B } = JSON.parse(read("src/app/scoreboard/pilot.json")).outputs;
   check(A.total === B.total && A.correct === B.correct && JSON.stringify(A.misses) === JSON.stringify(B.misses) && A.tokens > B.tokens, "refresh the homepage pilot comparison");
-  const grown = JSON.parse(read("src/generated/evolution.json"));
+  const grown = JSON.parse(read("src/generated/evolution.json")), race = JSON.parse(read("src/generated/race.json"));
   const { text, navigation, block } = bindings(paths, {
     shortSolved: `${grown.short.solved[0]} of ${grown.short.solved[1]}`, longSolved: `${grown.long.solved[0]} of ${grown.long.solved[1]}`,
     firstTokens: grown.versions[0].tokens, lastTokens: grown.versions.at(-1).tokens, quicker: grown.speed.times,
+    languages: Object.keys(race.languages).length, programs: Object.keys(race.tasks).length,
     correct: B.correct, tasks: B.total, saved: ((1 - B.tokens / A.tokens) * 100).toFixed(1),
     lessonCount: content.tour.length, chapterCount: new Set(content.tour.map((l) => l.chapter)).size,
     exploitCount: content.exploits.length, keywords: content.keywords.length,
