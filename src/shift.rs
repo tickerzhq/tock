@@ -6,15 +6,14 @@
 //! unless the value is a constant or nothing can be lost.
 
 use crate::body::{
-    self, bare, bound, called, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, written, Func,
-    Home,
+    self, again, bare, bound, called, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, written,
+    Func, Home,
 };
 use crate::diag::Diag;
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use std::cell::Cell;
 use std::collections::HashMap;
-use syn::parse::Parse;
 use syn::spanned::Spanned;
 use syn::{BinOp, Block, Expr, Item, Lit, Member, Pat, Stmt, Type, UnOp};
 
@@ -27,6 +26,8 @@ pub struct World<'a> {
     pub tables: HashMap<String, HashMap<String, Type>>,
     /// fn name -> each function called that: where it is written, and what it returns
     pub returns: HashMap<String, Vec<(&'a Home, Option<&'a Type>)>>,
+    /// The macros the program writes itself. What one of these does is in its body, whatever its name says.
+    pub macros: Vec<MacroDef>,
     /// How many names deep a constant or an alias has been followed: one written in a circle stops.
     pub depth: Cell<u32>,
 }
@@ -53,11 +54,6 @@ fn keep<T>(all: &mut HashMap<String, Option<T>>, name: &str, new: T, text: impl 
 
 fn text(t: &impl ToTokens) -> String {
     t.to_token_stream().to_string()
-}
-
-/// `t` once more: `syn` is built without `Clone`.
-fn again<T: Parse + ToTokens>(t: &T) -> T {
-    syn::parse2(t.to_token_stream()).expect("it was parsed before")
 }
 
 impl Declared {
@@ -246,6 +242,98 @@ fn shl_method(name: &str) -> Option<How> {
     }
 }
 
+/// A macro written in the program: `macro_rules! name { .. }`, or one called where an item goes.
+pub struct MacroDef {
+    /// Its name, or none for a call.
+    pub name: Option<String>,
+    pub tokens: TokenStream,
+    pub home: Home,
+}
+
+/// Every macro an item writes or calls outside a function's body.
+pub fn macros(item: &Item, module: &[String], out: &mut Vec<MacroDef>) {
+    let mut add = |name: Option<String>, m: &syn::Macro| {
+        out.push(MacroDef {
+            name,
+            tokens: m.tokens.clone(),
+            home: Home {
+                ty: None,
+                module: module.to_vec(),
+            },
+        })
+    };
+    match item {
+        Item::Macro(m) => add(m.ident.as_ref().map(|i| i.to_string()), &m.mac),
+        Item::Impl(i) => i.items.iter().for_each(|i| {
+            if let syn::ImplItem::Macro(m) = i {
+                add(None, &m.mac)
+            }
+        }),
+        Item::Trait(t) => t.items.iter().for_each(|i| {
+            if let syn::TraitItem::Macro(m) = i {
+                add(None, &m.mac)
+            }
+        }),
+        Item::Mod(m) => {
+            let inside = [module, &[m.ident.to_string()]].concat();
+            m.content
+                .iter()
+                .flat_map(|c| &c.1)
+                .for_each(|i| macros(i, &inside, out));
+        }
+        _ => {}
+    }
+}
+
+/// Whether `<<` or one of its methods is anywhere in here, and where.
+fn shift_in(tokens: &TokenStream) -> Option<Span> {
+    let all: Vec<TokenTree> = tokens.clone().into_iter().collect();
+    let less = |t: Option<&TokenTree>| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == '<');
+    all.iter().enumerate().find_map(|(i, t)| match t {
+        TokenTree::Group(g) => shift_in(&g.stream()),
+        TokenTree::Ident(n) => shl_method(&n.to_string()).map(|_| n.span()),
+        TokenTree::Punct(p) => {
+            let joint = p.spacing() == proc_macro2::Spacing::Joint;
+            (p.as_char() == '<' && joint && less(all.get(i + 1))).then(|| p.span())
+        }
+        _ => None,
+    })
+}
+
+/// A macro's body with each `$name` a name nothing is known about, and `$(..)` once.
+fn plain(tokens: TokenStream) -> TokenStream {
+    let mut out: Vec<TokenTree> = vec![];
+    let mut all = tokens.into_iter().peekable();
+    while let Some(t) = all.next() {
+        match t {
+            TokenTree::Punct(p) if p.as_char() == '$' => match all.next() {
+                Some(TokenTree::Ident(i)) if i == "crate" => out.push(TokenTree::Ident(i)),
+                Some(TokenTree::Ident(i)) => out.push(TokenTree::Ident(proc_macro2::Ident::new(
+                    &format!("unknown_{i}"),
+                    i.span(),
+                ))),
+                Some(TokenTree::Group(g)) => {
+                    out.extend(plain(g.stream()));
+                    // `,*`, `;+`, `*`
+                    while let Some(TokenTree::Punct(p)) = all.next() {
+                        if matches!(p.as_char(), '*' | '+' | '?') {
+                            break;
+                        }
+                    }
+                }
+                other => out.extend(other),
+            },
+            TokenTree::Group(g) => {
+                let mut inner = proc_macro2::Group::new(g.delimiter(), plain(g.stream()));
+                inner.set_span(g.span());
+                out.push(TokenTree::Group(inner));
+            }
+            t => out.push(t),
+        }
+    }
+    out.into_iter().collect()
+}
+
 struct Walk<'w> {
     world: &'w World<'w>,
     accounts: HashMap<String, Known>,
@@ -268,14 +356,20 @@ pub const BUILT_IN: [(&str, &str, &str); 6] = [
 /// SHI012 over every function.
 pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
     let mut out = vec![];
+    let walk = |home: &Home| Walk {
+        world,
+        accounts: HashMap::new(),
+        scopes: vec![HashMap::new()],
+        out: vec![],
+        home: home.clone(),
+    };
+    for m in &world.macros {
+        let mut w = walk(&m.home);
+        w.defined(m.name.is_some(), &m.tokens);
+        out.append(&mut w.out);
+    }
     for f in funcs {
-        let mut w = Walk {
-            world,
-            accounts: HashMap::new(),
-            scopes: vec![HashMap::new()],
-            out: vec![],
-            home: f.home.clone(),
-        };
+        let mut w = walk(&f.home);
         if let Some(table) = f.table.as_ref().and_then(|t| world.tables.get(t)) {
             w.accounts = table.iter().map(|(name, t)| (name.clone(), w.typed(t))).collect();
         }
@@ -963,6 +1057,7 @@ impl Walk<'_> {
 impl Walk<'_> {
     fn block(&mut self, b: &Block) {
         self.scopes.push(HashMap::new());
+        self.constants(b);
         for s in &b.stmts {
             match s {
                 Stmt::Local(l) => {
@@ -979,23 +1074,108 @@ impl Walk<'_> {
                 Stmt::Expr(e, _) => self.expr(e),
                 Stmt::Macro(m) => self.mac(&m.mac),
                 Stmt::Item(Item::Fn(f)) => self.inner_fn(f),
-                // its own constant, whatever one of the same name outside is
-                Stmt::Item(Item::Const(c)) => {
-                    let int = self.typed(&c.ty).int;
-                    let known = match self.known(&c.expr).exact {
-                        Some(v) => Known::exactly(v, int),
-                        None => int.map(Known::of).unwrap_or_default(),
-                    };
-                    let known = Known {
-                        constant: true,
-                        ..known
-                    };
-                    self.scopes.last_mut().unwrap().insert(c.ident.to_string(), known);
-                }
-                Stmt::Item(_) => {}
+                Stmt::Item(i) => self.inner_item(i),
             }
         }
         self.scopes.pop();
+    }
+
+    /// The constants a block has of its own, whatever ones of the same name are outside. The whole block sees
+    /// them, what is above them too, and each other in any order.
+    fn constants(&mut self, b: &Block) {
+        let all: Vec<_> = (b.stmts.iter())
+            .filter_map(|s| match s {
+                Stmt::Item(Item::Const(c)) => Some(c),
+                _ => None,
+            })
+            .collect();
+        for round in 0..=all.len().min(DEEP as usize) {
+            for c in &all {
+                let int = self.typed(&c.ty).int;
+                let exact = if round == 0 { None } else { self.known(&c.expr).exact };
+                let known = match exact {
+                    Some(v) => Known::exactly(v, int),
+                    None => int.map(Known::of).unwrap_or_default(),
+                };
+                let known = Known {
+                    constant: true,
+                    ..known
+                };
+                self.scopes.last_mut().unwrap().insert(c.ident.to_string(), known);
+            }
+        }
+    }
+
+    /// An `impl`, a `trait`, a `mod` or a macro written inside a function: none of its locals are seen there.
+    fn inner_item(&mut self, item: &Item) {
+        let (mut funcs, mut written) = (vec![], vec![]);
+        macros(item, &self.home.module, &mut written);
+        if !matches!(item, Item::Const(_) | Item::Macro(_)) {
+            body::functions(again(item), &self.home.module, &mut funcs);
+        }
+        let outer = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+        for m in &written {
+            self.defined(m.name.is_some(), &m.tokens);
+        }
+        for f in &funcs {
+            self.scopes = vec![HashMap::new()];
+            for (p, t) in &f.params {
+                let known = self.typed(t);
+                self.bind(p, known);
+            }
+            self.block(&f.block);
+        }
+        self.scopes = outer;
+    }
+
+    /// The body of a macro. It is read as code whose `$names` could be anything, since they can: a shift that is
+    /// safe for all of them passes. One that can't be read as code is refused if it has a shift in it.
+    fn defined(&mut self, rules: bool, tokens: &TokenStream) {
+        let bodies: Vec<TokenStream> = if rules {
+            // `(pattern) => { body };`
+            let all: Vec<TokenTree> = tokens.clone().into_iter().collect();
+            let arrow = |i: usize| {
+                let is = |at: usize, c: char| matches!(all.get(at), Some(TokenTree::Punct(p)) if p.as_char() == c);
+                i > 1 && is(i - 2, '=') && is(i - 1, '>')
+            };
+            (all.iter().enumerate())
+                .filter_map(|(i, t)| match t {
+                    TokenTree::Group(g) if arrow(i) => Some(g.stream()),
+                    _ => None,
+                })
+                .collect()
+        } else {
+            vec![tokens.clone()]
+        };
+        for b in bodies {
+            if shift_in(&b).is_some() {
+                self.unread(plain(b));
+            }
+        }
+    }
+
+    /// Tokens nothing else has read, with a shift in them.
+    fn unread(&mut self, tokens: TokenStream) {
+        let Some(at) = shift_in(&tokens) else { return };
+        let braced = TokenTree::Group(proc_macro2::Group::new(proc_macro2::Delimiter::Brace, tokens.clone()));
+        if let Ok(b) = syn::parse2::<Block>(braced.into()) {
+            return self.block(&b);
+        }
+        if let Ok(f) = syn::parse2::<syn::File>(tokens) {
+            return f.items.iter().for_each(|i| self.inner_item(i));
+        }
+        let (line, col, width) = body::place(at, at);
+        self.out.push(
+            Diag::error(
+                "this shift is inside a macro, where nothing can tell how large the value is.".to_string(),
+                line,
+                col,
+                width,
+                "bits pushed past the top would be gone, and the program would go on".to_string(),
+            )
+            .with_code("SHI012")
+            .with_help("write the shift in a fn, where its value has a type, and call that from the macro".to_string()),
+        );
     }
 
     /// `f` with names of its own.
@@ -1184,9 +1364,15 @@ impl Walk<'_> {
     }
 
     fn mac(&mut self, m: &syn::Macro) {
-        let args = macro_args(m);
+        let (args, rest) = body::macro_parts(m);
         self.all(&args);
-        match (macro_name(m).as_str(), args.as_slice()) {
+        rest.into_iter().for_each(|r| self.unread(r));
+        let name = macro_name(m);
+        // `require!` as the program writes it may check nothing
+        if self.world.macros.iter().any(|d| d.name.as_ref() == Some(&name)) {
+            return;
+        }
+        match (name.as_str(), args.as_slice()) {
             ("require" | "assert", [c, ..]) => self.narrow(c, true),
             ("forbid", [c, ..]) => self.narrow(c, false),
             ("require_gte", [a, b, ..]) => self.under(b, a, false),

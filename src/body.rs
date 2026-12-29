@@ -112,6 +112,19 @@ pub fn functions(item: Item, module: &[String], out: &mut Vec<Func>) {
                 }
             }
         }
+        // what a type gets when it doesn't write its own
+        Item::Trait(t) => {
+            for m in t.items {
+                if let syn::TraitItem::Fn(syn::TraitItemFn {
+                    sig,
+                    default: Some(block),
+                    ..
+                }) = m
+                {
+                    out.push(Func::new(sig, block, home(Some(t.ident.to_string()))));
+                }
+            }
+        }
         Item::Mod(m) => {
             let inside = [module, &[m.ident.to_string()]].concat();
             for i in m.content.map(|c| c.1).unwrap_or_default() {
@@ -152,9 +165,19 @@ pub fn type_args(t: &Type) -> Vec<&Type> {
     }
 }
 
+/// `t` once more: `syn` is built without `Clone`.
+pub fn again<T: syn::parse::Parse + quote::ToTokens>(t: &T) -> T {
+    syn::parse2(t.to_token_stream()).expect("it was parsed before")
+}
+
 /// The expressions in a macro call: its arguments, split where tock's and Anchor's macros split
 /// them (`,`, `;`, `=>`, `in`). `set!(a.b = c)` is one assignment. What isn't an expression is left out.
 pub fn macro_args(m: &Macro) -> Vec<Expr> {
+    macro_parts(m).0
+}
+
+/// [`macro_args`], and the arguments that aren't expressions.
+pub fn macro_parts(m: &Macro) -> (Vec<Expr>, Vec<TokenStream>) {
     let mut parts: Vec<Vec<TokenTree>> = vec![vec![]];
     let mut toks = m.tokens.clone().into_iter().peekable();
     while let Some(t) = toks.next() {
@@ -177,11 +200,15 @@ pub fn macro_args(m: &Macro) -> Vec<Expr> {
             parts.last_mut().unwrap().push(t);
         }
     }
-    parts
-        .into_iter()
-        .filter(|p| !p.is_empty())
-        .filter_map(|p| syn::parse2::<Expr>(p.into_iter().collect::<TokenStream>()).ok())
-        .collect()
+    let (mut args, mut rest) = (vec![], vec![]);
+    for p in parts.into_iter().filter(|p| !p.is_empty()) {
+        let tokens: TokenStream = p.into_iter().collect();
+        match syn::parse2::<Expr>(tokens.clone()) {
+            Ok(e) => args.push(e),
+            Err(_) => rest.push(tokens),
+        }
+    }
+    (args, rest)
 }
 
 /// The name of the macro called: `require` for `require!(..)`.

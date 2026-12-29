@@ -396,3 +396,75 @@ fn what_a_module_declares_is_read_there() {
     )
     .is_empty());
 }
+
+#[test]
+fn what_a_trait_gives_its_types_is_read() {
+    let given = |body: &str| {
+        format!("trait Pack {{ fn pack(&self, x: u64) -> u64 {{ {body} }} }} struct Two; impl Pack for Two {{}}")
+    };
+    assert_eq!(found(&given("x << 8"), "let _ = Two.pack(1);").len(), 1);
+    assert_eq!(found(&given("(x & 0xff) << 8"), "let _ = Two.pack(1);").len(), 0);
+    // written inside a function
+    for items in [
+        "internal fn out(x: u64) -> u64 { struct A; impl A { fn pack(x: u64) -> u64 { x << 8 } } A::pack(x) }",
+        "internal fn out(x: u64) -> u64 { mod deep { pub fn pack(x: u64) -> u64 { x << 8 } } deep::pack(x) }",
+        "internal fn out(x: u64) -> u64 { trait P { fn pack(x: u64) -> u64 { x << 8 } } struct A; impl P for A {} A::pack(x) }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}
+
+#[test]
+fn a_macro_the_program_writes_is_read() {
+    let given = |body: &str| format!("macro_rules! pack {{ ($x:expr) => {{ {body} }}; }}");
+    for body in [
+        "$x << 64",
+        "($x as u128) << 100",
+        "$x.wrapping_shl(9)",
+        "{ let y = $x; y << 9 }",
+        "$x <<= 3;",
+    ] {
+        assert_eq!(found(&given(body), "").len(), 1, "{body}");
+    }
+    for body in [
+        "$x + 1",
+        "1u64 << 9",
+        "(($x & 0xff) as u64) << 8",
+        "($x as u8 as u64) << 56",
+        "1u64 << $x",
+    ] {
+        let d = found(&given(body), "");
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    for items in [
+        // several bodies, the bad one last
+        "macro_rules! pack { ($x:expr) => { $x }; ($x:expr, $n:expr) => { $x << $n }; }",
+        "macro_rules! all { ($($x:expr),*) => { [$($x << 9),*] }; }",
+        "macro_rules! make { ($n:ident) => { fn $n(x: u64) -> u64 { x << 9 } }; }",
+        "mod inside { macro_rules! pack { ($x:expr) => { $x << 9 }; } }",
+        "internal fn out(x: u64) -> u64 { macro_rules! pack { ($x:expr) => { $x << 9 }; } pack!(x) }",
+        // the shift is handed to it
+        "macro_rules! with { ($a:expr, $op:tt, $b:expr) => { $a $op $b }; } internal fn out(x: u64) -> u64 { with!(x, <<, 9) }",
+        // a check by name only
+        "macro_rules! assert { ($($t:tt)*) => {}; } internal fn out(x: u64) -> u64 { assert!(x < 8); x << 9 }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}
+
+#[test]
+fn a_constant_is_seen_by_the_whole_block() {
+    for body in [
+        "let y = (x & MASK) << 56; const MASK: u64 = 255; let _ = y;",
+        "let y = (x & MASK) << 56; const MASK: u64 = LOW; const LOW: u64 = 255; let _ = y;",
+    ] {
+        let d = found("", body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    // the block's own, not the one outside, however late it is written
+    let d = found(
+        "const MASK: u64 = 255;",
+        "let y = (x & MASK) << 56; const MASK: u64 = 256; let _ = y;",
+    );
+    assert_eq!(d.len(), 1, "{d:?}");
+}

@@ -8,6 +8,9 @@
 //! what it moves and what it checks. A value is a sum of terms, and each term knows which fields it
 //! was worked out from and whether a larger field makes it larger. What can't be followed (a loop's
 //! total, a function from another crate) is unknown, and nothing is refused because of it.
+//!
+//! A check counts when it is about what the move leaves, and when every way through the instruction
+//! that ends well makes it: one made before the move, or only when the caller asks for it, does not.
 
 use crate::body::{
     self, bound, called, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, Func, Home,
@@ -15,7 +18,9 @@ use crate::body::{
 use crate::diag::Diag;
 use crate::guard::{Account, Table};
 use proc_macro2::Span;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::mem::{replace, take};
 use syn::spanned::Spanned;
 use syn::{BinOp, Block, Expr, Member, Pat, Stmt, Type, UnOp};
 
@@ -74,11 +79,24 @@ struct Term {
     names: BTreeSet<String>,
 }
 
+/// Fields, each with when it was last read, on the clock that counts the moves.
+type Reads = BTreeMap<Field, usize>;
+
+fn merge(into: &mut Reads, from: &Reads) {
+    for (f, at) in from {
+        let last = into.entry(f.clone()).or_default();
+        *last = (*last).max(*at);
+    }
+}
+
 /// `terms >= 0`, `terms == 0` or `terms != 0`.
 #[derive(Clone, Debug)]
 struct Test {
     kind: Kind,
     terms: Vec<Term>,
+    reads: Reads,
+    /// For [`Kind::Either`]: what holds on each side.
+    sides: Vec<Vec<Test>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,6 +104,10 @@ enum Kind {
     AtLeast,
     Equal,
     Differ,
+    /// One of its sides holds.
+    Either,
+    /// Something about these fields that can't be put as a sum.
+    Opaque,
 }
 
 /// What an expression names, when it isn't a number.
@@ -109,7 +131,7 @@ struct Val {
     /// What a condition says, each part of which holds when it is true.
     tests: Vec<Test>,
     /// Every field it was worked out from, however.
-    reads: BTreeSet<Field>,
+    reads: Reads,
 }
 
 impl Val {
@@ -134,14 +156,14 @@ impl Val {
     /// Several values with the way they were combined lost.
     fn blur<'v>(all: impl IntoIterator<Item = &'v Val>) -> Val {
         let mut term = Term::default();
-        let mut reads = BTreeSet::new();
+        let mut reads = Reads::new();
         for v in all {
             for t in &v.terms {
                 term.names.extend(t.names.iter().cloned());
             }
-            reads.extend(v.reads.iter().cloned());
+            merge(&mut reads, &v.reads);
         }
-        term.fields = reads.iter().map(|f| (f.clone(), Pull::Either)).collect();
+        term.fields = reads.keys().map(|f| (f.clone(), Pull::Either)).collect();
         Val {
             terms: vec![term],
             reads,
@@ -155,10 +177,35 @@ impl Val {
     }
 
     fn with_reads(mut self, other: &Val) -> Val {
-        self.reads.extend(other.reads.iter().cloned());
+        merge(&mut self.reads, &other.reads);
         self
     }
+
+    /// What holds when it is true.
+    fn holds(&self) -> Vec<Test> {
+        if self.tests.is_empty() {
+            return vec![self.opaque()];
+        }
+        self.tests.clone()
+    }
+
+    fn opaque(&self) -> Test {
+        Test {
+            kind: Kind::Opaque,
+            terms: Val::blur([self]).terms,
+            reads: self.reads.clone(),
+            sides: vec![],
+        }
+    }
+
+    /// The caller has a say in it.
+    fn asked(&self) -> bool {
+        self.terms.iter().any(|t| t.names.iter().any(|n| n.starts_with('$')))
+    }
 }
+
+/// More terms or conditions than this in one value, and only what it was read from is kept.
+const LONG: usize = 256;
 
 fn negate(mut terms: Vec<Term>) -> Vec<Term> {
     terms.iter_mut().for_each(|t| t.minus = !t.minus);
@@ -173,7 +220,10 @@ fn sum(l: Val, r: Val) -> Val {
         reads: l.reads,
     };
     out.terms.extend(r.terms);
-    out.reads.extend(r.reads);
+    merge(&mut out.reads, &r.reads);
+    if out.terms.len() > LONG {
+        return Val::blur([&out]);
+    }
     out
 }
 
@@ -214,39 +264,93 @@ fn product(l: Val, r: Val, over: bool) -> Val {
     }
     Val {
         terms: vec![term],
-        reads: l.reads.union(&r.reads).cloned().collect(),
+        reads: l.reads,
         ..Val::default()
     }
+    .with_reads(&Val {
+        reads: r.reads,
+        ..Val::default()
+    })
 }
 
 /// `big >= small`, or the two compared some other way.
 fn compare(big: &Val, small: &Val, kind: Kind) -> Val {
     let mut terms = big.terms.clone();
     terms.extend(negate(small.terms.clone()));
+    let both = Val::blur([big, small]);
     Val {
-        tests: vec![Test { kind, terms }],
-        ..Val::blur([big, small])
+        tests: vec![Test {
+            kind,
+            terms,
+            reads: both.reads.clone(),
+            sides: vec![],
+        }],
+        ..both
+    }
+}
+
+fn size(tests: &[Test]) -> usize {
+    tests
+        .iter()
+        .map(|t| 1 + t.sides.iter().map(|s| size(s)).sum::<usize>())
+        .sum()
+}
+
+/// `l && r`.
+fn and(l: &Val, r: &Val) -> Val {
+    let both = Val::blur([l, r]);
+    let tests = [l.holds(), r.holds()].concat();
+    let tests = if size(&tests) > LONG { vec![] } else { tests };
+    Val { tests, ..both }
+}
+
+/// `l || r`.
+fn or(l: &Val, r: &Val) -> Val {
+    let both = Val::blur([l, r]);
+    let tests = vec![either(vec![l.holds(), r.holds()])];
+    let tests = if size(&tests) > LONG { vec![] } else { tests };
+    Val { tests, ..both }
+}
+
+fn either(sides: Vec<Vec<Test>>) -> Test {
+    let mut reads = Reads::new();
+    sides.iter().flatten().for_each(|t| merge(&mut reads, &t.reads));
+    Test {
+        kind: Kind::Either,
+        terms: vec![],
+        reads,
+        sides,
+    }
+}
+
+/// What holds when `tests`, all of them together, do not.
+fn fails(tests: &[Test]) -> Vec<Test> {
+    match tests {
+        [] => vec![],
+        [t] => {
+            let (kind, terms) = match t.kind {
+                Kind::Either => return t.sides.iter().flat_map(|s| fails(s)).collect(),
+                Kind::AtLeast => (Kind::AtLeast, negate(t.terms.clone())),
+                Kind::Equal => (Kind::Differ, t.terms.clone()),
+                Kind::Differ => (Kind::Equal, t.terms.clone()),
+                Kind::Opaque => (Kind::Opaque, t.terms.clone()),
+            };
+            vec![Test {
+                kind,
+                terms,
+                ..t.clone()
+            }]
+        }
+        many => vec![either(many.iter().map(|t| fails(std::slice::from_ref(t))).collect())],
     }
 }
 
 /// The condition that holds when `v` doesn't.
 fn not(v: &Val) -> Val {
-    let tests = match v.tests.as_slice() {
-        [t] => vec![Test {
-            kind: match t.kind {
-                Kind::AtLeast => Kind::AtLeast,
-                Kind::Equal => Kind::Differ,
-                Kind::Differ => Kind::Equal,
-            },
-            terms: if t.kind == Kind::AtLeast {
-                negate(t.terms.clone())
-            } else {
-                t.terms.clone()
-            },
-        }],
-        _ => vec![],
-    };
-    Val { tests, ..v.clone() }
+    Val {
+        tests: fails(&v.tests),
+        ..v.clone()
+    }
 }
 
 /// One field going up or down.
@@ -274,8 +378,38 @@ impl Move {
 struct Check {
     order: usize,
     tests: Vec<Test>,
-    reads: BTreeSet<Field>,
     line: usize,
+}
+
+/// What happens in an instruction, in order, with the ways it can go.
+#[derive(Clone, Debug)]
+enum Step {
+    /// One of [`Facts::moves`].
+    Move(usize),
+    /// One of [`Facts::checks`]: the program stops unless it holds.
+    Check(usize),
+    /// What is true here because of the branch taken.
+    Known(Vec<Test>),
+    Branch {
+        ways: Vec<Vec<Step>>,
+        /// The caller has a say in which.
+        asked: bool,
+        /// What the choice was read from.
+        on: Reads,
+    },
+    Loop {
+        body: Vec<Step>,
+        /// Whether the caller can make it run no times.
+        asked: bool,
+        /// `loop`: only a `break` ends it.
+        endless: bool,
+    },
+    /// A function's own steps: a `return` in it ends it and no more.
+    Call(Vec<Step>),
+    Return,
+    Break,
+    /// The whole transaction fails.
+    Fail,
 }
 
 /// What one instruction does.
@@ -283,6 +417,7 @@ struct Check {
 struct Facts {
     moves: Vec<Move>,
     checks: Vec<Check>,
+    steps: Vec<Step>,
     /// Accounts handed whole to code this can't read.
     unseen: HashSet<String>,
     /// Too much to read.
@@ -377,7 +512,10 @@ impl<'w> Reader<'w> {
                         Some(i) => {
                             let v = self.eval(&i.expr);
                             if let Some((_, other)) = &i.diverge {
-                                self.eval(other);
+                                // `let Some(left) = a.checked_sub(b) else { return .. }` stops when b is more than a
+                                let held = self.note(&Val::blur([&v]), i.expr.span());
+                                let (_, otherwise) = self.aside(|me| me.eval(other));
+                                self.branch(&v, vec![vec![Step::Check(held)], otherwise]);
                             }
                             v
                         }
@@ -391,10 +529,17 @@ impl<'w> Reader<'w> {
                     if semi.is_some() {
                         Val::named(String::new())
                     } else {
+                        self.ends(e);
                         v
                     }
                 }
-                Stmt::Macro(m) => self.mac(&m.mac),
+                Stmt::Macro(m) => {
+                    let v = self.mac(&m.mac);
+                    if m.semi_token.is_none() && macro_name(&m.mac) == "err" {
+                        self.facts.steps.push(Step::Fail);
+                    }
+                    v
+                }
                 Stmt::Item(_) => Val::named(String::new()),
             };
         }
@@ -423,13 +568,41 @@ impl<'w> Reader<'w> {
     }
 
     fn check(&mut self, v: &Val, at: Span) {
+        let held = self.note(v, at);
+        self.facts.steps.push(Step::Check(held));
+    }
+
+    /// Write down a condition the instruction stops on, for the caller to place among the steps.
+    fn note(&mut self, v: &Val, at: Span) -> usize {
         let order = self.next();
         self.facts.checks.push(Check {
             order,
-            tests: v.tests.clone(),
-            reads: v.reads.clone(),
+            tests: v.holds(),
             line: at.start().line,
         });
+        self.facts.checks.len() - 1
+    }
+
+    /// `f`, and the steps it took, which are not in the list yet.
+    fn aside<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, Vec<Step>) {
+        let before = take(&mut self.facts.steps);
+        let v = f(self);
+        (v, replace(&mut self.facts.steps, before))
+    }
+
+    fn branch(&mut self, on: &Val, ways: Vec<Vec<Step>>) {
+        self.facts.steps.push(Step::Branch {
+            ways,
+            asked: on.asked(),
+            on: on.reads.clone(),
+        });
+    }
+
+    /// `Err(..)` or `err!(..)` as what a block comes to.
+    fn ends(&mut self, e: &Expr) {
+        if is_err(e) {
+            self.facts.steps.push(Step::Fail);
+        }
     }
 
     /// The field an expression is, if it is one.
@@ -457,13 +630,16 @@ impl<'w> Reader<'w> {
                 return;
             }
         }
-        by.reads = by.terms.iter().flat_map(|t| t.fields.keys().cloned()).collect();
+        by.reads = (by.terms.iter())
+            .flat_map(|t| t.fields.keys().map(|f| (f.clone(), self.order)))
+            .collect();
         let lowers = by.terms.first().is_none_or(|t| t.minus);
         self.moved(field, lowers, by, at);
     }
 
     fn moved(&mut self, field: Field, lowers: bool, by: Val, at: (usize, usize, usize)) {
         let order = self.next();
+        self.facts.steps.push(Step::Move(self.facts.moves.len()));
         self.facts.moves.push(Move {
             order,
             field,
@@ -547,7 +723,7 @@ impl<'w> Reader<'w> {
                         };
                         Val {
                             terms: vec![term],
-                            reads: BTreeSet::from([field]),
+                            reads: Reads::from([(field, self.order)]),
                             ..Val::default()
                         }
                     }
@@ -583,6 +759,7 @@ impl<'w> Reader<'w> {
                     };
                     self.check(&seen, t.span());
                 }
+                self.ends(&t.expr);
                 v
             }
             Expr::Macro(m) => self.mac(&m.mac),
@@ -591,15 +768,22 @@ impl<'w> Reader<'w> {
             Expr::If(i) => {
                 self.scopes.push(HashMap::new());
                 let cond = self.eval(&i.cond);
+                let holds = cond.holds();
+                let mut yes = vec![Step::Known(holds.clone())];
+                let mut no = vec![Step::Known(fails(&holds))];
                 if leaves(&i.then_branch) {
-                    self.check(&not(&cond), i.cond.span());
+                    no.push(Step::Check(self.note(&not(&cond), i.cond.span())));
                 }
                 if matches!(&i.else_branch, Some((_, e)) if matches!(&**e, Expr::Block(b) if leaves(&b.block))) {
-                    self.check(&cond, i.cond.span());
+                    yes.push(Step::Check(self.note(&cond, i.cond.span())));
                 }
-                let a = self.block(&i.then_branch);
+                let (a, steps) = self.aside(|me| me.block(&i.then_branch));
+                yes.extend(steps);
                 self.scopes.pop();
-                let b = i.else_branch.as_ref().map(|(_, e)| self.eval(e)).unwrap_or_default();
+                let other = i.else_branch.as_ref().map(|(_, e)| e);
+                let (b, steps) = self.aside(|me| other.map(|e| me.eval(e)).unwrap_or_default());
+                no.extend(steps);
+                self.branch(&cond, vec![yes, no]);
                 Val::blur([&a, &b])
             }
             Expr::Let(l) => {
@@ -607,39 +791,41 @@ impl<'w> Reader<'w> {
                 self.bind(&l.pat, v.clone());
                 Val::blur([&v])
             }
-            Expr::Match(m) => {
-                let on = self.eval(&m.expr);
-                let mut all = vec![];
-                for arm in &m.arms {
-                    self.scopes.push(HashMap::new());
-                    self.bind(&arm.pat, on.clone());
-                    if let Pat::Guard(g) = &arm.pat {
-                        self.eval(&g.guard);
-                    }
-                    if matches!(&*arm.body, Expr::Return(_)) || self.fails(&arm.body) {
-                        self.check(&Val::blur([&on]), m.expr.span());
-                    }
-                    all.push(self.eval(&arm.body));
-                    self.scopes.pop();
-                }
-                Val::blur(&all)
-            }
+            Expr::Match(m) => self.arms(m),
             Expr::Block(b) => self.block(&b.block),
             Expr::Unsafe(u) => self.block(&u.block),
-            Expr::Loop(l) => self.block(&l.body),
+            Expr::Loop(l) => {
+                let (_, body) = self.aside(|me| me.block(&l.body));
+                self.facts.steps.push(Step::Loop {
+                    body,
+                    asked: false,
+                    endless: true,
+                });
+                Val::named(String::new())
+            }
             Expr::While(w) => {
                 self.scopes.push(HashMap::new());
-                self.eval(&w.cond);
-                self.block(&w.body);
+                let cond = self.eval(&w.cond);
+                let (_, body) = self.aside(|me| me.block(&w.body));
                 self.scopes.pop();
+                self.facts.steps.push(Step::Loop {
+                    body,
+                    asked: cond.asked(),
+                    endless: false,
+                });
                 Val::named(String::new())
             }
             Expr::ForLoop(f) => {
                 let over = self.eval(&f.expr);
                 self.scopes.push(HashMap::new());
                 self.bind(&f.pat, Val::blur([&over]));
-                self.block(&f.body);
+                let (_, body) = self.aside(|me| me.block(&f.body));
                 self.scopes.pop();
+                self.facts.steps.push(Step::Loop {
+                    body,
+                    asked: over.asked(),
+                    endless: false,
+                });
                 Val::named(String::new())
             }
             Expr::Closure(c) => {
@@ -648,17 +834,31 @@ impl<'w> Reader<'w> {
                     self.bind(p, Val::named(String::new()));
                 }
                 // a `return` in here leaves the closure
-                let outer = std::mem::take(&mut self.returned);
-                let v = self.eval(&c.body);
+                let outer = take(&mut self.returned);
+                let (v, steps) = self.aside(|me| me.eval(&c.body));
+                self.facts.steps.push(Step::Call(steps));
                 self.returned = outer;
                 self.scopes.pop();
                 v
             }
             Expr::Return(r) => {
-                if let Some(v) = &r.expr {
-                    let v = self.eval(v);
+                if let Some(e) = &r.expr {
+                    let v = self.eval(e);
+                    self.ends(e);
                     self.returned.push(v);
                 }
+                self.facts.steps.push(Step::Return);
+                Val::named(String::new())
+            }
+            Expr::Break(b) => {
+                if let Some(e) = &b.expr {
+                    self.eval(e);
+                }
+                self.facts.steps.push(Step::Break);
+                Val::named(String::new())
+            }
+            Expr::Continue(_) => {
+                self.facts.steps.push(Step::Break);
                 Val::named(String::new())
             }
             Expr::Tuple(t) => self.all(t.elems.iter()),
@@ -669,7 +869,58 @@ impl<'w> Reader<'w> {
         }
     }
 
-    fn fails(&self, e: &Expr) -> bool {
+    fn arms(&mut self, m: &syn::ExprMatch) -> Val {
+        let on = self.eval(&m.expr);
+        let quits = |a: &syn::Arm| matches!(&*a.body, Expr::Return(_)) || Self::fails(&a.body);
+        let held = (m.arms.iter().any(quits)).then(|| self.note(&Val::blur([&on]), m.expr.span()));
+        let (mut all, mut ways) = (vec![], vec![]);
+        // what the arms so far were for, which a later one is not
+        let mut before: Vec<Vec<Test>> = vec![];
+        for arm in &m.arms {
+            let (v, mut steps) = self.aside(|me| {
+                me.scopes.push(HashMap::new());
+                me.bind(&arm.pat, on.clone());
+                if let Pat::Guard(g) = &arm.pat {
+                    let v = me.eval(&g.guard);
+                    me.facts.steps.push(Step::Known(v.holds()));
+                }
+                let v = me.eval(&arm.body);
+                me.ends(&arm.body);
+                me.scopes.pop();
+                v
+            });
+            let mut known: Vec<Test> = before.iter().flat_map(|t| fails(t)).collect();
+            if let Pat::Lit(l) = &arm.pat {
+                let this = match &l.lit {
+                    syn::Lit::Bool(b) if b.value => on.holds(),
+                    syn::Lit::Bool(_) => fails(&on.holds()),
+                    _ => {
+                        compare(
+                            &on,
+                            &self.eval(&Expr::Lit(syn::ExprLit {
+                                attrs: vec![],
+                                lit: body::again(&l.lit),
+                            })),
+                            Kind::Equal,
+                        )
+                        .tests
+                    }
+                };
+                known.extend(this.iter().cloned());
+                before.push(this);
+            }
+            steps.insert(0, Step::Known(known));
+            if let (Some(c), false) = (held, quits(arm)) {
+                steps.insert(0, Step::Check(c));
+            }
+            all.push(v);
+            ways.push(steps);
+        }
+        self.branch(&on, ways);
+        Val::blur(&all)
+    }
+
+    fn fails(e: &Expr) -> bool {
         match e {
             Expr::Macro(m) => matches!(macro_name(&m.mac).as_str(), "fail" | "err" | "panic"),
             Expr::Block(b) => leaves(&b.block),
@@ -685,6 +936,19 @@ impl<'w> Reader<'w> {
 
     fn binary(&mut self, b: &syn::ExprBinary) -> Val {
         let l = self.eval(&b.left);
+        if let BinOp::And(_) | BinOp::Or(_) = b.op {
+            let all = matches!(b.op, BinOp::And(_));
+            // the right side runs only when the left leaves it open
+            let (r, steps) = self.aside(|me| me.eval(&b.right));
+            if !steps.is_empty() {
+                let (yes, no) = (l.holds(), fails(&l.holds()));
+                let (goes, stops) = if all { (yes, no) } else { (no, yes) };
+                let mut way = vec![Step::Known(goes)];
+                way.extend(steps);
+                self.branch(&l, vec![way, vec![Step::Known(stops)]]);
+            }
+            return if all { and(&l, &r) } else { or(&l, &r) };
+        }
         let r = self.eval(&b.right);
         match b.op {
             BinOp::Add(_) => sum(l, r),
@@ -698,13 +962,6 @@ impl<'w> Reader<'w> {
             BinOp::Le(_) | BinOp::Lt(_) => compare(&r, &l, Kind::AtLeast),
             BinOp::Eq(_) => compare(&l, &r, Kind::Equal),
             BinOp::Ne(_) => compare(&l, &r, Kind::Differ),
-            BinOp::And(_) => {
-                let tests = l.tests.iter().chain(&r.tests).cloned().collect();
-                Val {
-                    tests,
-                    ..Val::blur([&l, &r])
-                }
-            }
             BinOp::AddAssign(_) | BinOp::SubAssign(_) => {
                 let r = if matches!(b.op, BinOp::SubAssign(_)) {
                     r.negated()
@@ -776,6 +1033,11 @@ impl<'w> Reader<'w> {
                 let v = compare(&self.eval(a), &self.eval(b), Kind::Equal);
                 self.check(&v, m.span());
                 nothing()
+            }
+            ("fail" | "panic" | "unreachable" | "todo" | "unimplemented", all) => {
+                let vals: Vec<Val> = all.iter().map(|a| self.eval(a)).collect();
+                self.facts.steps.push(Step::Fail);
+                Val::blur(&vals)
             }
             ("or_fail", [a, ..]) => {
                 let v = self.eval(a);
@@ -878,7 +1140,7 @@ impl<'w> Reader<'w> {
             return Val::blur(me.iter().chain(&args));
         }
         let f = &self.funcs[i];
-        let outer = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+        let outer = replace(&mut self.scopes, vec![HashMap::new()]);
         if let Some(v) = me {
             self.scopes[0].insert("self".into(), v);
         }
@@ -890,9 +1152,10 @@ impl<'w> Reader<'w> {
             self.bind(p, v);
         }
         self.calls.push(i);
-        let before = std::mem::take(&mut self.returned);
-        let mut v = self.block(&f.block);
-        let mut returned = std::mem::replace(&mut self.returned, before);
+        let before = take(&mut self.returned);
+        let (mut v, steps) = self.aside(|me| me.block(&f.block));
+        self.facts.steps.push(Step::Call(steps));
+        let mut returned = replace(&mut self.returned, before);
         // `return x;` as the last line is `x`
         if matches!(f.block.stmts.last(), Some(Stmt::Expr(Expr::Return(_), _))) {
             v = returned.pop().unwrap_or(v);
@@ -1018,16 +1281,11 @@ fn limits<'f>(f: &'f Func, table: &Table, facts: &Facts, world: &World, out: &mu
                         continue;
                     }
                     // paying a price out of a balance is no limit on the balance
-                    if m.by.reads.contains(o) {
+                    if m.by.reads.contains_key(o) {
                         continue;
                     }
-                    let names = |ts: &[Term]| -> BTreeSet<String> {
-                        ts.iter()
-                            .flat_map(|x| x.names.iter().filter(|n| !n.is_empty()).cloned())
-                            .collect()
-                    };
                     let counts = !names(&m.by.terms).is_disjoint(&names(&t.terms))
-                        || m.by.reads.iter().any(|f| *f != m.field && side(f).is_some());
+                        || m.by.reads.keys().any(|f| *f != m.field && side(f).is_some());
                     if c.order < m.order && !counts {
                         continue;
                     }
@@ -1060,26 +1318,266 @@ fn created(table: &Table, account: &str) -> bool {
     table.accounts.iter().any(|a| a.name == account && a.created)
 }
 
-/// Whether the instruction checks the two fields in any way, or that nothing is needed.
-fn held(l: &Limit, table: &Table, facts: &Facts) -> bool {
-    let is = |f: &Field, name: &str| f.data == l.data && f.name == name;
-    let checked = facts.checks.iter().any(|c| {
-        let both = c.reads.iter().any(|f| is(f, &l.keep)) && c.reads.iter().any(|f| is(f, &l.need));
-        let none = c.tests.iter().any(|t| match t.terms.as_slice() {
+fn names(terms: &[Term]) -> BTreeSet<&String> {
+    terms
+        .iter()
+        .flat_map(|t| t.names.iter().filter(|n| !n.is_empty()))
+        .collect()
+}
+
+fn is_err(e: &Expr) -> bool {
+    match body::bare(e) {
+        Expr::Macro(m) => macro_name(&m.mac) == "err",
+        Expr::Call(c) => matches!(&*c.func, Expr::Path(p) if p.path.is_ident("Err")),
+        _ => false,
+    }
+}
+
+/// Whether the account itself says nothing is needed before a move that lowers `keep`: `constraint = loan.debt == 0`.
+fn bound_empty(l: &Limit, table: &Table) -> bool {
+    let named = |a: &Account, f: &String| a.binds.contains(f);
+    (table.accounts.iter()).any(|a| a.data.as_ref() == Some(&l.data) && named(a, &l.need) && !named(a, &l.keep))
+}
+
+/// Whether a check covers a move, by when it is made.
+#[derive(Clone, Copy, Default)]
+struct Covers {
+    /// Made after the move.
+    after: bool,
+    /// Made before it.
+    before: bool,
+    /// Nothing is needed, so no move that lowers what is kept matters.
+    free: bool,
+}
+
+/// Where a move stands on one way through: made or not, covered by a check since, covered by one before,
+/// or free. A [`Set`] of these has one bit for each of the sixteen.
+const MADE: u8 = 1;
+const COVERED: u8 = 2;
+const AHEAD: u8 = 4;
+const FREE: u8 = 8;
+type Set = u16;
+
+fn states(set: Set) -> impl Iterator<Item = u8> {
+    (0..16).filter(move |s| set & 1 << s != 0)
+}
+
+fn each(set: Set, f: impl Fn(u8) -> u8) -> Set {
+    states(set).fold(0, |all, s| all | 1 << f(s))
+}
+
+/// Made, and nothing covers it.
+fn open(state: u8) -> bool {
+    state & MADE != 0 && state & (COVERED | FREE) == 0
+}
+
+/// Where the ways through some steps end: at their end, at a `return`, at a `break`.
+#[derive(Clone, Copy, Default)]
+struct Ends {
+    on: Set,
+    back: Set,
+    out: Set,
+}
+
+/// One move, followed through its instruction with one limit in mind.
+struct Follow<'a> {
+    limit: &'a Limit<'a>,
+    facts: &'a Facts,
+    i: usize,
+    /// Where a branch or a loop ends, from where it was entered: nested ones are asked again and again.
+    done: RefCell<HashMap<(*const Step, Set), Ends>>,
+}
+
+impl Follow<'_> {
+    /// Every way through that ends well checks what the move leaves.
+    fn held(&self) -> bool {
+        let e = self.run(&self.facts.steps, 1);
+        !states(e.on | e.back | e.out).any(open)
+    }
+
+    /// `known`: true because of a branch, so its other side has to stand on its own, and which way it points matters.
+    fn covers(&self, tests: &[Test], known: bool) -> Covers {
+        let mut all = Covers::default();
+        for t in tests {
+            let c = self.one(t, known);
+            all.after |= c.after;
+            all.before |= c.before;
+            all.free |= c.free;
+        }
+        all
+    }
+
+    fn one(&self, t: &Test, known: bool) -> Covers {
+        if t.kind == Kind::Either {
+            let sides: Vec<Covers> = t.sides.iter().map(|s| self.covers(s, known)).collect();
+            return Covers {
+                after: sides.iter().all(|c| c.after || c.free),
+                before: sides.iter().all(|c| c.before || c.free),
+                free: sides.iter().all(|c| c.free),
+            };
+        }
+        let (l, m) = (self.limit, &self.facts.moves[self.i]);
+        let read = |name: &str| {
+            (t.reads.iter())
+                .filter(|(f, _)| f.data == l.data && f.name == name)
+                .map(|r| *r.1)
+                .max()
+        };
+        let (Some(need), keep) = (read(&l.need), read(&l.keep)) else {
+            return Covers::default();
+        };
+        let is_need = |f: &Field| f.data == l.data && f.name == l.need;
+        // nothing is needed: true before `keep` goes down is true after
+        let none = match t.terms.as_slice() {
             [x] => {
-                let need = x.pure.as_ref().is_some_and(|f| is(f, &l.need));
-                need && (t.kind == Kind::Equal || (t.kind == Kind::AtLeast && x.minus))
+                x.pure.as_ref().is_some_and(is_need) && (t.kind == Kind::Equal || (t.kind == Kind::AtLeast && x.minus))
             }
             _ => false,
-        });
-        both || none
-    });
-    // constraint = loan.debt == 0
-    let bound = table
-        .accounts
-        .iter()
-        .any(|a| a.data.as_ref() == Some(&l.data) && a.binds.contains(&l.need));
-    checked || bound
+        };
+        if none {
+            return Covers {
+                after: need >= m.order,
+                before: false,
+                free: m.lowers,
+            };
+        }
+        let Some(keep) = keep else { return Covers::default() };
+        if known && !(self.points(t, &l.keep, Pull::Up) && self.points(t, &l.need, Pull::Down)) {
+            return Covers::default();
+        }
+        // worked out with the move already in it: `debt <= collateral - amount`
+        let counts = !names(&m.by.terms).is_disjoint(&names(&t.terms))
+            || (m.by.reads.keys()).any(|f| *f != m.field && t.reads.contains_key(f));
+        Covers {
+            after: counts || if m.lowers { keep } else { need } >= m.order,
+            before: counts,
+            free: false,
+        }
+    }
+
+    /// A larger `name` helps the test to hold, or for `Down` makes it harder.
+    fn points(&self, t: &Test, name: &str, want: Pull) -> bool {
+        t.kind == Kind::AtLeast
+            && t.terms.iter().all(|x| {
+                (x.fields.iter())
+                    .filter(|(f, _)| f.data == self.limit.data && f.name == name)
+                    .all(|(_, p)| (if x.minus { p.turned() } else { *p }) == want)
+            })
+    }
+
+    fn fork(&self, step: &Step, from: Set) -> Ends {
+        let key = (step as *const Step, from);
+        if let Some(e) = self.done.borrow().get(&key) {
+            return *e;
+        }
+        let mut e = Ends::default();
+        match step {
+            Step::Branch { ways, asked, on } => {
+                let l = self.limit;
+                let ours = on
+                    .keys()
+                    .any(|f| f.data == l.data && (f.name == l.keep || f.name == l.need));
+                for s in states(from) {
+                    let ends: Vec<Ends> = ways.iter().map(|w| self.run(w, 1 << s)).collect();
+                    let mut on = ends.iter().fold(0, |all, w| all | w.on);
+                    let mut back = ends.iter().fold(0, |all, w| all | w.back);
+                    // the program's own state picks the way, and one of them checks: that is its business
+                    let good = |s: u8| {
+                        if s & MADE != 0 {
+                            !open(s)
+                        } else {
+                            s & (AHEAD | FREE) != 0
+                        }
+                    };
+                    let checks = |w: &Ends| w.on != 0 && states(w.on).all(good);
+                    if !asked && !ours {
+                        if !good(s) && ends.iter().any(checks) {
+                            on &= !(1 << s);
+                        }
+                        if open(s) {
+                            back &= !(1 << s);
+                        }
+                    }
+                    e.on |= on;
+                    e.back |= back;
+                    e.out |= ends.iter().fold(0, |all, w| all | w.out);
+                }
+            }
+            Step::Loop { body, asked, endless } => {
+                let (from, mut seen, mut ran, mut out) = (from, from, 0, 0);
+                loop {
+                    let w = self.run(body, seen);
+                    ran |= w.on;
+                    out |= w.out;
+                    e.back |= w.back;
+                    if seen | w.on == seen {
+                        break;
+                    }
+                    seen |= w.on;
+                }
+                e.on = match (endless, asked) {
+                    (true, _) => out,
+                    (_, true) => from | ran | out,
+                    _ => ran | out,
+                };
+            }
+            _ => {}
+        }
+        self.done.borrow_mut().insert(key, e);
+        e
+    }
+
+    fn run(&self, steps: &[Step], from: Set) -> Ends {
+        let mut e = Ends {
+            on: from,
+            ..Ends::default()
+        };
+        for s in steps {
+            if e.on == 0 {
+                break;
+            }
+            match s {
+                Step::Move(i) if *i == self.i => {
+                    e.on = each(e.on, |s| {
+                        let fine = s & AHEAD != 0 && !open(s);
+                        MADE | s & FREE | if fine { COVERED } else { 0 }
+                    });
+                }
+                Step::Move(_) => {}
+                Step::Check(i) => e.on = mark(e.on, self.covers(&self.facts.checks[*i].tests, false)),
+                Step::Known(tests) => e.on = mark(e.on, self.covers(tests, true)),
+                Step::Branch { .. } | Step::Loop { .. } => {
+                    let w = self.fork(s, e.on);
+                    e = Ends {
+                        on: w.on,
+                        back: e.back | w.back,
+                        out: e.out | w.out,
+                    };
+                }
+                Step::Call(inside) => {
+                    let w = self.run(inside, e.on);
+                    e.on = w.on | w.back | w.out;
+                }
+                Step::Return => {
+                    e.back |= e.on;
+                    e.on = 0;
+                }
+                Step::Break => {
+                    e.out |= e.on;
+                    e.on = 0;
+                }
+                Step::Fail => e.on = 0,
+            }
+        }
+        e
+    }
+}
+
+fn mark(set: Set, c: Covers) -> Set {
+    each(set, |s| {
+        let after = if c.after && s & MADE != 0 { COVERED } else { 0 };
+        s | after | if c.before { AHEAD } else { 0 } | if c.free { FREE } else { 0 }
+    })
 }
 
 /// SHI013 over every instruction.
@@ -1102,10 +1600,10 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
     for (f, table, facts) in &read {
         let mut said = HashSet::new();
         for l in &found {
-            if f.name == l.by.name || facts.unseen.contains(&l.data) || held(l, table, facts) {
+            if f.name == l.by.name || facts.unseen.contains(&l.data) {
                 continue;
             }
-            for m in &facts.moves {
+            for (i, m) in facts.moves.iter().enumerate() {
                 let (name, other) = if m.lowers {
                     (&l.keep, &l.need)
                 } else {
@@ -1119,15 +1617,30 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     .moves
                     .iter()
                     .any(|x| x.lowers == m.lowers && x.field.account == m.field.account && x.field.name == *other);
-                if along || someone_else(l, table, world) || !said.insert(m.field.clone()) {
+                let follow = Follow {
+                    limit: l,
+                    facts,
+                    i,
+                    done: RefCell::default(),
+                };
+                let fine =
+                    along || someone_else(l, table, world) || (m.lowers && bound_empty(l, table)) || follow.held();
+                if fine || !said.insert(m.field.clone()) {
                     continue;
                 }
+                let reads = |t: &Test, name: &str| t.reads.keys().any(|f| f.data == l.data && f.name == name);
+                let looks = |c: &Check| c.tests.iter().any(|t| reads(t, &l.keep) && reads(t, &l.need));
+                let how = if facts.checks.iter().any(looks) {
+                    "can finish without checking what that leaves"
+                } else {
+                    "never checks it"
+                };
                 let (line, col, width) = m.at;
                 let account = &m.field.account;
                 out.push(
                     Diag::error(
                         format!(
-                            "`{}` {} `{}` and never checks it against `{account}.{other}`.",
+                            "`{}` {} `{}` and {how} against `{account}.{other}`.",
                             f.name,
                             if m.lowers { "lowers" } else { "raises" },
                             m.field.shown(),

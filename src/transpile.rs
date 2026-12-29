@@ -1146,6 +1146,7 @@ impl<'a> Cx<'a> {
         let mut funcs = vec![];
         let mut tables: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
         let mut declared = shift::Declared::default();
+        let mut macros = vec![];
         for (data, field, ty) in shift::BUILT_IN {
             declared.field(data, field, syn::parse_str(ty).expect("a type's name"));
         }
@@ -1180,6 +1181,7 @@ impl<'a> Cx<'a> {
                     // rustc says what is wrong with one that doesn't parse
                     if let Ok(item) = syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
                         declared.item(&item);
+                        shift::macros(&item, &[], &mut macros);
                         body::functions(item, &[], &mut funcs);
                     }
                 }
@@ -1197,6 +1199,7 @@ impl<'a> Cx<'a> {
             units: &self.units,
             tables,
             returns,
+            macros,
             depth: Default::default(),
         };
         let mut found = shift::check(&funcs, &world);

@@ -47,7 +47,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   writeFileSync(join(BUILD, "prog.rs"), compile((LAUNCH ?? { program }).program(NAME).text));
   copyFileSync(join(HERE, "../bench/compiler/rt.rs"), join(BUILD, "rt.rs")); copyFileSync(join(HERE, "film.rs"), join(BUILD, "main.rs"));
   execFileSync("rustc", ["--edition=2024", "-O", "-Ctarget-cpu=native", "-Ccodegen-units=1", "-Awarnings", "-o", "film", "main.rs"], { cwd: BUILD, stdio: "inherit" });
-  const run = (command, args) => new Promise((ok, no) => spawn(command, args.map(String), { stdio: ["ignore", "inherit", "inherit"] }).on("exit", (c) => (c ? no(new Error(`${command} stopped`)) : ok())));
+  const run = (command, args) => new Promise((ok, no) => spawn(command, args.map(String), { stdio: ["ignore", "inherit", "inherit"] }).on("exit", (c) => (c === 0 ? ok() : no(new Error(`${command} stopped`)))));
   const film = join(BUILD, "film"), raw = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${W}x${H}`];
   const times = at ? at.split(",").map(Number) : Array.from({ length: Math.floor((LAST * FPS) / 1000) }, (_, i) => Math.floor((i * 1000) / FPS));
   const sound = join(OUT, "sound.raw");
@@ -56,7 +56,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   // One second of the film at a time: tock's rows go straight into ffmpeg, so nothing but the finished second is kept.
   const pour = (list, args, file) => new Promise((ok, no) => {
     const from = spawn(film, [W, H, 64, list].map(String), { stdio: ["ignore", "pipe", "ignore"] }), to = spawn("ffmpeg", [...quietly, ...raw, ...args, `${file}.part`].map(String), { stdio: ["pipe", "inherit", "inherit"] });
-    from.stdout.pipe(to.stdin); let left = 2; const done = (c) => (c ? no(new Error(`${file} was not finished`)) : --left || (renameSync(`${file}.part`, file), rmSync(list), ok())); from.on("exit", done); to.on("exit", done);
+    from.stdout.pipe(to.stdin); let left = 2; const done = (c) => (c !== 0 ? no(new Error(`${file} was not finished`)) : --left || (renameSync(`${file}.part`, file), rmSync(list), ok())); // killed is null from.on("exit", done); to.on("exit", done);
   });
   const parts = at ? times.map((t) => [png(t), [t]]) : Array.from({ length: Math.ceil(times.length / FPS) }, (_, i) => [join(FRAMES, `${String(i).padStart(4, "0")}.mp4`), times.slice(i * FPS, (i + 1) * FPS)]);
   const todo = at ? parts : parts.filter(([file]) => !existsSync(file)); let next = 0;
