@@ -349,3 +349,33 @@ fn a_helper_is_the_one_its_path_names() {
     // the other one checks nothing
     assert_eq!(found(&lower("unrelated")).len(), 1);
 }
+
+#[test]
+fn a_helper_that_says_return_checks_as_much_as_one_that_does_not() {
+    let program = |body: &str| {
+        lending(&format!(
+            "internal fn healthy(loan: &Loan, n: u64) -> bool {{ {body} }} {}",
+            go("let loan = &mut ctx.accounts.loan; loan.collateral -= amount;
+                require!(healthy(loan, amount), \"under water\");")
+        ))
+    };
+    for body in [
+        "loan.debt <= loan.collateral * 9 / 10",
+        "return loan.debt <= loan.collateral * 9 / 10;",
+        "return loan.debt <= loan.collateral * 9 / 10",
+        "if loan.debt == 0 { return true; } return loan.debt <= loan.collateral;",
+        "if n > 0 { return loan.debt <= loan.collateral; } false",
+        "if n > 0 { return loan.debt <= loan.collateral; } else { return loan.debt < loan.collateral; }",
+    ] {
+        let d = found(&program(body));
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    for body in [
+        "return true;",
+        "return n > 0;",
+        // a closure's own `return` gives the function nothing
+        "let f = || { return loan.debt <= loan.collateral; }; return n > 0;",
+    ] {
+        assert_eq!(found(&program(body)).len(), 1, "{body}");
+    }
+}

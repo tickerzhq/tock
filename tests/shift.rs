@@ -308,3 +308,37 @@ fn what_the_left_side_checked_holds_on_the_right() {
         assert!(!found("", body).is_empty(), "{body}");
     }
 }
+
+#[test]
+fn a_bool_is_zero_or_one() {
+    let items = "mod own { pub fn is_empty(x: u8) -> bool { x > 0 } }";
+    for body in [
+        "let y = (true as u64) << 63;",
+        "let y = ((x > 0) as u64) << 63;",
+        "let f = x > 0 && n > 1; let y = (f as u8) << 7;",
+        "let f = !(x == 0); let y = u64::from(f) << 63;",
+        "let f = matches!(x, 0 | 1) | (n > 0); let y = (f as u128) << 127;",
+        "let f = Some(x).is_some() ^ true; let y = (f as u64) << 63;",
+        "let y = (own::is_empty(1) as u64) << 63;",
+    ] {
+        let d = found(items, body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    for body in [
+        "let f = x > 0; let y = (f as u64 + 1) << 63;",
+        "let f = x > 0; let y = (x * f as u64) << 1;",
+        // a flag has no room for a second one in the top bit of an i64
+        "let f = x > 0; let y = (f as i64) << 63;",
+        "let y = !(1) << 63; let z = (!x) << 1;",
+    ] {
+        assert!(!found(items, body).is_empty(), "{body}");
+    }
+}
+
+#[test]
+fn from_is_a_conversion_only_on_a_number() {
+    let items = "mod bytes { pub fn from(x: u8) -> u8 { x } pub fn try_from(x: u64) -> u64 { x } }";
+    let d = found(items, "let y = (bytes::from(1) as u64) << 56;");
+    assert!(d.is_empty(), "{d:?}");
+    assert!(!found(items, "let y = bytes::try_from(x) << 1;").is_empty());
+}

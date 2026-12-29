@@ -44,6 +44,8 @@ struct Int {
 impl Int {
     fn named(s: &str) -> Option<Int> {
         let (signed, width) = match s {
+            // `as u64` makes it 0 or 1
+            "bool" => (false, 1),
             "u8" => (false, 8),
             "u16" => (false, 16),
             "u32" => (false, 32),
@@ -160,6 +162,11 @@ impl Known {
             ..Known::default()
         }
     }
+}
+
+/// A `bool`: 0 or 1 once it is cast.
+fn yes_or_no() -> Known {
+    Int::named("bool").map(Known::of).unwrap_or_default()
 }
 
 /// How a shift is written, and so what stops the program.
@@ -421,6 +428,7 @@ impl Walk<'_> {
                     Err(_) => Known::default(),
                 },
                 Lit::Byte(b) => Known::exactly(b.value().into(), Int::named("u8")),
+                Lit::Bool(b) => Known::exactly(b.value.into(), Int::named("bool")),
                 _ => Known::default(),
             },
             Expr::Paren(p) => self.known(&p.expr),
@@ -498,6 +506,7 @@ impl Walk<'_> {
                     .unwrap_or_default(),
                 "bps" | "lamports" | "bonding_curve" => Int::named("u64").map(Known::of).unwrap_or_default(),
                 "or_fail" => macro_args(&m.mac).first().map(|a| self.known(a)).unwrap_or_default(),
+                "matches" => yes_or_no(),
                 _ => Known::default(),
             },
             Expr::Binary(b) => {
@@ -513,6 +522,9 @@ impl Walk<'_> {
                     BinOp::BitXor(_) => self.math('^', &l, &r),
                     BinOp::Shl(_) => self.math('<', &l, &r),
                     BinOp::Shr(_) => self.math('>', &l, &r),
+                    BinOp::And(_) | BinOp::Or(_) => yes_or_no(),
+                    BinOp::Eq(_) | BinOp::Ne(_) => yes_or_no(),
+                    BinOp::Lt(_) | BinOp::Le(_) | BinOp::Gt(_) | BinOp::Ge(_) => yes_or_no(),
                     _ => Known::default(),
                 }
             }
@@ -552,6 +564,12 @@ impl Walk<'_> {
                     "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
                     "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
                     | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
+                    "is_some" | "is_none" | "is_ok" | "is_err" | "is_empty" | "contains" | "is_power_of_two"
+                    | "is_negative" | "is_positive"
+                        if !self.world.returns.contains_key(&m.method.to_string()) =>
+                    {
+                        yes_or_no()
+                    }
                     name => self.method_gives(name),
                 }
             }
@@ -564,7 +582,8 @@ impl Walk<'_> {
                     [ty, "get"] if self.world.fields.contains_key(*ty) => self.named_type(ty).unwrap_or_default(),
                     [ty, "from" | "try_from"] => match self.named_type(ty).and_then(|k| k.int) {
                         Some(to) => self.converted(arg(), to),
-                        None => Known::default(),
+                        // a function of that name in a module or on a type of the program's own
+                        None => self.call_gives(&path),
                     },
                     [ty, _] if Int::named(ty).is_some() => Int::named(ty).map(Known::of).unwrap_or_default(),
                     _ => self.call_gives(&path),

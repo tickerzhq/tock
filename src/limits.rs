@@ -300,6 +300,8 @@ struct Reader<'w> {
     scopes: Vec<HashMap<String, Val>>,
     /// The functions being read, the instruction first.
     calls: Vec<usize>,
+    /// What the function being read has given back with `return` so far.
+    returned: Vec<Val>,
     order: usize,
     steps: usize,
     facts: Facts,
@@ -645,13 +647,17 @@ impl<'w> Reader<'w> {
                 for p in &c.inputs {
                     self.bind(p, Val::named(String::new()));
                 }
+                // a `return` in here leaves the closure
+                let outer = std::mem::take(&mut self.returned);
                 let v = self.eval(&c.body);
+                self.returned = outer;
                 self.scopes.pop();
                 v
             }
             Expr::Return(r) => {
                 if let Some(v) = &r.expr {
-                    self.eval(v);
+                    let v = self.eval(v);
+                    self.returned.push(v);
                 }
                 Val::named(String::new())
             }
@@ -884,10 +890,17 @@ impl<'w> Reader<'w> {
             self.bind(p, v);
         }
         self.calls.push(i);
-        let v = self.block(&f.block);
+        let before = std::mem::take(&mut self.returned);
+        let mut v = self.block(&f.block);
+        let mut returned = std::mem::replace(&mut self.returned, before);
+        // `return x;` as the last line is `x`
+        if matches!(f.block.stmts.last(), Some(Stmt::Expr(Expr::Return(_), _))) {
+            v = returned.pop().unwrap_or(v);
+        }
         self.calls.pop();
         self.scopes = outer;
-        v
+        // what an earlier `return` was worked out from counts too
+        returned.iter().fold(v, |v, r| v.with_reads(r))
     }
 
     /// A param whose type is one of the program's accounts.
@@ -915,6 +928,7 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
         table,
         scopes: vec![HashMap::from([("ctx".to_string(), Val::thing(Thing::Ctx))])],
         calls: vec![i],
+        returned: vec![],
         order: 0,
         steps: 0,
         facts: Facts::default(),
