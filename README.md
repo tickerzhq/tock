@@ -80,11 +80,11 @@ The experimental tock, the one that draws the logo, compiled. It is not the one 
 
 | | Microseconds per input, geometric mean |
 |---|---|
-| Blood 0.0.26 | 0.100 |
-| Rust 1.100.1 | 0.112 |
-| **tock** | **0.129** |
-| Go 1.27.5 | 0.191 |
-| TypeScript Node 22.24.0 | 0.259 |
+| Blood 0.0.26 | 0.099 |
+| Rust 1.100.1 | 0.111 |
+| **tock** | **0.121** |
+| Go 1.27.5 | 0.190 |
+| TypeScript Node 22.24.0 | 0.257 |
 
 <!-- /race -->
 

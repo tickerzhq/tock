@@ -344,3 +344,19 @@ fn the_frozen_compiler_is_the_one_the_studies_ran_on() {
         assert_eq!(hex(&sha256(&bytes)), want, "bench/old/{file}");
     }
 }
+
+/// An account on chain keeps the field names it was made with. Without this the vault compiles, and anyone can
+/// empty it.
+#[test]
+fn a_stored_owner_is_still_an_owner_under_its_old_name() {
+    for name in ["admin", "caller", "signer", "cabal", "ser", "anon"] {
+        let src = fixture("open_vault.shi")
+            .replace("admin: Pubkey", &format!("{name}: Pubkey"))
+            .replace("        admin,\n", "        who,\n");
+        let found = transpile(&src, &Options::default()).unwrap_err();
+        assert!(
+            found.iter().any(|d| d.code == Some("SHI001")),
+            "{name} is not seen as an owner"
+        );
+    }
+}

@@ -150,9 +150,8 @@ pub fn explain(code: &str) -> Option<&'static Check> {
     CHECKS.iter().find(|c| c.code.eq_ignore_ascii_case(code.trim()))
 }
 
-/// Names that mean "whoever controls this account", when an account stores one as a `Pubkey`. The last three are
-/// from before December 2026: an account on chain can still have a field with that name.
-const OWNER_NAMES: [&str; 14] = [
+/// Names that mean "whoever controls this account", when an account stores one as a `Pubkey`.
+const OWNER_NAMES: [&str; 11] = [
     "authority",
     "admin",
     "owner",
@@ -164,10 +163,17 @@ const OWNER_NAMES: [&str; 14] = [
     "maker",
     "caller",
     "signer",
-    "cabal",
-    "ser",
-    "anon",
 ];
+
+/// An account on chain keeps the field names it was made with, so an owner stored under its name from before
+/// December 2026 is still an owner.
+fn is_owner(name: &str) -> bool {
+    let now = crate::old::ACCOUNTS
+        .iter()
+        .find(|(old, _)| *old == name)
+        .map_or(name, |(_, now)| now);
+    OWNER_NAMES.contains(&now)
+}
 
 /// Every identifier in `t`, groups included.
 pub fn idents(t: &[TokenTree], out: &mut Vec<String>) {
@@ -261,7 +267,7 @@ fn unbound_owner(t: &Table, data_keys: &HashMap<String, Vec<String>>, out: &mut 
             );
             continue;
         }
-        if let Some(k) = keys.iter().find(|k| OWNER_NAMES.contains(&k.as_str())) {
+        if let Some(k) = keys.iter().find(|k| is_owner(k)) {
             out.push(
                 Diag::error(
                     format!("anyone can write `{}`: nothing checks `{}.{k}`.", a.name, a.name),
