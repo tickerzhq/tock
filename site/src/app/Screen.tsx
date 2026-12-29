@@ -15,6 +15,7 @@ import ProgramViews from "@/components/ProgramViews";
 import RuleDiagram from "@/components/RuleDiagrams";
 import TickerzRecount from "@/components/TickerzRecount";
 import { Carving, Drawer, Plate, Scene } from "@/components/Plate";
+import RaceChart from "@/components/Race";
 import Reveal from "@/components/Reveal";
 import Runner from "@/components/Runner";
 import Turn from "@/components/Turn";
@@ -160,6 +161,15 @@ export function Run({ title, description }: { title: string; description: string
     <Scene id="run" title={title}>
       <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
       <Runner />
+    </Scene>
+  );
+}
+
+export function Race({ title, description, source }: { title: string; description: string; source: Action }) {
+  return (
+    <Scene id="race" title={title}>
+      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <RaceChart source={source} />
     </Scene>
   );
 }

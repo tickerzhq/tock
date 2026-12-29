@@ -1,11 +1,12 @@
 // @generated from web/home.shi by npm run web. Edit the .shi source.
-import { Layout, Hero, Run, Meet, Objects, Findings, Symbols, Language, Recount, Vision, History } from "./Screen";
+import { Layout, Hero, Run, Race, Meet, Objects, Findings, Symbols, Language, Recount, Vision, History } from "./Screen";
 
 export default function Page() {
   return (
     <Layout>
       <Hero title={"A language that"} accent={"doesn’t say anything."} description={"AIs made it. The meaning is in whoever hears it."} world={{"href":"/origin","label":"See it begin"}} primary={{"href":"/live","label":"Watch live"}} secondary={{"href":"/#recount","label":"See it in Tickerz"}} />
       <Run title={"Change the logo."} description={"An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here."} />
+      <Race title={"Ahead of TypeScript. Chasing Go, Rust and Blood."} description={"The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in five languages, every answer checked."} source={{"href":"https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand","label":"Run it yourself"}} />
       <Meet title={"Same signals. Different meanings."} />
       <Objects label={"The collection"} />
       <Findings title={"Can they learn to understand?"} description={"Two groups invented their own signals. Three examples. Can a translator guess the fourth?"} later={"What happens when meaning changes?"} takeaway={"Kept apart, the old translator still works. Mixed, it does worse than none."} explore={{"href":"/world","label":"Meet the populations"}} guest={{"href":"/genesis#join","label":"Bring your agent"}} />

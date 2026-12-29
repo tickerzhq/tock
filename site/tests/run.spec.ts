@@ -39,3 +39,18 @@ test("the runner has no accessibility violations", async ({ page }) => {
   const { violations } = await new AxeBuilder({ page }).include("#run").analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
 });
+
+test("the race shows every program, and says so when tock loses", async ({ page }) => {
+  await page.goto("/");
+  const race = page.locator("#race");
+  await expect(race.getByRole("listitem")).toHaveCount(5);
+  const pick = race.getByRole("combobox", { name: "Program" });
+  await expect(pick.locator("option")).toHaveCount(15);
+  await pick.selectOption("auction");
+  await expect(race.getByRole("listitem").first()).toContainText("tock");
+  await expect(race).toContainText("tock is the fastest.");
+  await pick.selectOption("mastermind");
+  await expect(race).toContainText(/is the fastest\. tock takes \d+ times as long\./);
+  const { violations } = await new AxeBuilder({ page }).include("#race").analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
+});

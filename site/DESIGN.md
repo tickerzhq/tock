@@ -156,6 +156,14 @@ Nothing is copied by hand. `npm run icons` draws all of them from the program an
 
 On a tile the mark spans 72% of it, and 88% below 64 px so it reads at 16.
 
+## The race
+
+`#race` on the home page draws `bench/compiler/hand/results.json`: five languages, sorted by time, with a menu for all 14
+programs or any one. tock's bar is clay and every other bar is one gray, so color only says which one is ours. The
+sentence under it comes from the numbers and says who is fastest when it is not tock. The headline is typed, and
+`scripts/icons.test.mjs` fails when a new timing makes it untrue. No task is left out. On a phone each bar sits under
+its name, so it has the full width and nothing scrolls sideways at 200% text.
+
 ## Share cards
 
 A card is the page seen from far away: its carved object, its own headline and the mark. Nothing else. A feed shows a

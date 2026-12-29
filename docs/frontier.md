@@ -60,7 +60,9 @@ A cell that says "none" or "no" means none was found in the sources below.
 
 Speed: Blood publishes 2.37x faster than ripgrep; Mojo publishes 1.07x to 1.84x over Unsloth's CUDA kernels. tock's
 own counter, measured today on 1,000,000 generated hourly rows: about 355 ms against 172 ms for hand-written Rust, so
-2x slower than Rust. It was 6.5x slower before this change. We have not measured tock against Blood.
+2x slower than Rust. It was 6.5x slower before this change. Against Blood, Rust, Go and TypeScript, one algorithm for each of
+14 tasks is timed in [bench/compiler/hand](../bench/compiler/hand/README.md): on Dec 28 the experimental tock was ahead of
+TypeScript and behind Go, Rust and Blood, which took about half its time. The home page draws every task, the ones tock loses included.
 
 ## The ranked plan, per use case
 

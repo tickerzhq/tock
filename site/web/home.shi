@@ -15,6 +15,11 @@ deadass HOME: Page = Page::new(
             "Change the logo.",
             "An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here.",
         ),
+        Block::Race(
+            "Ahead of TypeScript. Chasing Go, Rust and Blood.",
+            "The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in five languages, every answer checked.",
+            Link::new("https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand", "Run it yourself"),
+        ),
         Block::Meet("Same signals. Different meanings."),
         Block::Objects("The collection"),
         Block::Findings(

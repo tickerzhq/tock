@@ -9,3 +9,7 @@ Every page but a shared program now shares a carved object and its headline. A l
 The home page now runs programs. "Change the logo." opens on `brand/mark.tock`: edit a number and the mark redraws, in a worker in the reader's browser, on the interpreter the model wrote for its own redesign of the language (`g1b`, not the shipped `.shi` dialect). Two smaller programs sit beside it. A program that never ends is stopped, and a mistake keeps the last drawing. `site/scripts/run.mjs` writes the programs, their answers and the interpreter, and `npm test` fails when they are stale.
 
 Labs shared one picture for every page: a screenshot of the site before its redesign, with tock's old name on it. Each of its five pages now has its own card, a manifest and Tickerz's blue icon, which tickerz.com took on Dec 25 and Labs had missed.
+
+Under it the home page races five languages: tock, Blood, Rust, Go and TypeScript on the same 14 programs, one task or all of them. `bench/compiler/hand/results.json` is the only source, `site/scripts/run.mjs` copies it into the page, and a test fails when the headline stops being true of the newest timing. tock beats TypeScript and is behind Go, Rust and Blood. The compiler took less than half its earlier time on these tasks the same day; `bench/compiler/README.md` says how.
+
+`film/` is a 39 second film for X, made from the same files: the mark's program run once for each number it shows, the race with tock's earlier time and its new one, and one rewrite from the loop on labs.tickerz.com. `film/README.md` says how to render it.
