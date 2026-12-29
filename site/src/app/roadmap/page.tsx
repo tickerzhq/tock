@@ -1,5 +1,5 @@
 // @generated from web/reading.shi by npm run web. Edit the .shi source.
-import { Layout, Vision, Horizons } from "./Screen";
+import { Layout, Horizons, Vision } from "./Screen";
 import { pageMeta } from "@/lib/meta";
 
 export const metadata = pageMeta({
@@ -11,8 +11,8 @@ export const metadata = pageMeta({
 export default function Page() {
   return (
     <Layout>
-      <Vision />
       <Horizons />
+      <Vision />
     </Layout>
   );
 }

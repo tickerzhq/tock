@@ -6,6 +6,8 @@ What is true today is listed first and is checked by the test suite. Everything 
 
 ## today
 
+AIs make up signals, and a stranger learns them from a few examples. A compiler refuses eleven real hacks.
+
 - A browser experiment where networks learn to communicate patterns of lights with eight bits. A translator learns from pairs of signals. Lean can check a successful run across all 256 inputs.
 - A compiler from `.shi` to plain Anchor 1.2 Rust for Solana, in one Rust crate that also runs in the browser as WebAssembly.
 - Twelve compile-time checks for the bugs that drain money (`SHI001` to `SHI010`, `SHI012` and `SHI013`): owners, units, unchecked accounts, programs the caller picks, conservation, off-by-power-of-ten prices, blank-check agent allowances, a rule whose words disagree with its code, a market on a number that can still change, a shift that drops the top of a number, and a way around a limit.
@@ -15,10 +17,14 @@ What is true today is listed first and is checked by the test suite. Everything 
 - `tock prove`, the first step: one day of a CSV counting rule becomes a Linux program with a theorem that Lean's kernel checks. For every file under 2^61 bytes the program prints the rule's count, or nothing if a read fails. It is a research demo on a model of the processor by others ([what is proven](docs/proven.md)).
 - Plain words, so a person can read a tock program. The words from before December 2026 are refused with the word to write, and `tock plain` rewrites an old file.
 - `allowance`: one agent allowance compiled to Coinbase CDP, Turnkey and Privy policies.
-- Planned work includes contract proofs, checks for existing codebases, targets beyond Solana and a package registry.
+- An experimental tock that AIs made up and rewrote, compiled through Rust. It draws the logo, the films and the voice. The scoreboard has its place in the race of languages, and what two benchmarks by other people say of it.
 
 ## next (target)
 
+Pass C and Zig on speed. Carry an idea from one AI's mind to another's, and prove how much can get through.
+
+- Speed: pass C and Zig on the programs of the race, and climb the two outside benchmarks where tock loses today.
+- Mind to mind: turn what one AI has inside into a few bits that a different AI can act on. Try every message there is, and prove the limit in Lean.
 - Test whether independently trained agents can share a concept across different tasks, sensors and message formats. Score how well a new partner uses it on problems both sides have never seen.
 - Rules as the center: the plain-english view grows from a rule's words into a full readable view of any tock program, and every view converts back without loss.
 - `tock prove` beyond counts: contracts and invariants compile to Lean proof obligations, checked by Lean's kernel. The money, units, ownership and counts library becomes a proven standard library, `tock std`.

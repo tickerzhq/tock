@@ -230,6 +230,7 @@ home's.
 | `/history` | the archive of the Solana language: playground, exploits, checks and tour, as the home once ended |
 | `/opinions` | the checks, open: the line each refuses with the wrong part marked, the reason and the way out as the compiler prints them, and a try-it link, three real transcripts, codes 0x1 to 0x6 |
 | `/keywords` | the keyword table with search, and how the compiler works |
+| `/roadmap` | the whole road in view, one stop to a row: its name, whether it is true, a target or a projection, and its one line. The long lists are closed under the line, the thinking is in drawers below |
 | `/scoreboard` | opens on one table: the place of every language on every measure of the race, solid for the top three, clay for tock. A phone shows short names and never scrolls sideways. Then four checks other people wrote, each a number and one sentence, with the times of the one tock loses drawn as bars. Then the experiments, a drawer each |
 | `/built` | opens on the two films tock drew, a still each until a reader presses play. Then how it's built: from `.shi` to the screen, the stack with versions read at build, the design system, the checks, the open files |
 | any other path | our own 404 (`not-found.tsx`): the site's header, tokens and theme, and every page as a row |

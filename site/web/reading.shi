@@ -25,7 +25,7 @@ pub const KEYWORDS: Page = Page::new(
 pub const ROADMAP: Page = Page::new(
     "/roadmap", 60, "roadmap",
     "What tock does today, what it is building next, the targets measured on a public scoreboard, and clearly labeled projections from five to forty years out.",
-    &[Block::Vision, Block::Horizons],
+    &[Block::Horizons, Block::Vision],
 );
 
 pub const SCOREBOARD: Page = Page::new(
