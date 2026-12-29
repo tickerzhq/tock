@@ -784,6 +784,8 @@ fn an_address_the_caller_sends_is_no_pin() {
         ("", "HOME", "ctx"),
         ("", "config.home", "ctx"),
         ("#[instruction(to: Pubkey)]", "HOME", "ctx, to: Pubkey"),
+        // a stored key that an argument shares its name with
+        ("#[instruction(home: u64)]", "config.home", "ctx, home: u64"),
     ] {
         let d = call(args, pin, params);
         assert!(d.is_empty(), "{pin}: {d:?}");

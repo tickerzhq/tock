@@ -30,6 +30,7 @@ fn go() { unsafe {
     let mut last: HashMap<&str, usize> = HashMap::new(); for (i, s) in steps.iter().enumerate() { for x in &s.xs { last.insert(x, i); } last.entry(&s.out).or_insert(i); }
     let mut lines: Vec<(String, String, Vec<i64>, Vec<i64>)> = std::fs::read_to_string(&a[2]).unwrap().lines().map(|l| { let (said, song) = l.split_once(" / ").unwrap_or((l, "")); let mut f = said.split(' '); (f.next().unwrap().into(), f.next().unwrap().into(), f.map(|x| x.parse().unwrap()).collect(), song.split_whitespace().map(|x| x.parse().unwrap()).collect()) }).collect();
     lines.sort_by_key(|l| std::cmp::Reverse(l.2.len()));
+    for l in &lines { let _ = std::fs::remove_file(format!("{}/{}.busy", a[3], l.0)); } // left by a run that was stopped
     for h in 0..hands { if hands == 1 || fork() == 0 {
         for l in &lines {
             let to = format!("{}/{}.pcm", a[3], l.0); if std::path::Path::new(&to).exists() { continue }

@@ -1304,7 +1304,7 @@ impl<'a> Cx<'a> {
                                 guard::idents(&arg[1..], &mut binds);
                             }
                             if first == "address" {
-                                guard::idents(&arg[1..], &mut address);
+                                guard::free_idents(&arg[1..], &mut address);
                             }
                             constraints.push(first.clone());
                             if first == "init_if_needed" {

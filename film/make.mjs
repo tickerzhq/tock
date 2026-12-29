@@ -42,7 +42,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const NAME = flag("film", "tock"), LAUNCH = NAME === "tock" ? null : await import("./launch/program.mjs"), OUT = LAUNCH ? join(HERE, "out", NAME) : join(HERE, "out");
   if (LAUNCH && !LAUNCH.FILMS.includes(NAME)) throw new Error(`no film ${NAME}: there are tock, ${LAUNCH.FILMS.join(", ")}`);
   const LAST = LAUNCH?.last(NAME) ?? 23500, VOLUME = LAUNCH?.VOLUME ?? "volume=9dB,alimiter=limit=0.8:attack=2:release=60:level=false";
-  const VOICE = LAUNCH?.VOICED.includes(NAME) && join(HERE, "out/voice.raw"), BUILD = join(OUT, "build"), FRAMES = join(OUT, `frames-${W}`), png = (t) => join(FRAMES, `${String(t).padStart(5, "0")}.png`), began = Date.now();
+  const VOICE = LAUNCH?.VOICED.includes(NAME) && join(HERE, "out/voice.raw"), BUILD = join(OUT, "build"), FRAMES = join(OUT, `frames-${W}-${FPS}`), png = (t) => join(FRAMES, `${String(t).padStart(5, "0")}.png`), began = Date.now();
   mkdirSync(BUILD, { recursive: true }); mkdirSync(FRAMES, { recursive: true });
   writeFileSync(join(BUILD, "prog.rs"), compile((LAUNCH ?? { program }).program(NAME).text));
   copyFileSync(join(HERE, "../bench/compiler/rt.rs"), join(BUILD, "rt.rs")); copyFileSync(join(HERE, "film.rs"), join(BUILD, "main.rs"));

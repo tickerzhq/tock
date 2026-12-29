@@ -24,7 +24,7 @@ pub struct Account {
     pub public: bool,
     /// Every name its `has_one`, `constraint`, `seeds`, `address` and `owner` mention.
     pub binds: Vec<String>,
-    /// Every name in its `address = ...`.
+    /// Every name in its `address = ...` that stands on its own: `config` of `config.home`, not `home`.
     pub address: Vec<String>,
     /// What kind of account it is, as far as the checks care.
     pub kind: Kind,
@@ -187,6 +187,19 @@ fn is_owner(name: &str) -> bool {
         .find(|(old, _)| *old == name)
         .map_or(name, |(_, now)| now);
     OWNER_NAMES.contains(&now)
+}
+
+/// The names an expression reads: every identifier but a field or a method, which the `.` in front of it makes part of something else.
+pub fn free_idents(ts: &[TokenTree], out: &mut Vec<String>) {
+    let mut after_dot = false;
+    for t in ts {
+        match t {
+            TokenTree::Ident(i) if !after_dot => out.push(i.to_string()),
+            TokenTree::Group(g) => free_idents(&g.stream().into_iter().collect::<Vec<_>>(), out),
+            _ => {}
+        }
+        after_dot = matches!(t, TokenTree::Punct(p) if p.as_char() == '.');
+    }
 }
 
 /// Every identifier in `t`, groups included.

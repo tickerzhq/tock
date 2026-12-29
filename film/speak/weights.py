@@ -1,5 +1,5 @@
 # Takes the weights of Kokoro-82M (Apache 2.0) out of its onnx file and writes them as whole numbers, in 2^20ths, for speak.tock.
-#   python weights.py kokoro.onnx voices.bin out/     then: out/weights.bin, 4 bytes a number, and out/weights.txt, a line for each: name, first, how many
+#   python weights.py kokoro.onnx voices.bin out/ [voice ...]     the film's two voices if none is named. Then: out/weights.bin, 4 bytes a number, and out/weights.txt, a line for each: name, first, how many
 # No number is worked out here beyond turning a table on its side, rounding, and dividing by pi.
 import sys, math, re, numpy as np, onnx
 from onnx import numpy_helper as nh
@@ -50,7 +50,7 @@ for k in range(2): conv(f"h{k}", f"{G}/noise_convs.{k}"); ripple(f"hr{k}", f"{G}
 for k in range(6): ripple(f"r{k}", f"{G}/resblocks.{k}")
 conv("o", G + "/conv_post"); put("back.w", I["decoder.decoder.generator.stft.istft.stft.inverse_basis"].transpose(1, 2, 0) * 256); bias("back", np.zeros(1)); put("seam", I["decoder.decoder.generator.stft.istft.stft.window_sum"])
 V = np.load(sys.argv[2])
-for v in sys.argv[4:]: put("voice." + v, V[v].reshape(-1, 256), 2**16)
+for v in sys.argv[4:] or ("af_heart", "am_michael"): put("voice." + v, V[v].reshape(-1, 256), 2**16)
 at = 0
 with open(sys.argv[3] + "/weights.bin", "wb") as f, open(sys.argv[3] + "/weights.txt", "w") as g:
     for n, a in out.items(): assert np.abs(a).max() < 2**31, n; f.write(a.astype("<i4").tobytes()); g.write(f"{n} {at} {len(a)}\n"); at += len(a)
