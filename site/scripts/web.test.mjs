@@ -7,7 +7,7 @@ const files = sources();
 const result = compileSite(files);
 const manifest = (build) => JSON.parse(build.get("src/generated/web.json"));
 
-test("all Next page modules come from the checked-in .shi sources", () => {
+test("all Next page modules come from the checked-in .tock sources", () => {
   for (const [file, code] of result) {
     assert.equal(readFileSync(new URL("../" + file, import.meta.url), "utf8"), code, file + " is stale. Run npm run web.");
   }
@@ -18,12 +18,12 @@ test("all Next page modules come from the checked-in .shi sources", () => {
   assert.equal(manifest(result).pages.find((p) => p.path === "/p/[code]").priority, 0);
 });
 
-test("an edit in .shi changes the page composition, content and navigation", () => {
+test("an edit in .tock changes the page composition, content and navigation", () => {
   const changed = compileSite({
     ...files,
-    "home.shi": files["home.shi"].replaceAll("A language that\"", "Example title\""),
-    "built.shi": files["built.shi"].replace("Block::Source, Block::Flow", "Block::Flow, Block::Source"),
-    "navigation.shi": files["navigation.shi"].replace('"Research"', '"Goals"'),
+    "home.tock": files["home.tock"].replaceAll("A language that\"", "Example title\""),
+    "built.tock": files["built.tock"].replace("Block::Source, Block::Flow", "Block::Flow, Block::Source"),
+    "navigation.tock": files["navigation.tock"].replace('"Research"', '"Goals"'),
   });
   const built = changed.get("src/app/built/page.tsx");
   assert.ok(built.indexOf("<Flow />") < built.indexOf("<Source />"));
@@ -39,14 +39,14 @@ test("bad page, block, data or menu bindings stop the web build", () => {
     assert.notEqual(source, files[file]);
     assert.throws(() => compileSite({ ...files, [file]: source }), message);
   };
-  bad("home.shi", "Block::Hero", "Block::Unknown", /unknown block/);
-  bad("home.shi", "Block::Teach(", "Block::Teach(3,", /arguments/);
-  bad("reading.shi", "{exploitCount}", "{other}", /unknown data field/);
-  bad("built.shi", '"/built"', '"/"', /duplicate route/);
-  bad("built.shi", '"/built"', '"/somewhere else"', /invalid route/);
-  bad("built.shi", "Block::Checks", "Block::Source", /repeated block/);
-  bad("learn.shi", '"/p\/[code]", 0', '"/p\/[code]", 50', /priority/);
-  bad("navigation.shi", '"/play"', '"/missing"', /unknown link/);
-  bad("navigation.shi", '"BookOpen"', '"Typo"', /unknown icon/);
-  assert.throws(() => compileSite({ ...files, "copy.shi": files["home.shi"] }), /duplicate declaration/);
+  bad("home.tock", "Block::Hero", "Block::Unknown", /unknown block/);
+  bad("home.tock", "Block::Teach(", "Block::Teach(3,", /arguments/);
+  bad("reading.tock", "{exploitCount}", "{other}", /unknown data field/);
+  bad("built.tock", '"/built"', '"/"', /duplicate route/);
+  bad("built.tock", '"/built"', '"/somewhere else"', /invalid route/);
+  bad("built.tock", "Block::Checks", "Block::Source", /repeated block/);
+  bad("learn.tock", '"/p\/[code]", 0', '"/p\/[code]", 50', /priority/);
+  bad("navigation.tock", '"/play"', '"/missing"', /unknown link/);
+  bad("navigation.tock", '"BookOpen"', '"Typo"', /unknown icon/);
+  assert.throws(() => compileSite({ ...files, "copy.tock": files["home.tock"] }), /duplicate declaration/);
 });

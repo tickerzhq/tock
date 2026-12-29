@@ -38,7 +38,7 @@ On 2026-12-09 no key was provisioned in this environment, so every model suite h
 | check time | measured: `tock check`, median of 15 runs |
 | runtime against hand-written Rust | not measured: tock emits plain Rust, and no hand-written twin exists to time |
 | source size | measured: tock source against the Rust it emits (a stand-in for hand-written Rust), in lexical tokens |
-| targets from one source | measured: `tock rule --emit` on every `rules/*.shi` |
+| targets from one source | measured: `tock rule --emit` on every `rules/*.tock` |
 | owners, units, conservation | measured: 6 sound bench programs pass `tock check`, 7 broken ones are refused with the expected code |
 | one-try fix rate | harness ready: 15 tasks, with the grader checked against reference fixes. Needs a key |
 | agent success, AlgoVeri | harness ready: the 77 tasks for each of Dafny, Verus and Lean are fetched from the [published dataset](https://huggingface.co/datasets/zzzzzhy/algoveri) into `bench/data/` (gitignored). Needs a key and the verifiers |

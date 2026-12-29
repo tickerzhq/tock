@@ -1,4 +1,4 @@
-// @generated from web/home.shi by npm run web. Edit the .shi source.
+// @generated from web/home.tock by npm run web. Edit the .tock source.
 import { Layout, Hero, Teach, Run, Race, Evolve, Loop, Proofs, Research, Start } from "./Screen";
 
 export default function Page() {

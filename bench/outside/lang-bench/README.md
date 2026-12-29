@@ -4,7 +4,7 @@
 checks, its timing script and its programs in C++, Rust, Go and Blood are its author's (Apache-2.0). This folder adds one language to it, in the way
 its `CONTRIBUTING.md` asks for, and changes nothing else. It runs at commit `4c17c99c48e1` of 2026-12-28.
 
-tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
+tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.tock` language that the `tock` command compiles.
 
 **In short: tock loses three of the five tasks by a wide margin, and cannot do the largest size of a fourth.** Its programs give the right answer on
 every public and hidden case. The causes we found are things the language or its compiler does not have yet. They are named and measured further down.

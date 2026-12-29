@@ -88,7 +88,7 @@ function Program({ era }: { era: Era }) {
       </div>
       {program.kind === "Learned expression" && <a href="/research/labs-methods#who-chooses-the-next-experiment" className="px-3 py-2 text-small text-brand-text sm:px-5">Shortened by a rule learned at Tickerz Labs</a>}
       <div className="flex flex-wrap items-center gap-x-4 border-t border-line bg-raised px-3 py-1 text-small sm:px-5">
-        {[[program.source, "predict.shi"], [program.proof, "predict.lean"], [channel.proof, "signal.lean"]].map(([data, name]) =>
+        {[[program.source, "predict.tock"], [program.proof, "predict.lean"], [channel.proof, "signal.lean"]].map(([data, name]) =>
           <a key={name} download={name} href={download(data)} className="inline-flex min-h-11 items-center gap-1 text-ink-2 no-underline hover:text-ink hover:underline"><Glyph name="code" />{name}</a>)}
       </div>
     </div>

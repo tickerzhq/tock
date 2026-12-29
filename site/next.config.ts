@@ -22,7 +22,9 @@ const config: NextConfig = {
       { source: "/:path*", has: [{ type: "host" as const, value: "typeshi\\.tickerz\\.com" }], destination: "https://tock.tickerz.com/:path*", permanent: true }];
   },
   async rewrites() {
-    return { beforeFiles: twins.map(([source, destination]) => ({ source, destination, has: markdown })), afterFiles: [], fallback: [] };
+    return { beforeFiles: twins.map(([source, destination]) => ({ source, destination, has: markdown })), afterFiles: [],
+      // Published under this name until Dec 29 2026. The bytes, and the hash of the rule, are the same.
+      fallback: [{ source: "/recount/:rule(perm|strpa).shi", destination: "/recount/:rule.tock" }] };
   },
   async headers() {
     return [

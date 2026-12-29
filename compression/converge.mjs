@@ -199,7 +199,7 @@ const md = [
   "|---|---:|---:|---:|---:|---:|---|",
   ...summary.map(s => `| ${label[s.arm]} | ${pct(s.train_success)} | ${pct(s.test_success)} | ${pct(s.new_reading_success)} | ${pct(s.domain_success)} | ${s.seeds_reaching_every_train_reading} of ${SEEDS.length} | ${s.seeds.map(x => x.first_generation_with_every_train_reading ?? "never").join(", ")} |`),
   "",
-  `Converge.lean holds the final protocol of the ${label[chosen.arm].toLowerCase()} arm, seed ${chosen.seed}, and proves it gets ${chosen.domainHits} of the ${domain.length} domain readings through: it encodes each part, decodes the message, and compares. converge.shi is the same protocol in tock.`,
+  `Converge.lean holds the final protocol of the ${label[chosen.arm].toLowerCase()} arm, seed ${chosen.seed}, and proves it gets ${chosen.domainHits} of the ${domain.length} domain readings through: it encodes each part, decodes the message, and compares. converge.tock is the same protocol in tock.`,
   "",
 ].join("\n");
 
@@ -244,11 +244,11 @@ end TypeshiConverge
 
 // The same protocol for people, in tock: three dictionaries and a decoder.
 const arr = (name, type, t) => `pub const ${name}: [${type}; ${t.length}] = [${[...t].join(", ")}];`;
-const shi = [
+const tock = [
   `// Written by node compression/converge.mjs. Do not edit by hand.`,
   `// The 12 bit code by parts that ${label[chosen.arm].toLowerCase()} produced (seed ${chosen.seed}). A message is three codes:`,
   `// ${SPLIT[0]} bits for the index, ${SPLIT[1]} for the band, ${SPLIT[2]} for the direction. Index numbers are positions in`,
-  `// INDEXES of protocol.shi; bands and directions in BANDS and DIRECTIONS there.`,
+  `// INDEXES of protocol.tock; bands and directions in BANDS and DIRECTIONS there.`,
   `// It gets ${chosen.domainHits} of the ${domain.length} readings built from values seen in training through, as Converge.lean proves.`,
   "",
   arr("SEND_INDEX", "u8", chosen.sender[0]),
@@ -270,7 +270,7 @@ const shi = [
   "",
 ].join("\n");
 
-const outputs = { "converge.json": JSON.stringify(results, null, 2) + "\n", "CONVERGE.md": md, "Converge.lean": lean, "converge.shi": shi };
+const outputs = { "converge.json": JSON.stringify(results, null, 2) + "\n", "CONVERGE.md": md, "Converge.lean": lean, "converge.tock": tock };
 const check = process.argv.includes("--check");
 let stale = 0;
 for (const [name, body] of Object.entries(outputs)) {

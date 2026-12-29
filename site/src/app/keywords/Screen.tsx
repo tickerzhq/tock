@@ -26,7 +26,7 @@ export function How() {
         <li>
           <b>tokens, not regex.</b>
           <span>
-            tock reads <code>.shi</code> as Rust tokens with real line and column numbers, then writes
+            tock reads <code>.tock</code> as Rust tokens with real line and column numbers, then writes
             plain Anchor.
           </span>
         </li>

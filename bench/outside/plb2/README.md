@@ -3,7 +3,7 @@
 [plb2](https://github.com/attractivechaos/plb2) is a benchmark of programming languages by attractivechaos. We did not write it. This
 folder builds its programs unchanged, with the flags of its Makefiles, at commit `1181b3b83fea`, and puts tock beside them on three of its four tasks.
 
-tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
+tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.tock` language that the `tock` command compiles.
 
 **In short: tock prints exactly what the suite's C prints on all three, and is slower than C, Rust, Go, Nim, Swift and Julia on every one of them.** Over the three
 together it takes less time than JavaScript and LuaJIT.

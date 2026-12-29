@@ -6,7 +6,7 @@ import type { LeanReplayRequest } from "./types";
 export function permitExample(): LeanReplayRequest {
   const sample = join(process.cwd(), "fixtures", "lean");
   return {
-    src: readFileSync(join(sample, "perm.shi"), "utf8"),
+    src: readFileSync(join(sample, "perm.tock"), "utf8"),
     csv: readFileSync(join(sample, "perm.csv"), "utf8"),
     since: "2026-12-05",
     today: "2026-12-08",

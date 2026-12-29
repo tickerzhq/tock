@@ -62,7 +62,7 @@ fn plain_rewrites_an_old_program() {
 
 #[test]
 fn a_check_error_carries_its_code() {
-    let src = include_str!("../../../docs/exploits/qubit.shi");
+    let src = include_str!("../../../docs/exploits/qubit.tock");
     let v = parse(&tock_wasm::transpile(src, false));
     assert_eq!(v["ok"], false);
     let d = &v["diags"][0];
@@ -81,11 +81,11 @@ fn the_fixed_errors_are_valid_json() {
     assert_eq!(parse(&tock_wasm::fixed_errors()).as_array().unwrap().len(), 6);
 }
 
-const LAYOFFS: &str = include_str!("../../../rules/layoffs.shi");
+const LAYOFFS: &str = include_str!("../../../rules/layoffs.tock");
 
 #[test]
 fn the_layoffs_rule_holds_and_has_the_published_hash() {
-    let v = parse(&tock_wasm::rule(LAYOFFS, "rules/layoffs.shi"));
+    let v = parse(&tock_wasm::rule(LAYOFFS, "rules/layoffs.tock"));
     assert_eq!(v["ok"], true);
     assert_eq!(v["ticker"], "LAYOFFS");
     let record = include_str!("../../../rules/layoffs/RULE.md");
@@ -99,7 +99,7 @@ fn the_layoffs_rule_holds_and_has_the_published_hash() {
 #[test]
 fn words_that_disagree_with_the_code_are_shi009() {
     let drifted = LAYOFFS.replace("The week ends Saturday.", "The week ends Friday.");
-    let v = parse(&tock_wasm::rule(&drifted, "layoffs.shi"));
+    let v = parse(&tock_wasm::rule(&drifted, "layoffs.tock"));
     assert_eq!(v["ok"], false);
     assert_eq!(v["diags"][0]["code"], "SHI009");
     assert!(v["diags"][0]["message"].as_str().unwrap().contains("ends Friday"));

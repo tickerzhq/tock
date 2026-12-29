@@ -19,7 +19,7 @@ include = [
     "docs/exploits/**",
     "docs/rules.md",
     "lean/*.lean",
-    "site/fixtures/lean/perm.shi",
+    "site/fixtures/lean/perm.tock",
     "site/fixtures/lean/perm.csv",
     "rules/**",
     "proposals/**",

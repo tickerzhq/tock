@@ -1,4 +1,4 @@
-// @generated from web/learn.shi by npm run web. Edit the .shi source.
+// @generated from web/learn.tock by npm run web. Edit the .tock source.
 import { Layout, Invention, Symbols, Participate } from "./Screen";
 import { pageMeta } from "@/lib/meta";
 

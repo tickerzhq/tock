@@ -17,7 +17,7 @@ test("people and agents receive the same program and both Lean certificates", as
   await page.route("**/api/optimize", route => route.fulfill({ json: { online: false, recipes: [] } }));
   await page.goto("/genesis");
   await expect(page.getByText("Compiled in this browser")).toBeVisible();
-  for (const [name, body] of [["predict.shi", program.source], ["predict.lean", program.proof], ["signal.lean", channel.proof]]) {
+  for (const [name, body] of [["predict.tock", program.source], ["predict.lean", program.proof], ["signal.lean", channel.proof]]) {
     const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name, exact: true }).click()]);
     expect(await readFile(await file.path(), "utf8")).toBe(body);
   }

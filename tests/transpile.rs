@@ -17,7 +17,7 @@ fn refused(src: &str) -> Vec<Diag> {
 }
 
 fn render(d: &[Diag], src: &str) -> String {
-    d.iter().map(|x| x.render("test.shi", src, false)).collect()
+    d.iter().map(|x| x.render("test.tock", src, false)).collect()
 }
 
 fn errors(d: &[Diag]) -> Vec<String> {
@@ -233,7 +233,7 @@ fn state_macros() {
 
 #[test]
 fn a_fn_that_moves_money_says_so() {
-    let src = fixture("moves_money.shi");
+    let src = fixture("moves_money.tock");
     let d = refused(&src);
     assert_eq!(
         errors(&d),
@@ -247,7 +247,7 @@ fn a_fn_that_moves_money_says_so() {
 
 #[test]
 fn an_immutable_account_has_no_mut() {
-    let d = refused(&fixture("edit_a_print.shi"));
+    let d = refused(&fixture("edit_a_print.tock"));
     let e = errors(&d);
     assert!(!e.is_empty());
     assert!(
@@ -337,11 +337,11 @@ fn panic_handler_is_the_panic_handler() {
 
 #[test]
 fn diagnostics_look_like_rustc() {
-    let src = fixture("open_vault.shi");
+    let src = fixture("open_vault.tock");
     let d = refused(&src);
     let r = render(&d, &src);
     assert!(has(&r, "error[SHI001]: anyone can write `vault`"), "{r}");
-    assert!(has(&r, " --> test.shi:14:9"), "{r}");
+    assert!(has(&r, " --> test.tock:14:9"), "{r}");
     assert!(has(&r, "14 |         vault: Account<Vault>,"), "{r}");
 }
 
@@ -351,7 +351,7 @@ fn examples_are_in_sync() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/trenches/programs");
     let Ok(rd) = std::fs::read_dir(&root) else { return };
     for e in rd.flatten() {
-        let shi = e.path().join("src/lib.shi");
+        let shi = e.path().join("src/lib.tock");
         let Ok(src) = std::fs::read_to_string(&shi) else {
             continue;
         };
@@ -371,7 +371,7 @@ fn examples_without_logs_still_parse() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/trenches/programs");
     let Ok(rd) = std::fs::read_dir(&root) else { return };
     for e in rd.flatten() {
-        let Ok(src) = std::fs::read_to_string(e.path().join("src/lib.shi")) else {
+        let Ok(src) = std::fs::read_to_string(e.path().join("src/lib.tock")) else {
             continue;
         };
         let o = transpile(

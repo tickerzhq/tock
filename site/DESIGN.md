@@ -240,7 +240,7 @@ home's.
 | `/docs/<name>`, `/benchmarks/<name>`, `/research/<name>` | a write-up, read |
 | `/benchmarks` | one table first: the place of every language on every measure of the race, solid for the top three, clay for tock. A phone shows short names and never scrolls sideways. Then the checks other people wrote, the ones tock loses too, then the model runs |
 | `/proofs` | the auction with sealed bids and its proof, the Lean replay, the recount, and the kernels that accept the proofs |
-| `/built` | opens on the two films tock drew, a still each until a reader presses play. Then how it's built: from `.shi` to the screen, the stack with versions read at build, the design system, the checks, the open files |
+| `/built` | opens on the two films tock drew, a still each until a reader presses play. Then how it's built: from `.tock` to the screen, the stack with versions read at build, the design system, the checks, the open files |
 | any other path | our own 404 (`not-found.tsx`): the site's header, tokens and theme, and every page as a row |
 
 ## Tokens

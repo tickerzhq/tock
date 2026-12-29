@@ -5,18 +5,18 @@ compiles it to every place the rule has to be the same:
 
 | target | command | what it is |
 |---|---|---|
-| the hash | `tock rule r.shi --emit hash` | sha256 of the canonical JSON: what a Solana feed holds and a signed report names, itself or inside its own rule |
-| the rule as data | `tock rule r.shi --emit json` | `tickerz-rule/1` canonical JSON, byte for byte what tickerz.com serves |
-| the rule in words | `tock rule r.shi` | plain English for an auditor or a venue's rulebook, every sentence generated from what the counter does |
-| the counter | `tock rule r.shi --emit ts` | a TypeScript module with no imports: the site reads with it, the public recount runs it |
-| the recount | `tock count r.shi source.csv` | the compiler runs the rule itself: a second counter, written apart from the TypeScript one. The source is the CSV or JSON file the rule reads |
-| the contract | `tock rule r.shi --emit anchor` | an Anchor 1.2 program that settles a market on the feed, only on a final print, only while the feed's rule hash is this one |
+| the hash | `tock rule r.tock --emit hash` | sha256 of the canonical JSON: what a Solana feed holds and a signed report names, itself or inside its own rule |
+| the rule as data | `tock rule r.tock --emit json` | `tickerz-rule/1` canonical JSON, byte for byte what tickerz.com serves |
+| the rule in words | `tock rule r.tock` | plain English for an auditor or a venue's rulebook, every sentence generated from what the counter does |
+| the counter | `tock rule r.tock --emit ts` | a TypeScript module with no imports: the site reads with it, the public recount runs it |
+| the recount | `tock count r.tock source.csv` | the compiler runs the rule itself: a second counter, written apart from the TypeScript one. The source is the CSV or JSON file the rule reads |
+| the contract | `tock rule r.tock --emit anchor` | an Anchor 1.2 program that settles a market on the feed, only on a final print, only while the feed's rule hash is this one |
 
 So the rule, the code, the recount and the contract cannot drift apart: they are one file. And
 where the author's own sentence states a fact the code also decides, [SHI009](checks/SHI009.md)
 refuses a mismatch at compile time.
 
-The first rule written this way is the live `$LAYOFFS` rule, in [`rules/layoffs.shi`](../rules/layoffs.shi).
+The first rule written this way is the live `$LAYOFFS` rule, in [`rules/layoffs.tock`](../rules/layoffs.tock).
 Its JSON and hash are byte for byte the ones tickerz.com serves
 (`366fbd01...429018f`), and its counter reproduces every published week from the Labor
 Department's own file (`tests/rule.rs`, `tests/rules/count.test.mts`).
@@ -24,7 +24,7 @@ Department's own file (`tests/rule.rs`, `tests/rules/count.test.mts`).
 ## Monthly releases
 
 One BLS public API response can contain several series. Each rule selects one and
-specifies how to read it. For example, [jobs.shi](../rules/jobs.shi) uses
+specifies how to read it. For example, [jobs.tock](../rules/jobs.tock) uses
 
 ```text
 read bls "CES0000000001" {
@@ -47,8 +47,8 @@ levels and round halfway values away from zero. Compare the result to the news
 release before relying on a rounded change.
 
 ```sh
-tock rule rules/jobs.shi --emit hash
-tock count rules/jobs.shi tests/fixtures/rules/bls-2026-12-13.json --since 2026-01-01 --today 2026-12-13 --json
+tock rule rules/jobs.tock --emit hash
+tock count rules/jobs.tock tests/fixtures/rules/bls-2026-12-13.json --since 2026-01-01 --today 2026-12-13 --json
 ```
 
 The input is a [Bureau of Labor Statistics public API](https://www.bls.gov/developers/) response.
@@ -82,10 +82,10 @@ without the line compiles to the same bytes as before.
 read on 2026-10-05 and 2026-12-13: were more than 25,000 jobs added in September 2026?
 
 ```sh
-$ tock count examples/vintage/jobs_first.shi examples/vintage/releases --today 2026-12-23
+$ tock count examples/vintage/jobs_first.tock examples/vintage/releases --today 2026-12-23
 2026-09-01 29000 recorded 2026-10-05
 2026-11-01 -6000 recorded 2026-12-13
-$ tock count examples/vintage/jobs_as_of.shi examples/vintage/releases --since 2026-09-01 --today 2026-12-23
+$ tock count examples/vintage/jobs_as_of.tock examples/vintage/releases --since 2026-09-01 --today 2026-12-23
 2026-09-01 3000 recorded 2026-12-13
 2026-10-01 144000 recorded 2026-12-13
 2026-11-01 -6000 recorded 2026-12-13
@@ -142,7 +142,7 @@ uses `decimals 0`, and sets `still_filling 0`. The input may contain up to 512 v
 Use a bounded publisher export for a larger series.
 
 ```bash
-tock count rule.shi data.csv --since 2026-12-01 --today 2026-12-10 --emit lean > Replay.lean
+tock count rule.tock data.csv --since 2026-12-01 --today 2026-12-10 --emit lean > Replay.lean
 lean Replay.lean
 ```
 
@@ -323,7 +323,7 @@ of the rule and refuse nothing. For a file of daily dates, write `period day = c
 
 ## Filters and windows
 
-A count of rows can filter on one figure and add up a trailing window. [`rules/hours70.shi`](../rules/hours70.shi)
+A count of rows can filter on one figure and add up a trailing window. [`rules/hours70.tock`](../rules/hours70.tock)
 counts one asset's hourly unusual trading scores at 70 or more, the score a Tickerz event opens at, over the
 7 days ending each day:
 
@@ -394,12 +394,12 @@ Generated files are never edited by hand; `cargo test` fails when one is stale:
 ```sh
 cargo build
 T=target/debug/tock
-$T rule rules/layoffs.shi --emit text > rules/layoffs/RULE.md
-$T rule rules/layoffs.shi --emit json > rules/layoffs/rule.json
-$T rule rules/layoffs.shi --emit ts > rules/layoffs/count.ts
-$T rule rules/layoffs.shi --emit anchor > examples/trenches/programs/layoffs_settle/src/lib.rs
-$T rule rules/layoffs.shi --emit manifest > examples/trenches/programs/layoffs_settle/Cargo.toml
-scripts/vintage-example.sh   # everything written from examples/vintage/*.shi
+$T rule rules/layoffs.tock --emit text > rules/layoffs/RULE.md
+$T rule rules/layoffs.tock --emit json > rules/layoffs/rule.json
+$T rule rules/layoffs.tock --emit ts > rules/layoffs/count.ts
+$T rule rules/layoffs.tock --emit anchor > examples/trenches/programs/layoffs_settle/src/lib.rs
+$T rule rules/layoffs.tock --emit manifest > examples/trenches/programs/layoffs_settle/Cargo.toml
+scripts/vintage-example.sh   # everything written from examples/vintage/*.tock
 ```
 
 ## The paper record's rules
@@ -407,7 +407,7 @@ scripts/vintage-example.sh   # everything written from examples/vintage/*.shi
 Tickerz keeps a forward-only paper record: a simulator that stakes on its own indexes on paper, never
 on a venue, and keeps score. The one source of its rules is tickerz's `engine/paper-rules.json`;
 `engine/paper.py` runs it daily, `src/lib/paper/rules.ts` mirrors it and `lean/Paper.lean` proves
-it. [`paper_rules.shi`](../examples/trenches/programs/paper_rules/src/lib.shi) states the same rules
+it. [`paper_rules.tock`](../examples/trenches/programs/paper_rules/src/lib.tock) states the same rules
 in tock, so an agent can read a strategy, change it and check it against the record. Amounts are
 thousandths of one unit stake.
 
@@ -435,7 +435,7 @@ those lines change: `enters` (the entry test in `engine/paper.py`), `fair` (the 
 the checkout's HEAD and refuses local changes to them. The program runs on
 them in its own `tests/golden.rs` against the real Anchor crates (CI, anchor job).
 `lean/PaperTables.lean` checks the price, outcome and side tables and the named stop paths in Lean
-with `decide`, and `tests/paper.rs` fails when the .shi's constants or rules leave
+with `decide`, and `tests/paper.rs` fails when the .tock's constants or rules leave
 `paper-rules.json`, or when the Lean tables and the CSVs differ. To refresh them from a tickerz
 checkout:
 
@@ -450,7 +450,7 @@ cargo test --manifest-path examples/trenches/Cargo.toml -p paper_rules
 
 The rule hash is the hash of the words, in the tickerz-rule/1 form the oracle already publishes,
 so it does not name the columns the counter reads: `= st` and `= state_code` give the same rule
-hash. `tock rule r.shi --emit code-hash` is the sha256 of `--emit bindings`, a canonical JSON that
+hash. `tock rule r.tock --emit code-hash` is the sha256 of `--emit bindings`, a canonical JSON that
 names the rule hash, the file, the row, period and value columns, `all N`, the week's end day,
 the decimals and `still_filling`. Change any of them and the code hash moves. The TypeScript counter
 exports it as `CODE_HASH`, RULE.md prints it and the settlement program carries it. Putting the

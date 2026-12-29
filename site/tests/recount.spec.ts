@@ -15,7 +15,7 @@ test("the real Tickerz counters match the snapshot and catch a missing row", asy
     await panel.getByRole("button", { name: "$" + index.ticker }).click();
     await expect(panel).toContainText(total.toLocaleString("en-US"));
     await expect(panel.getByRole("link", { name: "City rows" })).toHaveAttribute("href", `/recount/${slug}.rows.json`);
-    await expect(panel.getByRole("link", { name: "Rule" })).toHaveAttribute("href", `/recount/${slug}.shi`);
+    await expect(panel.getByRole("link", { name: "Rule" })).toHaveAttribute("href", `/recount/${slug}.tock`);
     await expect(panel.getByRole("link", { name: "Counter" })).toHaveAttribute("href", new RegExp(slug + ".count.ts$"));
     await expect(proof).toHaveAttribute("href", "/recount/october.lean");
     await expect(proof).toHaveAttribute("download");

@@ -8,7 +8,7 @@ import library from "../src/generated/library.json" with { type: "json" };
 // system text on phones (where text grows and the screen doesn't), up to 200%, Android's largest.
 // A lesson name can be one long word, so every lesson is checked, not a sample.
 // Lists what sticks out when it fails.
-const shared = deflateRawSync(readFileSync("../tests/fixtures/moves_money.shi")).toString("base64url");
+const shared = deflateRawSync(readFileSync("../tests/fixtures/moves_money.tock")).toString("base64url");
 const pages = [
   "/", "/origin", "/genesis", "/world", "/lab", "/live", "/play", "/play/lean", "/roadmap", "/docs", "/benchmarks", "/research", "/proofs", ...library.map((e) => e.path), "/tour", ...content.tour.map((l) => `/tour/${l.slug}`),
   "/history", "/exploits", "/opinions", "/keywords", "/built", "/tokens", `/p/${shared}`, "/not-a-page",

@@ -25,7 +25,7 @@ per_rule = int(sys.argv[2]) if len(sys.argv) > 2 else 60
 seed = int(sys.argv[3]) if len(sys.argv) > 3 else 20261223
 rng = random.Random(seed)
 
-SHI = (here / "../../site/fixtures/lean/perm.shi").read_text()
+SHI = (here / "../../site/fixtures/lean/perm.tock").read_text()
 SPACES = " \t\r\v\f"
 DAYS = ["2026-12-05", "2026-12-06", "2026-12-07"]
 
@@ -164,7 +164,7 @@ def main():
         tmp = pathlib.Path(tmp)
         # Days: the program, the meaning and typeshi.
         for limit in (None, 6):
-            shi = tmp / "rule.shi"
+            shi = tmp / "rule.tock"
             shi.write_text(SHI if limit is None else SHI.replace("period day", f"row_limit {limit};\n        period day"))
             for day in DAYS:
                 tail = "" if limit is None else f" refuse {limit} rows"

@@ -8,7 +8,7 @@ What tock itself does is measured in this repo on 2026-12-24 by the commands nam
 
 ## What tock has that we did not find in any of them
 
-**One loop from intent to receipt, and additions gated by proof.** An agent writes a program (`rules/hours70.shi`)
+**One loop from intent to receipt, and additions gated by proof.** An agent writes a program (`rules/hours70.tock`)
 and, apart from it, what the program is meant to do (`rules/hours70.intent`). `tock intent` states each claim as a
 Lean theorem about what the compiler read, tries a short fixed list of proofs, and searches for a counterexample when
 none checks. The receipt binds the sha256 of the program, the intent and the Lean file to each verdict. `tock evolve`
@@ -42,7 +42,7 @@ Who is closest, from the sources below:
 
 | | proofs | Solana / Anchor | WASM and the web | native | agent loop | grows itself |
 |---|---|---|---|---|---|---|
-| **tock** | Lean kernel: intent theorems, row replays, window model (measured) | Anchor 1.2 programs, checked in CI | the compiler runs in the browser as wasm; site routes are .shi | via Rust | coded errors (`SHI001`..), `--json`, receipts | `tock evolve`, proof + benchmark gated (measured) |
+| **tock** | Lean kernel: intent theorems, row replays, window model (measured) | Anchor 1.2 programs, checked in CI | the compiler runs in the browser as wasm; site routes are .tock | via Rust | coded errors (`SHI001`..), `--json`, receipts | `tock evolve`, proof + benchmark gated (measured) |
 | Zerolang | experimental SMT with proof receipts; static checks | none | wasm32/64 targets | ELF64 x86-64, AArch64 | JSON reports, LSP, MCP, HMAC receipts | catalog grows by hand |
 | Rattle | AnTT down to x86 bytes | none | none | x86-64 Linux | two Agent Skills | no |
 | Lean 4 | its own kernel | none | wasm32 builds fixed in 4.37 | C | provers, MCP via Aristotle | mathlib grows by review |
@@ -76,7 +76,7 @@ Each line names the leader to beat and the test that says we beat it. Nothing he
    and the same tasks. Next step: intent claims over `tock expand` output, not only counting rules.
 3. **Math.** Leader: Lean 4 with mathlib. We do not try to beat Lean; we stand on it. Test: a rule cites a mathlib
    theorem by name and `tock intent` uses it in a proof, checked by `lake env lean` on CI.
-4. **Web.** Leader: TypeScript 7 with React and Next.js. Test: one `.shi` rule file generates the API route, the
+4. **Web.** Leader: TypeScript 7 with React and Next.js. Test: one `.tock` rule file generates the API route, the
    TypeScript client and the on-chain program, and a Playwright test plus a Lean receipt pass together on the site;
    compared on lines written and bugs found by the same e2e suite against a hand-written TypeScript version.
 5. **Neural nets.** Leader: PyTorch 2.16 (and JAX, Mojo for kernels). We will not beat them at training. Test: the
@@ -106,7 +106,7 @@ The three proposed, in order: **typeshi**, **troth**, **sooth**. GitHub account 
 **Decided on 2026-12-25: tock.** The founder picked it after this survey, so the pick below no longer holds. A clock
 repeats one identical sound and people hear two, tick and tock: the difference is made in the listener, not in the
 signal ([Brochard et al. 2003](https://pubmed.ncbi.nlm.nih.gov/12807411/)). That is what this language is after. Known costs: Tock is also an operating system written
-in Rust (tock/tock) and a chat toolkit, and the plain name is taken on npm, PyPI and crates.io. Files keep the `.shi`
+in Rust (tock/tock) and a chat toolkit, and the plain name is taken on npm, PyPI and crates.io. Files kept the `.shi`
 ending, and sealed records, proof namespaces and on-chain addresses keep the old name.
 
 **Pick on 2026-12-24: keep typeshi.** Every alternative checked collides on at least one registry, and most collide with a project
@@ -480,7 +480,7 @@ Nothing was registered, claimed, created or posted. Raw registry JSON is in
 - `.meant` is in active use by meant-lang (Zed extension, `.meant/model.meant`).
 - `.vow` used by vow-lang and kranzky/vow source files.
 - `.kept/` directory used by EmadQureshiKhi/Kept.
-- `.shi` is typeshi's own today; no other language found using it.
+- `.shi` was typeshi's own; no other language found using it. Since Dec 29 2026 files end in `.tock`.
 - No language found using `.troth`, `.sooth`, `.writ`, `.avow`, `.oath`, `.tenet` (tenet-lang uses `.ax`). Absence of evidence, not a registry check.
 
 ### People's names

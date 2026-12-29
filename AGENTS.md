@@ -2,7 +2,7 @@
 
 Read [docs/DIRECTION.md](docs/DIRECTION.md) first. tock is a language AI invents, changes and teaches to other AI. The compiler below is its working ground, and money and counting are its first uses.
 
-tock compiles .shi sources into Anchor Rust, counters and agent policies. The Rust CLI exports Lean proofs of daily row counts. The site uses the compiler as WebAssembly and builds its routes from site/web/*.shi.
+tock compiles .tock sources into Anchor Rust, counters and agent policies. The Rust CLI exports Lean proofs of daily row counts. The site uses the compiler as WebAssembly and builds its routes from site/web/*.tock.
 
 ## Commands
 
@@ -55,10 +55,10 @@ Every cargo step uses `--locked`, so commit `Cargo.lock` (and `site/wasm/Cargo.l
 ## Generated files: regenerate, never hand edit
 
 - `replays/*.lean`: written by `scripts/replays.sh`; `replays/checks.json` by `scripts/lean-check.sh`. Tests fail when either is stale.
-- `examples/**/src/lib.rs`: written from the `lib.shi` beside it by `cargo run -- build examples/trenches --emit-only`. A test fails when one is stale.
-- `rules/<name>/` (`RULE.md`, `rule.json`, `count.ts`) and `examples/trenches/programs/<ticker>_settle/`: written from `rules/<name>.shi` by `tock rule --emit ...` (the commands are in `docs/rules.md`, Regenerating). A test fails when one is stale. `labs/engine/claims.ts` is a copy of `rules/layoffs/count.ts`: copy it again with every change (`npm test` in `labs/` checks it, CI does not). `tests/fixtures/rules/` holds the source file and the published record as read on 2026-12-07: refresh them together, never by hand.
-- `examples/vintage/*/` and `examples/trenches/programs/jobs_*_settle/`: written from `examples/vintage/*.shi` by `scripts/vintage-example.sh`. `examples/vintage/releases/` holds two BLS answers as read on the day in the file name. `tests/vintage.rs` fails when one is stale.
-- `tests/fixtures/paper/` and `lean/PaperTables.lean`: written by `node --experimental-strip-types scripts/paper-golden.mts <tickerz checkout>` from tickerz's `src/lib/paper/rules.ts` and `engine/paper-rules.json`; `source.json` names the commit. `cargo test --manifest-path examples/trenches/Cargo.toml -p paper_rules` (its `tests/golden.rs`, CI's anchor job) runs `paper_rules.shi` on the CSVs; `tests/paper.rs` fails when its constants or rules leave `paper-rules.json` or the Lean tables and the CSVs differ (docs/rules.md, The paper record's rules).
+- `examples/**/src/lib.rs`: written from the `lib.tock` beside it by `cargo run -- build examples/trenches --emit-only`. A test fails when one is stale.
+- `rules/<name>/` (`RULE.md`, `rule.json`, `count.ts`) and `examples/trenches/programs/<ticker>_settle/`: written from `rules/<name>.tock` by `tock rule --emit ...` (the commands are in `docs/rules.md`, Regenerating). A test fails when one is stale. `labs/engine/claims.ts` is a copy of `rules/layoffs/count.ts`: copy it again with every change (`npm test` in `labs/` checks it, CI does not). `tests/fixtures/rules/` holds the source file and the published record as read on 2026-12-07: refresh them together, never by hand.
+- `examples/vintage/*/` and `examples/trenches/programs/jobs_*_settle/`: written from `examples/vintage/*.tock` by `scripts/vintage-example.sh`. `examples/vintage/releases/` holds two BLS answers as read on the day in the file name. `tests/vintage.rs` fails when one is stale.
+- `tests/fixtures/paper/` and `lean/PaperTables.lean`: written by `node --experimental-strip-types scripts/paper-golden.mts <tickerz checkout>` from tickerz's `src/lib/paper/rules.ts` and `engine/paper-rules.json`; `source.json` names the commit. `cargo test --manifest-path examples/trenches/Cargo.toml -p paper_rules` (its `tests/golden.rs`, CI's anchor job) runs `paper_rules.tock` on the CSVs; `tests/paper.rs` fails when its constants or rules leave `paper-rules.json` or the Lean tables and the CSVs differ (docs/rules.md, The paper record's rules).
 - `rules/hours70/Intent.lean` and `rules/hours70/receipt.json`: written by `tock intent rules/hours70.intent --write` (needs Lean); `proposals/ledger.json` by `tock evolve proposals --write`. `tests/intent.rs` fails when one is stale, and CI's lean job reruns the first and last with `--locked` (docs/intent.md).
 - `bench/teach/ledger.json`: written by `node bench/teach/loop.mjs regrade --write` from the raw answers in `bench/teach/runs/`, which are records of model runs and never edited. The files hashed in `bench/teach/protocol.json` are frozen: a new task set or rule is a new protocol, not an edit. CI's lean job regrades it with `bench/old/teach.sh`: the compiler and the ten rules of the commit `bench/teach/compiler.sh` pins, in a copy under `target/`, since a later compiler refuses two of the frozen files and the rules have been rewritten in plain words.
 - `bench/solve/results.json`: written by `node bench/solve/run.mjs regrade --write` from the raw answers in `bench/solve/runs/`, which are records of model runs and never edited. The files hashed in `bench/solve/protocol.json` change only with an entry in `amendments.json`. CI regrades it.
@@ -68,14 +68,14 @@ Every cargo step uses `--locked`, so commit `Cargo.lock` (and `site/wasm/Cargo.l
 - `site/src/generated/content.json`: written by `scripts/sync.mjs` before every dev and build. The build fails if the committed wasm no longer produces the committed example `.rs`.
 - `site/src/app/tokens.css` and `site/src/lib/tokens.ts`: from `site/tokens/*.json` via `npm run tokens`. `npm test` fails on a color, size or space set by hand in a stylesheet.
 - `site/src/app/icon.svg`, `site/src/app/favicon.ico`, `site/src/app/apple-icon.png`, `site/public/icons/`, `site/public/brand/kit/`, `editors/vscode/icon.png`, `brand/mark.svg` and the colors in `brand/brand.tokens.json`: and `site/src/generated/mark.json`: from what `brand/mark.tock` answers and the tokens, via `npm run icons` in `site/`, which runs before every dev and build. `npm test` fails when one is stale. Change the mark only in `brand/mark.tock`.
-- `brand/preview.txt` and the brand pictures: drawn from real `tock check` output on `tests/fixtures/open_vault.shi`. If a message changes, `cargo test` fails until you run `cargo build --release && node brand/make.mjs` (needs `npm install` and Playwright's Chromium in `brand/`).
+- `brand/preview.txt` and the brand pictures: drawn from real `tock check` output on `tests/fixtures/open_vault.tock`. If a message changes, `cargo test` fails until you run `cargo build --release && node brand/make.mjs` (needs `npm install` and Playwright's Chromium in `brand/`).
 
 ## Gotchas
 
 - A new keyword or macro goes in `src/dialect.rs`, `src/transpile.rs`, `tests/transpile.rs`, the grammar in `editors/vscode/syntaxes/tock.tmLanguage.json`, `docs/words.md` and `examples/trenches/programs/desk`. `cargo test` checks that they agree.
 - The slang tock had before December 2026 is refused (SHI011). `src/old.rs` is the one place that knows it, and `--old-words` or `tock plain` the one way to read it: for a record that may not change ([docs/old-words.md](docs/old-words.md) lists who does). `tests/reader.rs` fails if an old word comes back anywhere a reader looks.
 - `tests/fixtures/rustc` holds real rustc output from Anchor 1.2. If its test says the fixture is out of date, it has to be regenerated with Anchor, not edited.
-- Each tour lesson in `site/tour/NN-name/` is test data: the build fails if `start.shi` already passes or `solution.shi` does not.
+- Each tour lesson in `site/tour/NN-name/` is test data: the build fails if `start.tock` already passes or `solution.tock` does not.
 - `site/DESIGN.md` explains the look; change it in the same PR as the look.
 - Commit messages start with `gm: ` (`hooks/commit-msg` checks it once copied into `.git/hooks/`). No em dashes, no exclamation marks.
 - `rustfmt.toml` sets `max_width = 120`.

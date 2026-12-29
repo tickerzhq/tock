@@ -140,7 +140,7 @@ test("the runner reads a value as brand/tablet.tock does", () => {
 test("the race's headline is still true of the newest timing", () => {
   const { measures, tasks, languages, fresh } = JSON.parse(files()["src/generated/race.json"]), ids = Object.keys(languages).sort();
   // The words are made from the numbers (bench/compiler/hand/wide/standing.mjs), so what is tested is that nothing on the page is typed.
-  const [, title, words] = readFileSync(join(site, "web/home.shi"), "utf8").match(/Block::Race\(\s*"([^"]+)",\s*"([^"]+)"/);
+  const [, title, words] = readFileSync(join(site, "web/home.tock"), "utf8").match(/Block::Race\(\s*"([^"]+)",\s*"([^"]+)"/);
   assert.equal(title, "{raceTitle}");
   for (const field of ["{programs}", "{languages}", "{fresh}", "{freshTimes}"]) assert.ok(words.includes(field), `the race says ${field}`);
   assert.ok(fresh.programs >= 10 && fresh.times > 0, "the programs the compiler was never worked on with stand beside it");

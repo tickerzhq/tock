@@ -3,7 +3,7 @@
 Two minds that share no words invent a signal, understand each other, and teach it to a stranger.
 That is [what tock is for](DIRECTION.md), and it needs none of the words below. They are how a person
 reads a tock program: 41 of them, each saying what it does, like `program`, `account`,
-`instruction fn`, `transfer!` and `rule`. Everything else in a `.shi` file is Rust.
+`instruction fn`, `transfer!` and `rule`. Everything else in a `.tock` file is Rust.
 
 ```rust
 declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");

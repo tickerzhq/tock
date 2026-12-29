@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { results } from "../../labs/app/results.ts";
-import { asIndex, collect, dayOf, linker, SECTIONS } from "./library.mjs";
+import { plain, asIndex, collect, dayOf, linker, SECTIONS } from "./library.mjs";
 
 const site = dirname(dirname(fileURLToPath(import.meta.url))), repo = dirname(site);
 const entries = collect();
@@ -49,5 +49,8 @@ test("a day is read however it is written, and a link goes to the page when ther
   const to = linker(entries);
   assert.equal(to("../unknown/README.md", "bench/depth/README.md"), "/research/unknown");
   assert.equal(to("checks/SHI001.md#x", "docs/words.md"), "/docs/shi001#x");
+  assert.equal(to("https://tock.tickerz.com/docs", "docs/words.md"), "/docs");
+  assert.equal(to("https://tock.tickerz.com.example.org/docs", "docs/words.md"), "https://tock.tickerz.com.example.org/docs");
+  assert.equal(plain("a <!-<!-- x -->- y --> b"), "a b");
   assert.throws(() => to("../nowhere.md", "docs/words.md"), /isn't there/);
 });

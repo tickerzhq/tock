@@ -58,7 +58,7 @@ test("a mistake is refused, with the reason and the line", async ({ page }) => {
   await page.keyboard.press("End");
   await page.keyboard.type("\nset!(counter.count);");
   await expect(term(page)).toContainText("error: ");
-  await expect(term(page)).toContainText("--> lib.shi:");
+  await expect(term(page)).toContainText("--> lib.tock:");
   await expect(term(page)).toContainText(/\bfailed\b/);
   await expect(page.locator(".cm-lintRange-error").first()).toBeVisible();
 });
@@ -145,7 +145,7 @@ test("a broken example never shows another program's Rust", async ({ page }) => 
   await expect(term(page)).toContainText(/\bfailed\b/);
   await showRust(page);
   const rust = page.getByRole("textbox", { name: /generated Anchor Rust/ });
-  await expect(rust).toContainText("lib.shi doesn't compile");
+  await expect(rust).toContainText("lib.tock doesn't compile");
   await expect(rust).not.toContainText("pub mod counter");
 });
 
@@ -196,8 +196,8 @@ test("the proofs page checks an edited index rule and shows the compiler’s rea
 
   await page.keyboard.press("ArrowRight");
   await expect(tabs.getByRole("tab", { name: "Solana" })).toHaveAttribute("aria-selected", "true");
-  for (const [shi, rs] of content.phrasebook) {
-    await expect(panel("Solana")).toContainText(shi);
+  for (const [tock, rs] of content.phrasebook) {
+    await expect(panel("Solana")).toContainText(tock);
     await expect(panel("Solana")).toContainText(rs);
   }
   await page.keyboard.press("ArrowRight");
@@ -237,6 +237,7 @@ test("the home stays short: the docs live on their own pages", async ({ page, is
   await expect(page).toHaveURL(/\/history$/);
   // the archive keeps the Solana blocks, each leading to its page
   for (const [id, name, path] of [["exploits", "Open exploits", "/exploits"], ["tour", "Open tour", "/tour"]] as const) {
+    await page.goto("about:blank"); // opened fresh, as an old link is: a jump inside a page that is still starting is lost by the router
     await page.goto(`/history#${id}`);
     await page.getByRole("link", { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));

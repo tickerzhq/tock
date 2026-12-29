@@ -68,7 +68,7 @@ fn extension_wires_up_shi_files() {
     let p = json("editors/vscode/package.json");
     let lang = &p["contributes"]["languages"][0];
     assert_eq!(lang["id"], "tock");
-    assert_eq!(lang["extensions"][0], ".shi");
+    assert_eq!(lang["extensions"][0], ".tock");
     let grammar = &p["contributes"]["grammars"][0];
     assert_eq!(grammar["scopeName"], "source.tock");
     assert!(root()
@@ -77,5 +77,5 @@ fn extension_wires_up_shi_files() {
         .is_file());
     json("editors/vscode/language-configuration.json");
     let attrs = std::fs::read_to_string(root().join(".gitattributes")).unwrap();
-    assert!(attrs.contains("*.shi linguist-language=Rust"));
+    assert!(attrs.contains("*.tock linguist-language=Rust"));
 }

@@ -81,7 +81,7 @@ fn ts(r: &Rule, runs: &[(Vec<Copy>, &str, &str)]) -> Vec<Result<Vec<Row>, String
     let n = RUN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!("tock-vintage-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("count.ts"), rule::typescript(r, "rules/test.shi")).unwrap();
+    std::fs::write(dir.join("count.ts"), rule::typescript(r, "rules/test.tock")).unwrap();
     let runs: Vec<serde_json::Value> = runs
         .iter()
         .map(|(copies, since, today)| {
@@ -133,7 +133,7 @@ const CORRECTED: &str = "the hash a signed report names, itself or inside its ow
 #[test]
 fn a_rule_with_no_vintage_compiles_to_the_bytes_it_always_did() {
     for (name, hash, all) in BEFORE_VINTAGE {
-        let from = format!("rules/{name}.shi");
+        let from = format!("rules/{name}.tock");
         let r = one(&read(&from));
         assert_eq!(r.vintage, None, "{name}");
         assert_eq!(r.hash(), hash, "{name}");
@@ -151,6 +151,8 @@ fn a_rule_with_no_vintage_compiles_to_the_bytes_it_always_did() {
             CORRECTED,
             "the hash the Solana feed holds and every signed report names. */",
         );
+        // The file's name is in the first line, and files ended in .shi until Dec 29 2026.
+        let compiled = compiled.replace(&from, &format!("rules/{name}.shi"));
         // The compiler was named typeshi until Dec 25 2026. With the old name back, every byte is the one pinned.
         let compiled = compiled.replace("tock", "typeshi");
         // The block a rule is written in took a plain name on Dec 29 2026, and the manifest's description with it.
@@ -173,8 +175,8 @@ fn a_rule_with_no_vintage_compiles_to_the_bytes_it_always_did() {
 #[test]
 fn the_same_question_has_two_answers_until_the_rule_names_the_version() {
     let archive = copies("examples/vintage/releases");
-    let first = one(&read("examples/vintage/jobs_first.shi"));
-    let as_of = one(&read("examples/vintage/jobs_as_of.shi"));
+    let first = one(&read("examples/vintage/jobs_first.tock"));
+    let as_of = one(&read("examples/vintage/jobs_as_of.tock"));
     assert_ne!(first.hash(), as_of.hash(), "the vintage is in the hash");
     let september = |r: &Rule| {
         let all = counted(r, &archive, "2026-09-01", "2026-12-23");
@@ -207,7 +209,7 @@ fn words(vintage: &str) -> String {
 
 /// The $JOBS rows of two daily proofs (tickerz-open daily-proofs), counted as a JSON source.
 fn proofs(vintage: &str) -> Rule {
-    let src = read("rules/layoffs.shi");
+    let src = read("rules/layoffs.tock");
     let head = &src[src.find("\nrule ").unwrap() + 1..src.find("    // where the data comes from").unwrap()];
     one(&format!(
         r#"{}
@@ -280,7 +282,7 @@ fn only_the_copy_recorded_on_the_day_is_opened() {
 #[test]
 fn both_counters_agree_and_later_copies_change_nothing() {
     let daily = |vintage: &str| {
-        let src = read("rules/layoffs.shi")
+        let src = read("rules/layoffs.tock")
             .replace("week ending saturday = rptdate", "day = rptdate")
             .replace(" The week ends Saturday.", &words(vintage))
             .replace("sum over 53", "sum over 1")
@@ -376,7 +378,7 @@ fn both_counters_agree_and_later_copies_change_nothing() {
 #[test]
 fn an_older_copy_never_stands_in_for_the_day_named() {
     // The newest copy kept by 2026-12-13 says 29,000. The source said 3,000 that day, and only a copy shows it.
-    let r = one(&read("examples/vintage/jobs_as_of.shi"));
+    let r = one(&read("examples/vintage/jobs_as_of.tock"));
     let mut archive = copies("examples/vintage/releases");
     archive.retain(|c| c.recorded == "2026-10-05");
     let none = Err("no_copy_on_as_of_day".to_string());
@@ -390,7 +392,7 @@ fn an_older_copy_never_stands_in_for_the_day_named() {
 
 #[test]
 fn a_copy_that_drops_its_newest_month_makes_no_revision_first() {
-    let r = one(&read("examples/vintage/jobs_first.shi"));
+    let r = one(&read("examples/vintage/jobs_first.tock"));
     let mut archive = copies("examples/vintage/releases");
     let before = counted(&r, &archive, "0000-01-01", "2026-12-23");
     // The answer of 2026-12-13 again a week later, without November: October, already revised, is newest again.
@@ -417,7 +419,7 @@ fn release(levels: &[(&str, &str)]) -> String {
 
 #[test]
 fn a_newest_month_that_cannot_be_counted_makes_no_revision_first() {
-    let r = one(&read("examples/vintage/jobs_first.shi"));
+    let r = one(&read("examples/vintage/jobs_first.tock"));
     let check = |archive: Vec<Copy>, want: &[(&str, i64, &str)]| {
         let want: Vec<Row> = want
             .iter()
@@ -529,7 +531,7 @@ rule EVICTIONS {
 
 /// A layoffs rule read by the day, summed over two states, with its newest `still` days left out.
 fn two_states(still: u32) -> Rule {
-    let src = read("rules/layoffs.shi")
+    let src = read("rules/layoffs.tock")
         .replace("week ending saturday = rptdate", "day = rptdate")
         .replace(" The week ends Saturday.", &words("vintage first_published;"))
         .replace("sum over 53", "sum over 2")
@@ -584,7 +586,7 @@ fn a_day_still_filling_in_does_not_hide_the_day_before_it() {
 /// A placeholder far in the future is not over, so it hides no month.
 #[test]
 fn a_placeholder_in_the_year_9999_hides_nothing() {
-    let r = one(&read("examples/vintage/jobs_first.shi"));
+    let r = one(&read("examples/vintage/jobs_first.tock"));
     let archive = vec![copy(
         "2026-10-05",
         &release(&[
@@ -602,7 +604,7 @@ fn a_placeholder_in_the_year_9999_hides_nothing() {
 #[test]
 fn today_is_a_day_and_not_a_time() {
     // `2026-12-13T09:00:00Z` sorts after `2026-12-13`, and that day is not over.
-    let r = one(&read("examples/vintage/jobs_as_of.shi"));
+    let r = one(&read("examples/vintage/jobs_as_of.tock"));
     let archive = copies("examples/vintage/releases");
     for today in ["2026-12-13T09:00:00Z", "2026-12-13 ", "2026-13-01", "soon", ""] {
         let bad = Err("bad_today".to_string());
@@ -617,7 +619,7 @@ fn today_is_a_day_and_not_a_time() {
 
 #[test]
 fn an_archive_without_honest_days_is_refused_by_both() {
-    let r = one(&read("examples/vintage/jobs_first.shi"));
+    let r = one(&read("examples/vintage/jobs_first.tock"));
     let text = &copies("examples/vintage/releases")[0].text;
     for (days, want) in [
         (vec!["2026-10-05", "2026-10-05"], "duplicate_recorded_day"),
@@ -635,7 +637,7 @@ fn an_archive_without_honest_days_is_refused_by_both() {
     assert!(rule::count(&r, text, "0000-01-01", "2026-12-23")
         .unwrap_err()
         .contains("dated copies"));
-    let code = rule::typescript(&r, "r.shi");
+    let code = rule::typescript(&r, "r.tock");
     assert!(code.contains("function countCopy(") && !code.contains("export function countCopy("));
     assert_eq!(code.matches("export function count(").count(), 1);
 }
@@ -648,12 +650,12 @@ fn shi010_refuses_a_market_on_a_number_that_can_change() {
             Ok(_) => vec![],
         }
     };
-    let src = read("examples/vintage/jobs_first.shi");
+    let src = read("examples/vintage/jobs_first.tock");
     let line = "    vintage first_published;\n";
     let none = refused(&src.replace(line, ""));
     assert_eq!(none.len(), 1, "{none:?}");
     assert_eq!(none[0].code, Some("SHI010"));
-    let shown = none[0].render("jobs.shi", &src.replace(line, ""), false);
+    let shown = none[0].render("jobs.tock", &src.replace(line, ""), false);
     for part in [
         "settle on solana",
         "never says which version",
@@ -675,7 +677,7 @@ fn shi010_refuses_a_market_on_a_number_that_can_change() {
     let r = one(&chart);
     assert!(!rule::settleable(&r));
     assert!(r.json().contains(r#""settleable":false"#));
-    assert!(rule::text(&r, "r.shi").contains("No market may settle on it"));
+    assert!(rule::text(&r, "r.tock").contains("No market may settle on it"));
     // A rule from before the line existed keeps compiling.
     let old = src
         .replace(line, "")
@@ -685,7 +687,7 @@ fn shi010_refuses_a_market_on_a_number_that_can_change() {
 
 #[test]
 fn a_new_rule_with_no_vintage_never_says_a_market_may_settle() {
-    let src = read("examples/vintage/jobs_first.shi");
+    let src = read("examples/vintage/jobs_first.tock");
     let bare: String = src
         .lines()
         .filter(|l| !l.contains("settle on") && !l.contains("vintage first"))
@@ -694,7 +696,7 @@ fn a_new_rule_with_no_vintage_never_says_a_market_may_settle() {
     let new = one(&bare);
     assert!(!rule::settleable(&new) && rule::vintage_unstated(&new));
     assert!(new.json().contains(r#""settleable":false"#));
-    let text = rule::text(&new, "r.shi");
+    let text = rule::text(&new, "r.tock");
     assert!(text.contains("No market may settle on it: the rule never says which version"));
     assert!(!text.contains("A market may settle on it."));
     // The same words from the day before keep what they compiled to.
@@ -704,8 +706,8 @@ fn a_new_rule_with_no_vintage_never_says_a_market_may_settle() {
 
 #[test]
 fn the_sentence_and_the_vintage_name_one_version() {
-    let first = read("examples/vintage/jobs_first.shi");
-    let as_of = read("examples/vintage/jobs_as_of.shi");
+    let first = read("examples/vintage/jobs_first.tock");
+    let as_of = read("examples/vintage/jobs_as_of.tock");
     let codes = |src: &str| -> Vec<Option<&str>> {
         match rule::from_source(src) {
             Err(d) => d.iter().map(|d| d.code).collect(),
@@ -742,7 +744,7 @@ fn the_sentence_and_the_vintage_name_one_version() {
 
 #[test]
 fn a_vintage_that_names_no_version_is_not_a_statement() {
-    let src = read("examples/vintage/jobs_first.shi");
+    let src = read("examples/vintage/jobs_first.tock");
     for bad in [
         "vintage;",
         "vintage newest;",
@@ -763,7 +765,7 @@ fn a_vintage_that_names_no_version_is_not_a_statement() {
 fn the_vintage_examples_are_fresh() {
     let mut programs = BTreeMap::new();
     for name in ["jobs_first", "jobs_as_of"] {
-        let from = format!("examples/vintage/{name}.shi");
+        let from = format!("examples/vintage/{name}.tock");
         let r = one(&read(&from));
         let program = format!("examples/trenches/programs/{}", rule::program_name(&r));
         for (path, fresh) in [
@@ -794,7 +796,7 @@ fn the_cli_counts_a_folder_and_says_where_each_number_came_from() {
         let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
         (out.status.success(), text(out.stdout), text(out.stderr))
     };
-    let rule = "examples/vintage/jobs_first.shi";
+    let rule = "examples/vintage/jobs_first.tock";
     let (ok, out, _) = run(&["count", rule, "examples/vintage/releases", "--today", "2026-12-23"]);
     assert!(ok);
     assert_eq!(
@@ -813,7 +815,7 @@ fn the_cli_counts_a_folder_and_says_where_each_number_came_from() {
     let count = |emit: &[&str]| {
         let base = [
             "count",
-            "examples/vintage/jobs_as_of.shi",
+            "examples/vintage/jobs_as_of.tock",
             folder,
             "--today",
             "2026-12-23",
@@ -832,7 +834,7 @@ fn the_cli_counts_a_folder_and_says_where_each_number_came_from() {
     let newest = dir.join("newest");
     std::fs::create_dir_all(newest.join("2026-12-01.json")).unwrap();
     std::fs::copy(root().join(day), newest.join("2026-12-13.json")).unwrap();
-    let source = read("examples/vintage/jobs_first.shi");
+    let source = read("examples/vintage/jobs_first.tock");
     let latest = source
         .replace(", as first published.", ".")
         .replace("vintage first_published;", "vintage latest;");
@@ -840,8 +842,8 @@ fn the_cli_counts_a_folder_and_says_where_each_number_came_from() {
         .split_inclusive('\n')
         .filter(|l| !l.contains("settle on"))
         .collect();
-    std::fs::write(dir.join("latest.shi"), latest).unwrap();
-    let rule = dir.join("latest.shi");
+    std::fs::write(dir.join("latest.tock"), latest).unwrap();
+    let rule = dir.join("latest.tock");
     let folder = newest.to_str().unwrap();
     let args = [
         "count",
@@ -861,6 +863,6 @@ fn the_cli_counts_a_folder_and_says_where_each_number_came_from() {
     let (ok, _, why) = run(&args);
     assert!(!ok && why.contains("duplicate_recorded_day"), "{why}");
     std::fs::remove_dir_all(&dir).unwrap();
-    let (ok, _, why) = run(&["rule", "rules/jobs.shi", "--emit", "hash"]);
+    let (ok, _, why) = run(&["rule", "rules/jobs.tock", "--emit", "hash"]);
     assert!(ok && why.contains("never says which version"), "{why}");
 }

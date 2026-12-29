@@ -1,4 +1,4 @@
-// @generated from web/built.shi by npm run web. Edit the .shi source.
+// @generated from web/built.tock by npm run web. Edit the .tock source.
 import { Layout, Films, Source, Flow, Stack, Design, Checks, Open } from "./Screen";
 import { pageMeta } from "@/lib/meta";
 

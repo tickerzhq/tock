@@ -199,7 +199,7 @@ export default function Evolution({ research, failed }: { research?: Research; f
                 <div>
                   <a
                     href={"data:text/plain;charset=utf-8," + encodeURIComponent(example.source)}
-                    download="predict.shi"
+                    download="predict.tock"
                   >
                     tock <Glyph name="download"/>
                   </a>

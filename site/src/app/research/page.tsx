@@ -1,4 +1,4 @@
-// @generated from web/reading.shi by npm run web. Edit the .shi source.
+// @generated from web/reading.tock by npm run web. Edit the .tock source.
 import { Layout, Studies, Watch, Labs, Worlds, Signals, Pilot, Repair } from "./Screen";
 import { pageMeta } from "@/lib/meta";
 

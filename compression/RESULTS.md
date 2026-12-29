@@ -35,4 +35,4 @@ Entropy of the train readings: 7.595 bits. Of the test readings: 7.415 bits. No 
 | 8 | 99.4% | 89.4% |
 | 9 | 100% | 90.7% |
 
-Best possible: a fixed length code of B bits can name at most 2^B states, so it succeeds at most on the 2^B most frequent train states. The 8 bit protocol from seed 1 is written out as `protocol.shi` (175 words) and checked in `Protocol.lean`.
+Best possible: a fixed length code of B bits can name at most 2^B states, so it succeeds at most on the 2^B most frequent train states. The 8 bit protocol from seed 1 is written out as `protocol.tock` (175 words) and checked in `Protocol.lean`.

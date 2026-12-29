@@ -578,7 +578,7 @@ mod tests {
 
     #[test]
     fn a_gate_with_nothing_to_run_fails() {
-        let program = "program \"rules/hours70.shi\" on \"tests/fixtures/rules/asset-btc-2026-12-24.json\" through \"2026-12-24\";";
+        let program = "program \"rules/hours70.tock\" on \"tests/fixtures/rules/asset-btc-2026-12-24.json\" through \"2026-12-24\";";
         let baseline = "baseline \"proposals/0001-where-window/baseline.rs\";";
         for (body, gate) in [
             (String::new(), "differential"),

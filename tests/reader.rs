@@ -60,9 +60,9 @@ const READ: [&str; 12] = [
     "skills/tock/SKILL.md",
     "src/scaffold.rs",
     "editors/vscode/syntaxes/tock.tmLanguage.json",
-    "examples/trenches/programs/desk/src/lib.shi",
-    "rules/layoffs.shi",
-    "site/web/home.shi",
+    "examples/trenches/programs/desk/src/lib.tock",
+    "rules/layoffs.tock",
+    "site/web/home.tock",
     "site/src/data/loop.json",
     "film/film.tock",
     "labs/app/Evolution.tsx",
@@ -188,7 +188,7 @@ fn the_guard_finds_every_word() {
         "ship it. wagmi",
         "    ser,\n",
         "rug!(pool);",
-        "lib.shi: skill issue.",
+        "lib.tock: skill issue.",
     ] {
         assert!(!found(&words, src).is_empty(), "{src}");
     }

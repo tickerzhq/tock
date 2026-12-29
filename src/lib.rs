@@ -1,7 +1,7 @@
 //! # tock
 //!
 //! A language that compiles to Solana programs, and to counting rules anyone can check. You write
-//! `.shi`, `tock build` turns it into Anchor Rust, and `anchor build` does the rest. Made by
+//! `.tock`, `tock build` turns it into Anchor Rust, and `anchor build` does the rest. Made by
 //! Tickerz (tickerz.com).
 //!
 //! ```
@@ -27,6 +27,7 @@ pub mod body;
 pub mod diag;
 pub mod dialect;
 pub mod evolve;
+pub mod files;
 pub mod guard;
 pub mod intent;
 pub mod limits;

@@ -1,6 +1,6 @@
 //! `tock intent`: a program, a stated intent, a proof that one meets the other, and a receipt.
 //!
-//! An agent writes a counting rule (`rules/hours70.shi`) and, apart from it, what the rule is meant to do
+//! An agent writes a counting rule (`rules/hours70.tock`) and, apart from it, what the rule is meant to do
 //! (`rules/hours70.intent`). The compiler reads the rule's meaning (its filter, bar and window), writes each claim
 //! of the intent as a Lean theorem about that meaning, and the proof agent searches for a proof of each one. Lean's
 //! kernel is the judge: a claim is proved only when Lean checks it, and refuted only when Lean checks a
@@ -10,7 +10,7 @@
 //! An intent file:
 //!
 //! ```text
-//! intent HOURS70 for "rules/hours70.shi" {
+//! intent HOURS70 for "rules/hours70.tock" {
 //!     counts rows where "unusual trading score" >= 70 over 7 days;
 //!     at most 168 with at most 24 rows a day;
 //!     a higher bar never counts more;
@@ -125,7 +125,7 @@ pub fn parse(src: &str) -> Result<Intent, String> {
     let (head, stmts) = block(src)?;
     let (ticker, program) = match head.as_slice() {
         [i, t, f, p] if i == "intent" && f == "for" => (t.clone(), unquote(p).ok_or("the program is a quoted path")?),
-        _ => return Err("an intent starts `intent TICKER for \"rules/name.shi\" {`".into()),
+        _ => return Err("an intent starts `intent TICKER for \"rules/name.tock\" {`".into()),
     };
     let mut claims = Vec::new();
     for s in stmts {

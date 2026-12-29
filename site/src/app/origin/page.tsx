@@ -1,4 +1,4 @@
-// @generated from web/origin.shi by npm run web. Edit the .shi source.
+// @generated from web/origin.tock by npm run web. Edit the .tock source.
 import { Layout, Say, Learn, Taught } from "./Screen";
 import { pageMeta } from "@/lib/meta";
 

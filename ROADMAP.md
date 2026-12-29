@@ -9,7 +9,7 @@ What is true today is listed first and is checked by the test suite. Everything 
 AIs make up signals, and a stranger learns them from a few examples. A compiler refuses eleven real hacks.
 
 - A browser experiment where networks learn to communicate patterns of lights with eight bits. A translator learns from pairs of signals. Lean can check a successful run across all 256 inputs.
-- A compiler from `.shi` to plain Anchor 1.2 Rust for Solana, in one Rust crate that also runs in the browser as WebAssembly.
+- A compiler from `.tock` to plain Anchor 1.2 Rust for Solana, in one Rust crate that also runs in the browser as WebAssembly.
 - Twelve compile-time checks for the bugs that drain money (`SHI001` to `SHI010`, `SHI012` and `SHI013`): owners, units, unchecked accounts, programs the caller picks, conservation, off-by-power-of-ten prices, blank-check agent allowances, a rule whose words disagree with its code, a market on a number that can still change, a shift that drops the top of a number, and a way around a limit.
 - Eleven real exploits, about $1.49 billion, rewritten in tock. The build fails if the compiler ever accepts one or refuses its fixed version. Seven near misses that still compile are kept as known gaps.
 - `rule` counting rules: one file emits the plain-english rule and its hash, a TypeScript counter, a second counter in the compiler for the public recount, and the Anchor program a market settles through. It reads CSV files and JSON documents, and it counts rows. The live `$LAYOFFS` rule on tickerz is one of these.

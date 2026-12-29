@@ -33,8 +33,8 @@ repository:
 ```sh
 git clone https://github.com/tickerzhq/tock
 cd tock
-tock rule rules/layoffs.shi
-tock rule rules/layoffs.shi --emit hash
+tock rule rules/layoffs.tock
+tock rule rules/layoffs.tock --emit hash
 ```
 
 [Counting rules](rules.md) has the rest. Tickerz uses them for jobs, unemployment, inflation and city records.

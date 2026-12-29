@@ -12,7 +12,7 @@ const script = fileURLToPath(import.meta.url);
 const site = dirname(dirname(script));
 const read = (file) => readFileSync(join(site, file), "utf8");
 export const sources = () => Object.fromEntries(
-  readdirSync(join(site, "web")).filter((name) => name.endsWith(".shi")).sort().map((name) => [name, read("web/" + name)]),
+  readdirSync(join(site, "web")).filter((name) => name.endsWith(".tock")).sort().map((name) => [name, read("web/" + name)]),
 );
 
 function check(condition, message) {
@@ -166,7 +166,7 @@ function bindings(paths, values) {
 }
 
 function render({ file, name, path, title, description, blocks }) {
-  const header = `// @generated from web/${file} by npm run web. Edit the .shi source.\n`;
+  const header = `// @generated from web/${file} by npm run web. Edit the .tock source.\n`;
   if (EACH[name]) {
     const [where, config] = EACH[name];
     check(path === where, "unexpected parameterized route");
@@ -197,7 +197,7 @@ export function compileSite(files) {
   const pages = [];
   let menu;
   for (const file of sorted) {
-    check(/^[a-z0-9-]+\.shi$/.test(file), "unexpected source filename");
+    check(/^[a-z0-9-]+\.tock$/.test(file), "unexpected source filename");
     for (const { name, type, value } of readShi(files[file], file)) {
       check(!names.has(name), "duplicate declaration " + name);
       names.add(name);
@@ -245,7 +245,7 @@ export function compileSite(files) {
   const screens = readdirSync(join(site, "src/app"), { recursive: true })
     .filter((file) => /(^|\/)Screen\.tsx$/.test(file));
   check(screens.length === pages.length && screens.every((file) =>
-    output.has(join("src/app", dirname(file), "page.tsx"))), "each React screen needs exactly one .shi route");
+    output.has(join("src/app", dirname(file), "page.tsx"))), "each React screen needs exactly one .tock route");
   output.set("src/generated/web.json", JSON.stringify(manifest, null, 2) + "\n");
   output.set("public/site.lean", webProof(manifest, content, library));
   return output;
@@ -255,5 +255,5 @@ if (process.argv[1] && resolve(process.argv[1]) === script) {
   const files = sources();
   const output = compileSite(files);
   for (const [name, code] of output) writeFileSync(join(site, name), code);
-  console.log(`web: ${Object.keys(files).length} .shi programs, ${output.size - 2} Next.js routes, navigation and a Lean certificate`);
+  console.log(`web: ${Object.keys(files).length} .tock programs, ${output.size - 2} Next.js routes, navigation and a Lean certificate`);
 }

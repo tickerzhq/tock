@@ -48,7 +48,7 @@ Give two populations four signals with no assigned meanings. Evolve them apart. 
 - **In the lab** · [Three agent sessions](https://tock.tickerz.com/research#evolution) each wrote the same 12 new programs, all exactly. A layout found by search, with a record’s fields on one line, used 1.2% fewer tokens than the original tock. Structured English used 41% fewer than tock, but `tock check` does not read it.
 - **Taught to a cold model** · Models redesigned the language of counting rules three times. Fresh models with no tools learned each version from a primer another model wrote, and all 48 programs passed first try. Every version solved every task, so [only size improved](bench/teach/README.md).
 - **Better, or only shorter?** · On 24 harder tasks, learners of a redesigned language solved 32 of 72 programs, against 22 in the starting one and 28 in TypeScript. That is [not enough to rule out noise](bench/solve/README.md) (p = 0.051).
-- **On the web** · [Six `.shi` files](site/web/) define the site’s routes, navigation and page composition. Next.js and React render them.
+- **On the web** · [Six `.tock` files](site/web/) define the site’s routes, navigation and page composition. Next.js and React render them.
 
 ## Give it to your agent
 
@@ -114,8 +114,8 @@ From a checkout with Node 22.18+, try 256 variants against the shipped compiler.
 
 ```sh
 node bench/native/optimize.mjs
-node bench/native/optimize.mjs --emit vault > vault.shi
-tock expand vault.shi
+node bench/native/optimize.mjs --emit vault > vault.tock
+tock expand vault.tock
 ```
 
 ## Counting rules
@@ -138,7 +138,7 @@ rule LAYOFFS {
 }
 ```
 
-`tock rule` writes the rule in plain English, its canonical JSON and sha256, a TypeScript counter, and an Anchor program that settles a market only on a final print and only while the oracle feed's rule hash is this rule's. `tock count` runs it on the source file. [`rules/layoffs.shi`](rules/layoffs.shi) is the live Tickerz `$LAYOFFS` rule: it compiles to the exact bytes and hash tickerz.com serves, and both counters reproduce all 18 published weeks since August 2026 from the Labor Department's own file. Words that disagree with the code (the week ends Friday in the sentence, Saturday in the code) fail with [`SHI009`](docs/checks/SHI009.md). The grammar: [`docs/rules.md`](docs/rules.md).
+`tock rule` writes the rule in plain English, its canonical JSON and sha256, a TypeScript counter, and an Anchor program that settles a market only on a final print and only while the oracle feed's rule hash is this rule's. `tock count` runs it on the source file. [`rules/layoffs.tock`](rules/layoffs.tock) is the live Tickerz `$LAYOFFS` rule: it compiles to the exact bytes and hash tickerz.com serves, and both counters reproduce all 18 published weeks since August 2026 from the Labor Department's own file. Words that disagree with the code (the week ends Friday in the sentence, Saturday in the code) fail with [`SHI009`](docs/checks/SHI009.md). The grammar: [`docs/rules.md`](docs/rules.md).
 
 A source that revises its past has several numbers for one month. `vintage first_published;` or `vintage as_of "2026-12-31";` says which one settles, and both counters and the contract hold to it. On the Bureau of Labor Statistics' own answers, September 2026 is 29,000 jobs under the first and 3,000 as it stood on 2026-12-13. A new rule that settles without saying fails with [`SHI010`](docs/checks/SHI010.md). [Which version of the number](docs/rules.md#which-version-of-the-number)
 
@@ -148,7 +148,7 @@ For a capped source, put `row_limit N;` inside `read` to refuse responses that r
 
 [Monthly releases](docs/rules.md#monthly-releases) use `read bls` for published levels, changes in jobs and rounded percent changes. Run the same release through the native recount and the generated TypeScript counter.
 
-For a daily CSV `count rows` rule, `tock count rule.shi data.csv --emit lean` exports a replay that Lean checks against the CLI's readings. [Lean replay scope and commands](docs/rules.md#lean-replay-for-daily-row-counts)
+For a daily CSV `count rows` rule, `tock count rule.tock data.csv --emit lean` exports a replay that Lean checks against the CLI's readings. [Lean replay scope and commands](docs/rules.md#lean-replay-for-daily-row-counts)
 
 ## Commands
 
@@ -161,7 +161,7 @@ For a daily CSV `count rows` rule, `tock count rule.shi data.csv --emit lean` ex
 | `tock intent <file>` | prove a rule meets its stated intent in Lean, with a receipt that binds both hashes. [Intent and receipts](docs/intent.md) |
 | `tock evolve [dir]` | run each language proposal through its proof, differential and benchmark gates; rejected ones stay in `proposals/ledger.json` |
 | `tock verify <replay>` | check a sealed Lean replay's sha256 and ML-DSA-65 signature |
-| `tock expand <file>` | print the Rust a `.shi` turns into |
+| `tock expand <file>` | print the Rust a `.tock` turns into |
 | `tock plain <path>` | rewrite a program from before December 2026 in today's words. `--write` changes the files ([old words](docs/old-words.md)) |
 | `tock check [dir]` | tock's own checks. Writes nothing. Built for CI (`--json`, `--locked`) |
 
@@ -169,7 +169,7 @@ The Solana commands (`new`, `build`, `test`, `allowance`) are listed under [Hist
 
 ## How it works
 
-tock is a source-to-source compiler written in Rust, not a proc macro. It reads `.shi` files as Rust tokens with real line and column numbers, rewrites them into plain Rust, TypeScript or Lean, then parses the result with `syn` and prints it with `prettyplease`. Every token it writes remembers the `.shi` token it came from, so errors point at the line you wrote. The same compiler runs in the browser as WebAssembly, and five `.shi` files in [`site/web`](site/web) define the website's routes and navigation.
+tock is a source-to-source compiler written in Rust, not a proc macro. It reads `.tock` files as Rust tokens with real line and column numbers, rewrites them into plain Rust, TypeScript or Lean, then parses the result with `syn` and prints it with `prettyplease`. Every token it writes remembers the `.tock` token it came from, so errors point at the line you wrote. The same compiler runs in the browser as WebAssembly, and five `.tock` files in [`site/web`](site/web) define the website's routes and navigation.
 
 Every Lean proof in this repository is accepted by six kernels, two of them written outside the Lean project, and GitHub's machine makes that record again and signs it: [checked by people who didn't write it](docs/outside.md).
 
@@ -188,9 +188,9 @@ Zerolang's v1 contract covers Linux x86-64 code in named ranges, each at most 12
 
 ## Editor support
 
-- **GitHub** highlights `.shi` as Rust with one line in `.gitattributes`: `*.shi linguist-language=Rust` (this repo has it).
+- **GitHub** highlights `.tock` as Rust with one line in `.gitattributes`: `*.tock linguist-language=Rust` (this repo has it).
 - **VS Code**: [`editors/vscode`](editors/vscode) is a grammar for every keyword. Install it with `cd editors/vscode && npx @vscode/vsce package && code --install-extension tock-0.1.0.vsix`.
-- **Problems panel**: the extension adds a `$tock` problem matcher, so a task that runs `tock check` or `tock build` puts errors on your `.shi` lines, including the rustc ones.
+- **Problems panel**: the extension adds a `$tock` problem matcher, so a task that runs `tock check` or `tock build` puts errors on your `.tock` lines, including the rustc ones.
 - **CI and other editors**: `tock check --json --locked`.
 
 ## Documentation
@@ -222,7 +222,7 @@ tock began as typeshi, a Solana language whose compiler refuses the bugs behind 
 | [`docs/words.md`](docs/words.md) | every word of the language and where it counts |
 | [`docs/old-words.md`](docs/old-words.md) | the words from before December 2026, and how to rewrite a file |
 | [Exploits](https://tock.tickerz.com/exploits) | eleven real incidents rewritten in tock, none of which compile |
-| [`desk.shi`](examples/trenches/programs/desk/src/lib.shi) | every keyword in one program, with the Rust it becomes next to it |
+| [`desk.tock`](examples/trenches/programs/desk/src/lib.tock) | every keyword in one program, with the Rust it becomes next to it |
 
 ## Build a Solana program
 
@@ -275,7 +275,7 @@ pub mod counter {
 }
 ```
 
-The generated `.rs` is committed next to every example [`.shi`](examples/trenches/programs/print_feed/src/lib.shi), so you can read what every keyword does, and CI compiles all of it against the real Anchor 1.2 crates. Don't edit it: change the `.shi`. [`vault.shi`](examples/trenches/programs/vault/src/lib.shi) is a USDC vault with a fee, where every instruction's money adds up, and [`lend.shi`](examples/trenches/programs/lend/src/lib.shi) lends USDC against SOL with a price, a health check and debts.
+The generated `.rs` is committed next to every example [`.tock`](examples/trenches/programs/print_feed/src/lib.tock), so you can read what every keyword does, and CI compiles all of it against the real Anchor 1.2 crates. Don't edit it: change the `.tock`. [`vault.tock`](examples/trenches/programs/vault/src/lib.tock) is a USDC vault with a fee, where every instruction's money adds up, and [`lend.tock`](examples/trenches/programs/lend/src/lib.tock) lends USDC against SOL with a price, a health check and debts.
 
 ## Checks that guard money
 
@@ -283,7 +283,7 @@ Each one is a bug class that has drained real programs, and each has a stable co
 
 ```text
 error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.
-  --> lib.shi:11:9
+  --> lib.tock:11:9
    |
 11 |         vault: Account<Vault>,
    |         ^^^^^ any signer passes for `admin` here
@@ -322,27 +322,27 @@ allowance trader {
 }
 ```
 
-`tock allowance agent.shi --to turnkey` prints the policy for that wallet's API: Coinbase CDP, Turnkey and Privy all write policies differently, in raw units (250 USDC is `250000000`), and CDP accepts what no rule mentions where the other two deny it. tock writes all three, says what each leaves open, and refuses a blank check at compile time (SHI008). [`docs/checks/SHI008.md`](docs/checks/SHI008.md) shows exactly what each wallet gets.
+`tock allowance agent.tock --to turnkey` prints the policy for that wallet's API: Coinbase CDP, Turnkey and Privy all write policies differently, in raw units (250 USDC is `250000000`), and CDP accepts what no rule mentions where the other two deny it. tock writes all three, says what each leaves open, and refuses a blank check at compile time (SHI008). [`docs/checks/SHI008.md`](docs/checks/SHI008.md) shows exactly what each wallet gets.
 
 ## What a refusal looks like
 
 ```text
 $ tock check
 error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.
-  --> open_vault.shi:14:9
+  --> open_vault.tock:14:9
    |
 14 |         vault: Account<Vault>,
    |         ^^^^^ any signer passes for `admin` here
    = help: add `has_one = admin` to `vault`'s #[account(...)], or `public` if anyone may write it
 
 error: `print` can't be written here: `PrintRecord` is #[immutable].
- --> edit_a_print.shi:8:19
+ --> edit_a_print.tock:8:19
   |
 8 |         #[account(mut)]
   |                   ^^^ it is written once, at init
 
 error: `promote` moves money and doesn't say so.
-  --> moves_money.shi:14:20
+  --> moves_money.tock:14:20
    |
 14 |     instruction fn promote(ctx, fee: u64) -> Result<()> {
    |                    ^^^^^^^ add a `// moves money` comment above it
@@ -354,11 +354,11 @@ When rustc is the one complaining, tock points it at the line you wrote. rustc's
 
 ```text
 error[E0308]: mismatched types
-  --> programs/counter/src/lib.shi:38:30
+  --> programs/counter/src/lib.tock:38:30
    |
 38 |         set!(counter.total = "lots");
    |                              ^^^^^^ expected `u64`, found `&str`
-   = mapped from programs/counter/src/lib.rs:54:38. fix it in the .shi: the .rs is written over.
+   = mapped from programs/counter/src/lib.rs:54:38. fix it there: the .rs is written over.
 ```
 
 That is real rustc output against Anchor 1.2, kept in [`tests/fixtures/rustc`](tests/fixtures/rustc). tock reads the compiler's output, so this happens under `anchor build`, `cargo build-sbf` and `tock test` alike, usually down to the token.
@@ -368,10 +368,10 @@ That is real rustc output against Anchor 1.2, kept in [`tests/fixtures/rustc`](t
 | command | what it does |
 |---|---|
 | `tock new <name>` | a new project: a program, a LiteSVM test, `Anchor.toml` |
-| `tock build [dir]` | every `.shi` to Anchor Rust, then `anchor build` |
+| `tock build [dir]` | every `.tock` to Anchor Rust, then `anchor build` |
 | `tock test [dir]` | build, `cargo test`, then a verdict |
 | `tock check [dir]` | tock's own checks. No Anchor, writes nothing. Built for CI |
-| `tock expand <file>` | print the Rust a `.shi` turns into |
+| `tock expand <file>` | print the Rust a `.tock` turns into |
 | `tock plain <path>` | rewrite a program from before December 2026 in today's words. `--write` changes the files ([old words](docs/old-words.md)) |
 | `tock allowance <file>` | every `allowance` in the file as wallet policy JSON. `--to cdp`, `turnkey` or `privy` for one |
 | `tock rule <file>` | a `rule` counting rule in plain English with its hash. `--emit json`, `hash`, `ts`, `anchor` or `manifest` for the other targets |
@@ -392,7 +392,7 @@ That is real rustc output against Anchor 1.2, kept in [`tests/fixtures/rustc`](t
 
 ## How the Solana compiler works
 
-For Solana, tock rewrites the `.shi` into plain Anchor. The output is ordinary Rust that you can read, audit and build with stock Anchor. For code that holds money on a public chain, that matters: the code that runs is the code you can see. rustc's errors are mapped back to the `.shi` line that caused them.
+For Solana, tock rewrites the `.tock` into plain Anchor. The output is ordinary Rust that you can read, audit and build with stock Anchor. For code that holds money on a public chain, that matters: the code that runs is the code you can see. rustc's errors are mapped back to the `.tock` line that caused them.
 
 ## The words
 
@@ -422,7 +422,7 @@ A word is a keyword only where it starts an item, a fn, a macro call or an attri
 
 Every program gets `enum ErrorCode`. Codes 0x1 to 0x6 are the same in every tock program: failed, forbidden, out of range, too early, unauthorized, not enough lamports. Every message you write gets the next code, with the message in the IDL.
 
-[`desk.shi`](examples/trenches/programs/desk/src/lib.shi) uses every keyword. It shows the words, not a design: do not run a desk on it.
+[`desk.tock`](examples/trenches/programs/desk/src/lib.tock) uses every keyword. It shows the words, not a design: do not run a desk on it.
 
 A program can be written with other words: a table (`dialect::Table`) gives a keyword a new word at the place where it counts. [`bench/native/neuralese.mjs`](bench/native/neuralese.mjs) searched such tables for one that costs a model fewer tokens. The best it found saves 0.69% of the o200k tokens on 17 programs (9,381 against 9,446), so the language keeps its words. That study runs on the compiler of its day, kept in [`bench/old`](bench/old). [`lean/Dialect.lean`](lean/Dialect.lean) proves that a program written through a table reads back as the program it was written from, for a model of that rewrite; that the Rust matches the model is tested on every shipped program ([`tests/dialect.rs`](tests/dialect.rs)), not proved.
 

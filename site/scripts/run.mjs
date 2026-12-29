@@ -1,4 +1,4 @@
-// The programs a reader can run on the home page (web/home.shi, Block::Run) and the interpreter that runs them there.
+// The programs a reader can run on the home page (web/home.tock, Block::Run) and the interpreter that runs them there.
 // Writes src/generated/run.json, each program with its input and its answer, and src/generated/interpreter.js, the
 // interpreter the model that redesigned the language wrote, with one line added so a worker can import it.
 // Also src/generated/race.json, the benchmark the page draws under it (Block::Race), and the same table in ../README.md.

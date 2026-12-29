@@ -108,7 +108,7 @@ the compiler makes of them, and `fresh/time.mjs` times two versions of the compi
 - **Memory.** Each language manages memory its own way inside the clock: Rust and Blood free, Go and TypeScript collect, tock throws its one block away.
 - **What is timed.** Each program runs alone, a fifth of the repeats untimed first, then 1,000 passes over all inputs. The languages take turns
   over seven rounds and the best round counts. That whole timing is done three separate times: the tables give the middle one of the three.
-- **tock** here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
+- **tock** here is the experimental language of `bench/`, compiled through Rust. It is not the `.tock` language that the `tock` command compiles.
 
 ## Flags and what they hide
 

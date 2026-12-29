@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[derive(Clone, Debug)]
 pub struct Account {
     pub name: String,
-    /// The field's name in the `.shi`, where a finding points.
+    /// The field's name in the `.tock`, where a finding points.
     pub span: Span,
     /// `Some("Vault")` for `Account<Vault>`.
     pub data: Option<String>,
@@ -50,7 +50,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of an `accounts` field's type, as written in the `.shi`.
+    /// The kind of an `accounts` field's type, as written in the `.tock`.
     pub fn of(ty: &[TokenTree]) -> Kind {
         let first = match ty.first() {
             Some(TokenTree::Ident(i)) => i.to_string(),

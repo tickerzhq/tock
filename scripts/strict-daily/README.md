@@ -9,7 +9,7 @@ Build the native executable with Cargo. Supply the two expected digests from a s
 ```sh
 cargo build --locked
 export TOCK_BIN="$PWD/target/debug/tock"
-node scripts/strict-daily/native.mjs site/fixtures/lean/perm.shi site/fixtures/lean/perm.csv \
+node scripts/strict-daily/native.mjs site/fixtures/lean/perm.tock site/fixtures/lean/perm.csv \
   2026-12-05 2026-12-08 \
   c7a122e6011dea6c5c7f21e8c7b7e9dd0b1dbfe3be142f07ede3f12b3c3e7d90 \
   15af2257a9361880c1a0a4bec9f423f17e87b14f0453a1370b0ff77ce89c33b6 \
@@ -18,7 +18,7 @@ node scripts/strict-daily/native.mjs site/fixtures/lean/perm.shi site/fixtures/l
 
 The final path is optional. If present, its entire unsigned sealed file must match the reconstructed output. Exit 0 with ok=true means the binding and recount checks passed. JSON includes readings, a row manifest and, for unfiltered rules, sealed Lean source. Verify that source with Lean 4.36.0 separately. On refusal the command exits nonzero without readings or proof. Diagnostics may include per-row reasons and dates. Treat the manifest as data with the same handling requirements as the CSV. Do not infer a result from diagnostics.
 
-For an independent rerun keep the original rule, original CSV, trusted hashes, date range and emitted file. Repeat the command with that file as the final argument and compare the manifest. Computing an expected digest from a newly received untrusted file alone cannot establish authenticity. The ruleSourceHash identifies the supplied rule bytes for audit. Different .shi comments can yield identical canonical bindings.
+For an independent rerun keep the original rule, original CSV, trusted hashes, date range and emitted file. Repeat the command with that file as the final argument and compare the manifest. Computing an expected digest from a newly received untrusted file alone cannot establish authenticity. The ruleSourceHash identifies the supplied rule bytes for audit. Different .tock comments can yield identical canonical bindings.
 
 ## Scope and policy
 

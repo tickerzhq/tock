@@ -15,7 +15,7 @@ export function GET() {
   const studies = library.map((e): Found => ({ title: e.title, line: e.summary, kind: KIND[e.section], href: e.path, depth: 0.5 }));
   const headings = library.flatMap((e) => e.headings.map((h): Found => ({ title: h.text, line: e.title, kind: KIND[e.section], href: `${e.path}#${h.id}`, depth: 1.5 })));
   const lessons = content.tour.map((l): Found => ({ title: l.title, line: `Lesson, ${l.chapter}`, kind: "Tour", href: `/tour/${l.slug}`, depth: 1 }));
-  const words = content.keywords.map((k): Found => ({ title: k.shi, line: `Becomes ${k.rust}`, kind: "Word", href: "/docs/words#the-table", depth: 1 }));
+  const words = content.keywords.map((k): Found => ({ title: k.tock, line: `Becomes ${k.rust}`, kind: "Word", href: "/docs/words#the-table", depth: 1 }));
   const files = ["/llms.txt", "/agents.txt", "/machines.txt", "/openapi.json", "/library.json"].map((href): Found => ({ title: href.slice(1), line: "For agents", kind: "File", href, depth: 1, file: true }));
   return Response.json([...pages, ...studies, ...lessons, ...words, ...files, ...headings]);
 }

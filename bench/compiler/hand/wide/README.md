@@ -3,7 +3,7 @@
 The same 14 tasks and the same algorithms, written by hand in the languages people use, and measured on more than time: how soon a program starts, how much
 memory it takes, how long it takes to build, how much has to be shipped, how long it is to write, and what the language does about four common mistakes.
 
-tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
+tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.tock` language that the `tock` command compiles.
 It replaces [an earlier race of five languages](../README.md), which had its own harness: do not mix the two.
 
 <!-- made by wide.mjs readme: do not edit -->

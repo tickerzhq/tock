@@ -115,7 +115,7 @@ export function dialects() {
 
 function main(args) {
   if (!args.length) return JSON.stringify({ ...study(), dialects: dialects() }, null, 2) + "\n";
-  const usage = "Usage: node bench/native/optimize.mjs [--emit <program> | --file <input.shi>]\nPrograms: " +
+  const usage = "Usage: node bench/native/optimize.mjs [--emit <program> | --file <input.tock>]\nPrograms: " +
     CORPUS.map(t => t.name).join(", ") + "\n--file requires the exact native benchmark syntax and layout.\n";
   if (args.length === 1 && args[0] === "--help") return usage;
   const [option, name] = args;
@@ -124,7 +124,7 @@ function main(args) {
     if (!tree) throw Error("Unknown program. " + usage);
     return renderCode(tree, study().shortest);
   }
-  if (args.length === 2 && option === "--file" && name.endsWith(".shi")) {
+  if (args.length === 2 && option === "--file" && name.endsWith(".tock")) {
     return optimizeSource(readFileSync(name, "utf8"));
   }
   throw Error(usage);

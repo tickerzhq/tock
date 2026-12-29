@@ -20,7 +20,7 @@ fn rules(source: &str) -> Vec<rule::Rule> {
 
 #[test]
 fn a_day_of_a_rule_becomes_one_sentence() {
-    let shi = read("site/fixtures/lean/perm.shi");
+    let shi = read("site/fixtures/lean/perm.tock");
     let r = &rules(&shi)[0];
     assert_eq!(
         prove::sentence(r, "2026-12-07", None).unwrap(),
@@ -40,7 +40,7 @@ fn a_day_of_a_rule_becomes_one_sentence() {
 
 #[test]
 fn a_rule_the_theorem_does_not_cover_is_refused() {
-    for path in ["rules/layoffs.shi", "rules/jobs.shi"] {
+    for path in ["rules/layoffs.tock", "rules/jobs.tock"] {
         let r = &rules(&read(path))[0];
         assert!(prove::sentence(r, "2026-12-07", None).is_err(), "{path}");
     }
@@ -51,7 +51,7 @@ fn a_rule_the_theorem_does_not_cover_is_refused() {
 /// The program reads one file and cannot tell which dated copy it is, so it must not answer for a rule that names one.
 #[test]
 fn a_rule_that_names_a_version_is_refused() {
-    let mut r = rules(&read("site/fixtures/lean/perm.shi")).remove(0);
+    let mut r = rules(&read("site/fixtures/lean/perm.tock")).remove(0);
     assert!(prove::sentence(&r, "2026-12-07", None).is_ok());
     for v in [
         rule::Vintage::FirstPublished,
@@ -66,7 +66,7 @@ fn a_rule_that_names_a_version_is_refused() {
 
 #[test]
 fn a_day_that_count_leaves_out_is_refused() {
-    let shi = read("site/fixtures/lean/perm.shi");
+    let shi = read("site/fixtures/lean/perm.tock");
     let file = read("lean/proven/files/october.csv");
     let all: Vec<String> = rule::count(&rules(&shi)[0], &file, "", "2099-01-01")
         .unwrap()
@@ -102,7 +102,7 @@ fn prove_refuses_an_open_day_and_a_folder() {
         let o = Command::new(env!("CARGO_BIN_EXE_tock"))
             .args([
                 "prove",
-                "site/fixtures/lean/perm.shi",
+                "site/fixtures/lean/perm.tock",
                 data,
                 "--day",
                 day,
@@ -146,7 +146,7 @@ fn the_programs_and_the_compiler_count_the_same() {
     let cases: serde_json::Value = serde_json::from_str(&read("lean/proven/cases.json")).unwrap();
     let cases = cases.as_array().unwrap();
     assert!(cases.len() >= 300);
-    let shi = read("site/fixtures/lean/perm.shi");
+    let shi = read("site/fixtures/lean/perm.tock");
     let mut seen = BTreeMap::new();
     for case in cases {
         let limit = case["limit"].as_u64();
@@ -234,7 +234,7 @@ fn prove_without_its_compiler_says_how_to_build_it() {
     let o = Command::new(env!("CARGO_BIN_EXE_tock"))
         .args([
             "prove",
-            "site/fixtures/lean/perm.shi",
+            "site/fixtures/lean/perm.tock",
             "site/fixtures/lean/perm.csv",
             "--day",
             "2026-12-07",

@@ -53,7 +53,7 @@ test("the page says plainly what worked, what did not and what runs now", () => 
     "| $SHELTER | 5 of 11 | 97.9% | 0.003 |",
     "Every result here is in sample",
     "December 16, 2026",
-    "paper_rules.shi",
+    "paper_rules.tock",
     "https://tickerz.com/data/paper-record.json",
     "https://tickerz.com/research/surprises-persist",
   ]) assert.ok(md.includes(words), words);

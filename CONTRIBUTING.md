@@ -15,19 +15,19 @@ You don't need Anchor or the Solana CLI for any of it. To build the examples for
 
 ## If you change what the compiler outputs
 
-The generated Rust for the examples is committed next to each `.shi`, and a test fails if it's stale. Regenerate it:
+The generated Rust for the examples is committed next to each `.tock`, and a test fails if it's stale. Regenerate it:
 
 ```sh
 cargo run -- build examples/trenches --emit-only
 ```
 
-`tests/fixtures/rustc` holds real rustc output for the error mapping. The test moves its line numbers to match today's output by itself. If it says the fixture is out of date, the erroring lines themselves changed: rerun `cargo check` on that `.shi` with Anchor 1.2 and replace the file.
+`tests/fixtures/rustc` holds real rustc output for the error mapping. The test moves its line numbers to match today's output by itself. If it says the fixture is out of date, the erroring lines themselves changed: rerun `cargo check` on that `.tock` with Anchor 1.2 and replace the file.
 
 ## Add a word
 
 1. Add it to `WORDS` in `src/dialect.rs`, with the place where it counts, and say what it writes in `src/transpile.rs`.
 2. Add a row to `docs/words.md` and the word to `editors/vscode/syntaxes/tock.tmLanguage.json`. `cargo test` fails until both list it.
-3. Test it in `tests/transpile.rs`, and use it in `examples/trenches/programs/desk/src/lib.shi`, which holds every word.
+3. Test it in `tests/transpile.rs`, and use it in `examples/trenches/programs/desk/src/lib.tock`, which holds every word.
 
 A word says what it does, in plain English or in Rust's own word for it. The words from before December 2026 live in `src/old.rs` and [`docs/old-words.md`](docs/old-words.md) only. `tests/reader.rs` fails if one comes back anywhere a reader looks.
 

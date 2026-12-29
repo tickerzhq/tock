@@ -273,7 +273,7 @@
   --tk-motion-draw: 1100ms;
 }
 
-/* The /virgil world: its own colours inside [data-world="virgil"], and on the page's root where :has() is read, so the bar
+/* The /virgil world: its own colours inside [data-world="virgil"], and on the page's root while the page is on screen (PageMark), so the bar
    and footer sit on the same ground. Nowhere else. */
 [data-world="virgil"] {
   --tk-bg: oklch(16.45% 0.0243 210.18);
@@ -388,7 +388,7 @@
 /* The root takes only the night ground, so the bar and the footer keep the site's own type and mark colours. Only the
    /virgil page's own wrapper (a div) counts: the homepage's Virgil announcement is a link in the same world and must not
    turn the homepage dark (Dec 8 2026). */
-:root:has(div[data-world="virgil"]) {
+:root[data-page="virgil"] {
   --tk-bg: oklch(16.45% 0.0243 210.18);
   --color-ink: var(--tk-bg);
   --color-paper: var(--tk-bg);
@@ -397,7 +397,7 @@
 
 /* The paper ground: emails, print and the paper theme. A page in the /virgil world keeps its night ground whatever the
    theme (Dec 8 2026): :where() leaves the specificity as it was. */
-[data-theme="paper"]:where(:not(:has(div[data-world="virgil"]))) {
+[data-theme="paper"]:where(:not([data-page="virgil"])) {
   --tk-bg: oklch(96.98% 0.0057 264.53);
   --tk-panel: oklch(98.96% 0.0021 197.12);
   --tk-panel-2: oklch(93.42% 0.0084 271.32);

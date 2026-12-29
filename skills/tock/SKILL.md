@@ -1,11 +1,11 @@
 ---
 name: tock
-description: Write, check and explain tock (.shi) code. Use for .shi files, for a Solana program whose compiler should refuse missing owners, mixed units and lost money, and for a counting rule that turns a CSV or JSON source into one number with a hash.
+description: Write, check and explain tock (.tock) code. Use for .tock files, for a Solana program whose compiler should refuse missing owners, mixed units and lost money, and for a counting rule that turns a CSV or JSON source into one number with a hash.
 ---
 
 # tock
 
-tock reads `.shi` files and writes plain Anchor 1.2 Rust. Its checks stop bugs that drain money: an account nobody owns, two units added together, money that appears or disappears. A `rule` block is a counting rule and compiles to its words, its hash and its counter.
+tock reads `.tock` files and writes plain Anchor 1.2 Rust. Its checks stop bugs that drain money: an account nobody owns, two units added together, money that appears or disappears. A `rule` block is a counting rule and compiles to its words, its hash and its counter.
 
 ## Set up
 
@@ -18,16 +18,16 @@ tock demo
 
 ## Loop
 
-1. Edit the `.shi`. Never edit the `.rs` beside it: it is written from the `.shi`.
+1. Edit the `.tock`. Never edit the `.rs` beside it: it is written from the `.tock`.
 2. Run `tock check --json`: one JSON object per problem, with its code, file and line. Exit 0 means it passed, 1 means it did not.
 3. On a code such as `SHI001`, run `tock explain SHI001`. It gives the bug, an example and the fix. Fix the cause. Do not add `public` to get past SHI001 unless anyone at all may make that write.
 4. When it passes, run `tock expand <file>` and read the Rust before anyone deploys it. A passing check is not an audit.
 
 ## Write a program
 
-A `.shi` file is Rust with 41 plain words added so a person can read it: [the table](https://github.com/tickerzhq/tock/blob/main/docs/words.md). If a file fails with SHI011 it was written before December 2026: `tock plain <file> --write` rewrites it.
+A `.tock` file is Rust with 41 plain words added so a person can read it: [the table](https://github.com/tickerzhq/tock/blob/main/docs/words.md). If a file fails with SHI011 it was written before December 2026: `tock plain <file> --write` rewrites it.
 
-```shi
+```tock
 declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
 
 program counter {
@@ -51,7 +51,7 @@ program counter {
 
 `has_one = owner` ties the stored owner to the signer. Without it, any wallet can write the account, and the compiler refuses the file with SHI001:
 
-```shi,fail=SHI001
+```tock,fail=SHI001
 declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
 
 program counter {
@@ -78,9 +78,9 @@ program counter {
 Start from a rule in [`rules/`](https://github.com/tickerzhq/tock/tree/main/rules) and change it. From a checkout:
 
 ```sh
-tock rule rules/layoffs.shi
-tock rule rules/layoffs.shi --emit hash
-tock count rules/jobs.shi tests/fixtures/rules/bls-2026-12-13.json --since 2026-01-01 --today 2026-12-13 --json
+tock rule rules/layoffs.tock
+tock rule rules/layoffs.tock --emit hash
+tock count rules/jobs.tock tests/fixtures/rules/bls-2026-12-13.json --since 2026-01-01 --today 2026-12-13 --json
 ```
 
 `rule` prints the words a person approves. The hash changes when the rule does. `count --json` gives scaled integers: divide by 10 to the rule's `decimals`. A source revises its past, so say which version of a number the rule means (`vintage`). Matching a count does not make it settle a market.

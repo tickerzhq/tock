@@ -45,8 +45,18 @@ export function dayOf(text) {
   return `${year}-${String(MONTHS.indexOf(month.slice(0, 3).toLowerCase()) + 1).padStart(2, "0")}-${day.padStart(2, "0")}`;
 }
 
+/** Whether an address is on a site, not only starts with its name. */
+const on = (href, site) => URL.canParse(href) && new URL(href).origin === site;
+
+/** Without its comments, also when taking one out leaves another. */
+const uncommented = (md) => {
+  let was;
+  do { was = md; md = md.replace(/<!--[\s\S]*?-->/g, ""); } while (md !== was);
+  return md;
+};
+
 /** Markdown to the words alone. */
-export const plain = (md) => md.replace(/<!--[\s\S]*?-->/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`]|(?<![\w])_|_(?![\w])/g, "").replace(/\s+/g, " ").trim();
+export const plain = (md) => uncommented(md).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`]|(?<![\w])_|_(?![\w])/g, "").replace(/\s+/g, " ").trim();
 
 /** Whole sentences, as many as fit in 200 characters and always one. One that ends in a colon leads into a list that isn't here. */
 export function short(text) {
@@ -153,9 +163,9 @@ export function linker(entries) {
   };
   return (href, file) => {
     if (href.startsWith("#")) return href;
-    const lab = file.startsWith("labs/app/") && (href.startsWith("/") ? href : href.startsWith(LABS) ? href.slice(LABS.length) : null);
+    const lab = file.startsWith("labs/app/") && (href.startsWith("/") ? href : on(href, LABS) ? href.slice(LABS.length) : null);
     if (typeof lab === "string") return HERE.get(lab) ?? LABS + lab;
-    if (href.startsWith(SITE)) return href.slice(SITE.length) || "/";
+    if (on(href, SITE)) return href.slice(SITE.length) || "/";
     const ours = new RegExp(`^${GITHUB}/(?:blob|tree)/main/([^#]+)(#.*)?$`).exec(href);
     if (ours) return inRepo(ours[1], ours[2] ?? "") ?? href;
     if (/^[a-z]+:/i.test(href)) return href;
@@ -167,7 +177,7 @@ export function linker(entries) {
 }
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const LANGS = { js: "javascript", mjs: "javascript", ts: "typescript", rs: "rust", sh: "shellscript", bash: "shellscript", shi: "tock", text: "text", "": "text" };
+const LANGS = { js: "javascript", mjs: "javascript", ts: "typescript", rs: "rust", sh: "shellscript", bash: "shellscript", tock: "tock", shi: "tock", text: "text", "": "text" };
 
 async function renderer(entries) {
   const grammar = JSON.parse(read("editors/vscode/syntaxes/tock.tmLanguage.json"));
@@ -180,7 +190,7 @@ async function renderer(entries) {
   const to = linker(entries);
   return (entry) => {
     const key = labs.has(entry.file) || entry.group !== "Labs" ? entry.file : `${entry.file}#${entry.slug}`;
-    const text = source(key).replace(/<!--[\s\S]*?-->/g, "");
+    const text = uncommented(source(key));
     const used = new Map();
     let tables = 0;
     const md = new Marked({ gfm: true });

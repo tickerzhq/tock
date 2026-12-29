@@ -8,6 +8,7 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use tock::files::{experimental_note, is_experimental, is_program, twin};
 use tock::remap::{Generated, Remap};
 use tock::rule::Vintage;
 
@@ -15,16 +16,16 @@ const OK: i32 = 0;
 const FAILED: i32 = 1;
 
 const HELP: &str = "\
-tock: check, build and count the programs a person can read (.shi).
+tock: check, build and count the programs a person can read (.tock).
 
 usage:
   tock demo             recount archived permit filings offline, then remove one row and count again
   tock demo --emit lean print the standalone Lean proof for the original sample
   tock new <name>       a new project: a program, a LiteSVM test, Anchor.toml
-  tock build [dir]      turn every .shi into Anchor Rust, then `anchor build`
+  tock build [dir]      turn every program into Anchor Rust, then `anchor build`
   tock test [dir]       build, then `cargo test`; prints the most compute a test used
   tock check [dir]      tock's own checks only. no anchor, no writes. fast, for CI
-  tock expand <file>    print the Rust a .shi file turns into
+  tock expand <file>    print the Rust a program turns into
   tock plain <path>     a program from before December 2026, in today's words (--write changes the files)
   tock explain [code]   what a check catches, the exploit behind it, the fix (e.g. SHI001)
   tock allowance <file> an agent's `allowance` as wallet policy JSON: Coinbase CDP, Turnkey, Privy
@@ -36,7 +37,7 @@ usage:
   tock evolve [dir]     run each language proposal through its proof, differential and benchmark gates
   tock verify <replay>  check a sealed Lean replay's sha256 and ML-DSA-65 signature
 
-flags for any command that reads a .shi file:
+flags for any command that reads a program:
   --old-words              read a file written before December 2026 as it was: `tock plain` in memory,
                            for a record that may not change
 
@@ -53,7 +54,7 @@ rule flags:
                            counter, the Anchor settlement program, its Cargo.toml
 
 count flags:
-                           a rule with a `vintage` counts a folder of dated copies: `tock count r.shi copies/`
+                           a rule with a `vintage` counts a folder of dated copies: `tock count r.tock copies/`
   --since <YYYY-MM-DD>     periods from this day
   --today <YYYY-MM-DD>     count as if on this day: later periods are not closed yet (default: today, UTC)
   --json                   one JSON object per period
@@ -312,14 +313,14 @@ fn run() -> i32 {
         "expand" => match pos.get(1) {
             Some(f) => cmd_expand(&out, Path::new(f), &flags),
             None => {
-                eprintln!("error: `expand` needs a file: `tock expand lib.shi`");
+                eprintln!("error: `expand` needs a file: `tock expand lib.tock`");
                 FAILED
             }
         },
         "plain" => match pos.get(1) {
             Some(path) => cmd_plain(&out, Path::new(path), &flags),
             None => {
-                eprintln!("error: `plain` needs a file: `tock plain lib.shi`");
+                eprintln!("error: `plain` needs a file: `tock plain lib.tock`");
                 FAILED
             }
         },
@@ -327,21 +328,21 @@ fn run() -> i32 {
         "allowance" => match pos.get(1) {
             Some(f) => cmd_allowance(Path::new(f), &flags),
             None => {
-                eprintln!("error: `allowance` needs a file: `tock allowance agent.shi --to turnkey`");
+                eprintln!("error: `allowance` needs a file: `tock allowance agent.tock --to turnkey`");
                 FAILED
             }
         },
         "rule" => match pos.get(1) {
             Some(f) => cmd_rule(Path::new(f), &flags),
             None => {
-                eprintln!("error: `rule` needs a file: `tock rule rules/layoffs.shi`");
+                eprintln!("error: `rule` needs a file: `tock rule rules/layoffs.tock`");
                 FAILED
             }
         },
         "count" => match (pos.get(1), pos.get(2)) {
             (Some(f), Some(data)) => cmd_count(Path::new(f), Path::new(data), &flags),
             _ => {
-                eprintln!("error: `count` needs a rule and its data: `tock count rules/layoffs.shi ar539.csv`");
+                eprintln!("error: `count` needs a rule and its data: `tock count rules/layoffs.tock ar539.csv`");
                 FAILED
             }
         },
@@ -354,7 +355,7 @@ fn run() -> i32 {
                 }
             },
             _ => {
-                eprintln!("error: `prove` needs a rule, its data and a day: `tock prove rules/perm.shi perm.csv --day 2026-12-07`");
+                eprintln!("error: `prove` needs a rule, its data and a day: `tock prove rules/perm.tock perm.csv --day 2026-12-07`");
                 FAILED
             }
         },
@@ -403,6 +404,17 @@ fn renamed(old: &str) -> Option<&'static str> {
 /// A program's text. With `--old-words`, a file from before December 2026 is read in today's words.
 fn read_program(file: &Path, flags: &Flags) -> Result<String, String> {
     let src = fs::read_to_string(file).map_err(|e| format!("can't read {}: {e}", file.display()))?;
+    if is_experimental(&src) {
+        return Err(experimental_note(&file.display().to_string()));
+    }
+    if let Some(other) = twin(file) {
+        let both = file.with_extension(other);
+        return Err(format!(
+            "{} and {} are the same program under two names. Keep one",
+            file.display(),
+            both.display()
+        ));
+    }
     if !flags.old_words {
         return Ok(src);
     }
@@ -414,9 +426,11 @@ fn read_program(file: &Path, flags: &Flags) -> Result<String, String> {
 // ---------------------------------------------------------------------------
 // build
 
-fn find_shi(dir: &Path, found: &mut Vec<PathBuf>) {
+/// Every program under a folder. A folder may also hold programs of the experimental language, which has files of the same
+/// name: they are passed over. A file named on its own is always kept, and `read_program` says what it is.
+fn find_programs(dir: &Path, found: &mut Vec<PathBuf>) {
     if dir.is_file() {
-        if dir.extension().map(|x| x == "shi").unwrap_or(false) {
+        if is_program(dir) {
             found.push(dir.to_path_buf());
         }
         return;
@@ -434,8 +448,8 @@ fn find_shi(dir: &Path, found: &mut Vec<PathBuf>) {
             if matches!(name.as_str(), "target" | "node_modules" | ".git" | ".anchor") {
                 continue;
             }
-            find_shi(&p, found);
-        } else if p.extension().map(|x| x == "shi").unwrap_or(false) {
+            find_programs(&p, found);
+        } else if is_program(&p) && !fs::read_to_string(&p).is_ok_and(|s| is_experimental(&s)) {
             found.push(p);
         }
     }
@@ -488,10 +502,10 @@ struct Transpiled {
     generated: Vec<Generated>,
 }
 
-/// Transpile every .shi under `dir` and write the .rs next to each.
+/// Transpile every program under `dir` and write the .rs next to each.
 fn transpile_all(out: &Out, dir: &Path, flags: &Flags) -> Transpiled {
     let mut files = vec![];
-    find_shi(dir, &mut files);
+    find_programs(dir, &mut files);
     let mut t = Transpiled {
         ok: true,
         programs: vec![],
@@ -499,7 +513,7 @@ fn transpile_all(out: &Out, dir: &Path, flags: &Flags) -> Transpiled {
         generated: vec![],
     };
     if files.is_empty() {
-        eprintln!("error: no .shi files under {}", dir.display());
+        eprintln!("error: no tock programs under {}", dir.display());
         t.ok = false;
         return t;
     }
@@ -544,7 +558,7 @@ fn transpile_all(out: &Out, dir: &Path, flags: &Flags) -> Transpiled {
                 ));
                 t.generated.push(Generated {
                     rs: target,
-                    shi: shown,
+                    program: shown,
                     src,
                     map: o.map,
                 });
@@ -630,7 +644,7 @@ fn stderr_color(out: &Out) -> bool {
 }
 
 /// Run a compiler with its stderr passed through [`Remap`], so errors in generated
-/// .rs files also point at the .shi they came from.
+/// .rs files also point at the program they came from.
 fn run_mapped(mut cmd: Command, out: &Out, dir: &Path, generated: &[Generated]) -> std::io::Result<ExitStatus> {
     let color = stderr_color(out);
     if color {
@@ -802,9 +816,9 @@ fn cmd_check(out: &Out, dir: &Path, flags: &Flags) -> i32 {
         }
     };
     let mut files = vec![];
-    find_shi(dir, &mut files);
+    find_programs(dir, &mut files);
     if files.is_empty() {
-        let msg = format!("no .shi files under {}.", dir.display());
+        let msg = format!("no tock programs under {}.", dir.display());
         report("", "", &tock::Diag::error(msg, 0, 0, 1, ""));
     }
     let mut tests = false;
@@ -840,7 +854,7 @@ fn cmd_check(out: &Out, dir: &Path, flags: &Flags) -> i32 {
                             0,
                             0,
                             1,
-                            "it does not match its .shi",
+                            "it does not match the program it was made from",
                         )),
                         Err(_) => Some(tock::Diag::error(
                             format!("`{rs}` is missing. run `tock build --emit-only` and commit it."),
@@ -938,18 +952,18 @@ fn cmd_new(out: &Out, name: &str) -> i32 {
     }
     // write lib.rs now, so the Rust you're getting is right there to read
     let program = scaffold::program_name(name);
-    let shi = root.join("programs").join(&program).join("src").join("lib.shi");
-    let src = fs::read_to_string(&shi).unwrap_or_default();
+    let file = root.join("programs").join(&program).join("src").join("lib.tock");
+    let src = fs::read_to_string(&file).unwrap_or_default();
     match tock::transpile(&src, &tock::Options::default()) {
         Ok(o) => {
-            if let Err(e) = fs::write(shi.with_extension("rs"), o.rust) {
+            if let Err(e) = fs::write(file.with_extension("rs"), o.rust) {
                 eprintln!("error: can't write lib.rs: {e}");
                 return FAILED;
             }
         }
         Err(diags) => {
             for d in &diags {
-                eprint!("{}", d.render(&shi.display().to_string(), &src, stderr_color(out)));
+                eprint!("{}", d.render(&file.display().to_string(), &src, stderr_color(out)));
             }
             eprintln!("error: the template does not compile. This is a bug in tock: please open an issue.");
             return FAILED;
@@ -958,7 +972,7 @@ fn cmd_new(out: &Out, name: &str) -> i32 {
     out.header("tock new");
     out.say(&format!("made {name}/"));
     let made = [
-        (format!("programs/{program}/src/lib.shi"), "your program"),
+        (format!("programs/{program}/src/lib.tock"), "your program"),
         (
             format!("programs/{program}/src/lib.rs"),
             "the Rust it turns into. Do not edit it",
@@ -1096,7 +1110,7 @@ fn cmd_rule(file: &Path, flags: &Flags) -> i32 {
 /// Embed the same New Orleans sample as /play/lean so an installed binary works offline.
 fn cmd_demo(args: &[String]) -> Result<(), String> {
     const USAGE: &str = "usage: tock demo [--emit lean]";
-    const SRC: &str = include_str!("../site/fixtures/lean/perm.shi");
+    const SRC: &str = include_str!("../site/fixtures/lean/perm.tock");
     const CSV: &str = include_str!("../site/fixtures/lean/perm.csv");
     let emit = match args {
         [] => false,
@@ -1481,12 +1495,12 @@ fn cmd_plain(out: &Out, path: &Path, flags: &Flags) -> i32 {
     if path.is_dir() {
         if !flags.write {
             eprintln!(
-                "error: {} is a folder: add --write to rewrite every .shi in it",
+                "error: {} is a folder: add --write to rewrite every program in it",
                 path.display()
             );
             return FAILED;
         }
-        find_shi(path, &mut files);
+        find_programs(path, &mut files);
     } else {
         files.push(path.to_path_buf());
     }

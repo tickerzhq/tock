@@ -43,7 +43,7 @@ It shows that a program with this fingerprint, on some input with that fingerpri
 - **An answer can give something away.** The auction's price is the second-highest bid.
 - **The input is hidden by design, not by a published proof.** RISC Zero [says](https://dev.risczero.com/api/security-model) its proofs aim to hide the input, that it has not written the mathematical argument that they do, and that critical uses should take care.
 - **It rests on RISC Zero.** It puts the strength at 96 bits or more, against quantum computers too, under stated assumptions. On Dec 15 2026 it fixed [three bugs](https://github.com/risc0/risc0/security/advisories/GHSA-2hwm-f3w3-mqh4) that let a prover forge proofs in 3.1.0 and before. This uses 3.2.0, which has the fixes. So do not treat a proof here as a substitute for a signature.
-- **It proves tock's experimental language**, the one in [`bench/compiler`](../bench/compiler), not the `.shi` programs you install tock for.
+- **It proves tock's experimental language**, the one in [`bench/compiler`](../bench/compiler), not the `.tock` programs you install tock for.
 
 The method is not ours. RISC Zero, SP1 and Jolt prove programs written in Rust, and in January 2026 Brevis, Primus and Trendle [said they were building](https://blog.brevis.network/2026/01/22/brevis-primus-and-trendle-building-verifiable-attention-markets-on-monad/) a market index on it. What is new here is only that tock programs can do it too.
 

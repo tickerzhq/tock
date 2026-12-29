@@ -33,4 +33,4 @@ const lines = (file: string) => readFileSync(join(site, "../film/launch", file),
 /** Each film's own lines of tock, and the library both of them are drawn with. */
 export const filmLines = { numbers: lines("numbers.tock"), evolve: lines("evolve.tock"), kit: lines("kit.tock") };
 
-export const builtSource = readFileSync(join(site, "web/built.shi"), "utf8").trim();
+export const builtSource = readFileSync(join(site, "web/built.tock"), "utf8").trim();

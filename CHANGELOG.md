@@ -10,6 +10,12 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page.
 - Get started is one page: [install, first program, first count](docs/start.md).
 
+### A program is a `.tock` file
+
+- Programs end in `.tock`. A `.shi` file still opens in every command and in the editor, and builds to the same Rust. A folder that holds the same program under both names is an error, because both would write one `.rs`.
+- A file of the experimental language, which has the same ending, is passed over in a folder and named when it is asked for.
+- No rule's hash changed. The two published rules answer at their old addresses too.
+
 ### Speed
 
 - The compiler checks the kinds of a program's input while it reads it, and keeps numbers the size they need to be. In the race of 23 languages tock is level with C on time and first on start and memory. On ten programs its compiler was never worked on with, C is still about twice as fast ([the numbers](bench/compiler/hand/wide/README.md)).

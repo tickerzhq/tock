@@ -6,7 +6,12 @@ use risc0_zkvm::{
     ExecutorEnv, ExecutorImpl, InnerReceipt, ProverOpts, Receipt, VerifierContext, compute_image_id, get_prover_server,
     sha::Digest,
 };
-use std::{error::Error, fs, io::BufRead, time::Instant};
+use std::{
+    error::Error,
+    fs,
+    io::{BufRead, Read},
+    time::Instant,
+};
 
 fn env<'a>(salt: &[u8], input: &[u8]) -> Result<ExecutorEnv<'a>, Box<dyn Error>> {
     Ok(ExecutorEnv::builder()
@@ -23,9 +28,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     match a.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["run", elf] => {
             let image = image(elf)?;
+            // Nothing is kept from a run, but the program reads a salt first, so it gets one like any other.
+            let mut salt = [0; 32];
+            fs::File::open("/dev/urandom")?.read_exact(&mut salt)?;
             println!("program {}", compute_image_id(&image)?);
             for line in std::io::stdin().lock().lines() {
-                match ExecutorImpl::from_elf(env(&[0; 32], line?.as_bytes())?, &image)?.run() {
+                match ExecutorImpl::from_elf(env(&salt, line?.as_bytes())?, &image)?.run() {
                     Ok(s) => println!(
                         "{} {}",
                         s.user_cycles,

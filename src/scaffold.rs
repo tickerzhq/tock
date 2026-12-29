@@ -48,7 +48,7 @@ pub fn files(name: &str, program_id: &str) -> Vec<(PathBuf, String)> {
         (PathBuf::from("Cargo.toml"), fill(WORKSPACE_TOML)),
         (PathBuf::from(".gitignore"), fill(GITIGNORE)),
         (dir.join("Cargo.toml"), fill(PROGRAM_TOML)),
-        (dir.join("src").join("lib.shi"), fill(LIB_SHI)),
+        (dir.join("src").join("lib.tock"), fill(LIB_SHI)),
         (dir.join("tests").join(format!("{program}.rs")), fill(TEST_RS)),
     ]
 }

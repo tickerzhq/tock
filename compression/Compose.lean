@@ -1,7 +1,7 @@
 -- Written by node compression/compose.mjs. Do not edit by hand.
 -- A code that names the parts of a Tickerz reading: one Huffman code each for the index,
 -- the band and the direction, from their train counts plus one. Numbers are positions in
--- the INDEXES, BANDS and DIRECTIONS lists of protocol.shi.
+-- the INDEXES, BANDS and DIRECTIONS lists of protocol.tock.
 -- Lean checks that each part's code is prefix free, and that encoding the 494 test readings
 -- (37 of them never seen in training) and decoding the stream gives every reading back,
 -- in exactly 4378 bits, and that every one of the 1050 readings the parts can form, seen or

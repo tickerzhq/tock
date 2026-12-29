@@ -103,7 +103,7 @@ export default function TourLesson({
       if (ed && outView.current) {
         ed.replaceDoc(
           outView.current,
-          r.ok ? r.rust : "// nothing here yet: lib.shi doesn't compile.\n// the terminal says why.\n",
+          r.ok ? r.rust : "// nothing here yet: lib.tock doesn't compile.\n// the terminal says why.\n",
         );
       }
       const ok = passes(r, lesson.check);
@@ -237,7 +237,7 @@ export default function TourLesson({
 
       <section className={s.work} aria-label="editor">
         <div className={s.head}>
-          <span>lib.shi</span>
+          <span>lib.tock</span>
           <span className={s.headEnd}>
             <span className={s.muted}>⌘↵ to check</span>
           </span>

@@ -15,7 +15,7 @@ const { crates, edition, msrv } = content.stack;
 const STEPS = [
   {
     name: "Write a program",
-    text: <>tock reads <code>.shi</code> as Rust tokens, so errors point to the line and column you wrote.</>,
+    text: <>tock reads <code>.tock</code> as Rust tokens, so errors point to the line and column you wrote.</>,
     n: `${content.keywords.length} keywords`,
   },
   {
@@ -41,7 +41,7 @@ const STACK: { title: string; rows: Row[] }[] = [
     title: "the compiler",
     rows: [
       { name: "Rust", v: `${edition} edition`, what: `builds on Rust ${msrv} and up, checked on every pull request.`, href: "https://www.rust-lang.org" },
-      { name: "proc-macro2", v: crates["proc-macro2"], what: "reads .shi as Rust tokens, with real lines and columns.", href: "https://crates.io/crates/proc-macro2" },
+      { name: "proc-macro2", v: crates["proc-macro2"], what: "reads .tock as Rust tokens, with real lines and columns.", href: "https://crates.io/crates/proc-macro2" },
       { name: "syn", v: crates.syn, what: "parses the Rust it writes.", href: "https://crates.io/crates/syn" },
       { name: "prettyplease", v: crates.prettyplease, what: "prints it like a human wrote it.", href: "https://crates.io/crates/prettyplease" },
       { name: "Anchor", v: "1.2", what: "the Solana framework the output is for.", href: "https://www.anchor-lang.com" },
@@ -156,7 +156,7 @@ export function Source() {
       </p>
       <figure className="m-0 mb-6 overflow-hidden rounded-card border border-line-strong bg-raised">
         <figcaption className="flex flex-wrap justify-between gap-2 border-b border-line px-4 py-3 font-mono text-label">
-          <span className="text-brand-text">built.shi</span>
+          <span className="text-brand-text">built.tock</span>
           <span className="text-ink-2">/built</span>
         </figcaption>
         <pre className="m-0 whitespace-pre-wrap p-4 text-code leading-relaxed">{builtSource}</pre>

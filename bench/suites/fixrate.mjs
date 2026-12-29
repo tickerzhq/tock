@@ -14,13 +14,13 @@ const EXPLOITS = ["candy-machine", "cashio", "cetus", "crema", "euler", "loopsca
 const fnNames = (s) => [...s.matchAll(/\bfn\s+(\w+)/g)].map((m) => m[1]).sort().join(",");
 
 export function tasks() {
-  return [...FIXTURES.map((n) => ({ id: `fixture/${n}`, path: `tests/fixtures/${n}.shi`, solution: existsSync(join(BENCH, "tasks/fix", `${n}.solution.shi`)) ? `bench/tasks/fix/${n}.solution.shi` : null })),
-    ...EXPLOITS.map((n) => ({ id: `exploit/${n}`, path: `docs/exploits/${n}.shi`, solution: null }))];
+  return [...FIXTURES.map((n) => ({ id: `fixture/${n}`, path: `tests/fixtures/${n}.tock`, solution: existsSync(join(BENCH, "tasks/fix", `${n}.solution.tock`)) ? `bench/tasks/fix/${n}.solution.tock` : null })),
+    ...EXPLOITS.map((n) => ({ id: `exploit/${n}`, path: `docs/exploits/${n}.tock`, solution: null }))];
 }
 
 export function grade(original, candidate) {
   const dir = mkdtempSync(join(tmpdir(), "bench-"));
-  const f = join(dir, "x.shi");
+  const f = join(dir, "x.tock");
   writeFileSync(f, candidate);
   const r = sh(typeshiBin(), ["check", f]);
   const sameFns = fnNames(candidate) === fnNames(original);

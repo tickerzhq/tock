@@ -4,7 +4,7 @@ import { SITE } from "./site";
 
 // Every page's Markdown twin, as tickerz.com and labs.tickerz.com serve them: /md for the home,
 // /md/<path> for a page, and the page's own address with Accept: text/markdown (next.config.ts).
-// Titles and descriptions come from the .shi sources through web.json, so a twin can't drift from its page.
+// Titles and descriptions come from the .tock sources through web.json, so a twin can't drift from its page.
 
 type Twin = { path: string; md: string; title: string; description: string };
 
@@ -29,7 +29,7 @@ const system = [
 const home = twins.find((t) => t.path === "/")!;
 const line = (t: Pick<Twin, "title" | "md" | "description">) => `- [${t.title}](${SITE}${t.md}): ${t.description}`;
 
-// The home's list follows the footer's groups (site/web/navigation.shi), so the Solana pages stay under History.
+// The home's list follows the footer's groups (site/web/navigation.tock), so the Solana pages stay under History.
 const sections = (() => {
   const placed = new Set<string>(["/"]);
   const out = web.nav.groups.map(({ label, links }) => {

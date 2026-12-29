@@ -46,7 +46,7 @@ signal means something?
 
 - **The language lab** is the frontier: the wordless programs, the teaching loop, and the experiments at
   [tock.tickerz.com](https://tock.tickerz.com).
-- **The compiler** is the working ground. It reads `.shi` files and writes Rust, TypeScript and Solana
+- **The compiler** is the working ground. It reads `.tock` files and writes Rust, TypeScript and Solana
   programs. Its first uses are money and counting, described below. Tickerz uses its counting rules in production.
 - **The proof** is how anyone checks the result: Lean checks a count or a stated intent, and a receipt ties the
   program to what was proved.
@@ -62,8 +62,8 @@ Counting public numbers is a use of tock, not the point of it. New language work
 
 ## Names
 
-The repository is `tickerzhq/tock`, the command is `tock` and the site is tock.tickerz.com. Source files still
-end in `.shi`. Old addresses forward. Some signed names, hashes and program addresses still contain `typeshi`,
+The repository is `tickerzhq/tock`, the command is `tock` and the site is tock.tickerz.com. Source files end
+in `.tock`; `.shi`, the name until December 2026, still opens. Old addresses forward. Some signed names, hashes and program addresses still contain `typeshi`,
 because changing them would break every proof made under them. Leave those alone.
 
 # The first use: a type system for money
@@ -86,7 +86,7 @@ about every amount and every account, on every target it compiles to.
    Sui and Aptos through linear types; tock checks it for the plain integers a Solana
    program keeps its balances in.
 
-A person reads a `.shi` program in plain words that say what they do. They are not the point of the language. The refusals are coded (`SHI001`),
+A person reads a `.tock` program in plain words that say what they do. They are not the point of the language. The refusals are coded (`SHI001`),
 explained (`tock explain`), and every explanation's examples are tests.
 
 ## Why this, with evidence
@@ -158,7 +158,7 @@ explained (`tock explain`), and every explanation's examples are tests.
 8. **Counting rules.** Started (2026-12-07): `rule` writes one index rule once and compiles
    it to the words and hash a market lists on, a TypeScript counter, the Rust counter behind
    `tock count`, and an Anchor program that settles only on a final print under that hash.
-   `SHI009` refuses a rule whose words and code disagree. Proof: `rules/layoffs.shi` compiles
+   `SHI009` refuses a rule whose words and code disagree. Proof: `rules/layoffs.tock` compiles
    byte for byte to the live Tickerz rule for $LAYOFFS (hash `366fbd018f16...`), and both
    counters reproduce every published week since 2026-08-01 from the Labor Department's own
    file. Why this is ours: the oracles price feeds use hash a job (Switchboard) or a binary

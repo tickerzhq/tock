@@ -57,11 +57,11 @@ function Examples() {
         tab: "Solana",
         body: (
           <>
-            <p className="m-0 text-lede">From <code className="text-brand-text">lib.shi</code> to Anchor Rust</p>
+            <p className="m-0 text-lede">From <code className="text-brand-text">lib.tock</code> to Anchor Rust</p>
             <div className="mt-4 grid gap-2 font-mono text-code [overflow-wrap:anywhere]">
-              {content.phrasebook.map(([shi, rs]) => (
-                <div key={shi}>
-                  <div className="text-syntax-word">{shi}</div>
+              {content.phrasebook.map(([tock, rs]) => (
+                <div key={tock}>
+                  <div className="text-syntax-word">{tock}</div>
                   <div>→ {rs}</div>
                 </div>
               ))}

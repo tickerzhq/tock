@@ -120,4 +120,4 @@ node bench/compiler/tock.mjs build program.txt ./program   # keep the native pro
 node bench/compiler/tock.mjs quick program.txt ./program   # the same answers, built sooner; on Linux for x86-64 it is what build does
 ```
 
-It needs `rustc` 1.88 or newer. This is the language of the experiments in `bench/`, not the `.shi` language that the `tock` command compiles.
+It needs `rustc` 1.88 or newer. This is the language of the experiments in `bench/`, not the `.tock` language that the `tock` command compiles.

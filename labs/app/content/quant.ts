@@ -42,14 +42,14 @@ export const proof: Block[] = [
   {h2: "What runs now"},
   {p: "Two hypotheses are registered before the data exists: after a $YESNO or $TRENCHES surprise the next first print moves back toward normal more often than noise would (H1), and after an $ICE surprise it moves further away (H2). Only surprises sealed on or after December 16, 2026 count. A third rule (X1) explores the other callable indexes and is not registered."},
   {p: "Each surprise opens one simulated stake at its no information price plus costs of 23 thousandths, settled on the next first print. A rule stops opening once it is 10 stakes below its own peak. Nothing is ordered, no venue price is read and no money moves."},
-  {p: "The rules are written in tock, in paper_rules.shi: side, entry, price, outcome, profit and loss, and the stop. Every function is run on golden tables written by tickerz's own rules, and Lean checks the price, outcome and side tables."},
+  {p: "The rules are written in tock, in paper_rules.tock: side, entry, price, outcome, profit and loss, and the stop. Every function is run on golden tables written by tickerz's own rules, and Lean checks the price, outcome and side tables."},
 ];
 
 export const sources: [string, string][] = [
   ["Download the study's results", "/quant.json"],
   ["The live paper record", "https://tickerz.com/data/paper-record.json"],
   ["The study on Tickerz", "https://tickerz.com/research/surprises-persist"],
-  ["The rules in tock", "https://github.com/tickerzhq/tock/blob/main/examples/trenches/programs/paper_rules/src/lib.shi"],
+  ["The rules in tock", "https://github.com/tickerzhq/tock/blob/main/examples/trenches/programs/paper_rules/src/lib.tock"],
   ["How the rules are checked", "https://github.com/tickerzhq/tock/blob/main/docs/rules.md#the-paper-records-rules"],
 ];
 
