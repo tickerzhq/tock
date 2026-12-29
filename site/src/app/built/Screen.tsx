@@ -1,9 +1,12 @@
+import { Children } from "react";
+import Film from "@/components/Film";
 import Sign, { type Cut } from "@/components/Sign";
 import Glyph from "@/components/ui/Glyph";
-import { Drawer, Drawers, PageEnd, Plate } from "@/components/Plate";
+import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
 import content from "@/generated/content.json";
+import films from "@/generated/films.json";
 import web from "@/generated/web.json";
-import { builtSource, fontKB, npm, PAGES, tokenCount, wasmGzipKB, wasmKB } from "@/lib/built";
+import { builtSource, filmLines, fontKB, npm, PAGES, tokenCount, wasmGzipKB, wasmKB } from "@/lib/built";
 import s from "./built.module.css";
 
 const { crates, edition, msrv } = content.stack;
@@ -105,14 +108,40 @@ const OPEN = [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  // The films stand open. Every other block is a drawer.
+  const [open, ...drawers] = Children.toArray(children);
   return (
     <>
-      <Plate page="/built" title="Built with itself." action={{ href: "#source-h", label: "Read this page’s source" }}>
+      <Plate page="/built" title="Built with itself." action={{ href: "#films", label: "Watch what it drew" }}>
         tock writes the pages of this site. The same compiler runs in your browser.
       </Plate>
-      <Drawers><div className={s.page}>{children}</div></Drawers>
+      {open}
+      <Drawers><div className={s.page}>{drawers}</div></Drawers>
       <PageEnd from="/built" />
     </>
+  );
+}
+
+type FilmText = { id: keyof typeof films; title: string; line: string };
+/** The two films, played from here. Nothing but the still is loaded until a reader presses play. */
+export function Films({ title, description, films: list, source }: { title: string; description: string; films: FilmText[]; source: { href: string; label: string } }) {
+  return (
+    <Scene id="films" title={title}>
+      <p className="-mt-3 mb-6 max-w-[56ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-6">
+        {list.map((f) => (
+          <figure key={f.id} className="m-0 min-w-0">
+            <Film title={f.title} line={f.line} src={`/film/${f.id}.mp4?v=${films[f.id].film}`} still={`/film/${f.id}.webp?v=${films[f.id].still}`} />
+            <figcaption className="pt-4">
+              <h3 className="m-0 text-section">{f.title}</h3>
+              <p className="m-0 mt-1 text-body text-ink-2">{f.line}</p>
+              <p className="m-0 mt-1 text-small text-ink-3">{films[f.id].seconds} seconds, {filmLines[f.id]} lines of tock</p>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <p className="m-0 mt-6 text-small text-ink-2">Both are drawn with one library of {filmLines.kit.toLocaleString("en-US")} lines, also in tock. tock here is the experimental one. <a href={source.href} className="inline-flex min-h-11 items-center">{source.label}</a></p>
+    </Scene>
   );
 }
 

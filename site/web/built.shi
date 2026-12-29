@@ -2,6 +2,15 @@ pub const BUILT: Page = Page::new(
     "/built", 50, "how it's built",
     "See how tock defines the pages of this Next.js site and how its Rust compiler runs in the browser.",
     &[
+        Block::Films(
+            "tock drew these.",
+            "Every pixel and every note came out of a tock program. No camera, no editor, no samples.",
+            &[
+                Film::new("numbers", "The numbers", "Where tock stands among {languages} languages, and what it refuses."),
+                Film::new("evolve", "How it came to be", "Two networks agree on a signal. Then other AIs write in it, rewrite it and compile it."),
+            ],
+            Link::new("https://github.com/tickerzhq/tock/tree/main/film/launch", "Read the programs"),
+        ),
         Block::Source, Block::Flow, Block::Stack,
         Block::Design, Block::Checks, Block::Open,
     ],

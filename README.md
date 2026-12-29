@@ -11,6 +11,8 @@
 
 This logo is [a program](brand/mark.tock). [Change it in your browser](https://tock.tickerz.com/#run).
 
+[Watch the two films it drew](https://tock.tickerz.com/built#films) · [Fix a real hack](https://tock.tickerz.com/exploits#fix) · [See where it stands among 23 languages](https://tock.tickerz.com/scoreboard#places)
+
 **What if AI could redesign its own programming language?**
 
 We want a language any AI can learn, change and teach to another AI. Programming is the first test. We want tock to power every coding agent. What happens when we take away the words?
@@ -46,7 +48,7 @@ Give two populations four signals with no assigned meanings. Evolve them apart. 
 - **In the lab** · [Three agent sessions](https://tock.tickerz.com/scoreboard#evolution) each wrote the same 12 new programs, all exactly. A layout found by search, with a record’s fields on one line, used 1.2% fewer tokens than the original tock. Structured English used 41% fewer than tock, but `tock check` does not read it.
 - **Taught to a cold model** · Models redesigned the language of counting rules three times. Fresh models with no tools learned each version from a primer another model wrote, and all 48 programs passed first try. Every version solved every task, so [only size improved](bench/teach/README.md).
 - **Better, or only shorter?** · On 24 harder tasks, learners of a redesigned language solved 32 of 72 programs, against 22 in the starting one and 28 in TypeScript. That is [not enough to rule out noise](bench/solve/README.md) (p = 0.051).
-- **On the web** · [Five `.shi` files](site/web/) define the site’s routes, navigation and page composition. Next.js and React render them.
+- **On the web** · [Six `.shi` files](site/web/) define the site’s routes, navigation and page composition. Next.js and React render them.
 
 ## Give it to your agent
 

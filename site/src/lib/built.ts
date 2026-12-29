@@ -29,4 +29,8 @@ export const tokenCount = new Set(readFileSync(join(site, "src/app/tokens.css"),
 /** The public pages, with a URL for each lesson and shared programs left out. */
 export const PAGES = publicPages.map(({ path }) => path);
 
+const lines = (file: string) => readFileSync(join(site, "../film/launch", file), "utf8").trim().split("\n").length;
+/** Each film's own lines of tock, and the library both of them are drawn with. */
+export const filmLines = { numbers: lines("numbers.tock"), evolve: lines("evolve.tock"), kit: lines("kit.tock") };
+
 export const builtSource = readFileSync(join(site, "web/built.shi"), "utf8").trim();

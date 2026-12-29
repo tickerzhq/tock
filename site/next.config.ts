@@ -33,6 +33,12 @@ const config: NextConfig = {
         source, headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
       })),
       {
+        // The films of /built, /film/<name>?v=<content hash> (src/generated/films.json, written by scripts/films.mjs).
+        source: "/film/:file",
+        has: [{ type: "query", key: "v" }],
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         // The talking mark, /voice.wasm?v=<content hash> (src/generated/voice.json, written by scripts/voice.mjs).
         source: "/voice.wasm",
         has: [{ type: "query", key: "v" }],

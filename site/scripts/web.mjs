@@ -81,6 +81,14 @@ function bindings(paths, values) {
     check(new Set(indexes.map(i => i.ticker)).size === allowed.length && indexes.length === allowed.length, "incomplete or repeated indexes");
     return indexes;
   }
+  const films = (nodes) => {
+    const found = list(nodes, (node) => {
+      const [id, title, line] = ctor(node, "Film::new", 3);
+      return { id, title: text(title), line: text(line) };
+    });
+    check(found.map((f) => f.id).join(" ") === "numbers evolve", "the films are numbers and evolve");
+    return found;
+  };
   const steps = (nodes) => {
     const found = list(nodes, (node) => {
       const [id, when, title, line] = ctor(node, "Step::new", 4);
@@ -119,7 +127,7 @@ function bindings(paths, values) {
     PLAY: { Title: { text }, Editor: {} },
     LESSON: { Lesson: {} },
     SHARED: { Shared: {} },
-    BUILT: { Source: {}, Flow: {}, Stack: {}, Design: {}, Checks: {}, Open: {} },
+    BUILT: { Films: { ...heading, films, source: link }, Source: {}, Flow: {}, Stack: {}, Design: {}, Checks: {}, Open: {} },
     EXPLOITS: { Fix: heading, Ledger: {}, Limits: {} },
     OPINIONS: { Refused: {}, Says: {}, Codes: {} },
     KEYWORDS: { Words: {}, How: {} },

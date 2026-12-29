@@ -226,11 +226,12 @@ home's.
 | `/play` | the playground, full screen |
 | `/p/<code>` | a shared program: the playground opened on it. Share makes these (the program is in the path, compressed), so the server can run the compiler and the link preview shows the program's first error as the CLI prints it, or its first lines and ok. Rendered per request, the card cached at the edge, kept out of search. Old `/play#code=` links still open |
 | `/tour`, `/tour/<lesson>` | the tour index and its 25 lessons |
-| `/exploits` | the exploit benchmark: every file in `docs/exploits`, biggest loss first. A hairline ledger (name, loss in red, year, check), then one case per exploit: the facts and the source beside the error the compiler prints for it, and a try-it link. `sync.mjs` fails the build if the wasm accepts one or refuses it with another check. It ends on what no compiler stops (stolen keys, prices) |
+| `/exploits` | opens on "Fix one": a real hack with the line the compiler points to in red, and a button that puts the repair from `docs/exploits/fixed` in and builds it in the reader's browser. Then the exploit benchmark: every file in `docs/exploits`, biggest loss first. A hairline ledger (name, loss in red, year, check), then one case per exploit: the facts and the source beside the error the compiler prints for it, and a try-it link. `sync.mjs` fails the build if the wasm accepts one or refuses it with another check. It ends on what no compiler stops (stolen keys, prices) |
 | `/history` | the archive of the Solana language: playground, exploits, checks and tour, as the home once ended |
 | `/opinions` | the checks (each with the program it refuses, the error and a try-it link), three real transcripts, codes 0x1 to 0x6 |
 | `/keywords` | the keyword table with search, and how the compiler works |
-| `/built` | how it's built: from `.shi` to the screen, the stack with versions read at build, the design system, the checks, the open files |
+| `/scoreboard` | opens on one table: the place of every language on every measure of the race, solid for the top three, clay for tock. A phone shows short names and never scrolls sideways. Then the experiments, a drawer each |
+| `/built` | opens on the two films tock drew, a still each until a reader presses play. Then how it's built: from `.shi` to the screen, the stack with versions read at build, the design system, the checks, the open files |
 | any other path | our own 404 (`not-found.tsx`): the site's header, tokens and theme, and every page as a row |
 
 ## Tokens

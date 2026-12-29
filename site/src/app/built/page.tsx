@@ -1,5 +1,5 @@
 // @generated from web/built.shi by npm run web. Edit the .shi source.
-import { Layout, Source, Flow, Stack, Design, Checks, Open } from "./Screen";
+import { Layout, Films, Source, Flow, Stack, Design, Checks, Open } from "./Screen";
 import { pageMeta } from "@/lib/meta";
 
 export const metadata = pageMeta({
@@ -11,6 +11,7 @@ export const metadata = pageMeta({
 export default function Page() {
   return (
     <Layout>
+      <Films title={"tock drew these."} description={"Every pixel and every note came out of a tock program. No camera, no editor, no samples."} films={[{"id":"numbers","title":"The numbers","line":"Where tock stands among 23 languages, and what it refuses."},{"id":"evolve","title":"How it came to be","line":"Two networks agree on a signal. Then other AIs write in it, rewrite it and compile it."}]} source={{"href":"https://github.com/tickerzhq/tock/tree/main/film/launch","label":"Read the programs"}} />
       <Source />
       <Flow />
       <Stack />
