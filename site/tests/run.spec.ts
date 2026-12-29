@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import timed from "../src/generated/race.json" with { type: "json" };
 
 // The home page's runner: programs of tock on the interpreter an AI wrote for it, in the reader's browser.
 test("editing the logo's program redraws the logo, and a mistake keeps the last one", async ({ page }) => {
@@ -67,11 +68,21 @@ test("the race shows every program, and says so when tock loses", async ({ page 
   await expect(race.getByRole("listitem")).toHaveCount(5);
   const pick = race.getByRole("combobox", { name: "Program" });
   await expect(pick.locator("option")).toHaveCount(15);
-  await pick.selectOption("auction");
-  await expect(race.getByRole("listitem").first()).toContainText("tock");
-  await expect(race).toContainText("tock is the fastest.");
-  await pick.selectOption("mastermind");
-  await expect(race).toContainText(/is the fastest\. tock takes \d+ times as long\./);
+  // the page's order and its sentence, worked out here from the timings: a new timing must not need a new test
+  const name = (id: string) => timed.languages.find((l) => l.id === id)!.name;
+  for (const { id, us } of timed.tasks) {
+    const order = Object.entries(us).sort((a, b) => a[1] - b[1]).map(([language]) => language);
+    await pick.selectOption(id);
+    for (const [at, language] of order.entries()) await expect(race.getByRole("listitem").nth(at)).toContainText(name(language));
+    const won = order[0] === "tock", other = won ? order[1] : order[0];
+    const ratio = us[other as "tock"] / us.tock, over = won ? ratio : 1 / ratio;
+    if (over < 1.05) await expect(race).toContainText("are level.");
+    else {
+      await expect(race).toContainText(won ? "tock is the fastest." : `${name(other)} is the fastest. tock takes `);
+      const said = /takes (?:(twice)|([\d.]+) times) as long\./.exec((await race.textContent())!)!;
+      expect(Math.abs((said[1] ? 2 : Number(said[2])) - over), `${id}: ${said[0]}`).toBeLessThanOrEqual(over < 10 ? 0.051 : 0.51);
+    }
+  }
   const { violations } = await new AxeBuilder({ page }).include("#race").analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
 });
