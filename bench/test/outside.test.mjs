@@ -1,13 +1,16 @@
 // Suites other people wrote, with tock added: the pages say what the results files say, and every tock program is right on small inputs.
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { compile } from "../compiler/tock.mjs";
 import * as lang from "../outside/lang-bench/tables.mjs";
+import * as plb from "../outside/plb2/tables.mjs";
 const at = (p) => fileURLToPath(new URL(`../outside/${p}`, import.meta.url)), text = (p) => readFileSync(at(p), "utf8"), sh = promisify(execFile);
 
 test("lang-bench: the page says what the results say, and nobody was left out", () => {
@@ -35,6 +38,21 @@ test("lang-bench: every tock program, built as the suite builds it, is right on 
     for (const t of lang.TASKS) {
       const src = join(dir, t), out = join(dir, `${t}.out`); cpSync(at(`lang-bench/${t}`), src, { recursive: true }); copyFileSync(at("lang-bench/front.rs"), join(src, "front.rs")); await sh("node", [at("lang-bench/run.mjs"), "build", join(src, "main.tock"), out]); assert.ok(existsSync(out));
       for (const [given, want] of SMALL[t]) { writeFileSync(join(dir, "in"), given); const r = await sh(out, [join(dir, "in")], { encoding: "buffer" }); assert.equal(r.stdout.toString("hex"), Buffer.from(want).toString("hex"), `${t}: ${r.stdout}`); assert.match(r.stderr.toString(), /^time_ns=\d+\n$/); }
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+test("plb2: the page says what the results say, and tock printed what the C printed", () => {
+  const page = text("plb2/README.md"), r = JSON.parse(text("plb2/results.json")); assert.equal(plb.filled(page, r), page); assert.ok(!/[\u2013\u2014!]/.test(page.replace(/<!--/g, "")));
+  assert.equal(r.suite.commit, plb.COMMIT); assert.deepEqual(Object.keys(r.tasks), plb.TASKS); assert.equal(r.other.tock, undefined);
+  for (const t of plb.TASKS) { assert.ok(r.tasks[t].tock && r.tasks[t].c); for (const c of Object.values(r.tasks[t])) { assert.equal(c.ms.length, r.runs); assert.ok(c.min_ms <= c.median_ms && c.median_ms <= c.max_ms); } }
+});
+test("plb2: every tock program is right on a small size", async () => {
+  // What the C programs of the suite print for the same sizes, at the pinned commit.
+  const small = { nqueen: ["8", "92\n"], bedcov: ["1000", "245283\n"], sudoku: ["1", "f7c06b2be3a37de4d7c68770ae0eca3111d647e84c72bb7e7ec5c13d1bc9c481"] }, dir = mkdtempSync(join(tmpdir(), "outside-"));
+  try {
+    for (const t of plb.TASKS) {
+      const d = join(dir, t); cpSync(at("../compiler/rt.rs"), join(d, "rt.rs")); copyFileSync(at("plb2/main.rs"), join(d, "main.rs")); writeFileSync(join(d, "prog.rs"), compile(text(`plb2/${t}.tock`))); await sh("rustc", ["--edition=2024", "-O", "-Awarnings", "-o", "prog", "main.rs"], { cwd: d });
+      const [given, want] = small[t], { stdout } = await sh(join(d, "prog"), [given]); assert.equal(t === "sudoku" ? createHash("sha256").update(stdout).digest("hex") : stdout, want, t);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

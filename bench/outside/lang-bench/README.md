@@ -7,8 +7,7 @@ its `CONTRIBUTING.md` asks for, and changes nothing else. It runs at commit `4c1
 tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
 
 **In short: tock loses three of the five tasks by a wide margin, and cannot do the largest size of a fourth.** Its programs give the right answer on
-every public and hidden case. The three losses have one cause each, and each cause is a thing the language or its compiler does not have yet. They
-are named and measured further down.
+every public and hidden case. The causes we found are things the language or its compiler does not have yet. They are named and measured further down.
 
 <!-- made by run.mjs readme: do not edit -->
 
@@ -140,7 +139,7 @@ the rounds. They are 20 and 10 unless told otherwise, which is what the suite us
 
 - **05-nbody** works with fractions. This language has whole numbers only, so there is no tock program for it.
 - **07-inflate** is not part of the suite's own comparison of languages. It checks a claim about one zlib.
-- **Python and Rattle** are in the suite and were not run here. Python would add most of an hour, and Rattle has to be built from source.
+- **Python and Rattle** are in the suite and were not run here. Python was left out to save time, and Rattle has to be built from source.
 - **binary-trees at L** is in the table as not finished. The suite's harness writes no results at all if a single run fails, so tock is not given that
   size there. The script runs it by itself and keeps what happened.
 
