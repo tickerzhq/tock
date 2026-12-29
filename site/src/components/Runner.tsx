@@ -162,7 +162,7 @@ export default function Runner() {
               wait.current = setTimeout(() => run(text, program.input), 250);
             }}
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); run(source, program.input); } }}
-            className="block h-[14lh] w-full resize-none overflow-auto border-0 bg-transparent px-4 py-4 font-mono text-code leading-relaxed text-ink pointer-coarse:text-(length:--step-input) focus-visible:outline-none sm:px-5 @[52rem]:h-[18lh]" />
+            className="block h-[9lh] w-full resize-none overflow-auto border-0 bg-transparent px-4 py-4 font-mono text-code leading-relaxed text-ink pointer-coarse:text-(length:--step-input) focus-visible:outline-none sm:px-5 @[52rem]:h-[18lh]" />
         </div>
         <div className="flex min-w-0 flex-col border-line @max-[52rem]:order-first @max-[52rem]:border-b ">
           {id === "logo" ? null : (

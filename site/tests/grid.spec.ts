@@ -31,7 +31,7 @@ for (const width of WIDTHS) {
     const grid = await lines(page);
 
     // 1. The claim, the demo's heading, every closed row and the foot start on the gutter; nothing passes the right edge.
-    const edges = await page.evaluate(() => [...document.querySelectorAll("#hero-h, #meet-h, main .drawer, footer > nav")].map((el) => {
+    const edges = await page.evaluate(() => [...document.querySelectorAll("#hero-h, #teach-h, main .drawer, footer > nav")].map((el) => {
       const r = el.getBoundingClientRect();
       return { what: el.textContent!.trim().slice(0, 24), left: r.left, right: r.right };
     }));
@@ -93,7 +93,7 @@ test("navigation fits and the first exchange stays in place as the proof opens",
   test.setTimeout(60_000);
   test.skip(info.project.name !== "desktop", "sets its own viewport");
   await page.emulateMedia({ reducedMotion: "reduce" }); // measured at rest
-  await page.goto("/");
+  await page.goto("/#contact"); // the exchange lives in a closed row; its address opens it
   await page.evaluate(() => document.fonts.ready);
   const hero = page.locator("main");
   const button = page.getByRole("button", { name: "Translate signals" });

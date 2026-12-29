@@ -19,6 +19,7 @@ import RaceChart from "@/components/Race";
 import Rounds from "@/components/Loop";
 import Reveal from "@/components/Reveal";
 import Runner from "@/components/Runner";
+import Teaching from "@/components/Teach";
 import Turn from "@/components/Turn";
 import { thing, THINGS } from "@/lib/objects";
 import content from "@/generated/content.json";
@@ -144,9 +145,14 @@ export function Hero({ title, accent, description, world, primary }: {
   return <Plate page="/" id="hero-h" title={<>{title} {accent}</>} action={world} second={primary} art={<Turn of={thing("/")} />}>{description}</Plate>;
 }
 
-/** The demo that makes the point: two groups, the same four signals, different meanings. */
-export function Meet({ title }: { title: string }) {
-  return <Scene id="meet" title={title}><ContactDemo worlds={study().worlds} /></Scene>;
+/** The language itself: a signal with no words in it, and a stranger who learns it from four examples. */
+export function Teach({ title, description }: { title: string; description: string }) {
+  return (
+    <Scene id="teach" title={title}>
+      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <Teaching />
+    </Scene>
+  );
 }
 
 export function Objects({ label }: { label: string }) {
@@ -188,7 +194,7 @@ export function Findings(props: {
   title:string; description:string; later:string; takeaway:string; explore:Action; guest:Action;
 }) {
   const { worlds, ...report } = study();
-  return <div className="mt-20 md:mt-40"><Fold id="findings" title={props.title}><Results {...props} study={{...report, count:worlds.length}} /></Fold></div>;
+  return <div className="mt-20 md:mt-40"><Fold id="findings" title={props.title}><div className="mb-10 md:mb-16"><ContactDemo worlds={worlds} /></div><Results {...props} study={{...report, count:worlds.length}} /></Fold></div>;
 }
 
 export function Symbols(props: {title:string; description:string}) {

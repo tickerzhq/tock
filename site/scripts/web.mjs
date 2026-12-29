@@ -87,10 +87,10 @@ function bindings(paths, values) {
   const signatures = {
     HOME: {
       Hero: { title: text, accent: text, description: text, world: link, primary: link, secondary: link },
+      Teach: heading,
       Run: heading,
       Race: { ...heading, source: link },
       Loop: { ...heading, source: link },
-      Meet: { title: text },
       Objects: { label: text },
       Symbols: heading,
       Findings: { ...heading, later: text, takeaway: text, explore: link, guest: link },

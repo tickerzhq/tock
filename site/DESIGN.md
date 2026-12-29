@@ -160,6 +160,18 @@ Nothing is copied by hand. `npm run icons` draws all of them from the program an
 
 On a tile the mark spans 72% of it, and 88% below 64 px so it reads at 16.
 
+## The signal
+
+`#teach` is the first thing under the hero: a language with no words in it. A visitor sets eight lights. One small network
+turns them into a signal, eight marks each up or down, its partner reads it back, and a stranger gets it wrong until it is
+shown four examples. It runs in the browser (`src/lib/teach.ts`, about 10 ms a round) on the code the loop at
+labs.tickerz.com runs, and opens on the round the film shows. `scripts/teach.test.mjs` pins that round: 0, 0, 0, 6 and then
+64 of 64. A wrong light is red and is also counted in words. A light that is on takes the mark's own color, so it reads in
+both themes. The 64 marks are eight wide on a desktop and sixteen on a phone, where the buttons sit above them.
+
+The older scene, four signals that mean different things to two groups, opens inside "Can they learn to understand?".
+Its shared links (`#contact`) open that row.
+
 ## The race
 
 `#race` on the home page draws `bench/compiler/hand/results.json`: five languages, sorted by time, with a menu for all 14
