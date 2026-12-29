@@ -707,3 +707,134 @@ fn a_function_written_inside_another_is_read() {
         assert!(d.is_empty(), "{body}\n{d:?}");
     }
 }
+
+#[test]
+fn a_field_handed_on_to_be_written_counts_as_moved() {
+    let loan = "let loan = &mut ctx.accounts.loan;";
+    let sure = "require!(loan.debt <= loan.collateral, \"no\");";
+    for take in [
+        "core::ops::SubAssign::sub_assign(&mut loan.collateral, amount);",
+        "loan.collateral.sub_assign(amount);",
+        "other::take(&mut loan.collateral, amount);",
+        "loan.collateral.lower(amount);",
+        "let c = &mut loan.collateral; other::take(c, amount);",
+        "let c = &mut loan.collateral; c.sub_assign(amount);",
+        "let c = &mut loan.collateral; other::take(&mut *c, amount);",
+        "let both = (&mut loan.collateral, amount); other::take(both.0, both.1);",
+        "let both = (&mut loan.collateral, amount); *both.0 -= both.1;",
+        "let c = other::same(&mut loan.collateral); *c -= amount;",
+        "let c = if amount > 5 { &mut loan.collateral } else { &mut loan.locked }; *c -= amount;",
+        "let f = other::take; f(&mut loan.collateral, amount);",
+        "other::take!(&mut loan.collateral, amount);",
+        "core::mem::take(&mut loan.collateral);",
+        "core::mem::replace(&mut loan.collateral, 0);",
+        "let mut none = 0; core::mem::swap(&mut none, &mut loan.collateral);",
+    ] {
+        let d = found(&lending(&go(&format!("{loan} {take}"))));
+        assert_eq!(d.len(), 1, "{take}\n{d:?}");
+        assert!(
+            found(&lending(&go(&format!("{loan} {take} {sure}")))).is_empty(),
+            "{take}"
+        );
+    }
+    // a method of the program's own by that name, on another type, is not this one
+    let own = "struct Big { v: u64 } impl Big { fn lower(&mut self, n: u64) { self.v -= n; } }";
+    let d = found(&lending(&format!(
+        "{own} {}",
+        go("ctx.accounts.loan.collateral.lower(amount);")
+    )));
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(d[0].msg.contains("`.lower`"), "{}", d[0].msg);
+}
+
+#[test]
+fn a_field_that_is_only_read_does_not_count_as_moved() {
+    for read in [
+        "other::show(loan.collateral);",
+        "other::show(&loan.collateral);",
+        "let c = &mut loan.collateral; other::show(*c);",
+        "let c = &mut loan.collateral; let n = *c + amount; other::show(n);",
+        "let b = loan.collateral.to_le_bytes(); other::show(&b);",
+        "let n = loan.collateral.leading_zeros(); other::show(n);",
+        "other::take(&mut loan.at, amount);",
+        "let mut n = amount; other::take(&mut n, loan.collateral);",
+        "core::mem::take(&mut loan.debt);",
+    ] {
+        let d = found(&lending(&go(&format!("let loan = &mut ctx.accounts.loan; {read}"))));
+        assert!(d.is_empty(), "{read}\n{d:?}");
+    }
+}
+
+#[test]
+fn a_field_set_to_what_the_caller_says_is_moved() {
+    let loan = "let loan = &mut ctx.accounts.loan;";
+    let sure = "require!(loan.debt <= loan.collateral, \"no\");";
+    for set in [
+        "loan.collateral = amount;",
+        "loan.debt = amount;",
+        "loan.collateral = loan.locked - amount;",
+        "loan.collateral = loan.collateral + 5 - amount;",
+        "core::mem::replace(&mut loan.collateral, amount);",
+    ] {
+        let d = found(&lending(&go(&format!("{loan} {set}"))));
+        assert_eq!(d.len(), 1, "{set}\n{d:?}");
+        assert!(
+            found(&lending(&go(&format!("{loan} {set} {sure}")))).is_empty(),
+            "{set}"
+        );
+    }
+    // what the program works out by itself, and a field no limit is about
+    for set in [
+        "loan.collateral = loan.collateral;",
+        "loan.debt = loan.debt + ctx.accounts.market.fees;",
+        "loan.locked = amount;",
+    ] {
+        let d = found(&lending(&go(&format!("{loan} {set}"))));
+        assert!(d.is_empty(), "{set}\n{d:?}");
+    }
+}
+
+#[test]
+fn a_method_of_the_programs_own_is_read_whatever_its_name() {
+    for name in ["checked_sub", "wrapping_add", "min", "clone", "take", "unwrap"] {
+        let call = go(&format!("ctx.accounts.loan.{name}(amount);"));
+        let own = format!("impl Loan {{ fn {name}(&mut self, n: u64) {{ self.collateral -= n; }} }}");
+        assert_eq!(found(&lending(&format!("{own} {call}"))).len(), 1, "{name}");
+        let by_trait = format!(
+            "trait Lower {{ fn {name}(&mut self, n: u64); }}
+             impl Lower for Loan {{ fn {name}(&mut self, n: u64) {{ self.collateral -= n; }} }}"
+        );
+        assert_eq!(found(&lending(&format!("{by_trait} {call}"))).len(), 1, "{name}");
+    }
+    // written for another type, it says nothing about this one, not even that it checks
+    let other = "struct Big { v: u64 } impl Big { fn min(&mut self, l: &Loan) { require!(l.debt <= l.collateral); } }";
+    let body = "let loan = &mut ctx.accounts.loan; loan.collateral -= amount; let n = amount.min(loan);";
+    assert_eq!(found(&lending(&format!("{other} {}", go(body)))).len(), 1);
+    let twice = "struct Big { v: u64 } impl Clone for Big { fn clone(&self) -> Big { Big { v: self.v } } }";
+    let body = "let loan = ctx.accounts.loan.clone(); add!(market.fees, amount); emit(loan.debt);";
+    assert!(found(&lending(&format!("{twice} {}", go(body)))).is_empty());
+}
+
+#[test]
+fn every_part_of_an_expression_that_runs_is_read() {
+    let lower = "{ ctx.accounts.loan.collateral -= amount; 0u64 }";
+    let pair = "struct Pair { a: u64, b: u64 }";
+    for wrap in [
+        format!("let a = [{lower}; 1];"),
+        format!("let a = [0u64; {lower}];"),
+        format!("let a = Pair {{ a: 1, ..Pair {{ a: 1, b: {lower} }} }};"),
+        "let a = Pair { a: 1, ..{ ctx.accounts.loan.collateral -= amount; Pair { a: 1, b: 1 } } };".to_string(),
+        format!("let a = const {lower};"),
+        format!("let a = [1u64, 2][{lower} as usize];"),
+        format!("let a = {lower}..5;"),
+        format!("let a = ({lower}, 1).0;"),
+        format!("let a = &{lower};"),
+        format!("let a = -({lower} as i64);"),
+        format!("let a = async {lower};"),
+        "let a = &raw mut ctx.accounts.loan.collateral; unsafe { *a -= amount; }".to_string(),
+        "let a = &raw mut ctx.accounts.loan.collateral; unsafe { other::take(a, amount); }".to_string(),
+    ] {
+        let d = found(&lending(&format!("{pair} {}", go(&wrap))));
+        assert_eq!(d.len(), 1, "{wrap}\n{d:?}");
+    }
+}

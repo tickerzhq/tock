@@ -791,3 +791,51 @@ fn an_address_the_caller_sends_is_no_pin() {
         assert!(d.is_empty(), "{pin}: {d:?}");
     }
 }
+
+// --- SHI003: an account nothing checks --------------------------------------------------
+
+#[test]
+fn an_unchecked_account_is_one_however_it_is_wrapped() {
+    let codes = |ty: &str, pin: &str| -> Vec<&str> {
+        let src = format!(
+            "{ID}
+            program p {{
+                accounts Read {{
+                    /// CHECK: nothing does
+                    {pin}
+                    from: {ty},
+                    caller,
+                }}
+                entry fn read(ctx) -> Result<()> {{ Ok(()) }}
+            }}"
+        );
+        let all = match transpile(&src, &Options::default()) {
+            Ok(o) => o.diags,
+            Err(d) => d,
+        };
+        all.into_iter()
+            .filter(|d| d.is_error())
+            .filter_map(|d| d.code)
+            .collect()
+    };
+    for raw in ["UncheckedAccount", "AccountInfo"] {
+        for ty in [
+            raw.to_string(),
+            format!("Option<{raw}>"),
+            format!("Option<{raw}<'info>>"),
+            format!("Box<{raw}>"),
+            format!("Option<Box<{raw}>>"),
+            format!("anchor_lang::prelude::{raw}"),
+            format!("Option<anchor_lang::prelude::{raw}>"),
+            format!("core::option::Option<{raw}>"),
+        ] {
+            assert_eq!(codes(&ty, ""), ["SHI003"], "{ty}");
+            let pin = "#[account(owner = anchor_lang::system_program::ID)]";
+            assert!(codes(&ty, pin).is_empty(), "{ty}\n{:?}", codes(&ty, pin));
+        }
+    }
+    assert_eq!(codes("Option<Program<'info>>", ""), ["SHI004"]);
+    for ty in ["Option<Program<'info, System>>", "Option<Signer>", "Box<Sysvar<Clock>>"] {
+        assert!(codes(ty, "").is_empty(), "{ty}\n{:?}", codes(ty, ""));
+    }
+}

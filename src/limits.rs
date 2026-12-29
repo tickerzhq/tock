@@ -34,6 +34,8 @@ pub struct World<'a> {
     pub data_keys: &'a HashMap<String, Vec<String>>,
     /// (account, field) marked `#[owed]`
     pub owed: &'a HashSet<(String, String)>,
+    /// `unit USDC = 6;`: each is a `u64`
+    pub units: &'a HashMap<String, u8>,
     /// The macros the program writes itself.
     pub macros: &'a Macros,
 }
@@ -200,6 +202,8 @@ struct Val {
     tests: Vec<Test>,
     /// Every field it was worked out from, however.
     reads: Reads,
+    /// The fields it can write: `&mut loan.collateral`, or anything holding that.
+    lent: BTreeSet<Field>,
 }
 
 impl Val {
@@ -225,16 +229,19 @@ impl Val {
     fn blur<'v>(all: impl IntoIterator<Item = &'v Val>) -> Val {
         let mut term = Term::default();
         let mut reads = Reads::new();
+        let mut lent = BTreeSet::new();
         for v in all {
             for t in &v.terms {
                 term.names.extend(t.names.iter().cloned());
             }
             merge(&mut reads, &v.reads);
+            lent.extend(v.lent.iter().cloned());
         }
         term.fields = reads.keys().map(|f| (f.clone(), Pull::Either)).collect();
         Val {
             terms: vec![term],
             reads,
+            lent,
             ..Val::default()
         }
     }
@@ -256,6 +263,13 @@ impl Val {
 
     fn with_reads(mut self, other: &Val) -> Val {
         merge(&mut self.reads, &other.reads);
+        self.lent.extend(other.lent.iter().cloned());
+        self
+    }
+
+    /// The number itself, which writes nothing.
+    fn read(mut self) -> Val {
+        self.lent.clear();
         self
     }
 
@@ -298,6 +312,7 @@ fn sum(l: Val, r: Val) -> Val {
         terms: l.terms,
         tests: vec![],
         reads: l.reads,
+        lent: BTreeSet::new(),
     };
     out.terms.extend(r.terms);
     merge(&mut out.reads, &r.reads);
@@ -317,6 +332,7 @@ fn product(l: Val, r: Val, over: bool) -> Val {
     let scaled = |v: Val| Val {
         terms: v.terms.into_iter().map(|t| Term { pure: None, ..t }).collect(),
         tests: vec![],
+        lent: BTreeSet::new(),
         ..v
     };
     if l.terms.is_empty() || plain(&r) {
@@ -446,7 +462,7 @@ struct Move {
     /// By how much, or nothing when it is set to zero.
     by: Val,
     at: (usize, usize, usize),
-    /// What was handed the account, when it is code of this program that can't be read: `take!`.
+    /// What was handed the account, or `&mut` one field of it, when that is code tock can't read: `take!`.
     /// It may move anything, so it counts as moving everything.
     unread: Option<String>,
 }
@@ -579,6 +595,23 @@ const SAME: [&str; 22] = [
     "new",
 ];
 
+/// The methods Rust's own numbers have that leave the number as it is. The rest of what a number can be asked comes
+/// from a trait, which may write it: `loan.collateral.sub_assign(amount)`.
+#[rustfmt::skip]
+const READS: [&str; 86] = [
+    "abs", "abs_diff", "add", "as_bytes", "as_str", "bitand", "bitor", "bitxor", "checked_abs", "checked_ilog",
+    "checked_ilog10", "checked_ilog2", "checked_isqrt", "checked_neg", "checked_next_multiple_of",
+    "checked_next_power_of_two", "checked_pow", "checked_rem", "checked_shl", "checked_shr", "clamp", "clone", "cmp",
+    "count_ones", "count_zeros", "div", "div_ceil", "div_euclid", "div_floor", "eq", "fmt", "ge", "gt", "hash",
+    "ilog", "ilog10", "ilog2", "is_multiple_of", "is_negative", "is_positive", "is_power_of_two", "isqrt", "le",
+    "leading_ones", "leading_zeros", "lt", "max", "midpoint", "min", "mul", "ne", "neg", "next_multiple_of",
+    "next_power_of_two", "not", "overflowing_add", "overflowing_mul", "overflowing_neg", "overflowing_sub",
+    "partial_cmp", "pow", "rem", "rem_euclid", "reverse_bits", "rotate_left", "rotate_right", "saturating_pow",
+    "shl", "shr", "signum", "sub", "swap_bytes", "to_be_bytes", "to_bits", "to_le_bytes", "to_ne_bytes", "to_string",
+    "trailing_ones", "trailing_zeros", "try_to_vec", "unsigned_abs", "wrapping_neg", "wrapping_pow", "wrapping_rem",
+    "wrapping_shl", "wrapping_shr",
+];
+
 impl<'w> Reader<'w> {
     fn next(&mut self) -> usize {
         self.order += 1;
@@ -623,6 +656,21 @@ impl<'w> Reader<'w> {
             Some(f) => f.home.clone(),
             None => self.func(i).home.clone(),
         }
+    }
+
+    /// A field's type, when it is one name.
+    fn typed(&self, f: &Field) -> Option<&str> {
+        let ty = self.world.data_fields.get(&f.data)?.get(&f.name)?;
+        Some(ty.as_str())
+    }
+
+    /// Whether a field is one of Rust's whole numbers, or money, which is one.
+    fn number_field(&self, f: &Field) -> bool {
+        self.typed(f).is_some_and(|t| {
+            let digits = t.strip_prefix(['u', 'i']);
+            let whole = digits.is_some_and(|n| matches!(n, "8" | "16" | "32" | "64" | "128" | "size"));
+            whole || t == "Bps" || self.world.units.contains_key(t)
+        })
     }
 
     /// Every function a path or a method call can mean: the program's, and what a block's `impl` and `mod` hold.
@@ -788,27 +836,31 @@ impl<'w> Reader<'w> {
         }
     }
 
-    /// `field` becomes `now`: up, down, or something else this doesn't follow.
+    /// `field` becomes `now`: up, down, or one of the two.
     fn write(&mut self, field: Field, now: Val, at: (usize, usize, usize)) {
         let mut by = now.clone();
+        // set to zero it goes down, `x = x - n` says which way, and `x = n` can be either
+        let mut either = false;
         if !now.terms.is_empty() {
-            let Some(me) = by
-                .terms
-                .iter()
-                .position(|t| !t.minus && t.pure.as_ref() == Some(&field))
-            else {
-                return;
-            };
-            by.terms.remove(me);
-            let down = by.terms.first().map(|t| t.minus);
-            if down.is_none() || by.terms.iter().any(|t| Some(t.minus) != down) {
-                return;
+            let me = |t: &Term| !t.minus && t.pure.as_ref() == Some(&field);
+            match by.terms.iter().position(me) {
+                Some(me) => {
+                    by.terms.remove(me);
+                    let Some(down) = by.terms.first().map(|t| t.minus) else {
+                        return;
+                    };
+                    either = by.terms.iter().any(|t| t.minus != down);
+                }
+                None => either = true,
             }
         }
         by.reads = (by.terms.iter())
             .flat_map(|t| t.fields.keys().map(|f| (f.clone(), self.order)))
             .collect();
         let lowers = by.terms.first().is_none_or(|t| t.minus);
+        if either {
+            self.moved(field.clone(), !lowers, by.clone(), at);
+        }
         self.moved(field, lowers, by, at);
     }
 
@@ -828,21 +880,39 @@ impl<'w> Reader<'w> {
     /// `who` is code of this program that can't be read, and these accounts are in its reach.
     fn unread(&mut self, who: &str, accounts: impl IntoIterator<Item = (String, String)>, at: Span) {
         for (account, data) in accounts {
-            let fields: BTreeSet<String> = (self.world.data_fields.get(&data).into_iter())
+            let names: BTreeSet<String> = (self.world.data_fields.get(&data).into_iter())
                 .flat_map(|f| f.keys().cloned())
                 .collect();
-            for name in fields {
-                let field = Field {
-                    account: account.clone(),
-                    data: data.clone(),
-                    name,
-                };
-                for lowers in [true, false] {
-                    self.moved(field.clone(), lowers, Val::named(String::new()), body::place(at, at));
-                    self.facts.moves.last_mut().expect("just moved").unread = Some(who.to_string());
-                }
+            let field = |name| Field {
+                account: account.clone(),
+                data: data.clone(),
+                name,
+            };
+            self.written(who, names.into_iter().map(field).collect(), at);
+        }
+    }
+
+    /// `who` can't be read and may write these fields, up or down.
+    fn written(&mut self, who: &str, fields: BTreeSet<Field>, at: Span) {
+        for field in fields {
+            for lowers in [true, false] {
+                self.moved(field.clone(), lowers, Val::named(String::new()), body::place(at, at));
+                self.facts.moves.last_mut().expect("just moved").unread = Some(who.to_string());
             }
         }
+    }
+
+    /// What a `&mut` points at becomes `now`.
+    fn put(&mut self, to: &Val, now: Val, at: Span) {
+        match Self::target(to) {
+            Some(f) => self.write(f, now, body::place(at, at)),
+            None => self.written("this reference", to.lent.clone(), at),
+        }
+    }
+
+    /// The fields any of these can write.
+    fn lent(vals: &[Val]) -> BTreeSet<Field> {
+        vals.iter().flat_map(|v| v.lent.iter().cloned()).collect()
     }
 
     /// The accounts in some values: each one handed whole, and all of them with `ctx`.
@@ -941,6 +1011,11 @@ impl<'w> Reader<'w> {
             self.write(f, now, body::place(left.span(), left.span()));
             return;
         }
+        // `*r = x`, with `r` one of several fields or part of something that holds one
+        if !target.lent.is_empty() && !matches!(left, Expr::Path(_)) {
+            let who = body::written(left).unwrap_or_else(|| "this reference".into());
+            return self.written(&who, target.lent.clone(), left.span());
+        }
         if let Some(name) = name_of(left) {
             let now = self.picked(now);
             if let Some(v) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) {
@@ -950,8 +1025,30 @@ impl<'w> Reader<'w> {
         }
     }
 
+    /// `&mut e`.
+    fn lend(&mut self, e: &Expr) -> Val {
+        let mut v = self.place(e);
+        v.lent.extend(Self::target(&v));
+        v
+    }
+
+    /// What an expression that is written to stands for: `*r` is still what `r` can write.
+    fn place(&mut self, e: &Expr) -> Val {
+        match e {
+            Expr::Paren(p) => self.place(&p.expr),
+            Expr::Group(g) => self.place(&g.expr),
+            Expr::Unary(u) if matches!(u.op, UnOp::Deref(_)) => self.place(&u.expr),
+            _ => self.worth(e),
+        }
+    }
+
     fn eval(&mut self, e: &Expr) -> Val {
         let v = self.worth(e);
+        let v = match e {
+            // a number read through a reference is a copy
+            Expr::Unary(_) | Expr::Cast(_) | Expr::Binary(_) => v.read(),
+            _ => v,
+        };
         match e {
             Expr::Lit(_) | Expr::Paren(_) | Expr::Group(_) | Expr::Unary(_) | Expr::Path(_) => v,
             Expr::Binary(_) | Expr::Call(_) | Expr::If(_) | Expr::Match(_) => v,
@@ -978,6 +1075,8 @@ impl<'w> Reader<'w> {
             }
             Expr::Paren(p) => self.eval(&p.expr),
             Expr::Group(g) => self.eval(&g.expr),
+            Expr::Reference(r) if r.mutability.is_some() => self.lend(&r.expr),
+            Expr::RawAddr(r) => self.lend(&r.expr),
             Expr::Reference(r) => self.eval(&r.expr),
             Expr::Cast(c) => self.eval(&c.expr),
             Expr::Unary(u) => {
@@ -1051,7 +1150,7 @@ impl<'w> Reader<'w> {
             Expr::Binary(b) => self.binary(b),
             Expr::Assign(a) => {
                 let now = self.eval(&a.right);
-                let target = self.eval(&a.left);
+                let target = self.place(&a.left);
                 self.assign(&a.left, now, &target);
                 Val::named(String::new())
             }
@@ -1179,9 +1278,25 @@ impl<'w> Reader<'w> {
             }
             Expr::Tuple(t) => self.all(t.elems.iter()),
             Expr::Array(a) => self.all(a.elems.iter()),
-            Expr::Struct(s) => self.all(s.fields.iter().map(|f| &f.expr)),
+            Expr::Struct(s) => self.all(s.fields.iter().map(|f| &f.expr).chain(s.rest.as_deref())),
+            Expr::Repeat(r) => self.all([&*r.expr, &*r.len].into_iter()),
+            Expr::Const(c) => self.block(&c.block),
+            Expr::TryBlock(t) => self.block(&t.block),
+            Expr::Await(a) => self.eval(&a.base),
+            // nothing says when it runs, or whether it does
+            Expr::Async(a) => {
+                let (v, steps) = self.aside(|me| me.block(&a.block));
+                self.branch(&Val::named(String::new()), vec![steps, vec![]]);
+                v
+            }
+            Expr::Yield(y) => self.all(y.expr.iter().map(|e| &**e)),
             Expr::Range(r) => self.all(r.start.iter().chain(r.end.iter()).map(|e| &**e)),
-            _ => Val::named(String::new()),
+            Expr::Infer(_) => Val::named(String::new()),
+            // Rust that can't be read is not passed unread
+            _ => {
+                self.facts.lost = true;
+                Val::named(String::new())
+            }
         }
     }
 
@@ -1293,7 +1408,7 @@ impl<'w> Reader<'w> {
     }
 
     fn binary(&mut self, b: &syn::ExprBinary) -> Val {
-        let l = self.eval(&b.left);
+        let l = self.place(&b.left);
         if let BinOp::And(_) | BinOp::Or(_) = b.op {
             let all = matches!(b.op, BinOp::And(_));
             match l.fixed {
@@ -1414,35 +1529,67 @@ impl<'w> Reader<'w> {
             }
             _ => {
                 let vals: Vec<Val> = args.iter().map(|a| self.eval(a)).collect();
+                self.written(&format!("{name}!"), Self::lent(&vals), m.span());
                 Val::blur(&vals)
             }
         }
+    }
+
+    /// What a method of Rust's own gives, for the ones a sum can be followed through.
+    fn known(name: &str, recv: &Val, args: &[Val]) -> Option<Val> {
+        let recv = recv.clone();
+        let one = || args.first().cloned().unwrap_or_default();
+        Some(match name {
+            "checked_add" | "saturating_add" | "wrapping_add" => sum(recv, one()),
+            "checked_sub" | "saturating_sub" | "wrapping_sub" => sum(recv, one().negated()),
+            "checked_mul" | "saturating_mul" | "wrapping_mul" | "min" | "max" => product(recv, one(), false),
+            "checked_div" | "saturating_div" | "wrapping_div" => product(recv, one(), true),
+            "clone" | "to_owned" => recv.read(),
+            n if SAME.contains(&n) => recv,
+            _ => return None,
+        })
     }
 
     fn method(&mut self, m: &syn::ExprMethodCall) -> Val {
         let recv = self.eval(&m.receiver);
         let args: Vec<Val> = m.args.iter().map(|a| self.eval(a)).collect();
         let name = m.method.to_string();
-        let one = || args.first().cloned().unwrap_or_default();
-        match name.as_str() {
-            "checked_add" | "saturating_add" | "wrapping_add" => return sum(recv, one()),
-            "checked_sub" | "saturating_sub" | "wrapping_sub" => return sum(recv, one().negated()),
-            "checked_mul" | "saturating_mul" | "wrapping_mul" | "min" | "max" => return product(recv, one(), false),
-            "checked_div" | "saturating_div" | "wrapping_div" => return product(recv, one(), true),
-            n if SAME.contains(&n) => return recv,
-            _ => {}
-        }
         let data = match &recv.thing {
             Thing::Account(_, d) => Some(d.clone()),
             Thing::Accounts => self.table.map(|t| t.name.clone()),
             _ => None,
         };
+        let field = Self::target(&recv);
+        let of = data.or(field.as_ref().and_then(|f| self.typed(f)).map(str::to_string));
         let mine: Vec<(usize, bool)> = (self.whole())
             .filter(|(_, f)| f.name == name && f.self_ty.is_some())
-            .map(|(i, f)| (i, f.self_ty == data))
+            .map(|(i, f)| (i, f.self_ty == of))
             .collect();
-        let found = mine.iter().find(|m| m.1).or(mine.first()).map(|m| m.0);
-        match found {
+        let found = mine.iter().find(|m| m.1);
+        // a method Rust has on every number, unless this is one the program wrote for this very type
+        let number = field.as_ref().is_some_and(|f| self.number_field(f));
+        if let (Some(v), true) = (Self::known(&name, &recv, &args), found.is_none() || number) {
+            // one of that name written for something else, such as a trait, may be the one after all
+            let given = |v: &Val| v.thing != Thing::Value || !v.lent.is_empty();
+            if !number && (given(&recv) || args.iter().any(given)) {
+                for (i, _) in mine {
+                    let (_, steps) = self.aside(|me| me.enter(i, Some(recv.clone()), args.clone()));
+                    self.branch(&Val::named(String::new()), vec![steps, vec![]]);
+                }
+            }
+            return v;
+        }
+        // on a number, a method that isn't Rust's own may write it, and `x.f()` hands `f` a `&mut x` unsaid
+        let mut out = Self::lent(&args);
+        if !READS.contains(&name.as_str()) {
+            out.extend(recv.lent.iter().cloned());
+            out.extend(field.filter(|_| number || name.ends_with("_assign")));
+        }
+        // the program's own method of that name may be on another type than this
+        if found.is_none() {
+            self.written(&format!(".{name}"), out, m.method.span());
+        }
+        match found.or(mine.first()).map(|m| m.0) {
             Some(i) => self.enter(i, Some(recv), args),
             None => {
                 self.unseen(&args);
@@ -1467,6 +1614,7 @@ impl<'w> Reader<'w> {
                 // a function kept in a variable: which one it is by now isn't followed
                 let all = self.handed(&args);
                 self.unread(name, all, c.span());
+                self.written(name, Self::lent(&args), c.span());
                 return Val::blur(&args);
             }
             if let Some(i) = self.names.iter().rev().find_map(|n| n.get(name)) {
@@ -1484,7 +1632,21 @@ impl<'w> Reader<'w> {
             let me = (method && !args.is_empty()).then(|| args.remove(0));
             return self.enter(i, me, args);
         }
+        let mem = path.iter().rev().nth(1).is_some_and(|m| m == "mem");
         match (name.as_str(), args.len()) {
+            ("take", 1) if mem => {
+                self.put(&args[0], Val::default(), c.span());
+                args.remove(0).read()
+            }
+            ("replace", 2) if mem => {
+                self.put(&args[0], args[1].clone(), c.span());
+                args.remove(0).read()
+            }
+            ("swap", 2) if mem => {
+                self.put(&args[0], args[1].clone().read(), c.span());
+                self.put(&args[1], args[0].clone().read(), c.span());
+                Val::named(String::new())
+            }
             ("min" | "max", 2) => {
                 let r = args.remove(1);
                 product(args.remove(0), r, false).loose()
@@ -1492,6 +1654,7 @@ impl<'w> Reader<'w> {
             (n, 1) if SAME.contains(&n) => args.remove(0),
             _ => {
                 self.unseen(&args);
+                self.written(&path.join("::"), Self::lent(&args), c.span());
                 Val::blur(&args)
             }
         }

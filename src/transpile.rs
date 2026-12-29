@@ -1211,6 +1211,7 @@ impl<'a> Cx<'a> {
             data_fields: &self.data_fields,
             data_keys: &self.data_keys,
             owed: &self.owed,
+            units: &self.units,
             macros: &own,
         };
         found.extend(limits::check(&funcs, &world));

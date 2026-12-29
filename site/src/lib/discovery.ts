@@ -13,7 +13,7 @@ export const replay = tickerz + "/recount#rules";
 export const languageRules = repo + "docs/rules.md";
 
 export const sourceRules = examples.map(r => ({
-  ...r, source: repo + r.file, counter: repo + r.file.slice(0, -4) + "/count.ts",
+  ...r, source: repo + r.file, counter: repo + r.file.replace(/\.[^./]+$/, "/count.ts"),
   build: r.index ? tickerz + "/api/indices/" + r.ticker.toLowerCase() + "/build" : null,
 }));
 

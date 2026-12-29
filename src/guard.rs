@@ -52,11 +52,19 @@ pub enum Kind {
 impl Kind {
     /// The kind of an `accounts` field's type, as written in the `.tock`.
     pub fn of(ty: &[TokenTree]) -> Kind {
+        let is = |t: Option<&TokenTree>, c: char| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == c);
+        // `anchor_lang::prelude::UncheckedAccount` is the name at its end
+        let mut ty = ty;
+        while is(ty.get(1), ':') && is(ty.get(2), ':') {
+            ty = &ty[3..];
+        }
         let first = match ty.first() {
             Some(TokenTree::Ident(i)) => i.to_string(),
             _ => return Kind::Typed,
         };
         match first.as_str() {
+            // an account that may be left out, or is kept on the heap, is checked no more than it was
+            "Option" | "Box" if is(ty.get(1), '<') => Kind::of(&ty[2..ty.len() - 1]),
             "UncheckedAccount" | "AccountInfo" => Kind::Raw,
             // `Program` alone, or `Program<'info>` with no program type after the lifetime
             "Program" => {

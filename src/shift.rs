@@ -42,6 +42,8 @@ pub struct Declared {
     consts: HashMap<String, Option<(Type, Expr)>>,
     /// The traits the program writes, and for each type the ones it has an `impl` of.
     traits: HashSet<String>,
+    /// The variants of every `enum` the program writes.
+    variants: HashSet<String>,
     impls: HashMap<String, HashSet<String>>,
 }
 
@@ -102,6 +104,7 @@ impl Declared {
                     self.field(&data, &name, again(&f.ty));
                 }
             }
+            Item::Enum(e) => self.variants.extend(e.variants.iter().map(|v| v.ident.to_string())),
             Item::Type(t) => self.alias(&t.ident.to_string(), again(&*t.ty)),
             Item::Trait(t) => {
                 self.traits.insert(t.ident.to_string());
@@ -177,7 +180,7 @@ struct Known {
     /// The account or struct it is, for its fields.
     data: Option<String>,
     /// What one element is, for an array or a slice.
-    item: Option<Int>,
+    item: Option<Box<Known>>,
     /// What each part is, for a tuple.
     parts: Vec<Known>,
 }
@@ -210,7 +213,7 @@ impl Known {
     fn widest(&self) -> Known {
         Known {
             data: self.data.clone(),
-            item: self.item,
+            item: self.item.as_ref().map(|i| Box::new(i.widest())),
             parts: self.parts.iter().map(Known::widest).collect(),
             ..self.int.map(Known::of).unwrap_or_default()
         }
@@ -266,8 +269,9 @@ enum How {
 
 fn shl_method(name: &str) -> Option<How> {
     match name {
-        "checked_shl" => Some(How::Stops),
-        "wrapping_shl" | "overflowing_shl" | "unchecked_shl" => Some(How::GoesOn),
+        // `Shl::shl(x, 64)` and `x.shl(64)` are `x << 64`
+        "shl" | "shl_assign" | "checked_shl" | "strict_shl" => Some(How::Stops),
+        "wrapping_shl" | "overflowing_shl" | "unchecked_shl" | "unbounded_shl" => Some(How::GoesOn),
         _ => None,
     }
 }
@@ -446,7 +450,6 @@ fn step(e: &Expr) -> u128 {
 
 impl Walk<'_> {
     fn bind(&mut self, p: &Pat, known: Known) {
-        let scope = self.scopes.last_mut().unwrap();
         match p {
             Pat::Ident(i) if i.subpat.is_none() => {
                 let known = if i.mutability.is_some() {
@@ -454,20 +457,28 @@ impl Walk<'_> {
                 } else {
                     Known { fixed: true, ..known }
                 };
-                scope.insert(i.ident.to_string(), known);
+                self.scopes.last_mut().unwrap().insert(i.ident.to_string(), known);
             }
             Pat::Type(t) => {
                 let said = self.typed(&t.ty);
                 let known = match (said.int, known.size) {
                     // a value that fits what is written: keep how large it can be
                     (Some(_), Some(_)) => Known { int: said.int, ..known },
-                    (None, _) if said.data.is_none() && said.item.is_none() && said.parts.is_empty() => known,
+                    (None, _) if said == Known::default() => known,
                     _ => said,
                 };
                 self.bind(&t.pat, known);
             }
             Pat::Paren(x) => self.bind(&x.pat, known),
             Pat::Reference(r) => self.bind(&r.pat, known),
+            // Byte(x, y)
+            Pat::TupleStruct(t)
+                if self.is_of(&t.path, &known) && !t.elems.iter().any(|p| matches!(p, Pat::Rest(_))) =>
+            {
+                for (i, p) in t.elems.iter().enumerate() {
+                    self.bind(p, self.field(&known, &i.to_string()));
+                }
+            }
             // Some(x), Ok(x): a value and an `Option` of it are not told apart
             Pat::TupleStruct(t) if t.elems.len() == 1 => self.bind(&t.elems[0], known),
             Pat::Tuple(t) if t.elems.len() == known.parts.len() => {
@@ -475,12 +486,30 @@ impl Walk<'_> {
                     self.bind(p, k);
                 }
             }
+            // Byte { v }: each name has its field's type
+            Pat::Struct(s) if self.is_of(&s.path, &known) => {
+                for f in &s.fields {
+                    let name = match &f.member {
+                        Member::Named(m) => m.to_string(),
+                        Member::Unnamed(i) => i.index.to_string(),
+                    };
+                    self.bind(&f.pat, self.field(&known, &name));
+                }
+            }
             _ => {
                 let mut names = vec![];
                 bound(p, &mut names);
+                let scope = self.scopes.last_mut().unwrap();
                 scope.extend(names.into_iter().map(|(n, _)| (n, Known::default())));
             }
         }
+    }
+
+    /// Whether a pattern's path names the type this value is known to have, and not a variant of an `enum`.
+    fn is_of(&self, path: &syn::Path, known: &Known) -> bool {
+        let last = path.segments.last().map(|s| s.ident.to_string());
+        let mine = last.as_deref() == Some("Self") && self.home.ty == known.data;
+        known.data.is_some() && (last == known.data || mine)
     }
 
     fn typed(&self, t: &Type) -> Known {
@@ -495,7 +524,7 @@ impl Walk<'_> {
             }
             Type::Array(syn::TypeArray { elem, .. }) | Type::Slice(syn::TypeSlice { elem, .. }) => {
                 return Known {
-                    item: self.typed(elem).int,
+                    item: Some(Box::new(self.typed(elem))),
                     ..Known::default()
                 }
             }
@@ -509,7 +538,7 @@ impl Walk<'_> {
         }
         match (name.as_str(), type_args(t).last()) {
             ("Vec", Some(inner)) => Known {
-                item: self.typed(inner).int,
+                item: Some(Box::new(self.typed(inner))),
                 ..Known::default()
             },
             ("Option" | "Result" | "Box" | "Account" | "AccountLoader" | "InterfaceAccount" | "Sysvar", Some(_)) => {
@@ -594,7 +623,7 @@ impl Walk<'_> {
                 _ => {}
             }
         }
-        (self.known(e).item.map(Known::of).unwrap_or_default(), false)
+        (self.known(e).item.map(|i| *i).unwrap_or_default(), false)
     }
 
     /// What a block comes to. One with names of its own is unknown: they are out of reach by now.
@@ -684,7 +713,11 @@ impl Walk<'_> {
                 });
                 known.reduce(Known::or).unwrap_or_default()
             }
-            Expr::Index(i) => self.known(&i.expr).item.map(Known::of).unwrap_or_default(),
+            // `bytes[1..]` is still a list
+            Expr::Index(i) if matches!(bare(&i.index), Expr::Range(_)) => self.known(&i.expr).widest(),
+            Expr::Index(i) => self.known(&i.expr).item.map(|i| *i).unwrap_or_default(),
+            // Byte { v: x }: its type is written on it
+            Expr::Struct(s) => self.made(&s.path),
             Expr::Macro(m) => match macro_name(&m.mac).as_str() {
                 "get" => macro_args(&m.mac)
                     .first()
@@ -744,7 +777,7 @@ impl Walk<'_> {
                     }
                     "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" | "to_bytes" | "as_bytes" | "as_ref" | "to_vec"
                     | "as_slice" => Known {
-                        item: recv.item.or(Int::named("u8")),
+                        item: recv.item.or(Int::named("u8").map(|i| Box::new(Known::of(i)))),
                         ..Known::default()
                     },
                     "lamports" => Int::named("u64").map(Known::of).unwrap_or_default(),
@@ -773,10 +806,35 @@ impl Walk<'_> {
                     [ty, name] if Int::named(ty).is_some() && !self.own(name) => {
                         Int::named(ty).map(Known::of).unwrap_or_default()
                     }
+                    // Byte(x)
+                    [ty] if self.world.declared.fields.contains_key(*ty) && !self.world.returns.contains_key(*ty) => {
+                        match bare(&c.func) {
+                            Expr::Path(p) => self.made(&p.path),
+                            _ => Known::default(),
+                        }
+                    }
                     _ => self.call_gives(&path),
                 }
             }
             _ => Known::default(),
+        }
+    }
+
+    /// What a literal of this name is: one of the program's structs, unless a variant of an `enum` has the name too.
+    fn made(&self, path: &syn::Path) -> Known {
+        let Some(last) = path.segments.last().map(|s| s.ident.to_string()) else {
+            return Known::default();
+        };
+        let name = if last == "Self" {
+            self.home.ty.clone()
+        } else {
+            Some(last)
+        };
+        let declared = &self.world.declared;
+        let data = name.filter(|n| declared.fields.contains_key(n) && !declared.variants.contains(n));
+        Known {
+            data,
+            ..Known::default()
         }
     }
 
@@ -789,8 +847,9 @@ impl Walk<'_> {
     }
 
     /// What one of the program's own methods gives. A name is not enough: `.sum()` is the program's only on a value
-    /// known to be of a type with a `sum` of its own, and not on one that may have it from elsewhere. Which `impl`
-    /// is meant isn't followed, so all of them have to give the same.
+    /// known to be of a type with a `sum` of its own, and not on one that may have it from elsewhere. One written on
+    /// another of the program's types is not meant. Which of the rest is, a trait's among them, isn't followed, so
+    /// all of those have to give the same.
     fn method_gives(&self, on: &Known, m: &syn::ExprMethodCall) -> Known {
         let all = self
             .world
@@ -809,7 +868,8 @@ impl Walk<'_> {
         if elsewhere || !all.iter().any(|(h, _)| h.ty.as_ref() == Some(ty)) {
             return Known::default();
         }
-        self.same(all.iter().filter(|(h, _)| h.ty.is_some()).map(|(_, t)| *t))
+        let meant = |h: &Home| (h.ty.as_ref()).is_some_and(|t| t == ty || !declared.fields.contains_key(t));
+        self.same(all.iter().filter(|(h, _)| meant(h)).map(|(_, t)| *t))
     }
 
     /// What a call by this path gives.
@@ -1315,19 +1375,42 @@ impl Walk<'_> {
             Expr::MethodCall(m) => {
                 self.expr(&m.receiver);
                 self.all(&m.args);
-                if let (Some(how), Some(by)) = (shl_method(&m.method.to_string()), m.args.first()) {
-                    self.shift(m, m.method.span(), &m.receiver, by, how, false);
+                let name = m.method.to_string();
+                if let (Some(how), Some(by)) = (shl_method(&name), m.args.first()) {
+                    if !self.has(&self.known(&m.receiver), &name) {
+                        self.shift(m, m.method.span(), &m.receiver, by, how, name == "shl_assign");
+                    }
                 }
             }
             Expr::Call(c) => {
-                self.expr(&c.func);
                 self.all(&c.args);
-                // u128::checked_shl(x, 64)
-                if let (Expr::Path(p), Some(value), Some(by)) = (&*c.func, c.args.first(), c.args.get(1)) {
-                    let last = p.path.segments.last().unwrap();
-                    if let Some(how) = shl_method(&last.ident.to_string()) {
-                        self.shift(c, last.ident.span(), value, by, how, false);
+                // u128::checked_shl(x, 64), Shl::shl(x, 64)
+                if let (Some((last, how)), Some(value), Some(by)) =
+                    (self.shl_path(&c.func), c.args.first(), c.args.get(1))
+                {
+                    if !self.has(&self.known(value), &last.to_string()) {
+                        self.shift(c, last.span(), value, by, how, last == "shl_assign");
                     }
+                } else {
+                    self.expr(&c.func);
+                }
+            }
+            // `.fold(x, Shl::shl)`: what it will be called with is out of sight
+            Expr::Path(_) => {
+                if let Some((last, _)) = self.shl_path(e) {
+                    let (line, col, width) = body::place(e.span(), last.span());
+                    let what = written(e).unwrap_or_else(|| last.to_string());
+                    self.out.push(
+                        Diag::error(
+                            format!("`{what}` is handed on, so tock can't see what it shifts."),
+                            line,
+                            col,
+                            width,
+                            "bits pushed past the top are gone, and the program goes on",
+                        )
+                        .with_code("SHI012")
+                        .with_help("write the shift out where it happens: `|x, n| x.checked_mul(1 << n)`"),
+                    );
                 }
             }
             Expr::Array(a) => self.all(&a.elems),
@@ -1346,8 +1429,36 @@ impl Walk<'_> {
             Expr::Reference(r) => self.expr(&r.expr),
             Expr::Try(t) => self.expr(&t.expr),
             Expr::Unary(u) => self.expr(&u.expr),
+            Expr::RawAddr(r) => self.expr(&r.expr),
+            Expr::Const(c) => self.block(&c.block),
+            Expr::TryBlock(t) => self.block(&t.block),
+            Expr::Await(a) => self.expr(&a.base),
+            Expr::Yield(y) => self.all(y.expr.as_deref()),
             _ => {}
         }
+    }
+
+    /// A path that names a shift, unless it is a function the program wrote, whose body is read by itself.
+    fn shl_path(&self, e: &Expr) -> Option<(proc_macro2::Ident, How)> {
+        let Expr::Path(p) = bare(e) else { return None };
+        let last = &p.path.segments.last()?.ident;
+        let how = shl_method(&last.to_string())?;
+        let path = path_of(e);
+        if p.path.get_ident().is_some() && self.local(&path[0]).is_some() {
+            return None;
+        }
+        let homes: Vec<&Home> = (self.world.returns.get(&last.to_string()).into_iter().flatten())
+            .map(|(h, _)| *h)
+            .collect();
+        called(&path, &self.home, &homes)
+            .is_empty()
+            .then(|| (last.clone(), how))
+    }
+
+    /// Whether a value is of a type the program gave a method of this name.
+    fn has(&self, on: &Known, name: &str) -> bool {
+        let all = self.world.returns.get(name);
+        on.data.is_some() && all.is_some_and(|all| all.iter().any(|(h, _)| h.ty == on.data))
     }
 
     /// The names a condition gives with `let`, which last as long as what it guards.

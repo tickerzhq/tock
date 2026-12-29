@@ -721,7 +721,7 @@
   "summary": "Every release of tock. The format follows Keep a Changelog and versions follow Semantic Versioning. Until 1.0, a minor version can change the language.",
   "date": null,
   "open": false,
-  "minutes": 18,
+  "minutes": 19,
   "file": "CHANGELOG.md",
   "data": [],
   "headings": [

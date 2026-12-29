@@ -530,3 +530,116 @@ fn a_macro_named_like_a_check_does_not_hide_a_shift() {
     // the shift, and the name taken
     assert_eq!(codes, [Some("SHI013"), Some("SHI012")], "{d:?}");
 }
+
+#[test]
+fn a_shift_by_its_trait_is_a_shift() {
+    for lost in [
+        "let a = core::ops::Shl::shl(w, 64);",
+        "let a = Shl::shl(w, 64u32);",
+        "let a = <u128 as core::ops::Shl<u32>>::shl(w, 64);",
+        "let a = (Shl::shl)(w, 64);",
+        "let a = w.shl(64);",
+        "let mut a = w; a.shl_assign(64);",
+        "let mut a = w; core::ops::ShlAssign::shl_assign(&mut a, 64);",
+        "let a = w.unbounded_shl(64);",
+        "let a = w.strict_shl(64);",
+        "let f = core::ops::Shl::shl; let a: u128 = f(w, 64);",
+        "let a = [w].into_iter().fold(w, u128::wrapping_shl);",
+    ] {
+        assert_eq!(found("", lost).len(), 1, "{lost}");
+    }
+    for fine in [
+        "let a = Shl::shl(x as u128, 64);",
+        "let a = (x as u128).shl(64);",
+        "let a = Shl::shl(1u64, n);",
+    ] {
+        assert!(found("", fine).is_empty(), "{fine}\n{:?}", found("", fine));
+    }
+    // the program's own is read where it is written
+    let own = "struct Big { v: u128 } impl Big { fn shl(self, by: u32) -> Big { Big { v: self.v << by } } }";
+    let d = found(own, "let b: Big = Big { v: w }; let a = b.shl(64);");
+    assert_eq!(d.len(), 1, "{d:?}");
+    let safe = "struct Big { v: u128 } impl Big { fn shl(self, by: u32) -> Big { Big { v: 1u128 << by } } }
+        internal fn shl(v: u64) -> u128 { (v as u128) << 64 }
+        fn out(b: Big) -> Big { b.shl(64) } fn far(b: Big) -> Big { Big::shl(b, 64) }";
+    assert!(
+        found(safe, "let a = shl(x);").is_empty(),
+        "{:?}",
+        found(safe, "let a = shl(x);")
+    );
+}
+
+#[test]
+fn a_pattern_gives_each_name_its_fields_type() {
+    let types = "struct Byte { v: u8, w: u64 } struct Pair(u8, u64); enum Way { Byte { v: u64 }, Pair(u64, u64) }";
+    let f = |head: &str, body: &str| format!("{types} fn out({head}) -> u64 {{ {body} }}");
+    for (head, body) in [
+        ("b: Byte", "let Byte { v, .. } = b; (v as u64) << 56"),
+        ("b: Byte", "let Byte { v: top, w: _ } = b; (top as u64) << 56"),
+        ("b: &Byte", "let Byte { v, .. } = b; (*v as u64) << 56"),
+        ("p: Pair", "let Pair(a, _) = p; (a as u64) << 56"),
+        ("Byte { v, .. }: Byte", "(v as u64) << 56"),
+    ] {
+        let items = f(head, body);
+        assert!(found(&items, "").is_empty(), "{body}\n{:?}", found(&items, ""));
+    }
+    for (head, body) in [
+        ("b: Byte", "let Byte { w, .. } = b; w << 56"),
+        ("p: Pair", "let Pair(_, b) = p; b << 56"),
+        ("p: Pair", "let Pair(.., b) = p; b << 56"),
+        ("y: Way", "match y { Way::Byte { v } => (v as u64) << 56, _ => 0 }"),
+        ("y: Way", "match y { Way::Pair(a, _) => (a as u64) << 56, _ => 0 }"),
+    ] {
+        assert_eq!(found(&f(head, body), "").len(), 1, "{body}");
+    }
+}
+
+#[test]
+fn a_method_of_another_type_is_not_this_ones() {
+    let types = "struct Byte { v: u8 } struct Wide { v: u64 }
+        impl Byte { fn read(&self) -> u8 { self.v } } impl Wide { fn read(&self) -> u64 { self.v } }";
+    let up = |ty: &str| format!("{types} fn out(b: {ty}) -> u64 {{ (b.read() as u64) << 56 }}");
+    assert!(found(&up("Byte"), "").is_empty(), "{:?}", found(&up("Byte"), ""));
+    assert_eq!(found(&up("Wide"), "").len(), 1);
+    // a trait's method by value is found before the type's own by reference
+    let by_trait = "trait Read { fn read(self) -> u64; } impl Read for Byte { fn read(self) -> u64 { u64::MAX } }";
+    let by_default = "trait Read { fn read(self) -> u64 { u64::MAX } } impl Read for Byte {}";
+    for t in [by_trait, by_default] {
+        assert_eq!(found(&format!("{t} {}", up("Byte")), "").len(), 1, "{t}");
+    }
+}
+
+#[test]
+fn what_a_list_or_a_literal_holds_keeps_its_type() {
+    let types = "struct Byte { v: u8, w: u64 } struct Pair(u8, u64);";
+    let f = |head: &str, body: &str| format!("{types} fn out({head}) -> u64 {{ {body} }}");
+    for (head, body) in [
+        ("b: [Byte; 2]", "(b[0].v as u64) << 56"),
+        ("b: &[Byte]", "(b[1].v as u64) << 56"),
+        ("b: Vec<Byte>", "(b[0].v as u64) << 56"),
+        ("b: Vec<Vec<u8>>", "(b[0][1] as u64) << 56"),
+        ("b: Vec<Byte>", "(b[1..][0].v as u64) << 56"),
+        (
+            "b: Vec<Byte>",
+            "let mut n = 0; for x in b.iter() { n = (x.v as u64) << 56; } n",
+        ),
+        ("x: u8", "let b = Byte { v: x, w: 1 }; (b.v as u64) << 56"),
+        ("x: u8", "let b = Pair(x, 1); (b.0 as u64) << 56"),
+    ] {
+        let items = f(head, body);
+        assert!(found(&items, "").is_empty(), "{body}\n{:?}", found(&items, ""));
+    }
+    let way = "enum Way { Byte { v: u64 } }";
+    for (more, head, body) in [
+        ("", "b: [Byte; 2]", "b[0].w << 56"),
+        ("", "b: Vec<Byte>", "b[0].w << 56"),
+        ("", "b: Vec<U256>", "(b.as_slice()[0] as u64) << 56"),
+        ("", "x: u64", "let b = Byte { v: 1, w: x }; b.w << 56"),
+        ("", "x: u64", "let b = Pair(1, x); b.1 << 56"),
+        (way, "x: u64", "let b = Byte { v: x }; (b.v as u64) << 56"),
+        ("", "x: u64", "let a = &raw const (x << 9); 0"),
+        ("", "x: u64", "const { 1 }; let a = [x << 9; 1]; 0"),
+    ] {
+        assert_eq!(found(&format!("{more} {}", f(head, body)), "").len(), 1, "{body}");
+    }
+}
