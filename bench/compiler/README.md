@@ -49,11 +49,11 @@ a stack of its own of 1 GB, of which only the used part takes room, and the few 
 A compiled program must give the interpreter's answer, and must stop where the interpreter stops: by an error, by too many steps (about 3 million)
 or by calls too deep (400).
 
-- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same. After the last change of 2026-12-29, 600 of them were run again: 38,649 results, the same.
-- 1,369 programs written to be hard, 33,350 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
+- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same, all of them run again after the last change of 2026-12-29.
+- 2,068 programs written to be hard, 46,177 results: the same, with the platform's build and with the standard library. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
   the copy that guesses from all the inputs after it.
 - Random programs, 200 at a time on six inputs each, found nothing more in the last version. They are not in this folder.
-- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`), and on 2026-12-29 none in 295 that aim at memory given back and at lists of a byte an item. The whole set was not run again after that. `rt.rs` manages its memory by hand, so this is checked apart. It is the build with the standard library that Miri runs.
+- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`), and on 2026-12-29 none in 295 that aim at memory given back and at lists of a byte an item, nor in 135 that aim at small lists kept as names, tables, parts of lists put together and keys looked up once. The whole set was not run again after that. `rt.rs` manages its memory by hand, so this is checked apart. It is the build with the standard library that Miri runs.
 
 What this and a review found on the way, all fixed, each with cases that failed before:
 
