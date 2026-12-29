@@ -1,5 +1,6 @@
 import { Children } from "react";
 import Film from "@/components/Film";
+import Sealed from "@/components/Sealed";
 import Sign, { type Cut } from "@/components/Sign";
 import Glyph from "@/components/ui/Glyph";
 import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
@@ -108,7 +109,7 @@ const OPEN = [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  // The films stand open. Every other block is a drawer.
+  // The films stand open, and the proof after them. Every other block is a drawer.
   const [open, ...drawers] = Children.toArray(children);
   return (
     <>
@@ -116,6 +117,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         tock writes the pages of this site. The same compiler runs in your browser.
       </Plate>
       {open}
+      <Sealed />
       <Drawers><div className={s.page}>{drawers}</div></Drawers>
       <PageEnd from="/built" />
     </>

@@ -39,6 +39,12 @@ const config: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
+        // The proof on /built and its checker, named by their content (src/generated/proof.json, written by scripts/proof.mjs).
+        source: "/proof/:file",
+        has: [{ type: "query", key: "v" }],
+        headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
+      },
+      {
         // The talking mark, /voice.wasm?v=<content hash> (src/generated/voice.json, written by scripts/voice.mjs).
         source: "/voice.wasm",
         has: [{ type: "query", key: "v" }],

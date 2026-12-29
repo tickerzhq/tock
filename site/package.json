@@ -11,6 +11,7 @@
     "loop": "node scripts/loop.mjs",
     "voice": "node scripts/voice.mjs",
     "films": "node scripts/films.mjs",
+    "proof": "node scripts/proof.mjs",
     "sync": "node scripts/sync.mjs && node scripts/web.mjs",
     "predev": "node scripts/tokens.mjs && npm run icons && npm run sync",
     "dev": "next dev",

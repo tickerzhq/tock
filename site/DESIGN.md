@@ -52,6 +52,9 @@ one turned over. On the home page the pictures and the knocks are made in the re
 it, and the mouths stay shut with reduced motion. `Evolution` shows how the language came to be: each step is the thing itself, from the
 kept runs, never a drawing of it.
 
+**Sealed bids are the home page's ball.** `Sealed` on /built shows sealed balls, from five of the photographs the home page turns, under
+one light. The answer appears only after the reader's own device has checked its proof, and is read out of the proof.
+
 Signals in the demos are `Tablet`s: the eight lights a network sees are eight pits, what it sends is one mark. Bone is the
 first of two peoples and what works; clay is the second and what is sent; black stone is a stranger or a failure. Red is still an error and a loss.
 
