@@ -7,8 +7,8 @@ const when = (at: string) =>
 
 function Program({ name, code }: { name: string; code: string }) {
   return (
-    <div className="border-b border-line py-5 md:border-b-0 md:py-6">
-      <p className="m-0 mb-3 flex items-baseline justify-between gap-4 text-small text-ink-3">{name}<span className="font-mono text-code tabular-nums text-ink">{code.length} characters</span></p>
+    <div className="min-w-0 border-b border-line py-5 md:border-b-0 md:py-6">
+      <p className="m-0 mb-3 flex flex-wrap items-baseline justify-between gap-x-4 text-small text-ink-3">{name}<span className="font-mono text-code tabular-nums text-ink">{code.length} characters</span></p>
       <pre className="m-0 overflow-auto whitespace-pre-wrap font-mono text-code text-ink [overflow-wrap:anywhere]">{code}</pre>
     </div>
   );
