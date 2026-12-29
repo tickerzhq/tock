@@ -94,7 +94,7 @@ function bindings(paths, values) {
       Objects: { label: text },
       Symbols: heading,
       Findings: { ...heading, later: text, takeaway: text, explore: link, guest: link },
-      Language: { ...heading, install: text, source: link, trial: link, lab: link },
+      Language: { ...heading, install: text, skill: text, source: link, trial: link, lab: link },
       Vision: { ...section, ideas },
       Recount: { ...heading, period: text, indexes, series: (nodes) => indexes(nodes, ["JOBS", "UNEMP", "CPI", "CORECPI"]), csv: link, sources: link },
       History: { ...section, description: text },

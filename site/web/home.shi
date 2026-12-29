@@ -46,6 +46,7 @@ pub const HOME: Page = Page::new(
             "One program, three languages",
             "English, code or JSON. One program underneath.",
             "cargo install --git https://github.com/tickerzhq/tock",
+            "npx skills add tickerzhq/tock",
             Link::new("/built#source-h", "Built with tock"),
             Link::new("/scoreboard#evolution", "Syntax pilot results"),
             Link::new("/lab", "Run the experiment"),

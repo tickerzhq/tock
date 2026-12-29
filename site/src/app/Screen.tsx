@@ -201,8 +201,8 @@ export function Symbols(props: {title:string; description:string}) {
   return <Fold id="symbols" title={props.title}><Dictionary description={props.description} data={lexicon()} /></Fold>;
 }
 
-export function Language({title, description, install, source, trial, lab}: {
-  title:string; description:string; install:string; source:Action; trial:Action; lab:Action;
+export function Language({title, description, install, skill, source, trial, lab}: {
+  title:string; description:string; install:string; skill:string; source:Action; trial:Action; lab:Action;
 }) {
   return (
     <Fold id="language" title={title}>
@@ -214,12 +214,19 @@ export function Language({title, description, install, source, trial, lab}: {
           <ProgramViews trials={content.syntaxTrials} />
         </div>
         <div className="home-copy">
-          <div className="flex min-h-12 max-w-[36rem] items-stretch overflow-hidden rounded-card border border-line-strong bg-sunk">
-            <code className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1 font-mono text-label [overflow-wrap:anywhere] sm:text-code">
-              <span aria-hidden="true" className="hidden select-none text-ink-3 sm:inline">$</span>
-              <span>{install}</span>
-            </code>
-            <CopyButton text={install} className="min-w-18 shrink-0 cursor-pointer border-0 border-l border-line-strong bg-raised px-3 text-small font-medium text-ink transition-colors hover:bg-hover" />
+          <div className="grid gap-3">
+            {[["For you", install], ["For your AI", skill]].map(([who, command]) => (
+              <div key={who}>
+                <p className="m-0 mb-1.5 text-small text-ink-2">{who}</p>
+                <div className="flex min-h-12 max-w-[36rem] items-stretch overflow-hidden rounded-card border border-line-strong bg-sunk">
+                  <code className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1 font-mono text-label [overflow-wrap:anywhere] sm:text-code">
+                    <span aria-hidden="true" className="hidden select-none text-ink-3 sm:inline">$</span>
+                    <span>{command}</span>
+                  </code>
+                  <CopyButton text={command} className="min-w-18 shrink-0 cursor-pointer border-0 border-l border-line-strong bg-raised px-3 text-small font-medium text-ink transition-colors hover:bg-hover" />
+                </div>
+              </div>
+            ))}
           </div>
           <div className="mt-1 flex flex-wrap gap-x-5">
             {[lab, trial, source].map(link => (
