@@ -37,6 +37,11 @@ pub const SCOREBOARD: Page = Page::new(
             "The same {programs} programs in {languages} languages, each program written by one AI and every answer checked. The number is the place: 1 is best. tock here is the experimental one, not the one you install.",
             Link::new("https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand/wide", "The numbers behind the places"),
         ),
+        Block::Outside(
+            "Checked by people who didn’t write it.",
+            "Other people wrote these tools and tests. We ran them on tock and kept every result, the losses too.",
+            Link::new("https://github.com/tickerzhq/tock/blob/main/docs/outside.md", "Run every check yourself"),
+        ),
         Block::Pilot, Block::Signals, Block::Repair, Block::Refusals, Block::Views,
         Block::Speed, Block::Targets, Block::Tools, Block::Models,
     ],

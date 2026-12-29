@@ -1,4 +1,5 @@
 import { Children } from "react";
+import Checks from "@/components/Outside";
 import Table from "@/components/Places";
 import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
 import { signalResults } from "@/lib/signal-results";
@@ -50,8 +51,8 @@ const ev = S.evolve;
 const SHOWN = [["Partners", 0], ["Strangers", 1], ["Any 4", 2], ["The right 4", 3]] as const;
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  // The race stands open. Every other block is a drawer.
-  const [race, ...drawers] = Children.toArray(children);
+  // The race and the outside checks stand open. Every other block is a drawer.
+  const [race, outside, ...drawers] = Children.toArray(children);
   const { rows } = signalResults();
   const pct = (i: number) => `${Number((100 * rows[i].exact / rows[i].total).toFixed(1))}%`;
   return (
@@ -65,6 +66,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           </dl>
         } />
       {race}
+      {outside}
       <Drawers>{drawers}</Drawers>
       <PageEnd from="/scoreboard" />
     </>
@@ -77,6 +79,16 @@ export function Places({ title, description, source }: { title: string; descript
     <Scene id="places" title={title}>
       <p className="-mt-3 mb-6 max-w-[56ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
       <Table source={source} />
+    </Scene>
+  );
+}
+
+/** What other people's tools and benchmarks say, open too: what tock wins and what it loses. */
+export function Outside({ title, description, source }: { title: string; description: string; source: { href: string; label: string } }) {
+  return (
+    <Scene id="outside" title={title}>
+      <p className="-mt-3 mb-6 max-w-[56ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <Checks source={source} />
     </Scene>
   );
 }

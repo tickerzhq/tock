@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import outside from "../src/generated/outside.json" with { type: "json" };
 import race from "../src/generated/race.json" with { type: "json" };
 
 test("the scoreboard opens on every language and every measure, the ones tock loses too", async ({ page }) => {
@@ -15,5 +16,15 @@ test("the scoreboard opens on every language and every measure, the ones tock lo
   // a language that is run from its source has no place in the build column
   await expect(table.locator('[data-language="python"] td').nth(5)).toHaveText("none");
   const { violations } = await new AxeBuilder({ page }).include("#places").analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
+});
+
+test("the checks other people wrote are shown as they came out, the lost races too", async ({ page }) => {
+  await page.goto("/scoreboard");
+  const section = page.locator("#outside"), { proofs, signatures, plb2, lang } = outside, place = 1 + plb2.seconds.findIndex((l) => l.id === "tock");
+  await expect(section.locator("dt")).toHaveText([String(proofs.theorems), `${signatures.cases} of ${signatures.cases}`, new RegExp(`^${place}\\D+ of ${plb2.seconds.length}$`), `Last on ${lang.last} of ${lang.cells}`]);
+  await expect(section.locator("[data-plb2] li")).toHaveCount(plb2.seconds.length);
+  await expect(section.locator("[data-plb2] li").nth(place - 1)).toContainText("tock");
+  const { violations } = await new AxeBuilder({ page }).include("#outside").analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes[0].html}`)).toEqual([]);
 });

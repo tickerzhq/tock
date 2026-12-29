@@ -132,7 +132,7 @@ function bindings(paths, values) {
     OPINIONS: { Refused: {}, Says: {}, Codes: {} },
     KEYWORDS: { Words: {}, How: {} },
     ROADMAP: { Vision: {}, Horizons: {} },
-    SCOREBOARD: { Places: { ...heading, source: link }, Pilot: {}, Signals: {}, Repair: {}, Refusals: {}, Views: {}, Speed: {}, Targets: {}, Tools: {}, Models: {} },
+    SCOREBOARD: { Places: { ...heading, source: link }, Outside: { ...heading, source: link }, Pilot: {}, Signals: {}, Repair: {}, Refusals: {}, Views: {}, Speed: {}, Targets: {}, Tools: {}, Models: {} },
   };
   function block(page, node) {
     const name = node?.call?.split("::")[1];

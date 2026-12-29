@@ -33,7 +33,8 @@ fn holds(key: &[u8], message: &[u8], context: &[u8], sig: &[u8]) -> bool {
 fn wycheproof_agrees_on_every_signature() {
     let path = std::env::var("MLDSA65_CASES").expect("MLDSA65_CASES names the file");
     let file: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let mut ran = 0;
+    let kept: Value = serde_json::from_str(include_str!("../replays/signatures.json")).unwrap();
+    let (mut ran, mut refused) = (0, 0);
     for group in file["testGroups"].as_array().unwrap() {
         let key = hex(&group["publicKey"]);
         for case in group["tests"].as_array().unwrap() {
@@ -46,8 +47,10 @@ fn wycheproof_agrees_on_every_signature() {
                 case["comment"]
             );
             ran += 1;
+            refused += u32::from(!got);
         }
     }
     assert_eq!(ran, file["numberOfTests"]);
-    assert!(ran >= 200, "{ran} cases");
+    assert_eq!(kept["cases"], ran);
+    assert_eq!(kept["refused"], refused);
 }
