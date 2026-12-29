@@ -5,7 +5,7 @@
 // with the bare number. In the same way it guesses that a text held against another in a loop lies in its word. A wrong guess drops the run and starts it again in a copy
 // of the program that guesses less, and at last in one that guesses nothing.
 // Steps are counted as the interpreter counts them, but added up beforehand for each stretch of code that always runs whole.
-import { BOO, DSC, FUN, LET, LST, MAP, MISS, NEAR, NUL, NUM, OPEN, STEPS, TOP, TXT, Shape, Types, inside, isText, number, open, passesOf, type } from "./types.mjs";
+import { BOO, DSC, FUN, LET, LST, MAP, MISS, NEAR, NUL, NUM, OPEN, STEPS, TOP, TXT, Shape, Types, inside, isText, number, open, passesOf, text, type } from "./types.mjs";
 const parsers = new Map();
 /** The parser inside an interpreter's source, run in a context of its own. */
 export function parserOf(source, vm) {
@@ -229,7 +229,6 @@ export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
     const declareAt = (n, c) => { let f = c.fr; while (f.kind === "for" && !f.vars.has(n)) f = f.up; return f; };
     const declare = (n, c, x) => { const f = declareAt(n, c), v = f.vars.get(n), size = flatOf(v) && x.lit && flats.get(v.key); if (size) x = { ...x, r: "l", s: `flat([${x.items}], &raw mut ${v.id}_at)` }; const s = `${c.w.place(v, f)} = ${(define(v, c), give(v, x))};`; c.sure.add(v.key); return s; };
 
-    const text = (s) => { const u = [...Array(s.length)].map((_, i) => s.charCodeAt(i)); if (u.some((x) => x > 255)) return `from_units(&[${u.join(", ")}])`; return u.length === 1 ? `one(${u[0]})` : u.length <= 7 ? `tiny(&[${u.join(", ")}])` : `long(const { &TextObj::of(&[${u.join(", ")}]) })`; };
     const narrow = (e) => e.k === "lit" && typeof e.v === "string" && e.v.length <= 16 && /^[\0-\xff]*$/.test(e.v);
     function literal(v) {
       if (v === null) return val("V::Null", type(NUL)); if (typeof v === "boolean") return bool(`${v}`); if (typeof v === "string") return val(text(v), type(v.length <= (/^[\0-\xff]*$/.test(v) ? 7 : 3) ? LET : TXT));

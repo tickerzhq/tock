@@ -19,6 +19,8 @@ export const TOP = 2 ** 53 - 1;
 export const STEPS = 3_000_000, passesOf = (steps) => 2 ** Math.ceil(Math.log2(9 * steps + 400 * 9000));
 /** No number of an input is further from 0 than this in the copy of a program that counts on it (rt.rs, `FAR`). Two such numbers multiplied, or one added in each step there is, stay under 2^53. */
 export const NEAR = 2 ** 26;
+/** A text that is written out in the program, in Rust. */
+export const text = (s) => { const u = [...Array(s.length)].map((_, i) => s.charCodeAt(i)); if (u.some((x) => x > 255)) return `from_units(&[${u.join(", ")}])`; return u.length === 1 ? `one(${u[0]})` : u.length <= 7 ? `tiny(&[${u.join(", ")}])` : `long(const { &TextObj::of(&[${u.join(", ")}]) })`; };
 export const type = (k, more) => ({ k, l: null, m: null, mag: 0, neg: false, hard: false, ...more });
 /** A number: no further from 0 than `mag`, and maybe below 0 if `neg`. `hard` says the program itself makes it one, which is evidence for what it is held against. */
 export const number = (mag = TOP, neg = true, hard = true) => type(NUM, { mag: Math.min(mag, TOP), neg, hard });
@@ -200,6 +202,6 @@ export class Shape {
     const t = this.kind(p); if (!t) return null; if (t === "n") return `${v}.is_num()`; if (t === "w") return `in_word(${v})`; if (t === "t") return `all_in_words(${v})`; const all = this.has(p, "all"), w = `x${d}`;
     if (all) { const s = this.rust(`${p}/*`, w, d + 1); return s ? `${t === "l" ? "every" : "every_value"}(${v}, |${w}| ${s})` : `${v}.is_${t === "l" ? "list" : "map"}()`; }
     const kids = this.kids(p), min = t === "l" && kids.length ? Math.max(...kids.map(Number)) + 1 : 0;
-    return [`${v}.is_${t === "l" ? "list" : "map"}()`, ...(min ? [`list_len(${v}) >= ${min}`] : []), ...kids.flatMap((k) => { const s = this.rust(`${p}/${k}`, w, d + 1); return s ? [`{ let ${w} = at(${v}, ${t === "l" ? `V::Num(${k})` : `from_units(&[${[...k].map((c) => c.charCodeAt(0)).join(", ")}])`}); ${s} }`] : []; })].join(" && ");
+    return [`${v}.is_${t === "l" ? "list" : "map"}()`, ...(min ? [`list_len(${v}) >= ${min}`] : []), ...kids.flatMap((k) => { const s = this.rust(`${p}/${k}`, w, d + 1); return s ? [`{ let ${w} = at(${v}, ${t === "l" ? `V::Num(${k})` : text(k)}); ${s} }`] : []; })].join(" && ");
   }
 }
