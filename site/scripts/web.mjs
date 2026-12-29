@@ -120,7 +120,7 @@ function bindings(paths, values) {
     LESSON: { Lesson: {} },
     SHARED: { Shared: {} },
     BUILT: { Source: {}, Flow: {}, Stack: {}, Design: {}, Checks: {}, Open: {} },
-    EXPLOITS: { Ledger: {}, Limits: {} },
+    EXPLOITS: { Fix: heading, Ledger: {}, Limits: {} },
     OPINIONS: { Refused: {}, Says: {}, Codes: {} },
     KEYWORDS: { Words: {}, How: {} },
     ROADMAP: { Vision: {}, Horizons: {} },

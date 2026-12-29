@@ -8,3 +8,5 @@
 - **Budget.** The home page may now be 9.25 screens tall on a desktop and 10.75 on a phone. It was 7.5 on both.
 - **The scoreboard opens on the race.** `Block::Places` in `site/web/reading.shi`: every language's place on all eight measures, in one
   table that sorts by any of them. The places come from `src/generated/race.json`, and the ones tock loses are there too.
+- **Fix a hack.** `/exploits` opens on `Block::Fix`: pick one of the eight, see the line the compiler refuses, press Fix it and the
+  repair from `docs/exploits/fixed` builds in the reader's browser. `npm run sync` fails when a repair stops compiling.

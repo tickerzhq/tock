@@ -1361,6 +1361,19 @@
    "source": "https://kudelskisecurity.com/research/quick-analysis-of-the-wormhole-attack",
    "what": "verify_signatures read the instructions sysvar through an account it never checked, so the attacker passed their own and minted wrapped ETH with nothing behind it.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    accounts VerifySignatures {\n        /// CHECK: \"the instructions sysvar\"\n        instruction_sysvar: UncheckedAccount,\n        signer,\n    }\n\n    entry fn verify_signatures(ctx) -> Result<()> {\n        let data = ctx.accounts.instruction_sysvar.try_borrow_data()?;\n        require!(data.len() > 0, \"no signatures to verify\");\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The instructions account is pinned to the sysvar's address, so an account the attacker made fails.",
+    "says": "error[SHI003]: nothing checks what `instruction_sysvar` is: it's an unchecked account.\n --> lib.shi:6:9\n  |\n6 |         instruction_sysvar: UncheckedAccount,\n  |         ^^^^^^^^^^^^^^^^^^ any account passes here, a fake one too\n  = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    accounts VerifySignatures {\n        /// CHECK: \"the instructions sysvar\"\n        instruction_sysvar: UncheckedAccount,\n        signer,\n    }\n\n    entry fn verify_signatures(ctx) -> Result<()> {\n        let data = ctx.accounts.instruction_sysvar.try_borrow_data()?;\n        require!(data.len() > 0, \"no signatures to verify\");\n        Ok(())\n    }\n}",
+    "bad": [
+     5
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    accounts VerifySignatures {\n        /// CHECK: \"the instructions sysvar\", pinned to its address\n        #[account(address = anchor_lang::solana_program::sysvar::instructions::ID)]\n        instruction_sysvar: UncheckedAccount,\n        signer,\n    }\n\n    entry fn verify_signatures(ctx) -> Result<()> {\n        let data = ctx.accounts.instruction_sysvar.try_borrow_data()?;\n        require!(data.len() > 0, \"no signatures to verify\");\n        Ok(())\n    }\n}",
+    "good": [
+     4,
+     5
+    ]
+   },
    "rendered": "error[SHI003]: nothing checks what `instruction_sysvar` is: it's an unchecked account.\n  --> lib.shi:13:9\n   |\n13 |         instruction_sysvar: UncheckedAccount,\n   |         ^^^^^^^^^^^^^^^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
    "usdM": 320,
    "amount": "$320M",
@@ -1377,6 +1390,23 @@
    "source": "https://medium.com/@QubitFin/protocol-exploit-report-305c34540fa3",
    "what": "a leftover deposit path credited bridged ETH without taking any in (the transfer it called was a no-op), so the attacker minted xETH from nothing and borrowed the lending market dry.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    unit WETH = 18;\n\n    account Bridged {\n        owner: Pubkey,\n        weth: WETH,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"bridged\", owner.key().as_ref()], bump)]\n        bridged: Account<Bridged>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n        add!(bridged.weth, amount);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The deposit takes the tokens in with `transfer!` before it credits them. The mint constraint is the part SHI006 cannot ask for; gaps/qubit-any-token.shi compiles without it.",
+    "says": "error[SHI006]: `deposit` creates `amount` WETH out of nothing: balances go up by more than comes in.\n  --> lib.shi:18:20\n   |\n18 |     instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    unit WETH = 18;\n\n    account Bridged {\n        owner: Pubkey,\n        weth: WETH,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"bridged\", owner.key().as_ref()], bump)]\n        bridged: Account<Bridged>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n        add!(bridged.weth, amount);\n        Ok(())\n    }\n}",
+    "bad": [
+     17
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    unit WETH = 18;\n\n    account Bridged {\n        owner: Pubkey,\n        weth: WETH,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"bridged\", owner.key().as_ref()], bump)]\n        bridged: Account<Bridged>,\n        #[account(mut, constraint = from.mint == vault_tokens.mint)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, seeds = [b\"vault\"], bump)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        owner: Signer,\n        token_program,\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n        transfer!(from => vault_tokens, amount, owner);\n        add!(bridged.weth, amount);\n        Ok(())\n    }\n}",
+    "good": [
+     13,
+     14,
+     15,
+     16,
+     18,
+     23
+    ]
+   },
    "rendered": "error[SHI006]: `deposit` creates `amount` WETH out of nothing: balances go up by more than comes in.\n  --> lib.shi:25:20\n   |\n25 |     instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose",
    "usdM": 80,
    "amount": "$80M",
@@ -1393,6 +1423,19 @@
    "source": "https://www.certik.com/blog/cashio-app-incident-analysis",
    "what": "the collateral's accounts were never tied together, so a chain of fake accounts passed every check and printed stablecoins with nothing behind them.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cashio {\n    account Bank {\n        authority: Pubkey,\n        collateral_mint: Pubkey,\n        cash_supply: u64,\n    }\n\n    account Collateral {\n        mint: Pubkey,\n        value: u64,\n    }\n\n    accounts PrintCash {\n        #[account(mut)]\n        bank: Account<Bank>,\n        collateral: Account<Collateral>,\n        caller,\n    }\n\n    instruction fn print_cash(ctx, amount: u64) -> Result<()> {\n        require!(get!(collateral.value) >= amount, \"not enough collateral\");\n        add!(bank.cash_supply, amount);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The collateral is tied to the bank's collateral mint. Anyone may mint against real collateral, so `bank` is `public`. SHI001 only asked for the `public`; the tie is the actual fix, and gaps/cashio-public.shi shows tock accepts the program without it.",
+    "says": "error[SHI001]: anyone can write `bank`: nothing checks `bank.authority`.\n  --> lib.shi:17:9\n   |\n17 |         bank: Account<Bank>,\n   |         ^^^^ `bank` has an owner and `PrintCash` never asks for it\n   = help: add the owner as a signer and `has_one = authority`, tie `bank` to an account that is checked (`has_one = <that account>`), or mark it `public` if anyone may write it",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cashio {\n    account Bank {\n        authority: Pubkey,\n        collateral_mint: Pubkey,\n        cash_supply: u64,\n    }\n\n    account Collateral {\n        mint: Pubkey,\n        value: u64,\n    }\n\n    accounts PrintCash {\n        #[account(mut)]\n        bank: Account<Bank>,\n        collateral: Account<Collateral>,\n        caller,\n    }\n\n    instruction fn print_cash(ctx, amount: u64) -> Result<()> {\n        require!(get!(collateral.value) >= amount, \"not enough collateral\");\n        add!(bank.cash_supply, amount);\n        Ok(())\n    }\n}",
+    "bad": [
+     16
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cashio {\n    account Bank {\n        authority: Pubkey,\n        collateral_mint: Pubkey,\n        cash_supply: u64,\n    }\n\n    account Collateral {\n        mint: Pubkey,\n        value: u64,\n    }\n\n    accounts PrintCash {\n        #[account(mut, public)]\n        bank: Account<Bank>,\n        #[account(constraint = collateral.mint == bank.collateral_mint)]\n        collateral: Account<Collateral>,\n        caller,\n    }\n\n    instruction fn print_cash(ctx, amount: u64) -> Result<()> {\n        require!(get!(collateral.value) >= amount, \"not enough collateral\");\n        add!(bank.cash_supply, amount);\n        Ok(())\n    }\n}",
+    "good": [
+     15,
+     17
+    ]
+   },
    "rendered": "error[SHI001]: anyone can write `bank`: nothing checks `bank.authority`.\n  --> lib.shi:24:9\n   |\n24 |         bank: Account<Bank>,\n   |         ^^^^ `bank` has an owner and `PrintCash` never asks for it\n   = help: add the owner as a signer and `has_one = authority`, tie `bank` to an account that is checked (`has_one = <that account>`), or mark it `public` if anyone may write it",
    "usdM": 52.8,
    "amount": "$52.8M",
@@ -1409,6 +1452,19 @@
    "source": "https://www.coindesk.com/tech/2022/07/04/solana-defi-protocol-crema-loses-88m-in-exploit",
    "what": "the fee claim read a tick account whose owner check the attacker got around by writing a real tick's address into a fake account, so it claimed fees that were never earned.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Position {\n        owner: Pubkey,\n        fees_owed: u64,\n    }\n\n    accounts ClaimFees {\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        /// CHECK: \"the pool's tick\"\n        tick: UncheckedAccount,\n        owner: Signer,\n    }\n\n    instruction fn claim_fees(ctx) -> Result<()> {\n        let data = ctx.accounts.tick.try_borrow_data()?;\n        let fee_growth = u64::from_le_bytes(data[8..16].try_into().unwrap());\n        set!(position.fees_owed = fee_growth);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The tick account is pinned to a PDA this program derives, so a fake one fails the seeds check.",
+    "says": "error[SHI003]: nothing checks what `tick` is: it's an unchecked account.\n  --> lib.shi:13:9\n   |\n13 |         tick: UncheckedAccount,\n   |         ^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Position {\n        owner: Pubkey,\n        fees_owed: u64,\n    }\n\n    accounts ClaimFees {\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        /// CHECK: \"the pool's tick\"\n        tick: UncheckedAccount,\n        owner: Signer,\n    }\n\n    instruction fn claim_fees(ctx) -> Result<()> {\n        let data = ctx.accounts.tick.try_borrow_data()?;\n        let fee_growth = u64::from_le_bytes(data[8..16].try_into().unwrap());\n        set!(position.fees_owed = fee_growth);\n        Ok(())\n    }\n}",
+    "bad": [
+     12
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Position {\n        owner: Pubkey,\n        fees_owed: u64,\n    }\n\n    accounts ClaimFees {\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        /// CHECK: \"the pool's tick\", a PDA this program derives\n        #[account(seeds = [b\"tick\", position.key().as_ref()], bump)]\n        tick: UncheckedAccount,\n        owner: Signer,\n    }\n\n    instruction fn claim_fees(ctx) -> Result<()> {\n        let data = ctx.accounts.tick.try_borrow_data()?;\n        let fee_growth = u64::from_le_bytes(data[8..16].try_into().unwrap());\n        set!(position.fees_owed = fee_growth);\n        Ok(())\n    }\n}",
+    "good": [
+     11,
+     12
+    ]
+   },
    "rendered": "error[SHI003]: nothing checks what `tick` is: it's an unchecked account.\n  --> lib.shi:20:9\n   |\n20 |         tick: UncheckedAccount,\n   |         ^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
    "usdM": 8.8,
    "amount": "$8.8M",
@@ -1425,6 +1481,21 @@
    "source": "https://blog.loopscale.com/posts/postmortem",
    "what": "the program ids of the RateX programs used to price collateral were not checked on one path, so a spoofed program returned an inflated price.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lender {\n    account Loan {\n        borrower: Pubkey,\n        collateral_value: u64,\n    }\n\n    accounts PriceCollateral {\n        #[account(mut, has_one = borrower)]\n        loan: Account<Loan>,\n        /// CHECK: \"the RateX program\"\n        rate_program: UncheckedAccount,\n        borrower: Signer,\n    }\n\n    instruction fn price_collateral(ctx, quoted: u64) -> Result<()> {\n        log!(\"priced by {}\", ctx.accounts.rate_program.key());\n        set!(loan.collateral_value = quoted);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The pricing program is pinned to one program id with `address`, so a spoofed program fails.",
+    "says": "error[SHI004]: `rate_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.shi:13:9\n   |\n13 |         rate_program: UncheckedAccount,\n   |         ^^^^^^^^^^^^ a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lender {\n    account Loan {\n        borrower: Pubkey,\n        collateral_value: u64,\n    }\n\n    accounts PriceCollateral {\n        #[account(mut, has_one = borrower)]\n        loan: Account<Loan>,\n        /// CHECK: \"the RateX program\"\n        rate_program: UncheckedAccount,\n        borrower: Signer,\n    }\n\n    instruction fn price_collateral(ctx, quoted: u64) -> Result<()> {\n        log!(\"priced by {}\", ctx.accounts.rate_program.key());\n        set!(loan.collateral_value = quoted);\n        Ok(())\n    }\n}",
+    "bad": [
+     12
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lender {\n    pub const RATEX_PROGRAM: Pubkey = pubkey!(\"Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS\");\n\n    account Loan {\n        borrower: Pubkey,\n        collateral_value: u64,\n    }\n\n    accounts PriceCollateral {\n        #[account(mut, has_one = borrower)]\n        loan: Account<Loan>,\n        /// CHECK: \"the RateX program\", pinned to its id\n        #[account(address = RATEX_PROGRAM)]\n        rate_program: UncheckedAccount,\n        borrower: Signer,\n    }\n\n    instruction fn price_collateral(ctx, quoted: u64) -> Result<()> {\n        log!(\"priced by {}\", ctx.accounts.rate_program.key());\n        set!(loan.collateral_value = quoted);\n        Ok(())\n    }\n}",
+    "good": [
+     3,
+     4,
+     13,
+     14
+    ]
+   },
    "rendered": "error[SHI004]: `rate_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.shi:20:9\n   |\n20 |         rate_program: UncheckedAccount,\n   |         ^^^^^^^^^^^^ a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
    "usdM": 5.8,
    "amount": "$5.8M",
@@ -1441,6 +1512,27 @@
    "source": "https://forum.moonwell.fi/t/mip-x43-cbeth-oracle-incident-summary/2068",
    "what": "the oracle used the raw cbETH/ETH exchange rate as cbETH's USD price, so cbETH was priced at about $1.12 instead of about $2,200 and liquidators took the collateral.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit CBETH_ETH = 18;\n    unit CBETH_USD = 8;\n\n    account Market {\n        admin: Pubkey,\n        cbeth_price: CBETH_USD,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin)]\n        market: Account<Market>,\n        admin: Signer,\n    }\n\n    instruction fn set_price(ctx, cbeth_eth: CBETH_ETH) -> Result<()> {\n        set!(market.cbeth_price = cbeth_eth);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The cbETH/ETH rate is multiplied by an ETH/USD price before it is written as cbETH's USD price, with the power of ten from the `_DECIMALS` constants.",
+    "says": "error[SHI002]: this writes `cbeth_eth` (CBETH_ETH) into `market.cbeth_price` (CBETH_USD).\n  --> lib.shi:19:33\n   |\n19 |         set!(market.cbeth_price = cbeth_eth);\n   |                                 ^ 8 decimals against 18: off by 10,000,000,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit CBETH_ETH = 18;\n    unit CBETH_USD = 8;\n\n    account Market {\n        admin: Pubkey,\n        cbeth_price: CBETH_USD,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin)]\n        market: Account<Market>,\n        admin: Signer,\n    }\n\n    instruction fn set_price(ctx, cbeth_eth: CBETH_ETH) -> Result<()> {\n        set!(market.cbeth_price = cbeth_eth);\n        Ok(())\n    }\n}",
+    "bad": [
+     18
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USD = 0;\n    unit ETH = 18;\n    unit CBETH = 18;\n    price CBETH_ETH = 18 ETH / CBETH;\n    price ETH_USD = 8 USD / ETH;\n    price CBETH_USD = 8 USD / CBETH;\n\n    account Market {\n        admin: Pubkey,\n        cbeth_price: CBETH_USD,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin)]\n        market: Account<Market>,\n        admin: Signer,\n    }\n\n    instruction fn set_price(ctx, cbeth_eth: CBETH_ETH, eth_usd: ETH_USD) -> Result<()> {\n        let price: CBETH_USD = ((cbeth_eth as u128) * (eth_usd as u128)\n            / 10u128.pow(CBETH_ETH_DECIMALS as u32)) as u64;\n        set!(market.cbeth_price = price);\n        Ok(())\n    }\n}",
+    "good": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     21,
+     22,
+     23,
+     24
+    ]
+   },
    "rendered": "error[SHI002]: this writes `cbeth_eth` (CBETH_ETH) into `market.cbeth_price` (CBETH_USD).\n  --> lib.shi:26:33\n   |\n26 |         set!(market.cbeth_price = cbeth_eth);\n   |                                 ^ 8 decimals against 18: off by 10,000,000,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose",
    "usdM": 1.78,
    "amount": "$1.78M",
@@ -1457,6 +1549,19 @@
    "source": "https://blog.verichains.io/p/morpho-protocol-market-oracle-price",
    "what": "the market's oracle was set up as if PAXG had 8 decimals instead of 18 and USDC 8 instead of 6, which priced PAXG 10^12 times too high, so $350 of collateral borrowed $230K.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USDC = 6;\n    unit PAXG = 18;\n    price PAXG_USDC = 8 USDC / PAXG;\n\n    account Market {\n        admin: Pubkey,\n        price: PAXG_USDC,\n    }\n\n    account Position {\n        owner: Pubkey,\n        collateral: PAXG,\n    }\n\n    accounts CanBorrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    entry fn can_borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n        require!(amount <= value, \"not enough collateral\");\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The power of ten comes from the `_DECIMALS` constants (18 + 8 - 6 = 20), not a literal 10^8.",
+    "says": "error[SHI007]: `value` comes out 1,000,000,000,000x too big: this has 18 decimals of USDC, and `value` has 6.\n  --> lib.shi:27:25\n   |\n27 |         let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n   |                         ^ divide by 1,000,000,000,000 more\n   = help: decimals add when you multiply and subtract when you divide: an amount with 9 times a price with 8 has 17, so divide by 10 to the ones you don't keep",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USDC = 6;\n    unit PAXG = 18;\n    price PAXG_USDC = 8 USDC / PAXG;\n\n    account Market {\n        admin: Pubkey,\n        price: PAXG_USDC,\n    }\n\n    account Position {\n        owner: Pubkey,\n        collateral: PAXG,\n    }\n\n    accounts CanBorrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    entry fn can_borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n        require!(amount <= value, \"not enough collateral\");\n        Ok(())\n    }\n}",
+    "bad": [
+     26
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USDC = 6;\n    unit PAXG = 18;\n    price PAXG_USDC = 8 USDC / PAXG;\n\n    account Market {\n        admin: Pubkey,\n        price: PAXG_USDC,\n    }\n\n    account Position {\n        owner: Pubkey,\n        collateral: PAXG,\n    }\n\n    accounts CanBorrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    entry fn can_borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = ((get!(position.collateral) as u128) * (get!(market.price) as u128)\n            / 10u128.pow(PAXG_DECIMALS as u32 + PAXG_USDC_DECIMALS as u32 - USDC_DECIMALS as u32)) as u64;\n        require!(amount <= value, \"not enough collateral\");\n        Ok(())\n    }\n}",
+    "good": [
+     26,
+     27
+    ]
+   },
    "rendered": "error[SHI007]: `value` comes out 1,000,000,000,000x too big: this has 18 decimals of USDC, and `value` has 6.\n  --> lib.shi:34:25\n   |\n34 |         let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n   |                         ^ divide by 1,000,000,000,000 more\n   = help: decimals add when you multiply and subtract when you divide: an amount with 9 times a price with 8 has 17, so divide by 10 to the ones you don't keep",
    "usdM": 0.23,
    "amount": "$230K",
@@ -1473,6 +1578,18 @@
    "source": "https://jonlu.ca/posts/candy-machine",
    "what": "the program accepted accounts that were already initialized, so an attacker rewrote a machine's state and took its funds (reported by an independent researcher).",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram candy {\n    account Machine {\n        authority: Pubkey,\n        price: u64,\n    }\n\n    accounts Initialize {\n        #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n                  seeds = [b\"machine\", caller.key().as_ref()], bump)]\n        machine: Account<Machine>,\n        caller,\n        system_program,\n    }\n\n    instruction fn initialize(ctx, price: u64) -> Result<()> {\n        set!(machine.authority = get!(caller).key());\n        set!(machine.price = price);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "`init` instead of `init_if_needed`, so a second call to initialize fails instead of rewriting the machine.",
+    "says": "error[SHI005]: `init_if_needed` lets a second call reset `machine`.\n  --> lib.shi:10:19\n   |\n10 |         #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n   |                   ^^^^^^^^^^^^^^ on a later call the account already holds state\n   = help: create it with `init` in its own instruction, and write it with `mut` everywhere else",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram candy {\n    account Machine {\n        authority: Pubkey,\n        price: u64,\n    }\n\n    accounts Initialize {\n        #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n                  seeds = [b\"machine\", caller.key().as_ref()], bump)]\n        machine: Account<Machine>,\n        caller,\n        system_program,\n    }\n\n    instruction fn initialize(ctx, price: u64) -> Result<()> {\n        set!(machine.authority = get!(caller).key());\n        set!(machine.price = price);\n        Ok(())\n    }\n}",
+    "bad": [
+     9
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram candy {\n    account Machine {\n        authority: Pubkey,\n        price: u64,\n    }\n\n    accounts Initialize {\n        #[account(init, payer = caller, space = 8 + Machine::INIT_SPACE,\n                  seeds = [b\"machine\", caller.key().as_ref()], bump)]\n        machine: Account<Machine>,\n        caller,\n        system_program,\n    }\n\n    instruction fn initialize(ctx, price: u64) -> Result<()> {\n        set!(machine.authority = get!(caller).key());\n        set!(machine.price = price);\n        Ok(())\n    }\n}",
+    "good": [
+     9
+    ]
+   },
    "rendered": "error[SHI005]: `init_if_needed` lets a second call reset `machine`.\n  --> lib.shi:17:19\n   |\n17 |         #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n   |                   ^^^^^^^^^^^^^^ on a later call the account already holds state\n   = help: create it with `init` in its own instruction, and write it with `mut` everywhere else",
    "usdM": 0,
    "amount": "1,027 SOL",

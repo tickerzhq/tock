@@ -270,6 +270,24 @@ const checkTitles = Object.fromEntries(
       return [m[1], m[2]];
     }),
 );
+/** A program without its header of facts. */
+const body = (src) => src.split("\n").filter((l) => !l.startsWith("// ") || !l.includes(": ")).join("\n").trim();
+/** The lines of `to` that are not in `from`, by their place in `to`: what a longest common run of lines leaves out. */
+const added = (from, to) => {
+  const a = from.split("\n"), b = to.split("\n"), run = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) run[i][j] = a[i] === b[j] ? run[i + 1][j + 1] + 1 : Math.max(run[i + 1][j], run[i][j + 1]);
+  const out = [];
+  for (let i = 0, j = 0; j < b.length; ) if (i < a.length && a[i] === b[j]) i++, j++; else if (i < a.length && run[i + 1][j] >= run[i][j + 1]) i++; else out.push(j++);
+  return out;
+};
+/** The hack and its repair, as /exploits compiles them in the browser. The build fails if the repair does not compile. */
+const repair = (f, src, code) => {
+  const whole = read(`docs/exploits/fixed/${f}`), change = whole.match(/^\/\/ change: (.+)$/m)?.[1], broken = body(src), fixed = body(whole);
+  if (!change) throw new Error(`sync: docs/exploits/fixed/${f} has no "// change:" line`);
+  if (!compile(fixed).ok) throw new Error(`sync: docs/exploits/fixed/${f} does not compile`);
+  const says = compile(broken).diags.find((d) => d.severity === "error" && d.code === code).rendered.trimEnd();
+  return { change: change[0].toUpperCase() + change.slice(1), says, broken, bad: [Number(says.match(/--> \S+?:(\d+):/)[1]) - 1], fixed, good: added(broken, fixed) };
+};
 const exploits = readdirSync(join(repo, "docs/exploits"))
   .filter((f) => f.endsWith(".shi"))
   .map((f) => {
@@ -298,7 +316,8 @@ const exploits = readdirSync(join(repo, "docs/exploits"))
       checkTitle: checkTitles[h.check],
       source: h.source,
       what: h.what,
-      program: src.split("\n").filter((l) => !l.startsWith("// ") || !l.includes(": ")).join("\n").trim(),
+      program: body(src),
+      repair: repair(f, src, h.check),
       rendered: hit.rendered.trimEnd(),
     };
   })
