@@ -1,0 +1,77 @@
+// main <in.txt> <repeats> <untimed repeats>, writes rows.txt and ns.txt. Making the inputs is not timed.
+package main
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var sink Out
+var rest string
+var out []byte
+
+func text() string {
+	line, after, _ := strings.Cut(rest, "\n")
+	rest = after
+	return strings.Clone(line)
+}
+
+func num() int {
+	n, _ := strconv.Atoi(text())
+	return n
+}
+
+func list[T any](read func() T) []T {
+	v := make([]T, num())
+	for i := range v {
+		v[i] = read()
+	}
+	return v
+}
+
+func dict[T any](read func() T) map[string]T {
+	m := map[string]T{}
+	for n := num(); n > 0; n-- {
+		k := text()
+		m[k] = read()
+	}
+	return m
+}
+
+func put(n int) { out = append(strconv.AppendInt(out, int64(n), 10), '\n') }
+
+func puts(s string) { out = append(append(out, s...), '\n') }
+
+/*GLUE*/
+
+func main() {
+	b, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	whole := string(b)
+	reps, _ := strconv.Atoi(os.Args[2])
+	warm, _ := strconv.Atoi(os.Args[3])
+	rest = whole
+	raw := list(readIn)
+	put(len(raw))
+	for i := range raw {
+		writeOut(solve(&raw[i]))
+	}
+	os.WriteFile("rows.txt", out, 0o644)
+	var ns int64
+	for k := 0; k < reps+warm; k++ {
+		rest = whole
+		xs := list(readIn)
+		t := time.Now()
+		for i := range xs {
+			sink = solve(&xs[i])
+		}
+		if k >= warm {
+			ns += time.Since(t).Nanoseconds()
+		}
+	}
+	os.WriteFile("ns.txt", []byte(strconv.FormatInt(ns, 10)+"\n"), 0o644)
+}

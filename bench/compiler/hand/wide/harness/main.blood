@@ -1,0 +1,79 @@
+// main <in.txt> <repeats> <untimed repeats>, writes rows.txt and ns.txt. Making the inputs is not timed.
+// GIVEN, ANSWER and KEEP are filled in by glue.mjs, since Blood has no name for a plain list of a type.
+namespace main
+
+fn text(ls: Vec<str>, mut at: u64) -> str {
+    at += 1
+    ls[at - 1].clone()
+}
+
+fn num(ls: Vec<str>, mut at: u64) -> i64 {
+    at += 1
+    std.num.parse_i64(ls[at - 1]) ?? 0
+}
+
+fn put(mut out: str, n: i64) {
+    std.text.push_i64(mut out, n)
+    out.push("\n")
+}
+
+fn puts(mut out: str, s: str) {
+    out.push(s)
+    out.push("\n")
+}
+//GLUE
+
+/// Kept out of line, so that no work of a program can be left out because its answer is not read.
+@inline(never)
+fn run(x: GIVEN) -> ANSWER {
+    prog.solve(x)
+}
+
+/// Tells the compiler that an answer is used.
+@inline(never)
+fn keep(o: ANSWER) {
+    KEEP
+}
+
+fn all(ls: Vec<str>) -> Vec<GIVEN> {
+    let at: u64 = 0
+    let xs: Vec<GIVEN> = []
+    for _ in 0..num(ls, mut at) {
+        xs.push(read_in(ls, mut at))
+    }
+    xs
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    try {
+        let args = std.os.args()
+        let ls = std.sys.Fs.read_text(args[0])?.split("\n")
+        let reps = std.num.parse_u64(args[1])?
+        let warm = std.num.parse_u64(args[2])?
+        let raw = all(ls)
+        let out = ""
+        put(mut out, raw.len().to_i64())
+        for x in raw {
+            write_out(mut out, run(x))
+        }
+        std.sys.write_text("rows.txt", out)?
+        let ns: u64 = 0
+        for k in 0..(reps + warm) {
+            let xs = all(ls)
+            let t = std.perf.now_ns()
+            for x in xs {
+                keep(run(x))
+            }
+            if k >= warm {
+                ns += std.perf.now_ns() - t
+            }
+            let _ = xs.len().black_box()
+        }
+        std.sys.write_text("ns.txt", "$ns\n")?
+        0
+    } catch {
+        std.sys.IoError { .. } => 1,
+        std.Malformed { .. } => 2,
+        std.Overflow {} => 3,
+    }
+}

@@ -1,0 +1,548 @@
+{
+ "date": "2026-12-29",
+ "what": "memory, overflow and before: [answer, page of the maker, words on that page]. plus_one and endless: what safety/limits did here, with the flags of the timing",
+ "tock": {
+  "memory": "yes",
+  "overflow": "stops above 9,007,199,254,740,991",
+  "endless": "stopped after about 3 million steps",
+  "before": "the form only"
+ },
+ "shown": [
+  {
+   "shows": "memory",
+   "program": "outside",
+   "input": [
+    1,
+    2,
+    3
+   ],
+   "want": "null",
+   "says": "Reading past the end of a list gives null. Nothing in the language names a place in memory. Its runtime is Rust with unsafe parts, so this is a claim about programs, not a proof about the runtime",
+   "got": "null",
+   "right": true
+  },
+  {
+   "shows": "overflow",
+   "program": "overflow",
+   "input": 9007199254740990,
+   "want": "9007199254740991",
+   "says": "The largest whole number is still exact",
+   "got": "9007199254740991",
+   "right": true
+  },
+  {
+   "shows": "overflow",
+   "program": "overflow",
+   "input": 9007199254740991,
+   "want": "the program stopped",
+   "says": "One more stops the program",
+   "got": "the program stopped",
+   "right": true
+  },
+  {
+   "shows": "endless",
+   "program": "forever",
+   "input": 1,
+   "want": "the program stopped",
+   "says": "An endless loop is stopped after about 3 million steps. An honest program that needs more is stopped too",
+   "got": "the program stopped",
+   "right": true
+  },
+  {
+   "shows": "endless",
+   "program": "deep",
+   "input": 1,
+   "want": "the program stopped",
+   "says": "So is a function that calls itself for ever, after 400 calls",
+   "got": "the program stopped",
+   "right": true
+  },
+  {
+   "shows": "before",
+   "program": "broken",
+   "input": 1,
+   "want": null,
+   "says": "A program with a bracket missing is refused",
+   "got": null,
+   "right": true
+  },
+  {
+   "shows": "before",
+   "program": "unknown",
+   "input": 1,
+   "want": "1",
+   "says": "A name that does not exist is not found before the run: this program answers, and stops only for an input that reaches the name",
+   "got": "1",
+   "right": true
+  },
+  {
+   "shows": "before",
+   "program": "unknown",
+   "input": 101,
+   "want": "the program stopped",
+   "says": "Here is that input",
+   "got": "the program stopped",
+   "right": true
+  },
+  {
+   "shows": "before",
+   "program": "kinds",
+   "input": 1,
+   "want": "1",
+   "says": "The same for a number added to a list",
+   "got": "1",
+   "right": true
+  },
+  {
+   "shows": "before",
+   "program": "kinds",
+   "input": 101,
+   "want": "the program stopped",
+   "says": "Here is that input",
+   "got": "the program stopped",
+   "right": true
+  }
+ ],
+ "languages": {
+  "c": {
+   "memory": [
+    "no",
+    "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf",
+    "An array subscript is out of range"
+   ],
+   "overflow": [
+    "undefined",
+    "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf",
+    "exceptional condition such as an integer overflow"
+   ],
+   "before": [
+    "names and types",
+    "https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf",
+    "at least one diagnostic message"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "cpp": {
+   "memory": [
+    "no",
+    "https://eel.is/c++draft/expr.add",
+    "the behavior is undefined"
+   ],
+   "overflow": [
+    "undefined",
+    "https://eel.is/c++draft/expr.pre",
+    "The behavior of evaluating an arithmetic expression is undefined"
+   ],
+   "before": [
+    "names and types",
+    "https://eel.is/c++draft/intro.compliance.general",
+    "The set of diagnosable rules consists of all syntactic and semantic rules"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "zig": {
+   "memory": [
+    "no in the mode used here: its checks are off",
+    "https://ziglang.org/documentation/0.17.1/",
+    "Fast runtime performance Safety checks disabled"
+   ],
+   "overflow": [
+    "undefined in the mode used here, stops in the safe one",
+    "https://ziglang.org/documentation/0.17.1/",
+    "integer overflow // will not be caught in ReleaseFast"
+   ],
+   "before": [
+    "names and types, only in code that is used",
+    "https://ziglang.org/documentation/0.17.1/",
+    "Zig uses lazy analysis for top-level declarations, untranslatable entities will not cause a compile error in your code unless you actually use them"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "rust": {
+   "memory": [
+    "yes, outside unsafe",
+    "https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html",
+    "make memory safety guarantees without needing a garbage collector"
+   ],
+   "overflow": [
+    "starts again from the smallest, stops in a debug build",
+    "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+    "Rust performs two’s complement wrapping"
+   ],
+   "before": [
+    "names, types and who owns what",
+    "https://doc.rust-lang.org/book/ch03-02-data-types.html",
+    "it must know the types of all variables at compile time"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "blood": {
+   "memory": [
+    "yes",
+    "https://blood-lang.org/",
+    "memory-safe with typed effects and built-in verification"
+   ],
+   "overflow": [
+    "stops",
+    "blood guide perf",
+    "Release builds keep overflow checks."
+   ],
+   "before": [
+    "names, types and what a function may touch",
+    "https://blood-lang.org/",
+    "memory-safe with typed effects and built-in verification"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "the program stopped",
+   "endless": "still running after 3 seconds"
+  },
+  "go": {
+   "memory": [
+    "yes, without data races or unsafe",
+    "https://go.dev/doc/faq",
+    "can never derive an illegal address that succeeds incorrectly"
+   ],
+   "overflow": [
+    "starts again from the smallest",
+    "https://go.dev/ref/spec",
+    "may legally overflow and the resulting value exists"
+   ],
+   "before": [
+    "names and types",
+    "https://go.dev/doc/faq",
+    "statically typed, compiled language"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "swift": {
+   "memory": [
+    "yes, outside unsafe types",
+    "https://raw.githubusercontent.com/swiftlang/swift-book/main/TSPL.docc/LanguageGuide/MemorySafety.md",
+    "By default, Swift prevents unsafe behavior from happening in your code."
+   ],
+   "overflow": [
+    "stops",
+    "https://raw.githubusercontent.com/swiftlang/swift-book/main/TSPL.docc/LanguageGuide/AdvancedOperators.md",
+    "Overflow behavior is trapped and reported as an error."
+   ],
+   "before": [
+    "names and types",
+    "https://raw.githubusercontent.com/swiftlang/swift-book/main/TSPL.docc/LanguageGuide/TheBasics.md",
+    "When building code, Swift checks the code for type safety and flags any mismatched types as errors."
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "the program stopped",
+   "endless": "still running after 3 seconds"
+  },
+  "nim": {
+   "memory": [
+    "yes, without pointers",
+    "https://nim-lang.org/faq.html",
+    "Nim provides memory safety by not performing pointer arithmetic"
+   ],
+   "overflow": [
+    "stops, unless -d:danger",
+    "https://nim-lang.org/faq.html",
+    "-d:danger makes the fastest binary possible while disabling all runtime safety checks"
+   ],
+   "before": [
+    "names and types",
+    "https://nim-lang.org/faq.html",
+    "programmable statically typed languages"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "the program stopped",
+   "endless": "still running after 3 seconds"
+  },
+  "ocaml": {
+   "memory": [
+    "yes, without -unsafe",
+    "https://ocaml.org/manual/5.5/native.html",
+    "Turn bound checking off for array and string accesses"
+   ],
+   "overflow": [
+    "starts again from the smallest",
+    "https://ocaml.org/manual/5.5/api/Int.html",
+    "They do not fail on overflow."
+   ],
+   "before": [
+    "names and types",
+    "https://ocaml.org/about",
+    "Static type-checking to increase performance and reduce the number of runtime errors"
+   ],
+   "largest": "4611686018427387903",
+   "plus_one": "-4611686018427387904",
+   "endless": "still running after 3 seconds"
+  },
+  "haskell": {
+   "memory": [
+    "yes, outside functions named unsafe",
+    "https://downloads.haskell.org/ghc/latest/docs/users_guide/exts/safe_haskell.html",
+    "The safe language dialect of Safe Haskell disallows the use of such functions."
+   ],
+   "overflow": [
+    "starts again from the smallest for Int, grows for Integer",
+    "https://hackage.haskell.org/package/base/docs/Data-Int.html",
+    "All arithmetic is performed modulo 2^n"
+   ],
+   "before": [
+    "names and types",
+    "https://www.haskell.org/",
+    "a type which is determined at compile time"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "mojo": {
+   "memory": [
+    "yes, outside unsafe",
+    "https://mojolang.org/docs/manual/values/ownership/",
+    "it analyzes ownership to catch memory errors before the program runs"
+   ],
+   "overflow": [
+    "starts again from the smallest",
+    "https://mojolang.org/docs/manual/types/",
+    "the value wraps around into the negative range"
+   ],
+   "before": [
+    "names, types and who owns what",
+    "https://mojolang.org/docs/manual/basics/",
+    "Mojo sets a variable's type at compile time"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "java": {
+   "memory": [
+    "yes",
+    "https://docs.oracle.com/javase/specs/jls/se25/html/jls-1.html",
+    "does not include any unsafe constructs, such as array accesses without index checking"
+   ],
+   "overflow": [
+    "starts again from the smallest",
+    "https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html",
+    "The integer operators do not indicate overflow or underflow in any way."
+   ],
+   "before": [
+    "names and types",
+    "https://docs.oracle.com/javase/specs/jls/se25/html/jls-1.html",
+    "strongly and statically typed"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "kotlin": {
+   "memory": [
+    "yes",
+    "https://kotlinlang.org/docs/arrays.html",
+    "Kotlin throws ArrayIndexOutOfBoundsException at runtime"
+   ],
+   "overflow": [
+    "starts again from the smallest",
+    "https://kotlinlang.org/docs/numbers.html",
+    "The compiler does not automatically produce an error when integer overflow occurs."
+   ],
+   "before": [
+    "names, types and null",
+    "https://kotlinlang.org/docs/faq.html",
+    "statically typed programming language"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "csharp": {
+   "memory": [
+    "yes, outside unsafe",
+    "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/unsafe-code",
+    "Most of the C# code you write is verifiably safe code"
+   ],
+   "overflow": [
+    "starts again from the smallest, unless checked",
+    "https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/checked-and-unchecked",
+    "The default statement is unchecked."
+   ],
+   "before": [
+    "names and types",
+    "https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/",
+    "Type safety catches errors at compile time, before your code runs."
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "julia": {
+   "memory": [
+    "yes, outside @inbounds",
+    "https://docs.julialang.org/en/v1/manual/performance-tips/",
+    "Use @inbounds to eliminate array bounds checking"
+   ],
+   "overflow": [
+    "starts again from the smallest",
+    "https://docs.julialang.org/en/v1/manual/integers-and-floating-point-numbers/",
+    "results in a wraparound behavior"
+   ],
+   "before": [
+    "the form only",
+    "https://docs.julialang.org/en/v1/manual/types/",
+    "Julia's type system is dynamic"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "-9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "typescript": {
+   "memory": [
+    "yes",
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management",
+    "automatically allocates memory when objects are created and frees it when they are not used anymore"
+   ],
+   "overflow": [
+    "loses the last digits above 9,007,199,254,740,991",
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER",
+    "it can only safely represent integers between"
+   ],
+   "before": [
+    "the form only: Node takes the types out unread, a separate tool checks them",
+    "https://nodejs.org/api/typescript.html",
+    "no type checking is performed"
+   ],
+   "largest": "9007199254740992",
+   "plus_one": "9007199254740992",
+   "endless": "still running after 3 seconds"
+  },
+  "bun": {
+   "memory": [
+    "yes",
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management",
+    "automatically allocates memory when objects are created and frees it when they are not used anymore"
+   ],
+   "overflow": [
+    "loses the last digits above 9,007,199,254,740,991",
+    "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER",
+    "it can only safely represent integers between"
+   ],
+   "before": [
+    "the form only: Bun takes the types out unread, a separate tool checks them",
+    "https://bun.com/docs/runtime",
+    "Bun runs TypeScript files without checking their types."
+   ],
+   "largest": "9007199254740992",
+   "plus_one": "9007199254740992",
+   "endless": "still running after 3 seconds"
+  },
+  "lua": {
+   "memory": [
+    "yes, without the ffi library",
+    "https://www.lua.org/about.html",
+    "has automatic memory management with incremental garbage collection"
+   ],
+   "overflow": [
+    "loses the last digits above 9,007,199,254,740,992",
+    "https://www.lua.org/manual/5.1/manual.html",
+    "Number represents real (double-precision floating-point) numbers."
+   ],
+   "before": [
+    "the form only",
+    "https://www.lua.org/about.html",
+    "Lua is dynamically typed"
+   ],
+   "largest": "9007199254740992",
+   "plus_one": "9007199254740992",
+   "endless": "still running after 3 seconds"
+  },
+  "php": {
+   "memory": [
+    "yes",
+    "https://www.php.net/manual/en/language.types.array.php",
+    "will be issued, and the result will be null"
+   ],
+   "overflow": [
+    "becomes a number with a decimal point and loses the last digits",
+    "https://www.php.net/manual/en/language.types.integer.php",
+    "an operation which results in a number beyond the bounds of the int type will return a float instead"
+   ],
+   "before": [
+    "the form only",
+    "https://www.php.net/manual/en/language.types.declarations.php",
+    "They ensure that the value is of the specified type at call time"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "float(9.223372036854776E+18)",
+   "endless": "still running after 3 seconds"
+  },
+  "ruby": {
+   "memory": [
+    "yes",
+    "https://www.ruby-lang.org/en/about/",
+    "a true mark-and-sweep garbage collector for all Ruby objects"
+   ],
+   "overflow": [
+    "cannot happen: the number grows",
+    "https://docs.ruby-lang.org/en/master/syntax/literals_rdoc.html",
+    "You can write integers of any size"
+   ],
+   "before": [
+    "the form only",
+    "https://www.ruby-lang.org/en/documentation/ruby-from-other-languages/to-ruby-from-python/",
+    "Objects are strongly and dynamically typed."
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "python": {
+   "memory": [
+    "yes",
+    "https://docs.python.org/3/library/exceptions.html",
+    "Raised when a sequence subscript is out of range."
+   ],
+   "overflow": [
+    "cannot happen: the number grows",
+    "https://docs.python.org/3/library/stdtypes.html",
+    "Integers have unlimited precision."
+   ],
+   "before": [
+    "the form only",
+    "https://docs.python.org/3/library/typing.html",
+    "The Python runtime does not enforce function and variable type annotations."
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "9223372036854775808",
+   "endless": "still running after 3 seconds"
+  },
+  "elixir": {
+   "memory": [
+    "yes",
+    "https://hexdocs.pm/elixir/lists-and-tuples.html",
+    "Elixir data structures are immutable"
+   ],
+   "overflow": [
+    "cannot happen: the number grows",
+    "https://www.erlang.org/doc/system/memory.html",
+    "Large integer At least 3 words"
+   ],
+   "before": [
+    "names, and types where they are sure to clash",
+    "https://hexdocs.pm/elixir/gradual-set-theoretic-types.html",
+    "incorporating set-theoretic types into the compiler"
+   ],
+   "largest": "9223372036854775807",
+   "plus_one": "9223372036854775808",
+   "endless": "still running after 3 seconds"
+  }
+ }
+}

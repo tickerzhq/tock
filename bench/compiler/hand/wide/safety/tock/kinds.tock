@@ -1,0 +1,4 @@
+fn main(n) {
+  if n > 100 { return 1 + [2] }
+  return n
+}

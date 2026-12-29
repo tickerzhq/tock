@@ -118,7 +118,7 @@ The changes are general, and none knows about a task. But these are the tasks th
 `blood build` uses the instructions of newer processors (x86-64-v3) without being asked. Rust, tock and Go keep to the oldest 64-bit ones unless told.
 Those are each language's own defaults, so the first table uses them. The second small table gives every language the same.
 
-C and Zig are left out: C has no map or growing list of its own, so the choice of library would decide the result, and Zig was not on the machine.
+C, C++, Zig, Swift, Java, Python and twelve more languages have the same 14 programs in [`wide/`](wide/README.md), measured on more than time. That run has its own harness, so its numbers are not to be mixed with the ones here.
 
 Build time is for one program with nothing kept from the last build, but serde (Rust's JSON) and Go's standard library are already built. tock builds its runtime every time.
 Binary sizes include each program's JSON reading.
