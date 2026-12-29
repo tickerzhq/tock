@@ -170,6 +170,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2xs);
+  /* The output's bar holds a button: both bars are its height, so the two editors start on one line. */
+  min-height: calc(var(--size-control) + 2 * var(--space-2xs) + 1px);
   padding: var(--space-2xs) var(--space-xs);
   font: var(--weight-medium) var(--step-label) / 1.4 var(--font-mono);
   color: var(--text-secondary);

@@ -26,10 +26,10 @@ Give two populations four signals with no assigned meanings. Evolve them apart. 
 [Train two pairs of neural networks](https://tock.tickerz.com/lab) with eight bits and no dictionary. Swap partners. Watch the message fall apart. Export a successful translation as tock source and check its tables in Lean.
 
 <p align="center">
-  <a href="https://tock.tickerz.com/#views">
+  <a href="https://tock.tickerz.com/play">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="brand/program-dark.gif">
-      <img src="brand/program-light.gif" width="664" alt="The same withdrawal changes from number_go_down to sub. Switching to a deposit changes the operation to add and gives the program a new ID.">
+      <source media="(prefers-color-scheme: dark)" srcset="brand/playground-dark.png">
+      <img src="brand/playground-light.png" width="830" alt="The playground. A tock program on the left, the Rust it compiles to on the right, and the compiler's answer below.">
     </picture>
   </a>
 </p>

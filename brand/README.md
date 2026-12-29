@@ -7,8 +7,9 @@ share cards from its answer, and so do the pictures here. Nothing is drawn by ha
 | File | Size | For |
 |---|---|---|
 | `social-preview.png` | 1280×640, under 1 MB | GitHub's social preview (Settings → Social preview), and any link card. The site's home share card, at GitHub's size |
-| `readme-dark.png`, `readme-light.png` | 1660×760, shown at 830 | The README header, on GitHub's light and dark pages |
-| `preview.txt` | | The exact compiler output the README header shows |
+| `mark-live-dark.svg`, `mark-live-light.svg` | 664×300 | The README header, on GitHub's dark and light pages: the logo while someone edits its program. `site/scripts/icons.mjs` draws it |
+| `readme-dark.png`, `readme-light.png` | 1660×760, shown at 830 | The compiler refusing a program, as a still. The README showed it before the logo took its place |
+| `preview.txt` | | The exact compiler output in that still |
 | `playground-dark.png`, `playground-light.png` | 2560×1406, shown at 830 | The README's demo: the real playground compiling the starter program, retaken by `site/scripts/readme-shot.mjs` |
 
 `mark.svg` and `brand.tokens.json` here are the brand kit's sources, and
