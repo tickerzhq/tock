@@ -36,14 +36,13 @@ Who is closest, from the sources below:
 - **Self-improving work** (LEGO-Prover's growing lemma library, Meta's ProofEvolve, AlphaEvolve) is the nearest idea.
   LEGO-Prover and ProofEvolve grow proof libraries, not a language; AlphaEvolve grades by evaluator scores, not proofs.
 - **Blood** (v0.0.22, 2026-12-24) has refinement types, property tests, a bounded model checker (`pkg/verify`), JSON
-  diagnostics and an MCP package. It has no kernel-checked proofs and no chain target. `tock rule --emit blood`
-  writes a counter in Blood, tested against Blood 0.0.22 (#125).
+  diagnostics and an MCP package. It has no kernel-checked proofs and no chain target.
 
 ## Compared, by what matters here
 
 | | proofs | Solana / Anchor | WASM and the web | native | agent loop | grows itself |
 |---|---|---|---|---|---|---|
-| **tock** | Lean kernel: intent theorems, row replays, window model (measured) | Anchor 1.2 programs, checked in CI | the compiler runs in the browser as wasm; site routes are .shi | via Rust; Blood counters for rules (#125) | coded errors (`SHI001`..), `--json`, receipts | `tock evolve`, proof + benchmark gated (measured) |
+| **tock** | Lean kernel: intent theorems, row replays, window model (measured) | Anchor 1.2 programs, checked in CI | the compiler runs in the browser as wasm; site routes are .shi | via Rust | coded errors (`SHI001`..), `--json`, receipts | `tock evolve`, proof + benchmark gated (measured) |
 | Zerolang | experimental SMT with proof receipts; static checks | none | wasm32/64 targets | ELF64 x86-64, AArch64 | JSON reports, LSP, MCP, HMAC receipts | catalog grows by hand |
 | Rattle | AnTT down to x86 bytes | none | none | x86-64 Linux | two Agent Skills | no |
 | Lean 4 | its own kernel | none | wasm32 builds fixed in 4.37 | C | provers, MCP via Aristotle | mathlib grows by review |
@@ -60,9 +59,9 @@ A cell that says "none" or "no" means none was found in the sources below.
 
 Speed: Blood publishes 2.37x faster than ripgrep; Mojo publishes 1.07x to 1.84x over Unsloth's CUDA kernels. tock's
 own counter, measured today on 1,000,000 generated hourly rows: about 355 ms against 172 ms for hand-written Rust, so
-2x slower than Rust. It was 6.5x slower before this change. Against Blood, Rust, Go and TypeScript, one algorithm for each of
-14 tasks is timed in [bench/compiler/hand](../bench/compiler/hand/README.md): on Dec 29 the experimental tock was ahead of
-Go and TypeScript and behind Rust and Blood, which took 13% and 22% less time. The home page draws every task, the ones tock loses included.
+2x slower than Rust. It was 6.5x slower before this change. The experimental tock is
+timed beside 22 languages in [bench/compiler/hand/wide](../bench/compiler/hand/wide/README.md), whose first line says where it stands today.
+The page draws every task, the ones tock loses included.
 
 ## The ranked plan, per use case
 
@@ -83,9 +82,8 @@ Each line names the leader to beat and the test that says we beat it. Nothing he
 5. **Neural nets.** Leader: PyTorch 2.16 (and JAX, Mojo for kernels). We will not beat them at training. Test: the
    signal lab's eight-bit translations, already exported as tock and checked across all 256 inputs in Lean, become
    intents with receipts; we lead when a trained network's exported table carries a receipt no framework issues.
-6. **Native speed.** Leader: hand-written Rust, and Blood. Test: proposal 0001's benchmark gate, rerun by
-   `tock evolve proposals --locked` in CI. It passes now, at about 2x. We beat Rust
-   only if tock's generated Blood beats it, measured on the same rows.
+6. **Native speed.** Leader: C, by hand. Test: ten programs the compiler was never worked on with, each beside a C twin
+   ([time.mjs](../bench/compiler/hand/fresh/time.mjs)). We lead when tock is level with C there too, not only on the 14 its compiler was tuned on.
 
 ## The name
 
@@ -494,3 +492,5 @@ None of the candidates is primarily a person's name. (Shi is a common Chinese su
 3. **sooth**: means truth, short, no `.sooth` extension found. Collisions: a Rust crate that "proves which tests are flaky", PyPI fact-checking, Magogi's "sooth" family. Reads as "soothe".
 
 Ruled out: meant (meant-lang is a checkable language for agents), vow (two verified languages, one shipped 1.0 on 2026-12-14), oath (oath-lang.org, Z3-verified), tenet (tenet-lang on npm, Z3 rules for agents, published today), avow (Avow protocol: receipts for AI agents, plus a PyPI receipt signer, which clashes with typeshi's "receipts"), kept (the best meaning, but five tools about promises kept or verified work for agents), writ (Logos Writ, writ-vcs, npm writ), shi (generic, crowded, negative meanings).
+
+<!-- site: off -->

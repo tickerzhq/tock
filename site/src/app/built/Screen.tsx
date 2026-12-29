@@ -1,6 +1,6 @@
 import { Children } from "react";
 import Film from "@/components/Film";
-import Sealed from "@/components/Sealed";
+import Moved from "@/components/Moved";
 import Sign, { type Cut } from "@/components/Sign";
 import Glyph from "@/components/ui/Glyph";
 import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
@@ -113,11 +113,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const [open, ...drawers] = Children.toArray(children);
   return (
     <>
+      <Moved to={{ sealed: "/proofs#sealed" }} />
       <Plate page="/built" title="Built with itself." action={{ href: "#films", label: "Watch what it drew" }}>
         tock writes the pages of this site. The same compiler runs in your browser.
       </Plate>
       {open}
-      <Sealed />
       <Drawers><div className={s.page}>{drawers}</div></Drawers>
       <PageEnd from="/built" />
     </>

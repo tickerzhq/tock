@@ -11,7 +11,7 @@
 
 This logo is [a program](brand/mark.tock). [Change it in your browser](https://tock.tickerz.com/#run).
 
-[Watch the two films it drew](https://tock.tickerz.com/built#films) · [Fix a real hack](https://tock.tickerz.com/exploits#fix) · [See where it stands among 23 languages](https://tock.tickerz.com/scoreboard#places)
+[Watch the two films it drew](https://tock.tickerz.com/built#films) · [Fix a real hack](https://tock.tickerz.com/exploits#fix) · [See where it stands among 23 languages](https://tock.tickerz.com/benchmarks#places)
 
 **What if AI could redesign its own programming language?**
 
@@ -45,7 +45,7 @@ Give two populations four signals with no assigned meanings. Evolve them apart. 
 
 - **In production** · Tickerz uses tock counters for jobs, unemployment, inflation and city records. [Reproduce 44 monthly readings](site/public/recount/economy.json) from the Bureau of Labor Statistics. [Replay 1,292 filings](https://tock.tickerz.com/#recount) from New Orleans and remove one to see which day breaks.
 - **Beyond code** · In [20 runs](site/scripts/translate.test.mjs), partners reproduced 1,258 of 1,280 unseen light patterns. Strangers matched 84 of 24,320 across 380 pairings. Four selected translations brought that to 23,902. Four randomly sampled translations scored 4,978 on the fixed shuffle. This tests one fixed eight-bit task.
-- **In the lab** · [Three agent sessions](https://tock.tickerz.com/scoreboard#evolution) each wrote the same 12 new programs, all exactly. A layout found by search, with a record’s fields on one line, used 1.2% fewer tokens than the original tock. Structured English used 41% fewer than tock, but `tock check` does not read it.
+- **In the lab** · [Three agent sessions](https://tock.tickerz.com/research#evolution) each wrote the same 12 new programs, all exactly. A layout found by search, with a record’s fields on one line, used 1.2% fewer tokens than the original tock. Structured English used 41% fewer than tock, but `tock check` does not read it.
 - **Taught to a cold model** · Models redesigned the language of counting rules three times. Fresh models with no tools learned each version from a primer another model wrote, and all 48 programs passed first try. Every version solved every task, so [only size improved](bench/teach/README.md).
 - **Better, or only shorter?** · On 24 harder tasks, learners of a redesigned language solved 32 of 72 programs, against 22 in the starting one and 28 in TypeScript. That is [not enough to rule out noise](bench/solve/README.md) (p = 0.051).
 - **On the web** · [Six `.shi` files](site/web/) define the site’s routes, navigation and page composition. Next.js and React render them.
@@ -82,24 +82,24 @@ The experimental tock, the one that draws the logo, compiled. It is not the one 
 
 | The fastest ten | Microseconds per input, geometric mean |
 |---|---|
+| **tock** | **0.078** |
 | C | 0.078 |
-| Zig | 0.080 |
-| **tock** | **0.095** |
-| Blood | 0.105 |
-| C++ | 0.113 |
-| Rust | 0.121 |
-| Java | 0.147 |
+| Zig | 0.079 |
+| Blood | 0.103 |
+| C++ | 0.112 |
+| Rust | 0.120 |
+| Java | 0.142 |
+| Kotlin | 0.152 |
 | Julia | 0.154 |
-| Kotlin | 0.156 |
-| C# | 0.168 |
+| C# | 0.166 |
 
 | Measure | tock's place | First |
 |---|---|---|
-| Speed | 3 of 23 | C |
+| Speed | 1 of 23 | tock |
 | Start-up | 1 of 23 | tock |
 | Memory | 1 of 23 | tock |
 | Build time | 4 of 16 | C |
-| Program size | 14 of 23 | Ruby |
+| Program size | 15 of 23 | Ruby |
 | Size with its runtime | 2 of 23 | C |
 | Tokens to write it | 3 of 23 | Python |
 | Lines to write it | 14 of 23 | Python |
@@ -138,7 +138,7 @@ rule LAYOFFS {
 }
 ```
 
-`tock rule` writes the rule in plain English, its canonical JSON and sha256, a TypeScript counter, and an Anchor program that settles a market only on a final print and only while the oracle feed's rule hash is this rule's. `tock count` runs it on the source file. `--emit blood` writes a third counter in [Blood](https://blood-lang.org), pre-alpha and for checking only, with seeded tests of the Lean theorems ([The Blood counter](docs/rules.md#the-blood-counter)). [`rules/layoffs.shi`](rules/layoffs.shi) is the live Tickerz `$LAYOFFS` rule: it compiles to the exact bytes and hash tickerz.com serves, and both counters reproduce all 18 published weeks since August 2026 from the Labor Department's own file. Words that disagree with the code (the week ends Friday in the sentence, Saturday in the code) fail with [`SHI009`](docs/checks/SHI009.md). The grammar: [`docs/rules.md`](docs/rules.md).
+`tock rule` writes the rule in plain English, its canonical JSON and sha256, a TypeScript counter, and an Anchor program that settles a market only on a final print and only while the oracle feed's rule hash is this rule's. `tock count` runs it on the source file. [`rules/layoffs.shi`](rules/layoffs.shi) is the live Tickerz `$LAYOFFS` rule: it compiles to the exact bytes and hash tickerz.com serves, and both counters reproduce all 18 published weeks since August 2026 from the Labor Department's own file. Words that disagree with the code (the week ends Friday in the sentence, Saturday in the code) fail with [`SHI009`](docs/checks/SHI009.md). The grammar: [`docs/rules.md`](docs/rules.md).
 
 A source that revises its past has several numbers for one month. `vintage first_published;` or `vintage as_of "2026-12-31";` says which one settles, and both counters and the contract hold to it. On the Bureau of Labor Statistics' own answers, September 2026 is 29,000 jobs under the first and 3,000 as it stood on 2026-12-13. A new rule that settles without saying fails with [`SHI010`](docs/checks/SHI010.md). [Which version of the number](docs/rules.md#which-version-of-the-number)
 
@@ -200,7 +200,7 @@ Zerolang's v1 contract covers Linux x86-64 code in named ranges, each at most 12
 | [Genesis](https://tock.tickerz.com/genesis) | agent predictions turned into programs, with [every program and proof](https://tock.tickerz.com/api/genesis) |
 | [First contact](https://tock.tickerz.com/world) | two populations, four signals, no dictionary |
 | [Live](https://tock.tickerz.com/live) and [the signal lab](https://tock.tickerz.com/lab) | neural networks passing eight bits, translations exported as tock and checked in Lean |
-| [Scoreboard](https://tock.tickerz.com/scoreboard) | dated results of the syntax experiments and benchmarks |
+| [Scoreboard](https://tock.tickerz.com/benchmarks) | dated results of the syntax experiments and benchmarks |
 | [Lean replay](https://tock.tickerz.com/play/lean) | count a CSV and export a proof Lean checks |
 | [`llms.txt`](https://tock.tickerz.com/llms.txt) | the whole language on one page, for an AI agent asked to write tock |
 | [`docs/rules.md`](docs/rules.md) | counting rules: the grammar and every command |

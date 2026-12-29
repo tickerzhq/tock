@@ -54,3 +54,5 @@ for (const set of cmd === "check" ? [] : ["hand", "fresh"]) {
   console.log(set.padEnd(12), ...names.map((n) => n.padStart(9)), ...names.filter((n) => n !== "c").map((n) => `${n}/c`.padStart(12))); js.forEach((j) => row(j.id, out[j.id])); row("geomean", Object.fromEntries(names.map((n) => [n, gm((o) => o[n])])));
 }
 if (process.env.JSON) writeFileSync(process.env.JSON, JSON.stringify(out, null, 1) + "\n");
+// `time fresh` with nothing to compare against is the run whose numbers are given out: what the site and hand/wide say of programs the compiler was not worked on with.
+if (cmd === "time" && only.join() === "fresh" && !process.env.BEFORE) writeFileSync(join(HERE, "results.json"), JSON.stringify({ date: new Date().toISOString().slice(0, 10), what: `nanoseconds an input, best of ${ROUNDS} rounds of ${REPS} passes, tock and C in turns`, load: +loadavg()[0].toFixed(2), tasks: out }, null, 1) + "\n");

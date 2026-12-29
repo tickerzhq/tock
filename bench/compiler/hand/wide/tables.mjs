@@ -1,11 +1,13 @@
 // The part of README.md between its two marks, made from wide.json, warm.json, safety.json and lean.json and nothing else, so that no number in it is typed by hand.
 import { CATEGORIES } from "./ranks.mjs";
+import { answer } from "./standing.mjs";
 const row = (c) => `| ${c.join(" | ")} |`, grid = (head, rows) => [row(head), row(Array(head.length).fill("---")), ...rows.map(row)].join("\n");
 const kb = (b) => (b === 0 ? "none" : b < 1024 * 1000 ? Math.max(1, Math.round(b / 1024)) + " KB" : (b / 1048576).toFixed(b < 10 * 1048576 ? 1 : 0) + " MB"), and = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const FORMS = { time: (x) => x.toFixed(3), start: (x) => x.toFixed(1), memory: (x) => (x / 1024).toFixed(x < 1024 ? 2 : 1), build: (x) => String(Math.round(x)), program: kb, shipped: kb, tokens: String, lines: String };
 const NAMES = { time: "Run time", start: "Start", memory: "Memory", build: "Build time", program: "Size of the program", shipped: "Size with the runtime it needs", tokens: "Length in tokens", lines: "Length in lines" };
-export function report(w, warm, safety, lean) {
+export function report(w, warm, safety, lean, fresh) {
   const R = w.ranks, name = (l) => w.languages[l].name, of = (c, l) => R[c].order.find((o) => o.lang === l), cell = (c, l) => { const o = of(c, l); return o ? `${FORMS[c](o.value)} (${o.rank})` : "none"; }, ls = R.time.order.map((o) => o.lang), ids = Object.keys(w.tasks), out = [];
+  out.push(`**${answer(Object.fromEntries(R.time.order.map((o) => [o.lang, o.value])), Object.fromEntries(ls.map((l) => [l, name(l)])), fresh)}**`);
   out.push(`## The numbers, ${w.date}`, `${ls.length} languages, ${ids.length} tasks, ${ls.length * ids.length} programs, ${ls.length * Object.values(w.method.inputs).reduce((a, b) => a + b, 0)} answers checked. In brackets is the place in the column, where 1 is the best. Smaller is better everywhere.`);
   out.push(grid(["Language", "Run, microseconds", "Start, ms", "Memory, MB", "Build, ms", "Program", "With its runtime", "Tokens", "Lines"], ls.map((l) => [name(l), ...Object.keys(CATEGORIES).map((c) => cell(c, l))])));
   out.push("### Where tock stands", Object.entries(R).map(([c, x]) => {

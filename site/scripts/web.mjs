@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { headline } from "../../bench/compiler/hand/wide/standing.mjs";
 import { readShi } from "./web-ast.mjs";
 import { webProof } from "./web-proof.mjs";
 
@@ -28,6 +29,16 @@ const list = (values, transform) => {
   return values.map(transform);
 };
 
+// Files the site serves that are not pages.
+export const STATIC = ["/llms.txt", "/library.json", "/openapi.json", "/tokens/tock.resolver.json", "/lab/join.json"];
+// Pages made once for each thing they show. Their addresses and words come from the lesson, the write-up or the shared program.
+const EACH = {
+  LESSON: ["/tour/[slug]", "dynamicParams = false"],
+  SHARED: ["/p/[code]", 'dynamic = "force-dynamic"'],
+  DOC: ["/docs/[slug]", "dynamicParams = false"],
+  BENCH: ["/benchmarks/[slug]", "dynamicParams = false"],
+  STUDY: ["/research/[slug]", "dynamicParams = false"],
+};
 const iconNames = new Set(["Route", "ChartColumn", "BookOpen", "SquareTerminal", "FileCheck2", "Code"]);
 
 // Check the bindings once at build time. The final type check also verifies the generated
@@ -43,8 +54,8 @@ function bindings(paths, values) {
   function href(value) {
     const url = text(value);
     const path = url.split("#")[0];
-    check(!/[\s\\]/.test(url) && (paths.has(path) || ["/llms.txt", "/tokens/tock.resolver.json", "/lab/join.json"].includes(path)
-      || /^https:\/\/(github\.com|tickerz\.com|labs\.tickerz\.com)(\/|$)/.test(url)), "unknown link " + url);
+    check(!/[\s\\]/.test(url) && (paths.has(path) || values.library.has(path) || STATIC.includes(path)
+      || /^https:\/\/(github\.com|tickerz\.com|labs\.tickerz\.com|oracle\.tickerz\.com)(\/|$)/.test(url)), "unknown link " + url);
     return url;
   }
   function link(node) {
@@ -100,27 +111,36 @@ function bindings(paths, values) {
   const section = { title: text, href };
   const more = { ...section, description: text, more: link };
   const heading = { title: text, description: text };
+  const links = (nodes) => list(nodes, link);
+  const start = { ...heading, install: text, skill: text, links };
   const signatures = {
     HOME: {
-      Hero: { title: text, accent: text, description: text, world: link, primary: link, secondary: link },
+      Hero: { title: text, accent: text, description: text, primary: link, secondary: link },
       Teach: heading,
-      Evolve: { ...heading, steps, source: link },
       Run: heading,
       Race: { ...heading, source: link },
+      Evolve: { ...heading, steps, source: link },
       Loop: { ...heading, source: link },
-      Objects: { label: text },
-      Symbols: heading,
-      Findings: { ...heading, later: text, takeaway: text, explore: link, guest: link },
-      Language: { ...heading, install: text, skill: text, source: link, trial: link, lab: link },
-      Vision: { ...section, ideas },
+      Proofs: { ...heading, all: link },
+      Research: { ...heading, all: link },
+      Start: start,
+    },
+    DOCS: { Start: start, Guides: heading, Language: { ...heading, trial: link }, Codes: { ...heading, links } },
+    DOC: { Doc: {} },
+    BENCHMARKS: { Places: { ...heading, source: link }, Outside: { ...heading, source: link }, Reports: heading, Speed: {}, Views: {}, Targets: {}, Tools: {}, Models: {} },
+    BENCH: { Benchmark: {} },
+    RESEARCH: { Studies: heading, Watch: heading, Labs: heading, Worlds: heading, Signals: {}, Pilot: {}, Repair: {} },
+    STUDY: { Study: {} },
+    PROOFS: {
+      Sealed: {}, Kernels: { ...heading, source: link }, Refusals: {},
       Recount: { ...heading, period: text, indexes, series: (nodes) => indexes(nodes, ["JOBS", "UNEMP", "CPI", "CORECPI"]), csv: link, sources: link },
-      History: { ...section, description: text },
+      Replay: { ...heading, source: link },
     },
     HISTORY: { Intro: heading, Compiler: more, Cases: more, Checks: section, Tour: section },
     LAB: { Agents: { ...heading, joinLink: link }, Signals: { ...heading, prompt: text, source: link, results: link } },
-    GENESIS: { Invention: { ...heading, contact: link }, Participate: heading },
+    GENESIS: { Invention: { ...heading, contact: link }, Symbols: heading, Participate: heading },
     ORIGIN: { Say: { title: text, prompt: text, partner: text, stranger: text, again: text }, Learn: { title: text }, Taught: { ...heading, label: text, source: link, next: link } },
-    WORLD: { World: { ...heading, source: link }, Evidence: { ...heading, runs: link } },
+    WORLD: { World: { ...heading, source: link }, Evidence: { ...heading, runs: link }, Findings: { ...heading, later: text, takeaway: text, explore: link, guest: link } },
     LIVE: { Learning: { ...heading, source: link } },
     LEAN: { Heading: { ...heading, linkText: text, href }, Proof: {} },
     TOUR: { Heading: heading, Lessons: {} },
@@ -132,7 +152,6 @@ function bindings(paths, values) {
     OPINIONS: { Refused: {}, Says: {}, Codes: {} },
     KEYWORDS: { Words: {}, How: {} },
     ROADMAP: { Vision: {}, Horizons: {} },
-    SCOREBOARD: { Places: { ...heading, source: link }, Outside: { ...heading, source: link }, Pilot: {}, Signals: {}, Repair: {}, Refusals: {}, Views: {}, Speed: {}, Targets: {}, Tools: {}, Models: {} },
   };
   function block(page, node) {
     const name = node?.call?.split("::")[1];
@@ -148,11 +167,10 @@ function bindings(paths, values) {
 
 function render({ file, name, path, title, description, blocks }) {
   const header = `// @generated from web/${file} by npm run web. Edit the .shi source.\n`;
-  if (name === "LESSON" || name === "SHARED") {
-    const lesson = name === "LESSON";
-    check(path === (lesson ? "/tour/[slug]" : "/p/[code]"), "unexpected parameterized route");
-    const config = lesson ? "dynamicParams = false" : 'dynamic = "force-dynamic"';
-    return header + `export const ${config};\nexport { ${blocks[0].name} as default, generateMetadata${lesson ? ", generateStaticParams" : ""} } from "./Screen";\n`;
+  if (EACH[name]) {
+    const [where, config] = EACH[name];
+    check(path === where, "unexpected parameterized route");
+    return header + `export const ${config};\nexport { ${blocks[0].name} as default, generateMetadata${config.startsWith("dynamicParams") ? ", generateStaticParams" : ""} } from "./Screen";\n`;
   }
   check(!path.includes("["), "unsupported parameterized route");
   const meta = path === "/" ? "" : 'import { pageMeta } from "@/lib/meta";\n\n' +
@@ -171,6 +189,7 @@ ${blocks.map((b) => "      " + b.jsx).join("\n")}
 
 export function compileSite(files) {
   const content = JSON.parse(read("src/generated/content.json"));
+  const library = JSON.parse(read("src/generated/library.json"));
   const sorted = Object.keys(files).sort();
   const sourceHash = createHash("sha256").update(sorted.map((file) => files[file]).join("\n")).digest("hex");
   const paths = new Set();
@@ -195,10 +214,11 @@ export function compileSite(files) {
       pages.push({ file, name, path, priority: weight / 100, title, description, body });
     }
   }
-  const { A, B } = JSON.parse(read("src/app/scoreboard/pilot.json")).outputs;
+  const { A, B } = JSON.parse(read("src/data/pilot.json")).outputs;
   check(A.total === B.total && A.correct === B.correct && JSON.stringify(A.misses) === JSON.stringify(B.misses) && A.tokens > B.tokens, "refresh the homepage pilot comparison");
   const grown = JSON.parse(read("src/generated/evolution.json")), race = JSON.parse(read("src/generated/race.json"));
   const { text, navigation, block } = bindings(paths, {
+    library: new Set(library.map((e) => e.path)), raceTitle: headline(race.measures.time, race.languages), fresh: race.fresh.programs, freshTimes: race.fresh.times,
     shortSolved: `${grown.short.solved[0]} of ${grown.short.solved[1]}`, longSolved: `${grown.long.solved[0]} of ${grown.long.solved[1]}`,
     firstTokens: grown.versions[0].tokens, lastTokens: grown.versions.at(-1).tokens, quicker: grown.speed.times,
     languages: Object.keys(race.languages).length, programs: Object.keys(race.tasks).length,
@@ -210,14 +230,14 @@ export function compileSite(files) {
   const home = pages.find((p) => p.name === "HOME");
   check(home?.path === "/", "missing homepage");
   const manifest = { sourceHash, home: { title: text(home.title), description: text(home.description) },
-    pages: pages.map(({ name, path, priority, title, description }) => ["LESSON", "SHARED"].includes(name)
+    pages: pages.map(({ name, path, priority, title, description }) => EACH[name]
       ? { path, priority } : { path, priority, title: text(title), description: text(description) }),
     nav: navigation(menu) };
   const output = new Map();
   for (const page of pages) {
     const blocks = list(page.body, (node) => block(page.name, node));
     check(new Set(blocks.map((b) => b.name)).size === blocks.length, "repeated block on " + page.path);
-    const dynamic = ["LESSON", "SHARED"].includes(page.name);
+    const dynamic = !!EACH[page.name];
     const title = dynamic ? "" : text(page.title);
     const description = dynamic ? "" : text(page.description);
     output.set(join("src/app", page.path, "page.tsx"), render({ ...page, title, description, blocks }));
@@ -227,7 +247,7 @@ export function compileSite(files) {
   check(screens.length === pages.length && screens.every((file) =>
     output.has(join("src/app", dirname(file), "page.tsx"))), "each React screen needs exactly one .shi route");
   output.set("src/generated/web.json", JSON.stringify(manifest, null, 2) + "\n");
-  output.set("public/site.lean", webProof(manifest, content));
+  output.set("public/site.lean", webProof(manifest, content, library));
   return output;
 }
 

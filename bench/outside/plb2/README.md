@@ -12,30 +12,28 @@ together it takes less time than JavaScript and LuaJIT.
 
 ## The numbers, 2026-12-29
 
-A cloud machine with 4 processors, quiet while this ran.
-
 Seconds for the whole process, the median of 10 runs. In brackets is the place among the languages that have the task. Smaller is better. "none" means that the suite has no such program, or that it was not built here.
 
 | Language | nqueen | sudoku | bedcov | all three |
 | --- | --- | --- | --- | --- |
-| C, gcc | 3.23 (3) | 1.83 (2) | 0.89 (1) | 5.96 |
-| Nim | 3.35 (4) | 1.72 (1) | 1.03 (3) | 6.09 |
-| Swift | 3.37 (5) | 1.93 (3) | 1.22 (5) | 6.53 |
-| Rust | 3.10 (2) | 2.54 (6) | 1.03 (2) | 6.67 |
-| Go | 3.43 (7) | 2.41 (5) | 1.20 (4) | 7.04 |
-| Julia | 3.09 (1) | 2.39 (4) | 1.58 (6) | 7.05 |
-| Java | 3.39 (6) | 2.64 (7) | 2.25 (8) | 8.28 |
-| tock | 5.28 (11) | 3.63 (8) | 1.90 (7) | 10.82 |
-| JavaScript on Bun | 3.89 (8) | 4.10 (9) | 3.15 (9) | 11.14 |
-| JavaScript on Node | 4.99 (10) | 4.84 (10) | 3.46 (10) | 13.29 |
-| LuaJIT | 7.86 (12) | 7.46 (11) | 18.34 (11) | 33.65 |
-| OCaml | 4.19 (9) | none | none | none |
+| C, gcc | 3.20 (3) | 1.82 (2) | 0.87 (1) | 5.90 |
+| Nim | 3.34 (4) | 1.71 (1) | 1.03 (3) | 6.07 |
+| Swift | 3.34 (6) | 1.91 (3) | 1.22 (5) | 6.48 |
+| Rust | 3.06 (1) | 2.52 (6) | 1.01 (2) | 6.59 |
+| Go | 3.43 (7) | 2.40 (5) | 1.21 (4) | 7.03 |
+| Julia | 3.07 (2) | 2.38 (4) | 1.59 (6) | 7.04 |
+| Java | 3.34 (5) | 2.61 (7) | 2.36 (8) | 8.31 |
+| tock | 5.11 (11) | 3.59 (8) | 1.82 (7) | 10.52 |
+| JavaScript on Bun | 3.85 (8) | 4.06 (9) | 3.05 (9) | 10.96 |
+| JavaScript on Node | 4.96 (10) | 4.77 (10) | 3.43 (10) | 13.16 |
+| LuaJIT | 7.73 (12) | 7.36 (11) | 18.75 (11) | 33.84 |
+| OCaml | 4.17 (9) | none | none | none |
 
 Against the others, tock is here:
 
-- **nqueen**: place 11 of 12, 1.64 times the time of C with gcc and 1.70 times that of Rust. It takes less time than LuaJIT.
-- **sudoku**: place 8 of 11, 1.98 times the time of C with gcc and 1.43 times that of Rust. It takes less time than JavaScript on Bun, JavaScript on Node and LuaJIT.
-- **bedcov**: place 7 of 11, 2.12 times the time of C with gcc and 1.85 times that of Rust. It takes less time than Java, JavaScript on Bun, JavaScript on Node and LuaJIT.
+- **nqueen**: place 11 of 12, 1.59 times the time of C with gcc and 1.67 times that of Rust. It takes less time than LuaJIT.
+- **sudoku**: place 8 of 11, 1.97 times the time of C with gcc and 1.43 times that of Rust. It takes less time than JavaScript on Bun, JavaScript on Node and LuaJIT.
+- **bedcov**: place 7 of 11, 2.10 times the time of C with gcc and 1.81 times that of Rust. It takes less time than Java, JavaScript on Bun, JavaScript on Node and LuaJIT.
 
 Every program prints what the suite's C prints, except Rust on bedcov and Nim on sudoku.
 
@@ -43,18 +41,18 @@ Every program prints what the suite's C prints, except Rust on bedcov and Nim on
 
 | Language | nqueen | sudoku | bedcov |
 | --- | --- | --- | --- |
-| C, gcc | 3.23 to 3.23 | 1.83 to 1.84 | 0.88 to 0.90 |
-| Nim | 3.34 to 3.35 | 1.72 to 1.73 | 1.02 to 1.04 |
-| Swift | 3.37 to 3.38 | 1.93 to 1.94 | 1.21 to 1.24 |
-| Rust | 3.10 to 3.11 | 2.53 to 2.55 | 1.00 to 1.08 |
-| Go | 3.42 to 3.45 | 2.40 to 2.48 | 1.17 to 1.22 |
-| Julia | 3.09 to 3.10 | 2.38 to 2.40 | 1.57 to 1.60 |
-| Java | 3.20 to 3.43 | 2.61 to 2.65 | 2.19 to 2.39 |
-| tock | 5.28 to 5.29 | 3.63 to 3.64 | 1.72 to 1.94 |
-| JavaScript on Bun | 3.89 to 3.91 | 4.09 to 4.11 | 3.05 to 3.27 |
-| JavaScript on Node | 4.99 to 5.01 | 4.82 to 4.84 | 3.38 to 3.61 |
-| LuaJIT | 7.83 to 7.88 | 7.42 to 7.48 | 18.02 to 19.63 |
-| OCaml | 4.18 to 4.20 | none | none |
+| C, gcc | 3.17 to 3.23 | 1.78 to 1.84 | 0.85 to 0.90 |
+| Nim | 3.26 to 3.35 | 1.69 to 1.72 | 1.01 to 1.04 |
+| Swift | 3.28 to 3.35 | 1.87 to 1.93 | 1.19 to 1.25 |
+| Rust | 3.02 to 3.10 | 2.46 to 2.53 | 0.99 to 1.04 |
+| Go | 3.33 to 3.44 | 2.36 to 2.41 | 1.17 to 1.31 |
+| Julia | 3.04 to 3.10 | 2.35 to 2.39 | 1.54 to 1.61 |
+| Java | 3.12 to 3.42 | 2.56 to 2.64 | 2.24 to 2.51 |
+| tock | 5.06 to 5.13 | 3.56 to 3.63 | 1.74 to 1.94 |
+| JavaScript on Bun | 3.80 to 3.89 | 3.98 to 4.12 | 2.94 to 3.33 |
+| JavaScript on Node | 4.85 to 5.01 | 4.72 to 4.83 | 3.38 to 3.76 |
+| LuaJIT | 7.61 to 7.81 | 7.22 to 7.44 | 18.34 to 18.99 |
+| OCaml | 4.10 to 4.19 | none | none |
 
 ### Peak memory, MiB, the most of any run
 
@@ -66,10 +64,10 @@ Every program prints what the suite's C prints, except Rust on bedcov and Nim on
 | Rust | 2 | 2 | 78 |
 | Go | 2 | 2 | 64 |
 | Julia | 200 | 264 | 352 |
-| Java | 41 | 52 | 1181 |
-| tock | 3 | 47 | 159 |
-| JavaScript on Bun | 22 | 30 | 366 |
-| JavaScript on Node | 42 | 51 | 313 |
+| Java | 41 | 52 | 1184 |
+| tock | 3 | 46 | 159 |
+| JavaScript on Bun | 22 | 30 | 336 |
+| JavaScript on Node | 42 | 52 | 314 |
 | LuaJIT | 3 | 4 | 577 |
 | OCaml | 3 | none | none |
 
@@ -90,7 +88,7 @@ Intel(R) Xeon(R) Processor @ 2.30GHz, 4 processors, 16 GiB, kernel 6.18.44-fc-v5
 | JavaScript on Node | v22.24.0 | not built before |
 | JavaScript on Bun | 1.5.0 | not built before |
 | LuaJIT | LuaJIT 2.1.1795877850 -- Copyright (C) 2005-2026 Mike Pall. https://luajit.org/ | not built before |
-| tock | g1b, compiler f2f6c61f33ba, through rustc 1.100.1 (20ddd0171 2026-11-25) | `rustc --edition=2024 -O -Awarnings -o PROGRAM main.rs` |
+| tock | g1b, compiler 559f82f27df3, through rustc 1.100.1 (20ddd0171 2026-11-25) | `rustc --edition=2024 -O -Awarnings -o PROGRAM main.rs` |
 
 Not built here: C, clang (nqueen, sudoku and bedcov), Zig (nqueen), Mojo (nqueen). The reasons are in `results.json`.
 

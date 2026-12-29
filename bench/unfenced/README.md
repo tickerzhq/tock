@@ -2,7 +2,7 @@
 
 Every language in [bench/nested](../nested/README.md) marks a part by opening and closing it, as most programming languages do. A learner that has read a great deal of code may already expect that. Here an inventor may not do it. Everything else is the same: the same 26 behaviours shown, the same 16 questions, the same hidden lists, the same marks swapped at random.
 
-**It worked.** Run on 2026-12-25. Two inventors each wrote a language with no brackets, and fresh learners solved 126 of 128 questions from marks and results alone.
+**It worked: two inventors each wrote a language with no brackets, and fresh learners solved 126 of 128 questions from marks and results alone.** Run on 2026-12-25.
 
 | arm | right | questions that combine forms in a new way |
 |---|---|---|

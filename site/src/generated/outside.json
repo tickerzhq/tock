@@ -15,57 +15,57 @@
       {
         "id": "c",
         "name": "C, gcc",
-        "seconds": 5.96
+        "seconds": 5.9
       },
       {
         "id": "nim",
         "name": "Nim",
-        "seconds": 6.09
+        "seconds": 6.07
       },
       {
         "id": "swift",
         "name": "Swift",
-        "seconds": 6.53
+        "seconds": 6.48
       },
       {
         "id": "rust",
         "name": "Rust",
-        "seconds": 6.67
+        "seconds": 6.59
       },
       {
         "id": "go",
         "name": "Go",
-        "seconds": 7.04
+        "seconds": 7.03
       },
       {
         "id": "julia",
         "name": "Julia",
-        "seconds": 7.05
+        "seconds": 7.04
       },
       {
         "id": "java",
         "name": "Java",
-        "seconds": 8.28
+        "seconds": 8.31
       },
       {
         "id": "tock",
         "name": "tock",
-        "seconds": 10.82
+        "seconds": 10.52
       },
       {
         "id": "bun",
         "name": "JavaScript on Bun",
-        "seconds": 11.14
+        "seconds": 10.96
       },
       {
         "id": "node",
         "name": "JavaScript on Node",
-        "seconds": 13.29
+        "seconds": 13.16
       },
       {
         "id": "luajit",
         "name": "LuaJIT",
-        "seconds": 33.65
+        "seconds": 33.84
       }
     ]
   },

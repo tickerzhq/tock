@@ -91,3 +91,5 @@ tock count rules/jobs.shi tests/fixtures/rules/bls-2026-12-13.json --since 2026-
 - [Counting rules](https://github.com/tickerzhq/tock/blob/main/docs/rules.md)
 - [What is proven, and what is not](https://github.com/tickerzhq/tock/blob/main/docs/proven.md)
 - [Language reference in one file](https://tock.tickerz.com/llms.txt)
+
+<!-- site: group=Start slug=agents order=2 title="For your agent" -->

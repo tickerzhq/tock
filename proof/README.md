@@ -50,3 +50,5 @@ The method is not ours. RISC Zero, SP1 and Jolt prove programs written in Rust, 
 ## How it works
 
 `prove.mjs` turns the program into Rust with [tock's compiler](../bench/compiler/compile.mjs) and builds it for the prover's machine, a small RISC-V computer ([`guest`](guest)). [`host`](host) runs it there and proves every step, then proves that proof, which makes it short and hides how long the run was. [`check`](check) is RISC Zero's own checker, compiled for the browser. It takes only finished proofs, and reads the answer out of the proof after it holds.
+
+<!-- site: group=Proofs slug=sealed order=41 -->

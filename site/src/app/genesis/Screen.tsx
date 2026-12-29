@@ -1,6 +1,8 @@
 import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
+import Dictionary from "@/components/Dictionary";
 import Glyph from "@/components/ui/Glyph";
 import Meaning from "@/components/Meaning";
+import { lexicon } from "@/lib/symbols";
 import { founders, replay } from "@/lib/founders";
 import Experiment from "./Experiment";
 
@@ -16,6 +18,10 @@ export function Invention({ title, description, contact }: Section & { contact: 
       <Scene id="evolve" label="The experiment"><Experiment /></Scene>
     </>
   );
+}
+
+export function Symbols({ title, description }: Section) {
+  return <Scene id="symbols" title={title}><Dictionary description={description} data={lexicon()} /></Scene>;
 }
 
 export function Participate({ title, description }: Section) {

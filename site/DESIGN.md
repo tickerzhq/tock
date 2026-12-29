@@ -20,7 +20,10 @@ decoration: the programs on the ball are the twelve in `bench/wordless`.
 | /world | dark and pale stones meeting | two populations |
 | /live | one bone split in two | a tally stick: only the right halves agree |
 | /lab | four pointed tools | what presses a mark |
-| /scoreboard | four pillars | their heights are the page's four numbers (0.35% is drawn as the thinnest slab that shows) |
+| /docs | a clay tablet drilled with rows of holes | everything written down, in order |
+| /benchmarks | four pillars | heights beside heights |
+| /research | five marked stones in a line | one question after another |
+| /proofs | a row of stone weights | anyone can weigh it again |
 | /roadmap | standing stones going into the dark | five, ten, twenty, forty years |
 | /play/lean | two pieces cut to fit | a proof holds by its shape |
 | /built | an arch | it stands on its own middle stone |
@@ -30,17 +33,41 @@ decoration: the programs on the ball are the twelve in `bench/wordless`.
 | /opinions | a heavy stamp | the compiler says no |
 | /keywords | a tray of small tablets | |
 
+## The site map
+
+tock.tickerz.com is the language and what Tickerz Labs found out with it: one site (Dec 29 2026). The bar has five places, each a
+word that says what is behind it:
+
+| place | what is there |
+|---|---|
+| Docs | `/docs`: start, learn, look up, understand. Every file in `docs/`, the skill, the changelog, the playground and the tour |
+| Playground | `/play` |
+| Benchmarks | `/benchmarks`: tock beside other languages, wins and losses, and how each run was made |
+| Research | `/research`: every study in `bench/` and every Labs result: a question, an answer, a day, its data |
+| Proofs | `/proofs`: what Lean checks, what other people's kernels accept, an answer with its proof |
+
+Search opens on every page (the button, `/`, Command K or Control K) and finds pages, studies, lessons, words and headings. Below 64rem the five places
+move into the menu. The footer holds every page in groups. A page is never more than two steps from the bar.
+
+**It publishes itself.** `scripts/library.mjs` finds every write-up in the repository and makes its page, its share card, its Markdown twin,
+its place in the search, the site map, `llms.txt`, `machines.txt` and `library.json`. Nobody keeps a list. A study needs three things or the
+build stops: a question as its title, its answer in bold, and the day it ran. `scripts/library.test.mjs` fails when a folder of results has no page.
+Numbers and the words about them ("level with", "ahead of") are made from the result files (`bench/compiler/hand/wide/standing.mjs`).
+
+**Old addresses work.** `/scoreboard` is `/benchmarks`, and an old `/#place` goes to where the place is now (`Moved.tsx`).
+
 ## How a page is laid out
 
-Built for a phone first; a wide screen puts the object beside the words instead of above them. `src/components/Plate.tsx`
-and `src/app/objects.css` are the whole system.
+Built for a phone first. `src/app/system.css` and `src/components/site` are the system; `Plate.tsx` and `objects.css` draw the objects.
 
-1. **Plate.** The object fills the window. One line at `--step-heading`, one sentence, one button. Words stand on the ground,
-   never on the stone. `field` is for objects with no edge (stones, a tray, a horizon).
-2. **Scene.** The part of the page that works, the width of the phone, with no box round it.
-3. **Drawers.** Everything else the page knows, closed, one large line each. A link to anything inside opens it (`Reveal`).
-   Nothing was deleted to get here: the Markdown twins and the HTML still hold every word.
-4. **Onward.** The way out is the next page's object and its name.
+1. **Opening.** On a page to watch (home, the experiments), a `Plate`: the object fills the window, one line, one sentence, one button. On a page to
+   read or search, a `Head`: the line and what is here on the left, the object on the right, and the content starts in the first window.
+2. **Sections.** One ruled sheet. Each section has a number and a label in mono, a heading, one sentence, and its content open under it. The rhythm is
+   64px and 96px from 900px. Nothing a reader came for is behind a closed row; a drawer is only for a long table under the thing it details.
+3. **Lists are tables.** `Studies` sets a day or a code, the question and the answer on the same three columns everywhere.
+4. **Reading pages** (`Reader`): the section's pages on the left, the text at 65 characters, "On this page" on the right, then the source, the data
+   and the next page. Below 1100px the text alone, with both lists in one menu above it.
+5. **The end.** A footer in groups, then one row: the name, the version, the theme.
 
 The menu is the collection itself. The home's ball turns when dragged: sixty photographs a degree and a half apart, fetched
 after the page has settled, skipped with data saver, still with reduced motion.
@@ -52,13 +79,14 @@ one turned over. On the home page the pictures and the knocks are made in the re
 it, and the mouths stay shut with reduced motion. `Evolution` shows how the language came to be: each step is the thing itself, from the
 kept runs, never a drawing of it.
 
-**Sealed bids are the home page's ball.** `Sealed` on /built shows sealed balls, from five of the photographs the home page turns, under
+**Sealed bids are the home page's ball.** `Sealed` on /proofs shows sealed balls, from five of the photographs the home page turns, under
 one light. The answer appears only after the reader's own device has checked its proof, and is read out of the proof.
 
 Signals in the demos are `Tablet`s: the eight lights a network sees are eight pits, what it sends is one mark. Bone is the
 first of two peoples and what works; clay is the second and what is sent; black stone is a stranger or a failure. Red is still an error and a loss.
 
-The ground, text tones, spacing and radii are Tickerz's Petrol, read from tickerz.com's tokens. Both themes work: the objects
+The ground, the text tones, bone and clay are tock's own, from the carved objects. The type scale, weights, spacing, radii, control
+heights and motion are tickerz.com's, so the two sites are one family with two palettes. Both themes work: the objects
 have no background of their own, except the horizon, which is always night.
 
 ## Structure
@@ -75,12 +103,6 @@ provide rendering and interaction. The source view on `/built` reads its own pro
 - **Spacing is Tailwind's 4px step, with tickerz.com's numbers** (`tk-home.css`): a section is 80px, a hairline, 32px,
   the heading (48 and 24 on a phone), its content 40px under (28); the homepage uses the tighter spacing below. Cards are
   16px apart (12 on a phone) with 16px inside; a row is 20px above and below; actions are 8px apart.
-- **Homepage rhythm.** The opening row starts 32px below the bar, 48px on tablets and 56px
-  from 900px. Each major section leaves 32px above its rule and 24px below on narrow
-  screens, then 48px and 40px when the columns split. The text column reserves 20px,
-  then 32px at desktop width, in addition to the 16px grid gap. This keeps every chart
-  and editor on the same column while leaving room for long titles. A right-aligned
-  chevron marks each expandable row.
 - **Controls on Base UI**: the phone menu is a Dialog (`src/components/ui/Sheet.tsx`, tickerz.com's), the Tickerz panel uses
   Tabs with an indicator that slides 300ms on ease out expo (tickerz.com's reveal; no bounce, none for reduced motion).
 - **Checked** by `tests/grid.spec.ts` at 390, 768, 1024 and 1440: every section starts on the gutter, the editor and recount on
@@ -89,37 +111,17 @@ provide rendering and interaction. The source view on `/built` reads its own pro
 
 - **Frame and grid.** A 1440px frame, 16px outer margins on phones, 32px from 600 and 48px from 1100, 4 columns on a phone, 8 from 600px,
   12 from 1100px, 16px apart. Layout changes only at 600, 900 and 1100 (`globals.css`).
-- **Bar.** The mark, the main sections and pages as plain words (the current one with a 2px teal underline), GitHub and the
-  theme. Below 1100px the links move into a full-screen menu with a 44px icon tile per page and one line,
-  the rest in two columns, two buttons at the bottom (`SiteHeader`). When large type leaves less than 20rem, the links stack and the actions scroll with the menu. Pages and their lines live in `src/lib/pages.ts`,
-  which the bar, the menu, the footer and the side list all read.
-- **Sections** (`.sec`, `SecHead`): a hairline, then a 32px heading that links to its page with an arrow, and
-  one line under it.
-- **Cards** (`.cards`, `.card`): 12px corners, the strong line, the panel ground; four across from 1100px, two
-  from 600px, and one sideways row that snaps on a phone, each card 78% wide so the next one shows.
-- **Rows** (`.rows`, `.row`): hairlines between, a name and one line, a circled arrow at the end.
-- **Reading pages** (`ReadingFrame`): from 1100px the site's groups on columns 1 to 3, the page on 4 to 9,
-  "On this page" on 10 to 12, both sides held in view. Below 1100px the page alone.
-- **Footer**: a hairline, the groups under 12px mono labels (four across, two on a phone), the legal line.
 - **Icons** use Phosphor through the shared Glyph component, with the same glyph as tickerz.com and Labs for every name
   the sites share (a caret for back and next, an arrow up and right for a link out, an arrow only where one value becomes
   another). The brand mark and the four
   language diagrams are original artwork. Status icons always accompany readable text.
 
-Before Nov 22 2026 the home also held three error transcripts, the
-error codes, the keyword table and how it works: 5,879 px at 1440 and 8,412 px on a
-phone. Those now live on `/opinions` and `/keywords`; `tests/site.spec.ts` holds the home to 5,000 px on desktop and 6,400 on a phone. The research behind this, with screenshots of
-bun.sh, gleam.run, ziglang.org, deno.com, roc-lang.org, astro.build, svelte.dev, biomejs.dev,
-tailwindcss.com, Geist and linear.app, is in the pull request that made the change.
-
 ## Proof routes
-
-The header and phone menu link to Tickerz, Genesis, first contact, live, proofs, the scoreboard and history. The Solana pages (tour, playground, exploits, opinions, keywords, the checks) sit under History in the footer. Roadmap is in the phone menu and footer. The sitemap and `llms.txt` include the proof, benchmark and roadmap routes.
 
 The local CSV picker extracts one calendar date per row on the device. It can generate a display-only rule for up to 512 dated rows. The receipt hashes the normalized date column.
 
 Lean replay exports a proof of the tally over supplied daily dates and an unsigned JSON receipt. The receipt records the date window, readings, hashes and proof. The browser only exports the proof. Lean runs separately. The sample is checked by the Lean kernel in CI.
-Scoreboard displays dated measurements from `bench/` and labels comparisons that have yet to run.
+`/benchmarks` displays dated measurements from `bench/` and labels comparisons that have yet to run.
 
 ## The mark
 
@@ -234,7 +236,10 @@ home's.
 | `/opinions` | the checks, open: the line each refuses with the wrong part marked, the reason and the way out as the compiler prints them, and a try-it link, three real transcripts, codes 0x1 to 0x6 |
 | `/keywords` | the keyword table with search, and how the compiler works |
 | `/roadmap` | the whole road in view, one stop to a row: its name, whether it is true, a target or a projection, and its one line. The long lists are closed under the line, the thinking is in drawers below |
-| `/scoreboard` | opens on one table: the place of every language on every measure of the race, solid for the top three, clay for tock. A phone shows short names and never scrolls sideways. Then four checks other people wrote, each a number and one sentence, with the times of the one tock loses drawn as bars. Then the experiments, a drawer each |
+| `/docs`, `/benchmarks`, `/research` | the three lists of the library, by group |
+| `/docs/<name>`, `/benchmarks/<name>`, `/research/<name>` | a write-up, read |
+| `/benchmarks` | one table first: the place of every language on every measure of the race, solid for the top three, clay for tock. A phone shows short names and never scrolls sideways. Then the checks other people wrote, the ones tock loses too, then the model runs |
+| `/proofs` | the auction with sealed bids and its proof, the Lean replay, the recount, and the kernels that accept the proofs |
 | `/built` | opens on the two films tock drew, a still each until a reader presses play. Then how it's built: from `.shi` to the screen, the stack with versions read at build, the design system, the checks, the open files |
 | any other path | our own 404 (`not-found.tsx`): the site's header, tokens and theme, and every page as a row |
 
@@ -443,6 +448,8 @@ Rust it becomes, the checks, the fixed error codes, a whole program and the tour
 
 ## Changes
 
+- **Dec 29 2026, one site**: tock and Labs became one site with five places. Content that sat in closed rows is open, on one ruled sheet with
+  tickerz.com's type scale, rhythm and control heights. Every write-up in the repository is a page that makes itself. The scoreboard became Benchmarks.
 - **Dec 29 2026, one set of words**: the slang is gone from the language, so the slang/plain switch is gone from the
   playground and the tour. A link or a draft in the old words opens in today's, through the compiler's own rewrite
   (`plain()` in the wasm, `src/lib/plain.ts`). `/opinions` shows the checks instead of the banned moves.

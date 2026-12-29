@@ -4,38 +4,38 @@
  "languages": {
   "c": {
    "flags": "gcc -std=gnu23 -O2 -static -s",
-   "start_ms": 1.004,
+   "start_ms": 1.0851,
    "memory_kb": 660,
    "program_bytes": 657320,
-   "us": 0.0754
+   "us": 0.0789
   },
   "cpp": {
    "flags": "g++ -std=c++23 -O2 -static -s",
-   "start_ms": 1.0236,
+   "start_ms": 1.0418,
    "memory_kb": 792,
    "program_bytes": 813392,
-   "us": 0.0979
+   "us": 0.1005
   },
   "zig": {
    "flags": "zig build-exe -O ReleaseSmall -fstrip -fsingle-threaded",
-   "start_ms": 0.4926,
+   "start_ms": 0.5036,
    "memory_kb": 204,
    "program_bytes": 168096,
-   "us": 0.1513
+   "us": 0.1534
   },
   "rust": {
    "flags": "rustc -Copt-level=s -Cpanic=abort -Clto=fat -Ccodegen-units=1 -Ctarget-feature=+crt-static -Cstrip=symbols",
-   "start_ms": 0.9696,
-   "memory_kb": 1096,
+   "start_ms": 1.0112,
+   "memory_kb": 1100,
    "program_bytes": 1172992,
-   "us": 0.1227
+   "us": 0.1251
   },
   "tock": {
    "flags": "as above",
-   "start_ms": 0.2469,
-   "memory_kb": 104,
-   "program_bytes": 61584,
-   "us": 0.0905
+   "start_ms": 0.2778,
+   "memory_kb": 112,
+   "program_bytes": 69984,
+   "us": 0.0752
   }
  },
  "load": 0.98

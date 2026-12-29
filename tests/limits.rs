@@ -310,14 +310,137 @@ fn a_swap_checked_for_slippage_leaves_the_fees_alone() {
     assert!(d.is_empty(), "{d:?}");
 }
 
+/// `body` in an instruction beside `withdraw`, with helpers that call themselves.
+fn round(body: &str) -> Vec<Diag> {
+    found(&lending(&format!(
+        "internal fn again(n: u64) -> u64 {{ if n == 0 {{ 0 }} else {{ again(n - 1) }} }}
+         internal fn even(n: u64) -> bool {{ if n == 0 {{ true }} else {{ odd(n - 1) }} }}
+         internal fn odd(n: u64) -> bool {{ if n == 0 {{ false }} else {{ even(n - 1) }} }}
+         internal fn turn(l: &mut Account<Loan>, a: u64, b: u64, n: u64) {{
+             l.collateral -= a; if n > 0 {{ turn(l, b, n, 0); }}
+         }}
+         internal fn take_all(l: &mut Account<Loan>, by: u64, n: u64) -> Result<()> {{
+             l.collateral -= by;
+             if n == 0 {{ require!(l.debt <= l.collateral, \"no\"); return Ok(()); }}
+             take_all(l, by, n - 1)
+         }}
+         internal fn take_some(l: &mut Account<Loan>, by: u64, n: u64) -> Result<()> {{
+             l.collateral -= by;
+             if n == 0 {{ return Ok(()); }}
+             if n == 1 {{ require!(l.debt <= l.collateral, \"no\"); return Ok(()); }}
+             take_some(l, by, n - 1)
+         }}
+         {}",
+        go(body)
+    )))
+}
+
 #[test]
-fn a_helper_that_calls_itself_ends() {
-    let src = lending(&format!(
-        "internal fn again(n: u64) -> u64 {{ if n == 0 {{ 0 }} else {{ again(n - 1) }} }} {}",
-        go("let n = again(amount); set!(loan.collateral = get!(loan.collateral) - n);")
-    ));
-    // unknown is not refused
-    assert!(found(&src).is_empty());
+fn a_helper_that_calls_itself_hides_nothing() {
+    for body in [
+        "let n = again(amount); set!(loan.collateral = get!(loan.collateral) - n);",
+        "let _ = again(0); set!(loan.collateral = get!(loan.collateral) - amount);",
+        "set!(loan.collateral = get!(loan.collateral) - amount); let _ = again(0);",
+        "let _ = even(4); set!(loan.collateral = get!(loan.collateral) - amount);",
+        // what the caller picked comes round to the place that is taken away
+        "turn(&mut ctx.accounts.loan, 0, 0, amount);",
+        "take_some(&mut ctx.accounts.loan, amount, amount)?;",
+        "take_some(&mut ctx.accounts.loan, amount, 0)?;",
+        "let _ = again(100); set!(loan.collateral = get!(loan.collateral) - amount);",
+        "take_all(&mut ctx.accounts.loan, amount, 3)?; set!(loan.collateral = get!(loan.collateral) - amount);",
+    ] {
+        assert_eq!(round(body).len(), 1, "{body}");
+    }
+    for body in [
+        "let _ = again(amount);",
+        "take_all(&mut ctx.accounts.loan, amount, 3)?;",
+        "take_some(&mut ctx.accounts.loan, amount, 3)?;",
+        "let _ = again(0); set!(loan.collateral = get!(loan.collateral) - amount);
+         require!(get!(loan.debt) <= get!(loan.collateral), \"no\");",
+        "set!(loan.collateral = get!(loan.collateral) - amount); let _ = even(amount);
+         require!(get!(loan.debt) <= get!(loan.collateral), \"no\");",
+    ] {
+        let d = round(body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+}
+
+/// `body` beside `withdraw`, with a helper that is told whether to check.
+fn told(body: &str) -> Vec<Diag> {
+    found(&lending(&format!(
+        "internal fn take(l: &mut Account<Loan>, by: u64, check: bool) -> Result<()> {{
+             l.collateral -= by;
+             if check {{ require!(l.debt <= l.collateral, \"no\"); }}
+             Ok(())
+         }}
+         internal fn unless(l: &mut Account<Loan>, by: u64, trusted: bool) -> Result<()> {{
+             l.collateral -= by;
+             require!(trusted || l.debt <= l.collateral, \"no\");
+             Ok(())
+         }}
+         internal fn big(n: u64) -> bool {{ if n < 5 {{ return false; }} true }}
+         internal fn step(l: &mut Account<Loan>, by: u64, kind: u8) -> Result<()> {{
+             l.collateral -= by;
+             match kind {{ 0 => {{}} _ => require!(l.debt <= l.collateral, \"no\") }}
+             Ok(())
+         }}
+         {}",
+        go(body)
+    )))
+}
+
+#[test]
+fn a_helper_told_not_to_check_is_found() {
+    for (body, bad) in [
+        ("take(&mut ctx.accounts.loan, amount, false)?;", 1),
+        ("take(&mut ctx.accounts.loan, amount, true)?;", 0),
+        ("take(&mut ctx.accounts.loan, amount, amount > 5)?;", 1),
+        ("let check = false; take(&mut ctx.accounts.loan, amount, check)?;", 1),
+        ("let check = !false; take(&mut ctx.accounts.loan, amount, check)?;", 0),
+        (
+            "let mut check = false; if amount > 5 { check = true; } take(&mut ctx.accounts.loan, amount, check)?;",
+            1,
+        ),
+        (
+            "let mut check = true; if amount > 5 { check = false; } take(&mut ctx.accounts.loan, amount, check)?;",
+            1,
+        ),
+        ("unless(&mut ctx.accounts.loan, amount, true)?;", 1),
+        ("unless(&mut ctx.accounts.loan, amount, false)?;", 0),
+        ("take(&mut ctx.accounts.loan, amount, big(amount))?;", 1),
+        ("step(&mut ctx.accounts.loan, amount, 0)?;", 1),
+        ("step(&mut ctx.accounts.loan, amount, 1)?;", 0),
+    ] {
+        assert_eq!(told(body).len(), bad, "{body}");
+    }
+}
+
+#[test]
+fn calls_too_deep_to_read_are_refused_not_let_through() {
+    let chain = |n: usize| {
+        let mut all = "internal fn f0(n: u64) -> u64 { n }".to_string();
+        for i in 1..=n {
+            all += &format!(" internal fn f{i}(n: u64) -> u64 {{ f{}(n) }}", i - 1);
+        }
+        let take = "set!(loan.collateral = get!(loan.collateral) - amount);";
+        found(&lending(&format!(
+            "{all} {}",
+            go(&format!("let _ = f{n}(amount); {take}"))
+        )))
+    };
+    for n in [1, 8, 40, 90] {
+        assert_eq!(chain(n).len(), 1, "{n}");
+    }
+    // each calls the one before it twice: a million calls, and it still ends
+    let mut all = "internal fn g0(n: u64) -> u64 { n }".to_string();
+    for i in 1..=20 {
+        all += &format!(" internal fn g{i}(n: u64) -> u64 {{ g{0}(n) + g{0}(n) }}", i - 1);
+    }
+    let began = std::time::Instant::now();
+    let d = found(&lending(&format!("{all} {}", go("let _ = g20(amount);"))));
+    assert_eq!(d.len(), 1);
+    assert!(d[0].msg.contains("too much to follow"), "{}", d[0].msg);
+    assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
 }
 
 #[test]

@@ -124,7 +124,7 @@ function words(value) {
 }
 
 test("space comes from the 4 px scale", () => {
-  const ok = /^(0|auto|-?var\(--(space-[a-z0-9]+|gutter|size-[a-z]+)\)|var\(--[a-z]+-gap, var\(--space-[a-z0-9]+\)\)|calc\(.*\)|1px|2px|-1px)$/;
+  const ok = /^(0|auto|-?var\(--(space-[a-z0-9]+|section|gutter|size-[a-z]+)\)|var\(--[a-z]+-gap, var\(--space-[a-z0-9]+\)\)|calc\(.*\)|1px|2px|-1px)$/;
   const bad = [];
   for (const f of styles) {
     for (const d of declarations(f)) {

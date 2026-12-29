@@ -22,9 +22,8 @@ node film/make.mjs --film evolve --at 6400,26000        # single moments, as pic
 - **What is not tock.** tock is compiled through Rust. `../film.rs` joins the strips, `ffmpeg` packs them and sets the loudness. The
   letters are Marcellus, Geist and Geist Mono (SIL Open Font License); `letters.py` turns the site's font files into lines.
 - **No number is typed.** `program.mjs` puts them in front of the program and stops if a claim no longer holds. Colors are the site's tokens.
-  - Speed and tokens: [wide.json](../../bench/compiler/hand/wide/wide.json), the geometric mean of 14 programs. tock there is the
+  - Speed and tokens: [race.json](race.json), the geometric mean of 14 programs, as [the race](../../bench/compiler/hand/wide/README.md) stood when the film was made. It has been run again since. tock there is the
     experimental compiler of `bench/`, tuned with these programs in view, and one AI wrote every program in every language.
-    The lead over Blood is 6% there and 4% in [the run of five languages](../../bench/compiler/hand/README.md), and tock is the faster of the two on 8 of the 14 programs.
   - The hacks: [docs/exploits](../../docs/exploits), rewritten in the dialect you install. Near misses that still compile are in `gaps/`.
   - The signal and the stranger: [round.json](../round.json), one recorded round of the live loop.
   - Programs in marks: [bench/wordless](../../bench/wordless/README.md) and [bench/nested](../../bench/nested/README.md). The rewrite: [bench/teach](../../bench/teach/README.md),

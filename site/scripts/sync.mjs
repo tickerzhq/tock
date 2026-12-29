@@ -551,7 +551,7 @@ const recorded = [["code/g1", 1], ["code/g10", 2], ["code/g12", 2]].map(([id, ge
 // Only feature the independently scored pilot grammar if it clears the frozen comparison and the gate.
 // This affects the website demo. It cannot change the compiler or the benchmark baseline.
 const plan = JSON.parse(read("site/experiments/syntax/plan.json"));
-const pilot = JSON.parse(read("site/src/app/scoreboard/pilot.json"));
+const pilot = JSON.parse(read("site/src/data/pilot.json"));
 const { A: baseline, B: candidate } = pilot.outputs;
 if (pilot.pilotPass && candidate.gate.ok && candidate.correct >= baseline.correct &&
     candidate.correct * baseline.tokens > baseline.correct * candidate.tokens) {

@@ -5,8 +5,8 @@ test("first contact can be translated, exported, reversed and replayed", async (
   const response=await request.get("/api/contact/results");
   expect(response.headers()["access-control-allow-origin"]).toBe("*");
   const report=await response.json();
-  await page.goto("/#findings");
-  const demo=page.locator("#contact");
+  await page.goto("/world#findings");
+  const demo=page.locator("#translate");
   await expect(demo).toContainText("West, then east");
   await expect(demo).toContainText("0.6%");
   await demo.getByRole("button",{name:"Translate signals"}).click();
@@ -29,7 +29,7 @@ test("first contact can be translated, exported, reversed and replayed", async (
 
 test("each symbol runs the selected world and links to its source",async ({page,request})=>{
   const { words }=await (await request.get("/api/symbols")).json();
-  await page.goto("/#symbols");
+  await page.goto("/genesis");
   const panel=page.locator("#symbols");
   for (const word of words) {
     await panel.getByRole("button",{name:"Program "+word.code}).click();
@@ -43,9 +43,9 @@ test("each symbol runs the selected world and links to its source",async ({page,
 });
 
 test("a visitor can build, compile, share and stress-test their translator", async ({ page }) => {
-  const panel = page.locator("#contact");
+  const panel = page.locator("#translate");
   const button = (name: string) => panel.getByRole("button", { name, exact: true });
-  await page.goto("/#findings");
+  await page.goto("/world#findings");
   await button("Hint").click();
   await expect(panel.locator("#signal-hint")).toContainText("North");
   await button("Signal 1 sends 1").press("Space");

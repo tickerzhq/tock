@@ -56,7 +56,9 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   // One second of the film at a time: tock's rows go straight into ffmpeg, so nothing but the finished second is kept.
   const pour = (list, args, file) => new Promise((ok, no) => {
     const from = spawn(film, [W, H, 64, list].map(String), { stdio: ["ignore", "pipe", "ignore"] }), to = spawn("ffmpeg", [...quietly, ...raw, ...args, `${file}.part`].map(String), { stdio: ["pipe", "inherit", "inherit"] });
-    from.stdout.pipe(to.stdin); let left = 2; const done = (c) => (c !== 0 ? no(new Error(`${file} was not finished`)) : --left || (renameSync(`${file}.part`, file), rmSync(list), ok())); // killed is null from.on("exit", done); to.on("exit", done);
+    from.stdout.pipe(to.stdin); let left = 2; const done = (c) => (c !== 0 ? no(new Error(`${file} was not finished`)) : --left || (renameSync(`${file}.part`, file), rmSync(list), ok()));
+    // A child that was killed has no exit code: null, which is not 0.
+    from.on("exit", done); to.on("exit", done);
   });
   const parts = at ? times.map((t) => [png(t), [t]]) : Array.from({ length: Math.ceil(times.length / FPS) }, (_, i) => [join(FRAMES, `${String(i).padStart(4, "0")}.mp4`), times.slice(i * FPS, (i + 1) * FPS)]);
   const todo = at ? parts : parts.filter(([file]) => !existsSync(file)); let next = 0;

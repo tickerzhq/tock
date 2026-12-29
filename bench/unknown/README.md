@@ -2,7 +2,7 @@
 
 Six wordless languages have been learned from examples so far. Their inventors used two grammars between them, and people already use both: marks that open and close ([bench/nested](../nested/README.md)), and marks that come first and take a fixed number of parts ([bench/unfenced](../unfenced/README.md)). Here both are banned. Everything else is the same: the same 26 behaviours shown, the same 16 questions, the same hidden lists, the same marks swapped at random.
 
-**It did not work.** Run on 2026-12-25. Learners solved 80 of 128, but only 23 of the 64 questions that combine forms in a new way. The bar was 32. Neither grammar was new.
+**It did not work: learners solved 80 of 128, but only 23 of the 64 questions that combine forms in a new way.** The bar was 32. Run on 2026-12-25. Neither grammar was new.
 
 | arm | right | questions that combine forms in a new way |
 |---|---|---|

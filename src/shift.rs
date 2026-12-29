@@ -13,7 +13,7 @@ use crate::diag::Diag;
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use syn::spanned::Spanned;
 use syn::{BinOp, Block, Expr, Item, Lit, Member, Pat, Stmt, Type, UnOp};
 
@@ -40,7 +40,28 @@ pub struct Declared {
     fields: HashMap<String, HashMap<String, Option<Type>>>,
     aliases: HashMap<String, Option<Type>>,
     consts: HashMap<String, Option<(Type, Expr)>>,
+    /// The traits the program writes, and for each type the ones it has an `impl` of.
+    traits: HashSet<String>,
+    impls: HashMap<String, HashSet<String>>,
 }
+
+/// Traits from outside whose methods take no part in arithmetic, so a type with one still means its own methods.
+const PLAIN: [&str; 14] = [
+    "Clone",
+    "Copy",
+    "Debug",
+    "Default",
+    "Display",
+    "Drop",
+    "Eq",
+    "From",
+    "Hash",
+    "Ord",
+    "PartialEq",
+    "PartialOrd",
+    "TryFrom",
+    "Space",
+];
 
 /// Keep `new` under `name`, or nothing when something else already has it.
 fn keep<T>(all: &mut HashMap<String, Option<T>>, name: &str, new: T, text: impl Fn(&T) -> String) {
@@ -82,6 +103,15 @@ impl Declared {
                 }
             }
             Item::Type(t) => self.alias(&t.ident.to_string(), again(&*t.ty)),
+            Item::Trait(t) => {
+                self.traits.insert(t.ident.to_string());
+            }
+            Item::Impl(i) => {
+                let of = i.trait_.as_ref().and_then(|(path, _)| path.segments.last());
+                if let (Some(of), Some(ty)) = (of.map(|s| s.ident.to_string()), type_name(&i.self_ty)) {
+                    self.impls.entry(ty).or_default().insert(of);
+                }
+            }
             Item::Mod(m) => m.content.iter().flat_map(|c| &c.1).for_each(|i| self.item(i)),
             _ => {}
         }
@@ -558,6 +588,7 @@ impl Walk<'_> {
     fn each(&self, e: &Expr) -> (Known, bool) {
         if let Expr::MethodCall(m) = bare(e) {
             match m.method.to_string().as_str() {
+                own if self.own(own) => return (Known::default(), false),
                 "iter" | "into_iter" | "rev" | "skip" | "take" | "copied" | "cloned" => return self.each(&m.receiver),
                 "enumerate" => return (self.each(&m.receiver).0, true),
                 _ => {}
@@ -686,6 +717,7 @@ impl Walk<'_> {
                 let recv = self.known(&m.receiver);
                 let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
                 match m.method.to_string().as_str() {
+                    own if self.own(own) => self.method_gives(&recv, m),
                     "unwrap" | "expect" | "ok_or" | "ok_or_else" | "clone" | "to_owned" | "map_err"
                     | "unwrap_or_default" => recv,
                     "into" => Known {
@@ -719,12 +751,8 @@ impl Walk<'_> {
                     "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
                     | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
                     "is_some" | "is_none" | "is_ok" | "is_err" | "is_empty" | "contains" | "is_power_of_two"
-                    | "is_negative" | "is_positive"
-                        if !self.world.returns.contains_key(&m.method.to_string()) =>
-                    {
-                        yes_or_no()
-                    }
-                    name => self.method_gives(name),
+                    | "is_negative" | "is_positive" => yes_or_no(),
+                    _ => Known::default(),
                 }
             }
             Expr::Call(c) => {
@@ -741,7 +769,9 @@ impl Walk<'_> {
                         // a function of that name in a module or on a type of the program's own
                         None => self.call_gives(&path),
                     },
-                    [ty, _] if Int::named(ty).is_some() => Int::named(ty).map(Known::of).unwrap_or_default(),
+                    [ty, name] if Int::named(ty).is_some() && !self.own(name) => {
+                        Int::named(ty).map(Known::of).unwrap_or_default()
+                    }
                     _ => self.call_gives(&path),
                 }
             }
@@ -749,9 +779,35 @@ impl Walk<'_> {
         }
     }
 
-    /// What a method called `name` gives. Which type's isn't known, so every method called that has to give the same.
-    fn method_gives(&self, name: &str) -> Known {
-        let all = self.world.returns.get(name).map(|v| v.as_slice()).unwrap_or_default();
+    /// Whether the program has a method called `name`, on any type.
+    fn own(&self, name: &str) -> bool {
+        self.world
+            .returns
+            .get(name)
+            .is_some_and(|all| all.iter().any(|(h, _)| h.ty.is_some()))
+    }
+
+    /// What one of the program's own methods gives. A name is not enough: `.sum()` is the program's only on a value
+    /// known to be of a type with a `sum` of its own, and not on one that may have it from elsewhere. Which `impl`
+    /// is meant isn't followed, so all of them have to give the same.
+    fn method_gives(&self, on: &Known, m: &syn::ExprMethodCall) -> Known {
+        let all = self
+            .world
+            .returns
+            .get(&m.method.to_string())
+            .map(|v| v.as_slice())
+            .unwrap_or_default();
+        let Some(ty) = on.data.as_ref().filter(|_| m.turbofish.is_none()) else {
+            return Known::default();
+        };
+        let declared = &self.world.declared;
+        let elsewhere = declared
+            .impls
+            .get(ty)
+            .is_some_and(|of| (of.iter()).any(|t| !declared.traits.contains(t) && !PLAIN.contains(&t.as_str())));
+        if elsewhere || !all.iter().any(|(h, _)| h.ty.as_ref() == Some(ty)) {
+            return Known::default();
+        }
         self.same(all.iter().filter(|(h, _)| h.ty.is_some()).map(|(_, t)| *t))
     }
 
@@ -930,7 +986,7 @@ impl Walk<'_> {
         let k = self.known(big);
         // 64 <= x.leading_zeros()
         if let (Expr::MethodCall(m), Some(n)) = (bare(big), self.known(small).exact) {
-            if m.method == "leading_zeros" {
+            if m.method == "leading_zeros" && !self.own("leading_zeros") {
                 let zeros = u32::try_from(n + u128::from(less)).unwrap_or(128);
                 if let Some(i) = self.known(&m.receiver).int.filter(|i| !i.signed) {
                     self.cap(&m.receiver, i.max().checked_shr(zeros).unwrap_or(0));

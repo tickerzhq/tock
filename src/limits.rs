@@ -18,7 +18,7 @@ use crate::body::{
 use crate::diag::Diag;
 use crate::guard::{Account, Table};
 use proc_macro2::Span;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::mem::{replace, take};
 use syn::spanned::Spanned;
@@ -123,9 +123,71 @@ enum Thing {
     Account(String, String),
 }
 
+/// A value the code spells out: the `false` in `take(loan, amount, false)`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Fixed {
+    Is(bool),
+    Number(i128),
+}
+
+impl Fixed {
+    fn of(l: &syn::Lit) -> Option<Fixed> {
+        match l {
+            syn::Lit::Bool(b) => Some(Fixed::Is(b.value)),
+            syn::Lit::Int(i) => i.base10_parse().ok().map(Fixed::Number),
+            _ => None,
+        }
+    }
+
+    /// What `l op r` comes to. Not a number that may not fit.
+    fn both(op: &BinOp, l: Fixed, r: Fixed) -> Option<Fixed> {
+        let (Fixed::Number(a), Fixed::Number(b)) = (l, r) else {
+            return match op {
+                BinOp::Eq(_) => Some(Fixed::Is(l == r)),
+                BinOp::Ne(_) => Some(Fixed::Is(l != r)),
+                _ => None,
+            };
+        };
+        let is = |b| Some(Fixed::Is(b));
+        let number = |n: Option<i128>| n.filter(|n| (0..=127).contains(n)).map(Fixed::Number);
+        match op {
+            BinOp::Eq(_) => is(a == b),
+            BinOp::Ne(_) => is(a != b),
+            BinOp::Lt(_) => is(a < b),
+            BinOp::Le(_) => is(a <= b),
+            BinOp::Gt(_) => is(a > b),
+            BinOp::Ge(_) => is(a >= b),
+            BinOp::Add(_) => number(a.checked_add(b)),
+            BinOp::Sub(_) => number(a.checked_sub(b)),
+            BinOp::Mul(_) => number(a.checked_mul(b)),
+            _ => None,
+        }
+    }
+
+    /// Whether it goes into this arm of a `match`, or nothing when that can't be told.
+    fn goes(self, p: &Pat) -> Option<bool> {
+        match p {
+            Pat::Wild(_) => Some(true),
+            Pat::Ident(i) if i.subpat.is_none() && i.ident.to_string().chars().all(|c| !c.is_uppercase()) => Some(true),
+            Pat::Lit(l) => Fixed::of(&l.lit).map(|f| f == self),
+            Pat::Paren(x) => self.goes(&x.pat),
+            Pat::Or(o) => {
+                let each: Vec<Option<bool>> = o.cases.iter().map(|c| self.goes(c)).collect();
+                if each.contains(&Some(true)) {
+                    return Some(true);
+                }
+                each.iter().all(Option::is_some).then_some(false)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 struct Val {
     thing: Thing,
+    /// Known from the code alone.
+    fixed: Option<Fixed>,
     /// A number as a sum. Empty is zero.
     terms: Vec<Term>,
     /// What a condition says, each part of which holds when it is true.
@@ -173,6 +235,16 @@ impl Val {
 
     fn negated(mut self) -> Val {
         self.terms = negate(self.terms);
+        self.fixed = match self.fixed {
+            Some(Fixed::Number(n)) => n.checked_neg().map(Fixed::Number),
+            _ => None,
+        };
+        self
+    }
+
+    /// It may be another value by the time it is used.
+    fn loose(mut self) -> Val {
+        self.fixed = None;
         self
     }
 
@@ -215,6 +287,7 @@ fn negate(mut terms: Vec<Term>) -> Vec<Term> {
 fn sum(l: Val, r: Val) -> Val {
     let mut out = Val {
         thing: Thing::Value,
+        fixed: None,
         terms: l.terms,
         tests: vec![],
         reads: l.reads,
@@ -349,6 +422,10 @@ fn fails(tests: &[Test]) -> Vec<Test> {
 fn not(v: &Val) -> Val {
     Val {
         tests: fails(&v.tests),
+        fixed: match v.fixed {
+            Some(Fixed::Is(b)) => Some(Fixed::Is(!b)),
+            _ => None,
+        },
         ..v.clone()
     }
 }
@@ -404,8 +481,10 @@ enum Step {
         /// `loop`: only a `break` ends it.
         endless: bool,
     },
-    /// A function's own steps: a `return` in it ends it and no more.
-    Call(Vec<Step>),
+    /// A function's own steps, with a number to know this call by: a `return` in it ends it and no more.
+    Call(usize, Vec<Step>),
+    /// The call of this number, made again from inside itself.
+    Again(usize),
     Return,
     Break,
     /// The whole transaction fails.
@@ -424,19 +503,25 @@ struct Facts {
     lost: bool,
 }
 
-/// How many calls deep a helper is followed, and how many expressions one instruction may take.
-const DEEP: usize = 6;
+/// How many calls deep a helper is followed, how many expressions one instruction may take, and how many steps
+/// one move may be followed through. No program gets near them. One that does is refused, not let through unread.
+const DEEP: usize = 64;
 const MANY: usize = 100_000;
+const FAR: usize = 10_000_000;
 
 struct Reader<'w> {
     world: &'w World<'w>,
     funcs: &'w [Func],
     table: Option<&'w Table>,
     scopes: Vec<HashMap<String, Val>>,
-    /// The functions being read, the instruction first.
-    calls: Vec<usize>,
+    /// The functions being read, the instruction first, each with the number of its call.
+    calls: Vec<(usize, usize)>,
+    /// How many calls have been read.
+    called: usize,
     /// What the function being read has given back with `return` so far.
     returned: Vec<Val>,
+    /// The conditions it is inside of.
+    under: Vec<Val>,
     order: usize,
     steps: usize,
     facts: Facts,
@@ -487,6 +572,7 @@ impl<'w> Reader<'w> {
     fn bind(&mut self, p: &Pat, v: Val) {
         match p {
             Pat::Ident(i) if i.subpat.is_none() => {
+                let v = if i.mutability.is_some() { v.loose() } else { v };
                 self.scopes.last_mut().unwrap().insert(i.ident.to_string(), v);
             }
             Pat::Type(t) => self.bind(&t.pat, v),
@@ -649,20 +735,56 @@ impl<'w> Reader<'w> {
         });
     }
 
+    /// A value the code spells out, picked by the conditions around it: `if amount > 5 { check = true; }`.
+    fn picked(&self, v: Val) -> Val {
+        if v.fixed.is_none() || self.under.is_empty() {
+            return v;
+        }
+        Val::blur(self.under.iter().chain([&v]))
+    }
+
+    /// Read `f` where it only runs when `on` says so.
+    fn inside<T>(&mut self, on: &Val, f: impl FnOnce(&mut Self) -> T) -> (T, Vec<Step>) {
+        self.under.push(on.clone());
+        let all = self.aside(f);
+        self.under.pop();
+        all
+    }
+
+    /// One of these, whichever `on` picks.
+    fn one_of(on: &Val, all: &[Val]) -> Val {
+        if all.iter().any(|v| v.fixed.is_some()) {
+            return Val::blur(all.iter().chain([on]));
+        }
+        Val::blur(all)
+    }
+
     fn assign(&mut self, left: &Expr, now: Val, target: &Val) {
         if let Some(f) = Self::target(target) {
             self.write(f, now, body::place(left.span(), left.span()));
             return;
         }
         if let Some(name) = name_of(left) {
+            let now = self.picked(now);
             if let Some(v) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) {
                 // in a branch the old value may be the one that counts, so what it was read from stays
-                *v = now.with_reads(&v.clone());
+                *v = now.with_reads(&v.clone()).loose();
             }
         }
     }
 
     fn eval(&mut self, e: &Expr) -> Val {
+        let v = self.worth(e);
+        match e {
+            Expr::Lit(_) | Expr::Paren(_) | Expr::Group(_) | Expr::Unary(_) | Expr::Path(_) => v,
+            Expr::Binary(_) | Expr::Call(_) | Expr::If(_) | Expr::Match(_) => v,
+            Expr::Reference(r) if r.mutability.is_none() => v,
+            Expr::Block(b) if b.label.is_none() => v,
+            _ => v.loose(),
+        }
+    }
+
+    fn worth(&mut self, e: &Expr) -> Val {
         self.steps += 1;
         if self.steps > MANY {
             self.facts.lost = true;
@@ -672,6 +794,7 @@ impl<'w> Reader<'w> {
             Expr::Lit(l) => {
                 let zero = matches!(&l.lit, syn::Lit::Int(i) if i.base10_parse::<u128>().is_ok_and(|v| v == 0));
                 Val {
+                    fixed: Fixed::of(&l.lit),
                     terms: if zero { vec![] } else { vec![Term::default()] },
                     ..Val::default()
                 }
@@ -768,6 +891,19 @@ impl<'w> Reader<'w> {
             Expr::If(i) => {
                 self.scopes.push(HashMap::new());
                 let cond = self.eval(&i.cond);
+                // only one side ever runs
+                if let Some(Fixed::Is(yes)) = cond.fixed {
+                    let v = if yes {
+                        self.block(&i.then_branch)
+                    } else {
+                        Val::default()
+                    };
+                    self.scopes.pop();
+                    return match &i.else_branch {
+                        Some((_, e)) if !yes => self.eval(e),
+                        _ => v,
+                    };
+                }
                 let holds = cond.holds();
                 let mut yes = vec![Step::Known(holds.clone())];
                 let mut no = vec![Step::Known(fails(&holds))];
@@ -777,14 +913,14 @@ impl<'w> Reader<'w> {
                 if matches!(&i.else_branch, Some((_, e)) if matches!(&**e, Expr::Block(b) if leaves(&b.block))) {
                     yes.push(Step::Check(self.note(&cond, i.cond.span())));
                 }
-                let (a, steps) = self.aside(|me| me.block(&i.then_branch));
+                let (a, steps) = self.inside(&cond, |me| me.block(&i.then_branch));
                 yes.extend(steps);
                 self.scopes.pop();
                 let other = i.else_branch.as_ref().map(|(_, e)| e);
-                let (b, steps) = self.aside(|me| other.map(|e| me.eval(e)).unwrap_or_default());
+                let (b, steps) = self.inside(&cond, |me| other.map(|e| me.eval(e)).unwrap_or_default());
                 no.extend(steps);
                 self.branch(&cond, vec![yes, no]);
-                Val::blur([&a, &b])
+                Self::one_of(&cond, &[a, b])
             }
             Expr::Let(l) => {
                 let v = self.eval(&l.expr);
@@ -836,7 +972,8 @@ impl<'w> Reader<'w> {
                 // a `return` in here leaves the closure
                 let outer = take(&mut self.returned);
                 let (v, steps) = self.aside(|me| me.eval(&c.body));
-                self.facts.steps.push(Step::Call(steps));
+                self.called += 1;
+                self.facts.steps.push(Step::Call(self.called, steps));
                 self.returned = outer;
                 self.scopes.pop();
                 v
@@ -845,6 +982,7 @@ impl<'w> Reader<'w> {
                 if let Some(e) = &r.expr {
                     let v = self.eval(e);
                     self.ends(e);
+                    let v = self.picked(v);
                     self.returned.push(v);
                 }
                 self.facts.steps.push(Step::Return);
@@ -871,13 +1009,28 @@ impl<'w> Reader<'w> {
 
     fn arms(&mut self, m: &syn::ExprMatch) -> Val {
         let on = self.eval(&m.expr);
+        if let Some(f) = on.fixed {
+            // the arm it goes into, when every arm before it is known not to be the one
+            let arm = m.arms.iter().find_map(|a| match f.goes(&a.pat) {
+                Some(false) => None,
+                goes => Some(goes.map(|_| a)),
+            });
+            if let Some(Some(arm)) = arm {
+                self.scopes.push(HashMap::new());
+                self.bind(&arm.pat, on);
+                let v = self.eval(&arm.body);
+                self.ends(&arm.body);
+                self.scopes.pop();
+                return v;
+            }
+        }
         let quits = |a: &syn::Arm| matches!(&*a.body, Expr::Return(_)) || Self::fails(&a.body);
         let held = (m.arms.iter().any(quits)).then(|| self.note(&Val::blur([&on]), m.expr.span()));
         let (mut all, mut ways) = (vec![], vec![]);
         // what the arms so far were for, which a later one is not
         let mut before: Vec<Vec<Test>> = vec![];
         for arm in &m.arms {
-            let (v, mut steps) = self.aside(|me| {
+            let (v, mut steps) = self.inside(&on, |me| {
                 me.scopes.push(HashMap::new());
                 me.bind(&arm.pat, on.clone());
                 if let Pat::Guard(g) = &arm.pat {
@@ -917,7 +1070,7 @@ impl<'w> Reader<'w> {
             ways.push(steps);
         }
         self.branch(&on, ways);
-        Val::blur(&all)
+        Self::one_of(&on, &all)
     }
 
     fn fails(e: &Expr) -> bool {
@@ -938,6 +1091,11 @@ impl<'w> Reader<'w> {
         let l = self.eval(&b.left);
         if let BinOp::And(_) | BinOp::Or(_) = b.op {
             let all = matches!(b.op, BinOp::And(_));
+            match l.fixed {
+                Some(Fixed::Is(left)) if left != all => return l,
+                Some(Fixed::Is(_)) => return self.eval(&b.right),
+                _ => {}
+            }
             // the right side runs only when the left leaves it open
             let (r, steps) = self.aside(|me| me.eval(&b.right));
             if !steps.is_empty() {
@@ -950,7 +1108,8 @@ impl<'w> Reader<'w> {
             return if all { and(&l, &r) } else { or(&l, &r) };
         }
         let r = self.eval(&b.right);
-        match b.op {
+        let fixed = l.fixed.zip(r.fixed).and_then(|(l, r)| Fixed::both(&b.op, l, r));
+        let v = match b.op {
             BinOp::Add(_) => sum(l, r),
             BinOp::Sub(_) => sum(l, r.negated()),
             BinOp::Mul(_) => product(l, r, false),
@@ -983,7 +1142,8 @@ impl<'w> Reader<'w> {
                 Val::named(String::new())
             }
             _ => Val::blur([&l, &r]),
-        }
+        };
+        Val { fixed, ..v }
     }
 
     fn mac(&mut self, m: &syn::Macro) -> Val {
@@ -1093,7 +1253,7 @@ impl<'w> Reader<'w> {
         let here = self
             .calls
             .last()
-            .map(|i| self.funcs[*i].home.clone())
+            .map(|(i, _)| self.funcs[*i].home.clone())
             .unwrap_or_default();
         let (at, homes): (Vec<usize>, Vec<&Home>) = (self.funcs.iter().enumerate())
             .filter(|(_, f)| f.name == name && !f.instruction)
@@ -1108,7 +1268,7 @@ impl<'w> Reader<'w> {
         match (name.as_str(), args.len()) {
             ("min" | "max", 2) => {
                 let r = args.remove(1);
-                product(args.remove(0), r, false)
+                product(args.remove(0), r, false).loose()
             }
             (n, 1) if SAME.contains(&n) => args.remove(0),
             _ => {
@@ -1135,11 +1295,20 @@ impl<'w> Reader<'w> {
 
     /// Read one of the program's own functions where it is called.
     fn enter(&mut self, i: usize, me: Option<Val>, args: Vec<Val>) -> Val {
-        if self.calls.contains(&i) || self.calls.len() > DEEP {
+        let f = &self.funcs[i];
+        let before: Vec<usize> = self.calls.iter().filter(|(j, _)| *j == i).map(|(_, id)| *id).collect();
+        // What a function hands itself can move one param along each time, so it is read once for every param and
+        // once more. From there on it goes the way it went before, and what it gives back is unknown.
+        if before.len() > f.params.len() + usize::from(me.is_some()) {
+            self.facts.steps.push(Step::Again(before[before.len() - 1]));
+            return Val::blur(me.iter().chain(&args));
+        }
+        if self.calls.len() > DEEP {
             self.facts.lost = true;
             return Val::blur(me.iter().chain(&args));
         }
-        let f = &self.funcs[i];
+        // round again, a value written once is not the same one
+        let again = !before.is_empty();
         let outer = replace(&mut self.scopes, vec![HashMap::new()]);
         if let Some(v) = me {
             self.scopes[0].insert("self".into(), v);
@@ -1149,12 +1318,16 @@ impl<'w> Reader<'w> {
                 Thing::Value => self.param(p, t).unwrap_or(v),
                 _ => v,
             };
-            self.bind(p, v);
+            self.bind(p, if again { v.loose() } else { v });
         }
-        self.calls.push(i);
+        self.called += 1;
+        let id = self.called;
+        self.calls.push((i, id));
         let before = take(&mut self.returned);
+        let under = take(&mut self.under);
         let (mut v, steps) = self.aside(|me| me.block(&f.block));
-        self.facts.steps.push(Step::Call(steps));
+        self.under = under;
+        self.facts.steps.push(Step::Call(id, steps));
         let mut returned = replace(&mut self.returned, before);
         // `return x;` as the last line is `x`
         if matches!(f.block.stmts.last(), Some(Stmt::Expr(Expr::Return(_), _))) {
@@ -1163,6 +1336,9 @@ impl<'w> Reader<'w> {
         self.calls.pop();
         self.scopes = outer;
         // what an earlier `return` was worked out from counts too
+        if v.fixed.is_some() && !returned.is_empty() {
+            return Val::blur(returned.iter().chain([&v]));
+        }
         returned.iter().fold(v, |v, r| v.with_reads(r))
     }
 
@@ -1190,8 +1366,10 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
         funcs,
         table,
         scopes: vec![HashMap::from([("ctx".to_string(), Val::thing(Thing::Ctx))])],
-        calls: vec![i],
+        calls: vec![(i, 0)],
+        called: 0,
         returned: vec![],
+        under: vec![],
         order: 0,
         steps: 0,
         facts: Facts::default(),
@@ -1386,13 +1564,40 @@ struct Follow<'a> {
     i: usize,
     /// Where a branch or a loop ends, from where it was entered: nested ones are asked again and again.
     done: RefCell<HashMap<(*const Step, Set), Ends>>,
+    /// For each call being followed: what it is entered with, where it ends as far as is known, and whether it
+    /// calls itself.
+    again: RefCell<HashMap<usize, (Set, Set, bool)>>,
+    /// How many steps it took so far.
+    far: Cell<usize>,
 }
 
 impl Follow<'_> {
     /// Every way through that ends well checks what the move leaves.
     fn held(&self) -> bool {
         let e = self.run(&self.facts.steps, 1);
-        !states(e.on | e.back | e.out).any(open)
+        self.far.get() <= FAR && !states(e.on | e.back | e.out).any(open)
+    }
+
+    /// Where a call ends. One that calls itself is followed until nothing new comes out: at first the call inside
+    /// ends nowhere, then where the way through without it ends, and so on.
+    fn call(&self, id: usize, inside: &[Step], from: Set) -> Set {
+        self.again.borrow_mut().insert(id, (from, 0, false));
+        loop {
+            let (from, out, _) = self.again.borrow()[&id];
+            let w = self.run(inside, from);
+            let mut calls = self.again.borrow_mut();
+            let now = calls.get_mut(&id).expect("the call being followed");
+            now.1 |= w.on | w.back | w.out;
+            let (to, end, itself) = *now;
+            if itself {
+                // what was worked out on the way holds only for what was known then
+                self.done.borrow_mut().clear();
+            }
+            if !itself || (to, end) == (from, out) {
+                calls.remove(&id);
+                return end;
+            }
+        }
     }
 
     /// `known`: true because of a branch, so its other side has to stand on its own, and which way it points matters.
@@ -1533,7 +1738,8 @@ impl Follow<'_> {
             ..Ends::default()
         };
         for s in steps {
-            if e.on == 0 {
+            self.far.set(self.far.get() + 1);
+            if e.on == 0 || self.far.get() > FAR {
                 break;
             }
             match s {
@@ -1554,9 +1760,13 @@ impl Follow<'_> {
                         out: e.out | w.out,
                     };
                 }
-                Step::Call(inside) => {
-                    let w = self.run(inside, e.on);
-                    e.on = w.on | w.back | w.out;
+                Step::Call(id, inside) => e.on = self.call(*id, inside, e.on),
+                Step::Again(id) => {
+                    if let Some((from, end, itself)) = self.again.borrow_mut().get_mut(id) {
+                        *from |= e.on;
+                        *itself = true;
+                        e.on = *end;
+                    }
                 }
                 Step::Return => {
                     e.back |= e.on;
@@ -1590,17 +1800,34 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
             let table = world.tables.iter().find(|t| Some(&t.name) == f.table.as_ref())?;
             Some((f, table, self::read(i, funcs, world)))
         })
-        .filter(|(_, _, facts)| !facts.lost)
         .collect();
     let mut found = vec![];
+    let mut out = vec![];
     for (f, table, facts) in &read {
+        if facts.lost {
+            let (line, col, width) = body::place(f.block.span(), f.block.brace_token.span.open());
+            out.push(
+                Diag::error(
+                    format!(
+                        "`{}` is too much to follow, so no check on what it moves can be trusted.",
+                        f.name
+                    ),
+                    line,
+                    col,
+                    width,
+                    "calls inside calls, further than tock reads",
+                )
+                .with_code("SHI013")
+                .with_help("split it into smaller instructions, or call fewer helpers from inside each other"),
+            );
+            continue;
+        }
         limits(f, table, facts, world, &mut found);
     }
-    let mut out = vec![];
     for (f, table, facts) in &read {
         let mut said = HashSet::new();
         for l in &found {
-            if f.name == l.by.name || facts.unseen.contains(&l.data) {
+            if facts.lost || f.name == l.by.name || facts.unseen.contains(&l.data) {
                 continue;
             }
             for (i, m) in facts.moves.iter().enumerate() {
@@ -1622,6 +1849,8 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     facts,
                     i,
                     done: RefCell::default(),
+                    again: RefCell::default(),
+                    far: Cell::default(),
                 };
                 let fine =
                     along || someone_else(l, table, world) || (m.lowers && bound_empty(l, table)) || follow.held();

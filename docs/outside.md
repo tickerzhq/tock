@@ -60,3 +60,5 @@ gh attestation verify plb2-github.json --repo tickerzhq/tock
 ```
 
 What it does not say: anything about the `.shi` language. This is the experimental one, which is compiled through Rust.
+
+<!-- site: group=Proofs order=40 -->

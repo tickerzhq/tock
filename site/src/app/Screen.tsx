@@ -1,420 +1,86 @@
-import Disclosure from "@/components/ui/Disclosure";
-import Dictionary from "@/components/Dictionary";
-import { lexicon } from "@/lib/symbols";
 import Link from "next/link";
-import Glyph from "@/components/ui/Glyph";
-import CopyButton from "@/components/CopyButton";
-import { cache } from "react";
-import ContactDemo, { Results } from "@/components/ContactDemo";
-import { translationStudy } from "@/lib/translation";
-import Economy from "@/components/Economy";
-import Footer from "@/components/Footer";
-import HeroProof, { RuleDemo } from "@/components/HeroProof";
-import Playground from "@/components/Playground";
-import ProgramViews from "@/components/ProgramViews";
-import RuleDiagram from "@/components/RuleDiagrams";
-import TickerzRecount from "@/components/TickerzRecount";
-import { Carving, Drawer, Plate, Scene } from "@/components/Plate";
-import RaceChart from "@/components/Race";
 import Evolution, { type Step } from "@/components/Evolution";
+import Footer from "@/components/Footer";
 import Rounds from "@/components/Loop";
-import Reveal from "@/components/Reveal";
+import Moved from "@/components/Moved";
+import { Plate } from "@/components/Plate";
+import RaceChart from "@/components/Race";
 import Runner from "@/components/Runner";
+import { Command, Section, Sheet } from "@/components/site/Page";
+import { Studies } from "@/components/site/Studies";
 import Teaching from "@/components/Teach";
 import Turn from "@/components/Turn";
-import { thing, THINGS } from "@/lib/objects";
 import content from "@/generated/content.json";
-import permits from "../../public/recount/perm.json";
-import rentals from "../../public/recount/strpa.json";
-import { permitReplay } from "@/lib/lean-example";
-import type { EditorWords, Example, Exploit } from "@/lib/types";
+import outside from "@/generated/outside.json";
+import proof from "@/generated/proof.json";
+import { inSection } from "@/lib/library";
+import { thing } from "@/lib/objects";
 
-const REPO = "https://github.com/tickerzhq/tock/blob/main";
-const CHECKS = `${REPO}/docs/checks`;
-const examples = content.examples as Example[];
-const exploits = content.exploits as Exploit[];
-const checks = Object.entries(content.checkTitles as Record<string, string>);
-const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
-const chapters = [...new Set(content.tour.map((l) => l.chapter))].map((name) => {
-  const lessons = content.tour.filter((l) => l.chapter === name);
-  return { name: cap(name), first: lessons[0], n: lessons.length };
-});
-
-const { rule, allowance, layoffsReport } = content;
-
-// The homepage and /play/lean use the same permit filings and the same compiler.
-function Examples() {
-  const { ticker, readings } = permitReplay();
-  return (
-    <HeroProof examples={[
-      { tab: "Tickerz", body: <TickerzRecount /> },
-      {
-        tab: "Rules",
-        body: <RuleDemo rule={rule} report={layoffsReport} />,
-      },
-      {
-        tab: "Proofs",
-        body: (
-          <>
-            <div className="flex flex-wrap items-baseline gap-x-3 text-lede">
-              <code className="font-mono text-lede text-brand-text">${ticker}</code>
-              New Orleans permit filings
-            </div>
-            <p className="m-0 mt-1 text-small text-ink-2">An archived two-day CSV sample. City records can change after filing.</p>
-            <table className="mt-4 w-full border-collapse text-left text-small">
-              <thead>
-                <tr className="text-ink-3">
-                  <th className="pb-2 font-normal" scope="col">Filing date</th>
-                  <th className="pb-2 text-right font-normal" scope="col">Rows</th>
-                </tr>
-              </thead>
-              <tbody>
-                {readings.map(({ period, value }) => (
-                  <tr key={period} className="border-y border-line font-mono">
-                    <td className="py-2">{period}</td>
-                    <td className="py-2 text-right text-brand-text">{value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-4 mb-0 text-small text-ink-2">
-              Lean checks the totals against the dates in this sample. <Link href="/play/lean" className="text-ink">Generate a proof and receipt</Link>
-            </p>
-          </>
-        ),
-      },
-      {
-        tab: "Solana",
-        body: (
-          <>
-            <p className="m-0 text-lede">From <code className="text-brand-text">lib.shi</code> to Anchor Rust</p>
-            <div className="mt-4 grid gap-2 font-mono text-code [overflow-wrap:anywhere]">
-              {content.phrasebook.map(([shi, rs]) => (
-                <div key={shi}>
-                  <div className="text-syntax-word">{shi}</div>
-                  <div>→ {rs}</div>
-                </div>
-              ))}
-            </div>
-            <p className="mb-0 mt-4 text-small"><a href="/play">Edit the program</a></p>
-          </>
-        ),
-      },
-      {
-        tab: "Agents",
-        body: (
-          <>
-            <p className="m-0 text-lede">Set an agent’s transfer limit</p>
-            <p className="m-0 mt-1 text-small text-ink-2">The CLI generates <a href={`${CHECKS}/SHI008.md`}>wallet policies</a> for Coinbase CDP, Turnkey and Privy.</p>
-            <pre className="my-4 whitespace-pre-wrap font-mono text-code leading-relaxed [overflow-wrap:anywhere]">
-              {allowance.src.split("\n").map((line) => (
-                <span key={line} className={`block ${line.trim() === allowance.cap ? "text-brand-text" : "text-ink-2"}`}>{line}</span>
-              ))}
-            </pre>
-            <p className="mb-1 text-small">Removing the cap triggers a compile error.</p>
-            <code className="text-code text-error">{allowance.error}</code>
-          </>
-        ),
-      },
-    ]} />
-  );
-}
-
-const ROW = "grid min-h-11 grid-cols-[minmax(0,1fr)_28px] items-center gap-4 py-5 text-ink no-underline transition-colors hover:bg-hover";
-const GO = "grid size-7 place-items-center text-ink-2 transition-colors group-hover:text-ink";
-
+const { exploits, exploitTotal } = content;
 type Action = { href: string; label: string };
-type SectionProps = { title: string; href: string };
-type MoreProps = SectionProps & { description: string; more: Action };
-const records = { PERM: permits, STRPA: rentals };
+type Words = { title: string; description: string };
+
+// Where the home's old sections live now. An address with one of these still arrives.
+const MOVED = { recount: "/proofs#recount", symbols: "/genesis#symbols", language: "/docs#language", views: "/docs#views", program: "/docs#program", findings: "/world#findings", contact: "/world#findings", vision: "/roadmap", history: "/history" };
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  return <><Reveal />{children}<div className="pt-20 md:pt-40" /><Footer /></>;
+  const [hero, ...sections] = Array.isArray(children) ? children : [children];
+  return <><Moved to={MOVED} />{hero}<Sheet>{sections}</Sheet><Footer /></>;
 }
 
-/** Closed until asked for: one big line on the home, everything about it inside. */
-function Fold({ id, title, side, children }: { id: string; title: string; side?: string; children: React.ReactNode }) {
-  return <div className="frame scroll-mt-16"><Drawer id={id} title={title} side={side} wide>{children}</Drawer></div>;
-}
-
-const study = cache(translationStudy);
-const smallLink = "inline-flex min-h-11 items-center gap-1 text-small text-ink-2 no-underline hover:text-ink hover:underline";
-
-export function Hero({ title, accent, description, world, primary }: {
-  title: string; accent: string; description: string; world: Action; primary: Action; secondary: Action;
-}) {
-  return <Plate page="/" id="hero-h" title={<>{title} {accent}</>} action={world} second={primary} art={<Turn of={thing("/")} />}>{description}</Plate>;
+export function Hero({ title, accent, description, primary, secondary }: Words & { accent: string; primary: Action; secondary: Action }) {
+  return <Plate page="/" id="hero-h" title={<>{title} {accent}</>} action={primary} second={secondary} art={<Turn of={thing("/")} />}>{description}</Plate>;
 }
 
 /** The language itself: a signal with no words in it, and a stranger who learns it from four examples. */
-export function Teach({ title, description }: { title: string; description: string }) {
-  return (
-    <Scene id="teach" title={title}>
-      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
-      <Teaching />
-    </Scene>
-  );
+export function Teach({ title, description }: Words) {
+  return <Section id="teach" label="No words" title={title} lead={description}><Teaching /></Section>;
+}
+
+export function Run({ title, description }: Words) {
+  return <Section id="run" label="Run it" title={title} lead={description}><Runner /></Section>;
+}
+
+export function Race({ title, description, source }: Words & { source: Action }) {
+  return <Section id="race" label="Benchmarks" title={title} lead={description}><RaceChart source={source} /></Section>;
 }
 
 /** How the language came to be, from two networks with no words to the compiler. */
-export function Evolve({ title, description, steps, source }: { title: string; description: string; steps: Step[]; source: Action }) {
+export function Evolve({ title, description, steps, source }: Words & { steps: Step[]; source: Action }) {
+  return <Section id="evolve" label="How it began" title={title} lead={description}><Evolution steps={steps} source={source} /></Section>;
+}
+
+export function Loop({ title, description, source }: Words & { source: Action }) {
+  return <Section id="loop" label="Still going" title={title} lead={description}><Rounds source={source} /></Section>;
+}
+
+/** Three things other people's tools say, each counted from its own record. */
+export function Proofs({ title, description, all }: Words & { all: Action }) {
+  const cells: [string, string, string, string][] = [
+    ["/proofs#kernels", outside.proofs.theorems.toLocaleString("en-US"), "Theorems", `accepted by ${outside.proofs.kernels} Lean checkers other people wrote.`],
+    ["/proofs#sealed", `${Math.round(proof.bytes / 1000)} KB`, "One proof", "that a program really gave its answer. Your device checks it without seeing the input."],
+    ["/proofs#exploits-h", `${exploits.length} of ${exploits.length}`, "Real hacks refused", `${exploitTotal.usd} of losses, rewritten in tock. None compile.`],
+  ];
   return (
-    <Scene id="evolve" title={title}>
-      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
-      <Evolution steps={steps} source={source} />
-    </Scene>
-  );
-}
-
-export function Objects({ label }: { label: string }) {
-  return (
-    <nav aria-label={label} className="wall mt-20 md:mt-40">
-      {THINGS.slice(1, 9).map((t) => <Link key={t.href} href={t.href}><Carving of={t} small /><span>{t.name}</span></Link>)}
-    </nav>
-  );
-}
-
-export function Run({ title, description }: { title: string; description: string }) {
-  return (
-    <Scene id="run" title={title}>
-      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
-      <Runner />
-    </Scene>
-  );
-}
-
-export function Race({ title, description, source }: { title: string; description: string; source: Action }) {
-  return (
-    <Scene id="race" title={title}>
-      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
-      <RaceChart source={source} />
-    </Scene>
-  );
-}
-
-export function Loop({ title, description, source }: { title: string; description: string; source: Action }) {
-  return (
-    <Scene id="loop" title={title}>
-      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
-      <Rounds source={source} />
-    </Scene>
-  );
-}
-
-export function Findings(props: {
-  title:string; description:string; later:string; takeaway:string; explore:Action; guest:Action;
-}) {
-  const { worlds, ...report } = study();
-  return <div className="mt-20 md:mt-40"><Fold id="findings" title={props.title}><div className="mb-10 md:mb-16"><ContactDemo worlds={worlds} /></div><Results {...props} study={{...report, count:worlds.length}} /></Fold></div>;
-}
-
-export function Symbols(props: {title:string; description:string}) {
-  return <Fold id="symbols" title={props.title}><Dictionary description={props.description} data={lexicon()} /></Fold>;
-}
-
-export function Language({title, description, install, skill, source, trial, lab}: {
-  title:string; description:string; install:string; skill:string; source:Action; trial:Action; lab:Action;
-}) {
-  return (
-    <Fold id="language" title={title}>
-      <div className="grid-page items-start gap-y-6 md:grid-rows-[auto_1fr]">
-        <div className="home-copy">
-          <p className="m-0 max-w-[42ch] text-lede text-ink-2">{description}</p>
-        </div>
-        <div id="views" className="home-half scroll-mt-16 md:row-span-2">
-          <ProgramViews trials={content.syntaxTrials} />
-        </div>
-        <div className="home-copy">
-          <div className="grid gap-3">
-            {[["For you", install], ["For your AI", skill]].map(([who, command]) => (
-              <div key={who}>
-                <p className="m-0 mb-1.5 text-small text-ink-2">{who}</p>
-                <div className="flex min-h-12 max-w-[36rem] items-stretch overflow-hidden rounded-card border border-line-strong bg-sunk">
-                  <code className="flex min-w-0 flex-1 items-center gap-2 px-3 py-1 font-mono text-label [overflow-wrap:anywhere] sm:text-code">
-                    <span aria-hidden="true" className="hidden select-none text-ink-3 sm:inline">$</span>
-                    <span>{command}</span>
-                  </code>
-                  <CopyButton text={command} className="min-w-18 shrink-0 cursor-pointer border-0 border-l border-line-strong bg-raised px-3 text-small font-medium text-ink transition-colors hover:bg-hover" />
-                </div>
-              </div>
-            ))}
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-5">
-            {[lab, trial, source].map(link => (
-              <Link key={link.href} href={link.href} className="inline-flex min-h-11 items-center gap-1 text-small text-ink-2 no-underline hover:text-ink hover:underline">
-                {link.label} <Glyph name="out" />
-              </Link>
-            ))}
-          </div>
-        </div>
+    <Section id="proofs" label="Proofs" title={title} lead={description} more={[all]}>
+      <div className="cells">
+        {cells.map(([href, n, name, line]) => <Link key={href} href={href}><b>{n}</b><strong>{name}</strong><span>{line}</span></Link>)}
       </div>
-    </Fold>
+    </Section>
   );
 }
 
-export function Vision({ title, href, ideas }: SectionProps & { ideas: { title: string; line: string }[] }) {
+/** The newest studies. A new write-up in the repository is on this list at the next build. */
+export function Research({ title, description, all }: Words & { all: Action }) {
+  return <Section id="research" label="Research" title={title} lead={description} more={[all]}><Studies list={inSection("research").filter((e) => !e.open).slice(0, 3)} /></Section>;
+}
+
+export function Start({ title, description, install, skill, links }: Words & { install: string; skill: string; links: Action[] }) {
   return (
-    <Fold id="vision" title={title}>
-      <div className="grid-page items-start gap-y-6">
-        <div className="home-copy">
-          <Link href={href} className={smallLink}>Explore the roadmap <Glyph name="next" /></Link>
-        </div>
-        <div className="home-half">
-          <p className="m-0 max-w-[45ch] text-lede text-ink-2">{ideas.at(-1)?.line}</p>
-          <details className="mt-3 border-t border-line">
-            <Disclosure>What we want to build</Disclosure>
-            {ideas.slice(0,-1).map(({title,line},i) => (
-              <div key={title} className="border-t border-line py-4">
-                <RuleDiagram index={i} />
-                <h3 className="m-0 text-lede font-medium">{title}</h3>
-                <p className="mb-0 mt-1 text-body text-ink-2">{line}</p>
-              </div>
-            ))}
-          </details>
-        </div>
+    <Section id="start" label="Start" title={title} lead={description} more={links}>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {[["For you", install], ["For your AI", skill]].map(([who, command]) => <div key={who} className="min-w-0"><h3 className="m-0 mb-2 font-sans text-small font-normal text-ink-2">{who}</h3><Command text={command} /></div>)}
       </div>
-    </Fold>
-  );
-}
-
-export function Recount({ title, description, period, indexes, series, csv, sources }: {
-  title: string; description: string; period: string;
-  indexes: { ticker: keyof typeof records; label: string }[]; series: { ticker: string; label: string }[]; csv: Action; sources: Action;
-}) {
-  return (
-    <Fold id="recount" title={title}>
-      <div className="grid-page items-start gap-y-8">
-        <div className="home-copy">
-          <p className="m-0 max-w-[40ch] text-lede text-ink-2">
-            {description}
-          </p>
-          <Economy series={series} />
-          <p className="mt-6 mb-2 font-mono text-code text-ink-3">{period}</p>
-          <ul className="@container m-0 list-none border-t border-line p-0">
-            {indexes.map(({ ticker, label }) => {
-              const index = records[ticker];
-              return (
-                <li key={index.ticker} className="border-b border-line">
-                  <a href={`https://tickerz.com/x/${index.ticker.toLowerCase()}`}
-                    className="group grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-3 text-small no-underline @[21em]:grid-cols-[6ch_minmax(0,1fr)_auto_auto] @[21em]:gap-x-3 sm:text-body">
-                    <code className="min-w-[6ch] shrink-0 text-brand-text">${index.ticker}</code>
-                    <span className="col-span-full row-start-2 text-ink-2 [overflow-wrap:anywhere] group-hover:text-ink @[21em]:col-span-1 @[21em]:row-start-auto">{label}</span>
-                    <span className="ml-auto font-mono tabular-nums">{index.reported.reduce((n, r) => n + r.value, 0).toLocaleString("en-US")}</span>
-                    <Glyph name="out" className="text-ink-3 group-hover:text-ink" />
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
-          <div className="mt-4 flex flex-wrap items-center gap-x-5">
-            <Link href={csv.href} className="inline-flex min-h-11 items-center gap-2 text-small font-medium text-brand-text no-underline hover:underline">
-              {csv.label} <Glyph name="next" />
-            </Link>
-            <a href={sources.href} className="inline-flex min-h-11 items-center text-small text-ink-2">{sources.label}</a>
-          </div>
-        </div>
-        <div className="home-half"><Examples /></div>
-      </div>
-    </Fold>
-  );
-}
-
-export function Compiler({ title, href, description, more }: MoreProps) {
-  return (
-    <Scene id="play" title={<Link href={href} className="text-inherit no-underline hover:underline">{title}</Link>}>
-      <div className="relative isolate"><Playground examples={examples} words={content.editor as EditorWords} /></div>
-      <p className="mt-4 mb-14 text-body text-ink-2 md:mb-28">{description} <Link href={more.href}>{more.label}</Link></p>
-    </Scene>
-  );
-}
-
-function Guide({ id, title, href, children }: SectionProps & { id:string; children:React.ReactNode }) {
-  return <Fold id={id} title={title}>{children}<Link href={href} className={smallLink}>Open {title.toLowerCase()}</Link></Fold>;
-}
-
-export function Cases({ title, href, description, more }: MoreProps) {
-  return (
-    <Guide id="exploits" title={title} href={href}>
-      <div>
-        <p className="mt-0">{description} <Link href={more.href}>{more.label}</Link></p>
-        <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(10rem,100%),1fr))] gap-3 p-0 md:gap-4 lg:grid-cols-3">
-          {exploits.map((e) => (
-            <li key={e.id} className="flex min-w-0">
-              <Link
-                href={`/exploits#${e.id}`}
-                className="flex min-w-0 flex-1 flex-col rounded-card border border-line-strong bg-raised p-4 text-ink no-underline transition-colors hover:border-ink-3 lg:min-h-50"
-              >
-                <span className="flex flex-wrap justify-between gap-x-3 font-mono text-label tracking-wide text-ink-3">
-                  <span className="text-error">{e.check}</span>
-                  <span>{e.date.slice(0, 4)}</span>
-                </span>
-                <span className="mt-2 text-body font-medium leading-snug sm:text-lede">{e.name}</span>
-                <span className="mt-auto pt-6 text-subhead font-normal leading-none tracking-[-0.02em] tabular-nums lg:pt-8 lg:text-section">
-                  {e.amount}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Guide>
-  );
-}
-
-export function History({ title, href, description }: SectionProps & { description: string }) {
-  return (
-    <Guide id="history" title={title} href={href}>
-      <p className="m-0 max-w-[52ch] text-pretty text-body text-ink-2">{description}</p>
-    </Guide>
-  );
-}
-
-export function Checks({ title, href }: SectionProps) {
-  return (
-    <Guide id="checks" title={title} href={href}>
-      <div>
-        <ul className="m-0 list-none border-t border-line p-0">
-          {checks.map(([code, title]) => (
-            <li key={code} className="border-b border-line">
-              <a href={`${CHECKS}/${code}.md`} className={`group ${ROW}`}>
-                <span className="grid min-w-0 gap-1 sm:grid-cols-[8ch_minmax(0,1fr)] sm:items-baseline sm:gap-4">
-                  <code className="font-mono text-small text-error">{code}</code>
-                  <span className="text-lede leading-[1.3]">{cap(title)}</span>
-                </span>
-                <span className={GO}>
-                  <Glyph name="out" />
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Guide>
-  );
-}
-
-export function Tour({ title, href }: SectionProps) {
-  return (
-    <Guide id="tour" title={title} href={href}>
-      <div>
-        <ul className="m-0 list-none border-t border-line p-0">
-          {chapters.map((c) => (
-            <li key={c.name} className="border-b border-line last:border-0">
-              <Link href={`/tour/${c.first.slug}`} className={`group ${ROW}`}>
-                <span className="grid min-w-0 gap-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-4">
-                  <span className="text-lede leading-[1.3]">{c.name}</span>
-                  <span className="text-small text-ink-2">
-                    {c.n} {c.n === 1 ? "lesson" : "lessons"}
-                  </span>
-                </span>
-                <span className={GO}>
-                  <Glyph name="out" />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </Guide>
+    </Section>
   );
 }

@@ -1,10 +1,11 @@
 # What tock is, and where it is going
 
-Read this first. It was written on 2026-12-25, the day typeshi was renamed tock.
+tock is a language that AI invents, changes and teaches to other AI. Read this before the rest. It was written
+on 2026-12-25, the day typeshi was renamed tock.
 
 ## The idea
 
-**tock is a language that AI invents, changes and teaches to other AI.** It does not have to look like
+It does not have to look like
 anything a person would write, and it does not have to contain words. Programs are the first test, because
 a program either runs correctly or it does not, so nobody has to take a model's word for what it meant.
 
@@ -45,8 +46,8 @@ signal means something?
 
 - **The language lab** is the frontier: the wordless programs, the teaching loop, and the experiments at
   [tock.tickerz.com](https://tock.tickerz.com).
-- **The compiler** is the working ground. It reads `.shi` files and writes Rust, TypeScript, Solana programs and
-  counters in Blood. Its first uses are money and counting, described below. Tickerz uses its counting rules in production.
+- **The compiler** is the working ground. It reads `.shi` files and writes Rust, TypeScript and Solana
+  programs. Its first uses are money and counting, described below. Tickerz uses its counting rules in production.
 - **The proof** is how anyone checks the result: Lean checks a count or a stated intent, and a receipt ties the
   program to what was proved.
 
@@ -174,3 +175,5 @@ explained (`tock explain`), and every explanation's examples are tests.
 - **The dollars are in keys.** Lead with incident counts and AI-written code, not headline
   losses.
 - **Too wide.** Each step above ships on its own and is useful alone.
+
+<!-- site: group=Project order=61 -->

@@ -1,11 +1,12 @@
+import library from "../src/generated/library.json" with { type: "json" };
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
-import runs from "../src/app/scoreboard/runs.json" with { type: "json" };
+import runs from "../src/data/runs.json" with { type: "json" };
 import content from "../src/generated/content.json" with { type: "json" };
 import { WASM_URL } from "../src/generated/wasm";
 import web from "../src/generated/web.json" with { type: "json" };
 
-const PAGES = ["/", "/genesis", "/world", "/history", "/play", "/tour", "/tour/accounts", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
+const PAGES = ["/", "/docs", "/docs/start", "/benchmarks", "/benchmarks/languages", "/research", "/research/depth", "/proofs", "/genesis", "/world", "/history", "/play", "/tour", "/tour/accounts", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
 /** The pages that run the compiler; wait for its first verdict there. */
 const LIVE = new Set(["/history", "/play", "/tour/accounts"]);
 const ready = async (page: Page) => {
@@ -155,7 +156,7 @@ test("the playground loads the compiler by its content hash, and the bare URL is
 test("llms.txt and the design tokens are public", async ({ request }) => {
   const llms = await (await request.get("/llms.txt")).text();
   expect(llms).toMatch(/^# tock\n\n> tock is a language any AI can learn, change and teach to another AI\./);
-  for (const part of ["## Rules", "$LAYOFFS", "## Agent spending policies", "`allowance`", "## Words", "`transfer!`", "0x1", "## The tour", "SHI009", WASM_URL, "/play/lean)", "/scoreboard)", "/roadmap)"]) expect(llms).toContain(part);
+  for (const part of ["## Rules", "$LAYOFFS", "## Agent spending policies", "`allowance`", "## Words", "`transfer!`", "0x1", "## The tour", "SHI009", WASM_URL, "/play/lean)", "/benchmarks)", "/roadmap)"]) expect(llms).toContain(part);
   const resolver = await (await request.get("/tokens/tock.resolver.json")).json();
   expect(Object.keys(resolver.modifiers)).toEqual(["theme", "contrast"]);
   const base = await (await request.get("/tokens/tokens.json")).json();
@@ -164,7 +165,7 @@ test("llms.txt and the design tokens are public", async ({ request }) => {
 
 test("every page has a Markdown twin, at /md and by Accept: text/markdown", async ({ page, request }) => {
   const twins = web.pages.filter((p) => "title" in p);
-  expect(twins.length).toBe(16);
+  expect(twins.length).toBe(19);
   for (const { path } of twins) {
     const md = path === "/" ? "/md" : "/md" + path;
     const res = await request.get(md);
@@ -185,13 +186,15 @@ test("every page has a Markdown twin, at /md and by Accept: text/markdown", asyn
 
 test("the proof and evidence routes stay public and appear in the sitemap", async ({ page, request }) => {
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  for (const path of ["/play/lean", "/scoreboard", "/roadmap", "/lab", "/live"]) {
+  for (const path of ["/play/lean", "/benchmarks", "/roadmap", "/lab", "/live"]) {
     expect(sitemap).toContain(`${path}</loc>`);
     expect((await request.get(path)).status(), path).toBe(200);
   }
-  await page.goto("/scoreboard#exploits-h");
-  await page.getByRole("heading", { name: "Model runs" }).click();
+  await page.goto("/benchmarks");
   await expect(page.getByText("Unmeasured.", { exact: true }).first()).toBeVisible();
+  await page.goto("about:blank");
+  await page.goto("/benchmarks#exploits-h"); // an old address
+  await expect(page).toHaveURL(/\/proofs#exploits-h$/);
   const hacks = runs.suites.exploits.summary;
   await expect(page.getByText(`${hacks.refused} of ${hacks.total} refused`)).toBeVisible();
 });
@@ -269,7 +272,7 @@ test("every page has its own share card, its own title, and a large-image card f
   test.skip(info.project.name !== "desktop", "one run is enough");
   const sitemap = await (await request.get("/sitemap.xml")).text();
   const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname);
-  expect(pages.length).toBe(content.tour.length + 16);
+  expect(pages.length).toBe(web.pages.filter((p) => !p.path.includes("[")).length + content.tour.length + library.length);
   const images = new Set<string>();
   const titles = new Set<string>();
   for (const path of pages) {
@@ -298,8 +301,7 @@ test("every page has its own share card, its own title, and a large-image card f
 
 test("/built is linked from the footer and names what the site really ships", async ({ page }) => {
   await page.goto("/tour");
-  await page.getByRole("navigation", { name: "footer" }).getByText("Everything").click();
-  await page.getByRole("navigation", { name: "footer" }).getByRole("link", { name: "How it's built" }).click();
+  await page.getByRole("navigation", { name: "footer" }).getByRole("link", { name: "How it’s built" }).click();
   await expect(page).toHaveURL(/\/built$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Built with itself.");
   await page.locator("#source-h > summary").click();
@@ -307,7 +309,7 @@ test("/built is linked from the footer and names what the site really ships", as
   await expect(page.getByText(`tock v${content.version}`)).toBeVisible();
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
   const pageCount = sitemap.match(/<loc>/g)?.length;
-  expect(pageCount).toBe(content.tour.length + 16);
+  expect(pageCount).toBe(web.pages.filter((p) => !p.path.includes("[")).length + content.tour.length + library.length);
   await expect(page.getByText(`${pageCount} pages`)).toBeVisible();
   await expect(page.getByRole("link", { name: "Download the Lean proof" })).toHaveAttribute("href", "/site.lean");
   const certificate = await (await page.request.get("/site.lean")).text();

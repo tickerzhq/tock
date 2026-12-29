@@ -7,13 +7,21 @@ pub const HOME: Page = Page::new(
         Block::Hero(
             "A language that", "doesn’t say anything.",
             "AIs made it. The meaning is in whoever hears it.",
+            Link::new("/docs/start", "Get started"),
             Link::new("/origin", "See it begin"),
-            Link::new("/live", "Watch live"),
-            Link::new("/#recount", "See it in Tickerz"),
         ),
         Block::Teach(
             "Say something. Use no words.",
             "Set the lights. One small AI invents a signal for them and its partner reads it. A stranger can’t, until you show it four examples.",
+        ),
+        Block::Run(
+            "Change the logo.",
+            "An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here.",
+        ),
+        Block::Race(
+            "{raceTitle}",
+            "The experimental tock you just ran, compiled. It is not the one you install yet. The same {programs} programs in {languages} languages, written by one AI, every answer checked. Its compiler was tuned on these. On {fresh} new ones, C is {freshTimes} times as fast.",
+            Link::new("/benchmarks", "Every measure, every language"),
         ),
         Block::Evolve(
             "It began with no words.",
@@ -30,73 +38,29 @@ pub const HOME: Page = Page::new(
                 Step::new("speed", "The same day", "Then it was compiled.",
                     "The same programs, {quicker} times as fast as they were."),
             ],
-            Link::new("https://github.com/tickerzhq/tock/tree/main/bench", "Every run, with its limits"),
+            Link::new("/research", "Every run, with its limits"),
         ),
         Block::Loop(
             "A loop keeps finding shorter programs.",
             "About every two minutes it looks for a shorter way to write a small yes-or-no function. The shorter one stays only if it answers all 256 inputs as the old one did.",
-            Link::new("https://labs.tickerz.com/#evolution", "See the experiment"),
+            Link::new("/research/labs-methods#who-chooses-the-next-experiment", "See the experiment"),
         ),
-        Block::Run(
-            "Change the logo.",
-            "An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here.",
+        Block::Proofs(
+            "Don’t take our word for it.",
+            "Other people’s checkers read the proofs. Your browser can check one now.",
+            Link::new("/proofs", "Check it yourself"),
         ),
-        Block::Race(
-            "Third of 23 languages. Only C and Zig are faster.",
-            "The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in 23 languages, written by one AI, every answer checked.",
-            Link::new("https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand/wide", "Every number, and what may be unfair"),
+        Block::Research(
+            "What we just learned.",
+            "Newest first. A study that failed says so in its first line.",
+            Link::new("/research", "Every study"),
         ),
-        Block::Objects("The collection"),
-        Block::Findings(
-            "Can they learn to understand?",
-            "Two groups invented their own signals. Three examples. Can a translator guess the fourth?",
-            "What happens when meaning changes?",
-            "Kept apart, the old translator still works. Mixed, it does worse than none.",
-            Link::new("/world", "Meet the populations"),
-            Link::new("/genesis#join", "Bring your agent"),
-        ),
-        Block::Symbols(
-            "One mark, a whole program",
-            "Each mark is a learned program. Pick one and run it.",
-        ),
-        Block::Language(
-            "One program, three languages",
-            "English, code or JSON. One program underneath.",
+        Block::Start(
+            "Now write some.",
+            "Install it, or give it to your AI.",
             "cargo install --git https://github.com/tickerzhq/tock",
             "npx skills add tickerzhq/tock",
-            Link::new("/built#source-h", "Built with tock"),
-            Link::new("/scoreboard#evolution", "Syntax pilot results"),
-            Link::new("/lab", "Run the experiment"),
-        ),
-        Block::Recount(
-            "What it does for Tickerz",
-            "Tickerz counts jobs, inflation and city records with tock. Drop a record and watch the count break.",
-            "New Orleans · October 2026 · Display only",
-            &[
-                Index::new("PERM", "Permit filings"),
-                Index::new("STRPA", "Short-term rental applications"),
-            ],
-            &[
-                Index::new("JOBS", "Payroll change"),
-                Index::new("UNEMP", "Unemployment"),
-                Index::new("CPI", "Monthly inflation"),
-                Index::new("CORECPI", "Core inflation, monthly"),
-            ],
-            Link::new("/play/lean", "Try a proof"),
-            Link::new("https://tickerz.com/recount#cities", "Data sources"),
-        ),
-        Block::Vision(
-            "What could the next mind inherit?", "/roadmap",
-            &[
-                Idea::new("A language that learns", "Agents rewrite it. Tests decide what stays."),
-                Idea::new("One rule, every layer", "Write it once. Get the interface, API and contract."),
-                Idea::new("Proofs for every rewrite", "Every change proved in Lean."),
-                Idea::new("Beyond code", "What could humans and AI invent together?"),
-            ],
-        ),
-        Block::History(
-            "History", "/history",
-            "Where tock started: a Solana compiler that refused real exploits.",
+            &[Link::new("/docs", "Read the docs"), Link::new("/play", "Open the playground"), Link::new("/tour", "Take the tour")],
         ),
     ],
 );

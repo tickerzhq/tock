@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
+import library from "./src/generated/library.json" with { type: "json" };
 import web from "./src/generated/web.json" with { type: "json" };
 import { MOVED } from "./src/lib/tour-moved.mjs";
 
 // Pages with a Markdown twin, as on tickerz.com and Labs: the same path with Accept: text/markdown gets
 // /md/<path>. beforeFiles, because static pages are served before ordinary rewrites are tried.
-const twins = web.pages.filter((p) => "title" in p).map(({ path }) => [path, path === "/" ? "/md" : "/md" + path]);
+const twins = [...web.pages.filter((p) => "title" in p), ...library].map(({ path }) => [path, path === "/" ? "/md" : "/md" + path]);
 const markdown = [{ type: "header" as const, key: "accept", value: "(.*)text/markdown(.*)" }];
 
 const config: NextConfig = {
@@ -14,6 +15,10 @@ const config: NextConfig = {
   // Lessons took plain names the same month; an old lesson address goes to the lesson that teaches it now.
   async redirects() {
     return [...Object.entries(MOVED).flatMap(([from, to]) => ["/tour/", "/md/tour/"].map(base => ({ source: base + from, destination: base + to, permanent: true }))),
+      // The scoreboard became the benchmarks, and the home's translator moved to First contact.
+      { source: "/scoreboard", destination: "/benchmarks", permanent: true },
+      { source: "/md/scoreboard", destination: "/md/benchmarks", permanent: true },
+      { source: "/", has: [{ type: "query" as const, key: "signals" }], destination: "/world#findings", permanent: false },
       { source: "/:path*", has: [{ type: "host" as const, value: "typeshi\\.tickerz\\.com" }], destination: "https://tock.tickerz.com/:path*", permanent: true }];
   },
   async rewrites() {
@@ -39,7 +44,7 @@ const config: NextConfig = {
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],
       },
       {
-        // The proof on /built and its checker, named by their content (src/generated/proof.json, written by scripts/proof.mjs).
+        // The proof on /proofs and its checker, named by their content (src/generated/proof.json, written by scripts/proof.mjs).
         source: "/proof/:file",
         has: [{ type: "query", key: "v" }],
         headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }],

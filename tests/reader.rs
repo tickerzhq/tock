@@ -49,7 +49,7 @@ const ALLOWED: [(&str, &str); 26] = [
     ("bench/test/bench.test.mjs", "tests a finished study"),
     ("bench/test/teach.test.mjs", "tests a finished study"),
     ("site/experiments/syntax/", "the recorded syntax study"),
-    ("site/src/app/scoreboard/runs.json", "recorded runs"),
+    ("site/src/data/runs.json", "recorded runs"),
 ];
 
 /// Files the guard must read, so a moved folder cannot take a page out of it unseen.

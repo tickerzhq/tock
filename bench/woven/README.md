@@ -2,7 +2,7 @@
 
 In [bench/grammar](../grammar/README.md) six inventors had every listed way of writing banned, and all six wove the parts of a program through each other. A search found that rule already described, so no learner was asked. This asks. Can a fresh AI learn a woven grammar from 32 programs and what they do, with no word of explanation?
 
-**Yes, by the bar set before the run.** Run on 2026-12-26. Eight fresh learners solved 124 of 128 questions in two woven languages.
+**Yes: eight fresh learners solved 124 of 128 questions in two woven languages.** The bar, set before the run, was 64. Run on 2026-12-26.
 
 | | veiled | the bar | jumbled | scrambled |
 |---|---|---|---|---|

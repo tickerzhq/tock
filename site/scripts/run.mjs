@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { INTERPRETER } from "../../bench/compiler/tock.mjs";
+import { onFresh } from "../../bench/compiler/hand/wide/standing.mjs";
 import { record } from "../../film/launch/program.mjs";
 import { answer, PROGRAM } from "./mark.mjs";
 import { site } from "./tokens.mjs";
@@ -21,10 +22,12 @@ const PROGRAMS = [
 
 /** The race on the home page (Block::Race) and in the README: every language of bench/compiler/hand/wide, on all it measured. */
 function race() {
-  const r = JSON.parse(read("../bench/compiler/hand/wide/wide.json"));
+  const r = JSON.parse(read("../bench/compiler/hand/wide/wide.json")), fresh = JSON.parse(read("../bench/compiler/hand/fresh/results.json"));
   return {
     date: r.date,
     machine: r.machine.cpu.replace(/\(R\)|\(TM\)/g, "").replace(/\s+/g, " "),
+    // Programs the compiler was not worked on with, and how many times as long tock takes on them as C.
+    fresh: { programs: Object.keys(fresh.tasks).length, times: Number(onFresh(fresh).toFixed(1)) },
     languages: Object.fromEntries(Object.entries(r.languages).map(([id, l]) => [id, l.name])),
     measures: Object.fromEntries(Object.entries(r.ranks).map(([id, m]) => [id, Object.fromEntries(m.order.map((o) => [o.lang, o.value]))])),
     tasks: Object.fromEntries(Object.entries(r.tasks).map(([id, t]) => [id, Object.fromEntries(Object.entries(t).map(([l, x]) => [l, x.us]))])),

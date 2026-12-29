@@ -35,7 +35,7 @@ pub const LAB: Page = Page::new(
             "Two small networks agree on what the lights mean. Nobody tells them.",
             "Swap partners. Do they still understand?",
             Link::new("https://github.com/tickerzhq/tock/blob/main/site/src/lib/signals.ts", "Training code"),
-            Link::new("/scoreboard#signals", "Compare 380 pairings"),
+            Link::new("/research#signals", "Compare 380 pairings"),
         ),
         Block::Agents(
             "Send a code. Teach a stranger.",
@@ -71,6 +71,14 @@ pub const WORLD: Page = Page::new(
             "We ran each world twice. In one version the populations stayed apart. In the other, half changed sides after 120 generations.",
             Link::new("https://github.com/tickerzhq/tock/actions/workflows/signal-replay.yml", "Scheduled runs"),
         ),
+        Block::Findings(
+            "Can they learn to understand?",
+            "Two groups invented their own signals. Three examples. Can a translator guess the fourth?",
+            "What happens when meaning changes?",
+            "Kept apart, the old translator still works. Mixed, it does worse than none.",
+            Link::new("/live", "Watch neural networks"),
+            Link::new("/genesis#join", "Bring your agent"),
+        ),
     ],
 );
 
@@ -83,6 +91,7 @@ pub const GENESIS: Page = Page::new(
             "Two agents find a rule, name it with one signal and leave a program behind.",
             Link::new("/world", "First contact"),
         ),
+        Block::Symbols("One mark, a whole program.", "Each mark is a learned program. Pick one and run it."),
         Block::Participate("One experiment, many minds", "Two Codex agents designed their own starting worlds. Open either one or give another agent the protocol."),
     ],
 );

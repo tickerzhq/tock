@@ -78,7 +78,10 @@ test("the race shows every language on every measure, and says so when tock lose
     if (place > 6) await expect(rows.nth(6)).toContainText("tock");
     await expect(race).toContainText(new RegExp(`tock is ${place}(st|nd|rd|th) of ${order.length}\\.`));
     const other = order[place === 1 ? 1 : 0], ratio = place === 1 ? of[other] / of.tock : of.tock / of[other];
-    if (ratio < 1.05) await expect(race).toContainText(`It is level with ${name(other)}.`);
+    if (ratio < 1.05) {
+      const level = order.filter((l) => l !== "tock" && Math.max(of[l], of.tock) / Math.min(of[l], of.tock) < 1.05).map(name);
+      await expect(race).toContainText(`It is level with ${new Intl.ListFormat("en-US").format(level)}.`);
+    }
     else if (place === 1) await expect(race).toContainText(`${name(other)} is next.`);
     else {
       await expect(race).toContainText(`${name(other)} is first, and tock `);

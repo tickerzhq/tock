@@ -25,7 +25,7 @@ test("the home page opens on the same round and the same thing", () => {
 test("the film's program compiles", () => assert.match(compile(program().text), /PROGRAM/));
 
 test("the numbers film says only what the results say", () => {
-  const wide = JSON.parse(readFileSync(new URL("../compiler/hand/wide/wide.json", import.meta.url), "utf8")), said = claims();
+  const wide = JSON.parse(readFileSync(new URL("../../film/launch/race.json", import.meta.url), "utf8")), said = claims();
   assert.deepEqual([said.say("rust")[0], said.say("blood")[0], said.fewer], ["23%", "6%", "30%"]);
   assert.match(launch("numbers").text, /let TIMES = 19\n/);
   // a slower tock is a claim that no longer holds

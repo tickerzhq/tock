@@ -53,3 +53,5 @@ The rest come from reading both, and the made-up files stay clear of them. The p
 [LeanExe](https://github.com/exaspec/leanexe) compiles programs written in a subset of Lean, including programs that read standard input, with theorems down to the machine code on several targets. It is broader and older than this. [Verified room rates](https://github.com/LukeLamb/verified-room-rates) proves a hotel's price rules in the Rattle language, and [FormSpec](https://github.com/shiqimei/formspec) proves code against written requirements. What is different here is narrow: the input is a sentence about a table that a person can read, and the output is one Linux file with one theorem from its bytes to that sentence.
 
 Rattle's own compiler was not used. Building it takes 32 GiB of memory and four to six hours on 12 cores, by its guide, and this was built on 4 cores and 15 GB. Only its processor and Linux model is.
+
+<!-- site: group=Proofs order=42 -->

@@ -14,7 +14,7 @@ const CHECKS: { result: string; by: string; href: string; says: string }[] = [
   { result: `${ordinal(place)} of ${plb2.seconds.length}`, by: "plb2", href: `${REPO}/tree/main/bench/outside/plb2`,
     says: `on speed, over ${plb2.tasks} programs. tock’s answers all match C’s, and it takes ${(mine.seconds / first.seconds).toFixed(1)} times as long as ${first.name.split(",")[0]}.` },
   { result: `Last on ${lang.last} of ${lang.cells}`, by: "lang-bench", href: `${REPO}/tree/main/bench/outside/lang-bench`,
-    says: `timings, beside C++, Rust, Go and Blood. ${lang.tasks} programs, each at three sizes.` },
+    says: `timings, beside four compiled languages. ${lang.tasks} programs, each at three sizes.` },
 ];
 
 /** What people who did not write tock have to say about it, by way of their tools. The races it loses stand beside the checks it passes. */

@@ -1,11 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { answerAt, checker, type Proof } from "@/lib/proof";
 import made from "@/generated/proof.json";
 import { also, go } from "./Plate";
+import { Section } from "./site/Page";
 
-const REPO = "https://github.com/tickerzhq/tock";
 type Said = { winner: string; pays: number };
 type State = { at: "sealed" | "working" | "failed" } | { at: "holds"; said: Said; ms: number } | { at: "refused"; forged: Said; ms: number };
 
@@ -32,9 +33,7 @@ export default function Sealed() {
   };
   const busy = state.at === "working";
   return (
-    <section id="sealed" aria-labelledby="sealed-h" className="frame scroll-mt-16 pt-14 md:pt-28">
-      <h2 id="sealed-h" className="m-0 mb-6 max-w-[16ch] text-title md:mb-10">Sealed bids, one answer.</h2>
-      <p className="-mt-3 mb-6 max-w-[56ch] text-lede text-ink-2 md:-mt-6 md:mb-10">A tock program read the bids and picked the winner. It came with a proof: a file showing that this program really gave this answer. Your device can check it without seeing the bids.</p>
+    <Section id="sealed" label="Sealed input" title="Sealed bids, one answer." lead="A tock program read the bids and picked the winner. It came with a proof: a file showing that this program really gave this answer. Your device can check it without seeing the bids.">
       <div className="grid grid-cols-1 gap-8 border-t border-line-strong pt-8 md:pt-12 lg:grid-cols-2 lg:gap-6">
         <div aria-hidden="true" className="grid grid-cols-5 items-center gap-2 md:gap-4">
           {[0, 14, 28, 42, 56].map((i) => (
@@ -57,7 +56,7 @@ export default function Sealed() {
         </div>
       </div>
       <p className="m-0 mt-8 max-w-[68ch] text-small text-ink-2">The proof is {Math.round(made.bytes / 1000)} KB, made with RISC Zero. It shows what the program said, not that the bids were real, and whoever makes a proof sees the bids. The winner pays the next highest bid, so that one is no secret.</p>
-      <a href={`${REPO}/tree/main/proof`} className="mt-1 inline-flex min-h-11 items-center text-small">Prove a program of your own</a>
-    </section>
+      <Link href="/docs/sealed" className="mt-1 inline-flex min-h-11 items-center text-small">Prove a program of your own</Link>
+    </Section>
   );
 }

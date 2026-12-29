@@ -29,7 +29,7 @@ const result = {
   outputs: {},
 };
 const report = JSON.stringify(result, null, 2) + "\n";
-const target = file("../../src/app/scoreboard/feedback.json");
+const target = file("../../src/data/feedback.json");
 if (process.argv[2] === "write") writeFileSync(target, report);
 else if (readFileSync(target, "utf8") !== report) throw Error("Stale feedback report");
 console.log(report);

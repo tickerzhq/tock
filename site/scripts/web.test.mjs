@@ -23,12 +23,12 @@ test("an edit in .shi changes the page composition, content and navigation", () 
     ...files,
     "home.shi": files["home.shi"].replaceAll("A language that\"", "Example title\""),
     "built.shi": files["built.shi"].replace("Block::Source, Block::Flow", "Block::Flow, Block::Source"),
-    "navigation.shi": files["navigation.shi"].replace('"Genesis"', '"Goals"'),
+    "navigation.shi": files["navigation.shi"].replace('"Research"', '"Goals"'),
   });
   const built = changed.get("src/app/built/page.tsx");
   assert.ok(built.indexOf("<Flow />") < built.indexOf("<Source />"));
   assert.match(changed.get("src/app/page.tsx"), /<Hero title=\{"Example title"\}/);
-  assert.equal(manifest(changed).nav.main.find((n) => n.href === "/genesis").label, "Goals");
+  assert.equal(manifest(changed).nav.main.find((n) => n.href === "/research").label, "Goals");
   assert.notEqual(manifest(result).sourceHash, manifest(changed).sourceHash);
   assert.equal(changed.get("src/app/tour/page.tsx"), result.get("src/app/tour/page.tsx"));
 });
@@ -40,7 +40,7 @@ test("bad page, block, data or menu bindings stop the web build", () => {
     assert.throws(() => compileSite({ ...files, [file]: source }), message);
   };
   bad("home.shi", "Block::Hero", "Block::Unknown", /unknown block/);
-  bad("home.shi", "Block::Vision(", "Block::Vision(3,", /arguments/);
+  bad("home.shi", "Block::Teach(", "Block::Teach(3,", /arguments/);
   bad("reading.shi", "{exploitCount}", "{other}", /unknown data field/);
   bad("built.shi", '"/built"', '"/"', /duplicate route/);
   bad("built.shi", '"/built"', '"/somewhere else"', /invalid route/);

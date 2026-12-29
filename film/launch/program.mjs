@@ -1,5 +1,5 @@
 // A launch film's program: its letters and numbers, then the kit (kit.tock), then the film (numbers.tock or evolve.tock). No number is typed here or there:
-// colors are the site's, speeds and tokens come from bench/compiler/hand/wide/wide.json, the round from ../round.json, the loop from loop.json.
+// colors are the site's, speeds and tokens come from race.json, the 23-language race as it stood when the films were made, the round from ../round.json, the loop from loop.json.
 import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8"), json = (f) => JSON.parse(read(f)), HAND = "../../bench/compiler/hand";
 export const FILMS = ["numbers", "evolve", "talk"], VOICED = ["talk"], STEP = 256, ROOM = true, last = (film) => Number(read(`${film}.tock`).match(/^let LAST = (\d+)$/m)[1]), VOLUME = "volume=6.5dB,alimiter=limit=0.82:attack=3:release=80:level=false";
@@ -7,7 +7,7 @@ const NAMES = { csharp: "C#", cpp: "C++", typescript: "Node", bun: "Bun", php: "
 const bits = (n) => n.toString(2).replaceAll("0", "").length, str = JSON.stringify, lines = (s) => s.trimEnd().split("\n");
 
 /** Every claim the film makes in numbers. It throws when the results no longer hold one of them. */
-export function claims(wide = json(`${HAND}/wide/wide.json`), loop = json("loop.json")) {
+export function claims(wide = json("race.json"), loop = json("loop.json")) {
   const row = (m, l) => wide.ranks[m].order.find((o) => o.lang === l), all = Object.keys(wide.languages);
   const x = (l) => row("time", l).value / row("time", "tock").value;
   const say = (l) => (x(l) < 1.5 ? [`${Math.round((x(l) - 1) * 100)}%`, "faster", `than ${name(l)}.`] : [`${x(l) < 10 ? x(l).toFixed(1) : Math.round(x(l))}×`, "as fast", `as ${name(l)}.`]);
@@ -82,9 +82,9 @@ export function program(film = "numbers") {
   const made = {
     INK: inks.flat().map(two).join(""), INKAT: inks.reduce((at, l) => [...at, at.at(-1) + l.length * 2], [0]), WIDE: letters.map((f) => f.wide), SPACE: letters.map((f) => f.space), KERN: letters.slice(0, 2).flatMap((f) => f.kern).map(two).join(""),
     COL: ["text-primary", "text-secondary", "text-tertiary", "border-strong", "mark-piece", "mark-socket", "surface-page"].map(color), CURVE: Array.from({ length: 4097 }, (_, v) => Math.round(screen(v / 4096) * 255 * 256)),
-    PARTS: [part("rust"), part("blood")], SAYS: [say("rust")[0], say("blood")[0]], QUICK: quick, SPEED: json(`${HAND}/wide/wide.json`).ranks.time.order.map((o) => [name(o.lang), Math.round((4096 * time("c")) / o.value)]), PLACES: places, TAGS: tags, LESS: fewer,
+    PARTS: [part("rust"), part("blood")], SAYS: [say("rust")[0], say("blood")[0]], QUICK: quick, SPEED: json("race.json").ranks.time.order.map((o) => [name(o.lang), Math.round((4096 * time("c")) / o.value)]), PLACES: places, TAGS: tags, LESS: fewer,
     HACKS: hacks, RUSTY: lines(read(`${HAND}/programs/loan.rs`)), TOCKY: lines(read(`${HAND}/programs/loan.tock`)), BEFORE: lines(loop.example.before), AFTER: lines(loop.example.after), TRIED: loop.tried, KEPT: loop.kept,
-    SELF: lines(kit.slice(kit.indexOf("# Clay. A stone"))), TIMES: Math.round(x("python")), TEST: round.test, HEARD: round.learn, TOLD: round.taught, SHOWN: shown, ...story, ...(film === "talk" ? spoken(letters, loop, x, json(`${HAND}/wide/wide.json`)) : { LOUD: "", DUCK: 0, SAY: 0 }),
+    SELF: lines(kit.slice(kit.indexOf("# Clay. A stone"))), TIMES: Math.round(x("python")), TEST: round.test, HEARD: round.learn, TOLD: round.taught, SHOWN: shown, ...story, ...(film === "talk" ? spoken(letters, loop, x, json("race.json")) : { LOUD: "", DUCK: 0, SAY: 0 }),
   };
   return { text: `${Object.entries(made).map(([k, v]) => `let ${k} = ${str(v)}`).join("\n")}\n${kit}\n${source}`.replaceAll("×", "~"), quick, shown: round.test[shown] };
 }

@@ -4,9 +4,23 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### One site that writes itself
+
+- [tock.tickerz.com](https://tock.tickerz.com) has five places: Docs, Playground, Benchmarks, Research and Proofs, with search on every page. Labs is its Research section now. Every old address still opens, and Labs' data and API stay where they were.
+- Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page.
+- Get started is one page: [install, first program, first count](docs/start.md).
+
+### Speed
+
+- The compiler checks the kinds of a program's input while it reads it, and keeps numbers the size they need to be. In the race of 23 languages tock is level with C on time and first on start and memory. On ten programs its compiler was never worked on with, C is still about twice as fast ([the numbers](bench/compiler/hand/wide/README.md)).
+
+### Removed
+
+- `tock rule --emit blood` and `--emit blood-package`. A rule is checked by `tock count`, by the TypeScript counter and in Lean.
+
 ### An answer with a proof
 
-- A program in the experimental language can give its answer with a proof that the program gave it, made with RISC Zero 3.2.0. Anyone can check it, in a browser too, without the input ([proof](proof/README.md)). [/built](https://tock.tickerz.com/built#sealed) has one to check: an auction with sealed bids.
+- A program in the experimental language can give its answer with a proof that the program gave it, made with RISC Zero 3.2.0. Anyone can check it, in a browser too, without the input ([proof](proof/README.md)). [/proofs](https://tock.tickerz.com/proofs#sealed) has one to check: an auction with sealed bids.
 
 ### Checked by people who didn't write it
 
@@ -18,7 +32,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - The exploit benchmark has eleven real incidents, up from eight, and their losses add up to about $1.49 billion. New: Poly Network (about $610M, most of it returned), Cetus (about $223M) and Euler Finance (about $197M, most of it returned). Each has a fixed version that compiles.
 - Two near misses of these still compile and are kept as known gaps, seven in all.
 - `SHI012` refuses a left shift (`<<`, `<<=`, `checked_shl` and the other three) that can drop the top bits of a number. It follows types, casts, masks and the bounds the code checks first, so a widened, masked or packed value still shifts.
-- `SHI013` refuses an instruction that lets the caller lower a field, or raise a debt, without the check another instruction makes on the same two fields. The error names the instruction that does check.
+- `SHI013` refuses an instruction that lets the caller lower a field, or raise a debt, without the check another instruction makes on the same two fields. The error names the instruction that does check. A `false` or a number passed to a helper is followed into it, so a check that is switched off there does not count.
 - `SHI004` no longer takes `address = to` as a pin when `to` is an argument of the instruction: the caller sends both.
 
 ### One set of words
@@ -84,13 +98,6 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `tock evolve proposals`: each proposed addition passes a proof gate (standard axioms only), a differential against a plain baseline and a benchmark, or is rejected and kept with its reason in `proposals/ledger.json`. The filter and window of #124 is proposal 0001: first rejected at 6.50x a hand-written Rust baseline, now accepted at about 2.05x (3.00x allowed). A closed window is rejected by Lean.
 - Counting reads rows without copying them: about three times faster against the same baseline on a million JSON rows, same output.
 - `docs/frontier.md`: a dated, sourced comparison with Zerolang, Rattle, Lean 4, Blood and the leaders per use case, a ranked plan, and the decision to keep the name.
-
-### A counter in Blood
-
-- `tock rule r.shi --emit blood` writes the rule's counter in Blood 0.0.22, and `--emit blood-package` its `package.blood`: a third counter, beside `tock count` and the TypeScript one, for `sum over N`, `count rows` and `count rows where ... over N days`. It has its own CSV reader and JSON parser and holds figures exactly at 10^-18. A BLS series or a rule with a `vintage` is refused by name.
-- A filtered rule's Blood counter carries seeded property tests of `lean/WindowCount.lean`: a stricter bar never counts more, and a count is at most the rows in its window. `DECIMALS` and `WINDOW` are refinement types, so `blood check` refuses one out of range.
-- `tests/blood.rs` runs it against `rule::count` on every committed rule and fixture and the seeded files of `tests/window.rs`, when `blood` is on PATH or `TOCK_BLOOD` names one. CI's new blood job installs the pinned release, checked against its SHA-256.
-- Blood is pre-alpha: this counter is for checking, never the one a market settles on, until Blood reaches 1.0. `rules/layoffs/blood/` and `rules/hours70/blood/` are generated and tested for staleness.
 
 ### Filters and windows
 
@@ -202,3 +209,5 @@ Eight checks refuse the bug classes that have drained real programs. Each error 
 
 [Unreleased]: https://github.com/tickerzhq/typeshi/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/tickerzhq/typeshi/releases/tag/v0.1.0
+
+<!-- site: group=Project slug=changelog order=60 -->

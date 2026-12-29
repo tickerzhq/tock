@@ -1,5 +1,7 @@
 import Link from "next/link";
+import ContactDemo, { Results } from "@/components/ContactDemo";
 import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
+import { translationStudy } from "@/lib/translation";
 import Glyph from "@/components/ui/Glyph";
 import Observatory from "./Observatory";
 import batch from "../../../public/lab/worlds.json";
@@ -16,6 +18,17 @@ export function World({ title, description, source }: Section & { source: Action
       <Plate page="/world" id="world-title" title={title} field action={{ href: "#contact", label: "Let them meet" }}>{description}</Plate>
       <Scene id="contact" label="The two populations"><Observatory source={source} /></Scene>
     </>
+  );
+}
+
+/** Can three examples teach one people the other's signals? */
+export function Findings(props: Section & { later: string; takeaway: string; explore: Action; guest: Action }) {
+  const { worlds, ...report } = translationStudy();
+  return (
+    <Scene id="findings" title={props.title}>
+      <div className="mb-10 md:mb-16"><ContactDemo worlds={worlds} /></div>
+      <Results {...props} study={{ ...report, count: worlds.length }} />
+    </Scene>
   );
 }
 

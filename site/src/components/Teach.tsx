@@ -5,11 +5,11 @@ import { useMemo, useState } from "react";
 import { EXAMPLES, meet, ROUND, THING, wrong } from "@/lib/teach";
 import Sign from "./Sign";
 import { useVoice } from "./useVoice";
+import { BUTTON, quiet } from "./ui/button";
 
 const EIGHT = [7, 6, 5, 4, 3, 2, 1, 0];
 const on = (thing: number, k: number) => (thing >> k) & 1;
 const ROW = "m-0 grid grid-cols-8 gap-1 p-0 @[34rem]:gap-3";
-const BUTTON = "min-h-12 cursor-pointer rounded-control px-4 font-sans sm:px-6 text-body font-medium";
 
 /** Eight lights as a listener understood them. The ones it got wrong are red. */
 function Heard({ who, thing, heard }: { who: string; thing: number; heard: number }) {
@@ -60,7 +60,7 @@ export default function Teach() {
           <div className="flex flex-wrap gap-3">
             <button type="button" disabled={!voice.ready} onClick={() => speak(thing, true)} className={`${BUTTON} border border-line-strong bg-transparent text-ink hover:bg-hover disabled:cursor-default disabled:text-ink-3`}>Hear it</button>
             <button type="button" disabled={seen === EXAMPLES} onClick={() => setSeen(seen + 1)} className={`${BUTTON} border-0 bg-ink text-page hover:opacity-85 disabled:cursor-default disabled:bg-sunk disabled:text-ink-3 disabled:opacity-100`}>Show it an example</button>
-            <button type="button" onClick={() => { setSeed(seed + 1); setSeen(0); }} className={`${BUTTON} border border-line-strong bg-transparent text-ink hover:bg-hover`}>New minds</button>
+            <button type="button" onClick={() => { setSeed(seed + 1); setSeen(0); }} className={quiet}>New minds</button>
           </div>
         </div>
       </div>

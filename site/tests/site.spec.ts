@@ -163,13 +163,9 @@ test("every check's try-it link opens a program the compiler refuses with that c
   }
 });
 
-test("the home checks an edited index rule and shows the compiler’s real outputs", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A language that doesn’t say anything.");
-  await page.getByRole("heading", { name: "One program, three languages" }).click();
-  await page.getByRole("heading", { name: "What it does for Tickerz" }).click();
-  await expect(page.locator("#language").getByRole("link", { name: "Run the experiment" })).toHaveAttribute("href", "/lab");
-  await expect(page.locator("#language").getByRole("link", { name: "Syntax pilot results" })).toHaveAttribute("href", "/scoreboard#evolution");
+test("the proofs page checks an edited index rule and shows the compiler’s real outputs", async ({ page }) => {
+  await page.goto("/#recount"); // where it was until Dec 29 2026
+  await expect(page).toHaveURL(/\/proofs#recount$/);
   const tabs = page.getByRole("tablist", { name: "what the compiler does" });
   const panel = (name: string) => tabs.locator("..").getByRole("tabpanel", { name });
   await tabs.getByRole("tab", { name: "Rules" }).click();
@@ -234,10 +230,10 @@ test("the home stays short: the docs live on their own pages", async ({ page, is
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);
   // Objects first, everything else closed (Dec 25 2026). A program to run and the race joined them (Dec 28 2026), then the loop (Dec 29 2026),
   // then how the language came to be (Dec 29 2026), which is two to three screens of the total.
-  expect(tall).toBeLessThanOrEqual((isMobile ? 10.75 : 9.25) * page.viewportSize()!.height);
+  // The proofs and the newest studies have a section each since tock and Labs became one site, and the footer lists every page.
+  expect(tall).toBeLessThanOrEqual((isMobile ? 13 : 9.5) * page.viewportSize()!.height);
   await page.goto("about:blank");
-  await page.goto("/#history");
-  await page.getByRole("link", { name: "Open history" }).click();
+  await page.goto("/#history"); // an old address
   await expect(page).toHaveURL(/\/history$/);
   // the archive keeps the Solana blocks, each leading to its page
   for (const [id, name, path] of [["exploits", "Open exploits", "/exploits"], ["tour", "Open tour", "/tour"]] as const) {

@@ -128,7 +128,7 @@ async function lean() {
   for (const l of Object.keys(LEAN)) { const xs = got.filter((x) => x.l === l); out.languages[l] = { flags: LEAN[l].flags, start_ms: n4(mid(xs.map((x) => x.start))), memory_kb: Math.round(mid(xs.map((x) => x.memory))), program_bytes: Math.round(mid(xs.map((x) => x.bytes))), us: n4(Math.exp(xs.reduce((s, x) => s + Math.log(x.us), 0) / xs.length)) }; }
   save(join(HERE, "lean.json"), out); console.log(JSON.stringify(out, null, 1)); readme();
 }
-function readme() { const f = join(HERE, "README.md"), at = (p) => load(join(HERE, p)); writeFileSync(f, filled(readFileSync(f, "utf8"), report(at("wide.json"), at("warm.json"), at("safety.json"), at("lean.json")))); console.log("README.md is up to date"); }
+function readme() { const f = join(HERE, "README.md"), at = (p) => load(join(HERE, p)); writeFileSync(f, filled(readFileSync(f, "utf8"), report(at("wide.json"), at("warm.json"), at("safety.json"), at("lean.json"), at("../fresh/results.json")))); console.log("README.md is up to date"); }
 if (cmd === "readme") readme();
 else if (cmd === "lean") await lean();
 else if (!["all", "check", "warm"].includes(cmd)) throw new Error("all, check, warm, lean or readme");

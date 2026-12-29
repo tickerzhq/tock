@@ -468,3 +468,39 @@ fn a_constant_is_seen_by_the_whole_block() {
     );
     assert_eq!(d.len(), 1, "{d:?}");
 }
+
+#[test]
+fn a_method_is_the_programs_own_only_on_its_own_type() {
+    // each names a method of the program that gives a small number, on a value it isn't a method of
+    let own = "trait Narrow { fn sum(self) -> u64; fn max(self) -> u8; } impl Narrow for bool { fn sum(self) -> u64 { 1 } fn max(self) -> u8 { 1 } }";
+    for f in [
+        "fn out(v: Vec<u128>) -> u128 { v.iter().sum::<u128>() << 64 }",
+        "fn out(v: Vec<u128>) -> u128 { v.into_iter().sum() << 64 }",
+        "fn out(v: Vec<u8>) -> u64 { (v.max() as u64) << 56 }",
+    ] {
+        assert_eq!(found(&format!("{own} {f}"), "").len(), 1, "{f}");
+    }
+    // a method that has a name tock knows gives what the program says it gives
+    let long = "struct Long { v: u128 } impl Long { fn len(&self) -> u128 { self.v } fn is_empty(&self) -> u64 { 9 } }";
+    for f in [
+        "fn out(x: Long) -> u128 { x.len() << 64 }",
+        "fn out(x: Long) -> u128 { (x.len() as u128) << 64 }",
+        "fn out(x: Long) -> u64 { x.is_empty() << 63 }",
+    ] {
+        assert_eq!(found(&format!("{long} {f}"), "").len(), 1, "{f}");
+    }
+    // `count` comes from `Iterator` here, whatever the type's own says
+    let walk = "struct Walk { n: u8 } impl Walk { fn count(&self) -> u8 { self.n } }";
+    let f = "fn out(x: Walk) -> u64 { (x.count() as u64) << 56 }";
+    let more = "impl Iterator for Walk { type Item = u8; fn next(&mut self) -> Option<u8> { None } }";
+    assert_eq!(found(&format!("{walk} {f}"), "").len(), 0);
+    assert_eq!(found(&format!("{walk} {more} {f}"), "").len(), 1);
+    // on its own type it is still read
+    for f in [
+        "impl Pool { fn low(&self) -> u64 { self.fee } fn q(&self) -> u128 { (self.low() as u128) << 64 } }",
+        "impl Pool { fn low(&self) -> u8 { 1 } } fn out(p: &Pool) -> u64 { (p.low() as u64) << 56 }",
+    ] {
+        let d = found(f, "");
+        assert!(d.is_empty(), "{f}\n{d:?}");
+    }
+}

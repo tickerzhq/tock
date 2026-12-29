@@ -29,7 +29,7 @@ const slim = (r) => {
 };
 
 const out = { generated: "bench/publish.mjs", suites: Object.fromEntries(SUITES.map((s) => [s, slim(latest[s])])) };
-const file = join(ROOT, "site/src/app/scoreboard/runs.json");
+const file = join(ROOT, "site/src/data/runs.json");
 // Runs before Dec 2026 were recorded under the language's old name.
 writeFileSync(file, JSON.stringify(out, null, 2).replaceAll("typeshi", "tock") + "\n");
 console.log(`wrote ${file.replace(ROOT + "/", "")}: ${SUITES.filter((s) => latest[s]).join(", ") || "no publishable runs"}`);

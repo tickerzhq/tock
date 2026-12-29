@@ -1,6 +1,6 @@
 # bench
 
-The scoreboard and the syntax evolution loop. Every number on [tock.tickerz.com/scoreboard](https://tock.tickerz.com/scoreboard) comes from a script here, with the date it ran and the commit it ran on. Losses are shown, and so are comparisons that have not been run.
+The scoreboard and the syntax evolution loop. Every number on [tock.tickerz.com/benchmarks](https://tock.tickerz.com/benchmarks) comes from a script here, with the date it ran and the commit it ran on. Losses are shown, and so are comparisons that have not been run.
 
 Node 22, no dependencies. Build the compiler first: `cargo build --release`.
 
@@ -14,7 +14,7 @@ node bench/run.mjs fixrate  [--live] [--budget 1]   # one-try fixes from the err
 node bench/run.mjs verify   [--live] [--budget 1]   # AlgoVeri and VerifyThisBench
 node bench/run.mjs evolve   [--live] [--budget 1]   # the syntax evolution loop
 node bench/evolve/teach.mjs plan # the teaching loop: a model changes the language and a cold model is examined on it
-node bench/publish.mjs          # newest publishable run of each suite to site/src/app/scoreboard/runs.json
+node bench/publish.mjs          # newest publishable run of each suite to site/src/data/runs.json
 node --test bench/test/*.test.mjs   # the harness's own tests
 ```
 

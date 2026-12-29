@@ -11,6 +11,7 @@ import { HASH_KEY, ICONS, INK, kitSources, sourceHash } from "./icons.mjs";
 import { kinds } from "../src/lib/tablet.ts";
 import { answer, draw, FILE, PROGRAM, text } from "./mark.mjs";
 import { files } from "./run.mjs";
+import { headline } from "../../bench/compiler/hand/wide/standing.mjs";
 import { build, site } from "./tokens.mjs";
 
 const { colors } = build();
@@ -137,11 +138,16 @@ test("the runner reads a value as brand/tablet.tock does", () => {
 });
 
 test("the race's headline is still true of the newest timing", () => {
-  const { measures, tasks, languages } = JSON.parse(files()["src/generated/race.json"]), ids = Object.keys(languages).sort();
-  const title = readFileSync(join(site, "web/home.shi"), "utf8").match(/Block::Race\(\s*"([^"]+)"/)[1];
-  const order = Object.keys(measures.time).sort((a, b) => measures.time[a] - measures.time[b]), ahead = order.slice(0, order.indexOf("tock")).map((id) => languages[id]);
-  assert.equal(ahead.length, 2, "a new place needs a new headline");
-  assert.equal(title, `Third of ${ids.length} languages. Only ${ahead.join(" and ")} are faster.`);
+  const { measures, tasks, languages, fresh } = JSON.parse(files()["src/generated/race.json"]), ids = Object.keys(languages).sort();
+  // The words are made from the numbers (bench/compiler/hand/wide/standing.mjs), so what is tested is that nothing on the page is typed.
+  const [, title, words] = readFileSync(join(site, "web/home.shi"), "utf8").match(/Block::Race\(\s*"([^"]+)",\s*"([^"]+)"/);
+  assert.equal(title, "{raceTitle}");
+  for (const field of ["{programs}", "{languages}", "{fresh}", "{freshTimes}"]) assert.ok(words.includes(field), `the race says ${field}`);
+  assert.ok(fresh.programs >= 10 && fresh.times > 0, "the programs the compiler was never worked on with stand beside it");
+  const at = { tock: 1, c: 1, zig: 1.02, go: 3 }, name = { tock: "tock", c: "C", zig: "Zig", go: "Go" };
+  assert.equal(headline(at, name), "Level with C and Zig. Ahead of 1 other.");
+  assert.equal(headline({ ...at, tock: 0.5 }, name), "First of 4 languages on time.");
+  assert.equal(headline({ ...at, tock: 2 }, name), "Third of 4 languages. Only C and Zig are faster.");
   assert.equal(Object.keys(tasks).length, 14, "every task is shown, the ones tock loses too");
   for (const [id, t] of Object.entries(tasks)) assert.deepEqual(Object.keys(t).sort(), ids, id);
   assert.equal(Object.keys(measures).length, 8, "every measure is shown, the ones tock loses too");

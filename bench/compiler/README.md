@@ -1,8 +1,9 @@
 # A compiler for the redesigned language
 
 The language a model redesigned (`g1b`, "Second Try", in [bench/solve](../solve/README.md)) ran on an interpreter in JavaScript that read the
-whole program again for every input. This compiles it to native code, through Rust. On programs a model wrote, it went from 246
-microseconds an input to 0.76, and it was the fastest of the six languages measured.
+whole program again for every input. This compiles it to native code, through Rust.
+
+**On programs a model wrote, tock went from 246 microseconds an input to 0.76, the fastest of the six languages measured.**
 
 ## Speed, 2026-12-25
 
@@ -28,8 +29,8 @@ What this does and does not say:
 - Building this way took longer than for Rust: 4.5 seconds a program against 1.1, because the runtime was built again each time. It no longer is on Linux for x86-64 (below).
 - One machine, a shared one with 4 cores. Programs took turns over five rounds and the best round of each counts.
 
-This table is from before the compiler was changed on 2026-12-28 and 2026-12-29 and has not been timed again since. Programs written by hand, with Blood among the languages, are
-in [hand/](hand/README.md): there tock takes 4% less time than Blood and tock takes 14% less time than Rust.
+This table is from before the compiler was changed on 2026-12-28 and 2026-12-29 and has not been timed again since. Programs written by hand, in 23
+languages, are in [hand/wide/](hand/wide/README.md).
 
 `node bench/compiler/time.mjs 0 1` measures it again and `time.mjs table` prints it from `runs/`.
 

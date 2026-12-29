@@ -31,7 +31,7 @@ export function typeshiBin() {
 /** Where and when a number was made. `dirty` runs are never published. */
 export function provenance() {
   const head = sh("git", ["rev-parse", "HEAD"]);
-  const status = sh("git", ["status", "--porcelain", "--", ".", ":(exclude)bench/results", ":(exclude)bench/generations", ":(exclude)site/src/app/scoreboard"]);
+  const status = sh("git", ["status", "--porcelain", "--", ".", ":(exclude)bench/results", ":(exclude)bench/generations", ":(exclude)site/src/data"]);
   return { date: new Date().toISOString(), commit: head.out.trim(), dirty: status.out.trim() !== "", node: process.version };
 }
 
