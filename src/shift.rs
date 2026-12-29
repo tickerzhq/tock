@@ -944,6 +944,7 @@ impl Walk<'_> {
                         if let Pat::Guard(g) = &a.pat {
                             me.bind(&g.pat, known.clone());
                             me.expr(&g.guard);
+                            me.narrow(&g.guard, true);
                         } else {
                             me.bind(&a.pat, known.clone());
                         }
@@ -958,6 +959,15 @@ impl Walk<'_> {
                 me.expr(&c.body);
             }),
             Expr::Macro(m) => self.mac(&m.mac),
+            // the right side only runs when the left was true, or for `||` false
+            Expr::Binary(b) if matches!(b.op, BinOp::And(_) | BinOp::Or(_)) => {
+                self.expr(&b.left);
+                self.scoped(|me| {
+                    me.narrow(&b.left, matches!(b.op, BinOp::And(_)));
+                    me.expr(&b.right);
+                });
+                self.lets(&b.right);
+            }
             Expr::Binary(b) => {
                 self.all([&*b.left, &*b.right]);
                 match &b.op {
@@ -1000,6 +1010,21 @@ impl Walk<'_> {
             Expr::Reference(r) => self.expr(&r.expr),
             Expr::Try(t) => self.expr(&t.expr),
             Expr::Unary(u) => self.expr(&u.expr),
+            _ => {}
+        }
+    }
+
+    /// The names a condition gives with `let`, which last as long as what it guards.
+    fn lets(&mut self, e: &Expr) {
+        match e {
+            Expr::Let(l) => {
+                let known = self.known(&l.expr);
+                self.bind(&l.pat, known);
+            }
+            Expr::Binary(b) if matches!(b.op, BinOp::And(_)) => {
+                self.lets(&b.left);
+                self.lets(&b.right);
+            }
             _ => {}
         }
     }
