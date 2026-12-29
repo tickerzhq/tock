@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { refusal } from "../src/lib/refusal";
 import content from "../src/generated/content.json" with { type: "json" };
 
 const term = (page: Page) => page.getByRole("log", { name: "compiler output" });
@@ -215,9 +216,15 @@ test("the exploit and opinion pages show the compiler’s own output", async ({ 
   await page.goto(`/exploits#${top.id}`);
   await expect(page.locator(`#${top.id} pre`)).toContainText(top.rendered.split("\n")[0]);
   await page.goto("/opinions");
-  const { code, says } = content.checks[0];
-  await page.getByRole("heading", { name: new RegExp(`^${code}`) }).click();
-  await expect(page.locator("#checks-h pre").first()).toHaveText(says);
+  // Every check shows the line it refuses, the reason and the way out, as the compiler prints them, with nothing to open first.
+  for (const { code, says } of content.checks) {
+    const row = page.locator(`#${code}`), no = refusal(says);
+    await expect(row.locator("p").first()).toHaveText(no.before + no.wrong + no.after);
+    expect(says).toContain(no.before + no.wrong + no.after);
+    await expect(row).toContainText(no.why.replaceAll("`", ""), { ignoreCase: true });
+    await expect(row).toContainText(no.fix.replaceAll("`", ""), { ignoreCase: true });
+  }
+  const { code } = content.checks[0];
   await page.getByRole("link", { name: new RegExp(`Try it ?: ${code}`) }).click();
   await expect(term(page)).toContainText(`error[${code}]`, { timeout: 15_000 });
 });

@@ -2,6 +2,7 @@ import { Drawer, PageEnd, Plate } from "@/components/Plate";
 import Reveal from "@/components/Reveal";
 import Inline from "@/components/Inline";
 import content from "@/generated/content.json";
+import { refusal, sentence } from "@/lib/refusal";
 import type { Example } from "@/lib/types";
 import s from "./opinions.module.css";
 
@@ -26,17 +27,27 @@ const CHECKS = "https://github.com/tickerzhq/tock/blob/main/docs/checks";
 export function Refused() {
   return (
     <section id="checks-h" aria-label="The checks" className="frame scroll-mt-16 pt-14 md:pt-28">
-      <div className="border-t border-line-strong">
-        {content.checks.map(({ code, title, says, tryCode }) => (
-          <Drawer key={code} title={<><span className="text-error">{code}</span> <Inline text={title} /></>}>
-            <pre className={s.says}>{says}</pre>
-            <p className="m-0 mt-3 flex flex-wrap gap-6">
-              {tryCode ? <a className="inline-flex min-h-11 items-center" href={`/play#code=${tryCode}`}>Try it<span className="visually-hidden">: {code}</span></a> : null}
-              <a className="inline-flex min-h-11 items-center" href={`${CHECKS}/${code}.md`}>Read the check<span className="visually-hidden">: {code}</span></a>
-            </p>
-          </Drawer>
-        ))}
-      </div>
+      <ol className="m-0 list-none border-t border-line-strong p-0">
+        {content.checks.map(({ code, title, says, tryCode }) => {
+          const no = refusal(says);
+          return (
+            <li key={code} id={code} className="grid scroll-mt-16 grid-cols-1 gap-x-6 gap-y-4 border-b border-line py-8 lg:grid-cols-12">
+              <h2 className="m-0 min-w-0 font-display text-subhead font-normal text-ink lg:col-span-4"><Inline text={sentence(title).slice(0, -1)} /></h2>
+              <div className="min-w-0 lg:col-span-8">
+                <p className="m-0 font-mono text-lede wrap-anywhere text-ink-2">
+                  {no.before}<strong className="font-normal text-error underline decoration-wavy decoration-1 underline-offset-4">{no.wrong}</strong>{no.after}
+                </p>
+                <p className="m-0 mt-3 text-body text-ink"><Inline text={sentence(no.why)} /></p>
+                <p className="m-0 mt-1 text-small text-ink-2"><Inline text={sentence(no.fix)} /></p>
+                <p className="m-0 mt-2 flex flex-wrap items-center gap-x-6 text-small">
+                  {tryCode ? <a className="inline-flex min-h-11 items-center" href={`/play#code=${tryCode}`}>Try it<span className="visually-hidden">: {code}</span></a> : null}
+                  <a className="inline-flex min-h-11 items-center" href={`${CHECKS}/${code}.md`}>{code}<span className="visually-hidden">, the check in full</span></a>
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }
