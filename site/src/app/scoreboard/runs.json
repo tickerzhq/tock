@@ -2,13 +2,13 @@
   "generated": "bench/publish.mjs",
   "suites": {
     "exploits": {
-      "date": "2026-12-09T20:38:34.141Z",
-      "commit": "acfa9e869dd0da083840f7de3b7b36ab49bd366a",
+      "date": "2026-12-29T12:20:46.428Z",
+      "commit": "898c180c62d8124089413ee39c71dc593b13c060",
       "mode": "real",
       "summary": {
-        "refused": 8,
-        "matched": 8,
-        "total": 8,
+        "refused": 11,
+        "matched": 11,
+        "total": 11,
         "falsePositiveControl": "examples/trenches passes"
       },
       "cases": [
@@ -27,9 +27,23 @@
           "matched": true
         },
         {
+          "exploit": "Cetus (on Sui, in Move; the same mistake, written in tock)",
+          "lost": "about $223M, of which about $162M was frozen on Sui",
+          "expected": "SHI012",
+          "refused": true,
+          "matched": true
+        },
+        {
           "exploit": "Crema Finance",
           "lost": "about $8.8M",
           "expected": "SHI003",
+          "refused": true,
+          "matched": true
+        },
+        {
+          "exploit": "Euler Finance (on Ethereum, in Solidity; the same mistake, written in tock)",
+          "lost": "about $197M, most of it returned",
+          "expected": "SHI013",
           "refused": true,
           "matched": true
         },
@@ -51,6 +65,13 @@
           "exploit": "Morpho PAXG/USDC market (on Ethereum, an oracle setting; the same mistake, written in tock)",
           "lost": "about $230K borrowed against $350 of PAXG",
           "expected": "SHI007",
+          "refused": true,
+          "matched": true
+        },
+        {
+          "exploit": "Poly Network (Ethereum, BNB Chain and Polygon, in Solidity; the same mistake, written in tock)",
+          "lost": "about $610M, most of it returned",
+          "expected": "SHI004",
           "refused": true,
           "matched": true
         },
