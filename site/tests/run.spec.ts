@@ -33,6 +33,26 @@ test("a program that never ends is stopped, and the next one still runs", async 
   await expect(run.locator("[data-tablet] svg")).toHaveCount(10);
 });
 
+test("leaving a program that is still going stops it, so the next one runs at once", async ({ page }) => {
+  await page.goto("/");
+  const run = page.locator("#run");
+  // Slow in one built-in, where the language's own limit of steps does not see it.
+  const slow = "fn main(input) {\n  let t = \"a\"\n  for i in 24 { t = t + t }\n  let n = 0\n  for i in 400 { n += count(t, \"aaab\") }\n  return n\n}";
+  await run.getByRole("textbox").fill(slow);
+  await run.getByRole("button", { name: "Run" }).click();
+  await run.getByRole("tab", { name: "Coins" }).click();
+  await run.getByRole("button", { name: "Run" }).click();
+  await expect(run.getByRole("status")).toHaveText(/^Ran in/, { timeout: 3000 });
+});
+
+test("an answer nested deep is drawn, and says how much of it", async ({ page }) => {
+  await page.goto("/");
+  const run = page.locator("#run");
+  await run.getByRole("textbox").fill("fn main(input) {\n  let v = 0\n  for i in 500 { v = [v] }\n  return v\n}");
+  await expect(run.getByRole("status")).toHaveText(/^Ran in/);
+  await expect(run).toContainText("The first 60 of 501.");
+});
+
 test("the runner has no accessibility violations", async ({ page }) => {
   await page.goto("/");
   await page.locator("#run").scrollIntoViewIfNeeded();

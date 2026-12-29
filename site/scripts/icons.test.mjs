@@ -127,10 +127,13 @@ test("the runner reads a value as brand/tablet.tock does", () => {
   const program = readFileSync(join(site, "../brand/tablet.tock"), "utf8");
   for (const value of [null, true, 0, "", [], {}, { a: [1, "b", { c: null }], d: false }, ...JSON.parse(files()["src/generated/run.json"]).flatMap((p) => [p.input, p.answer])]) {
     const disks = answer(program, { value, columns: 5, rows: 1000 });
-    assert.deepEqual(disks.map((d) => d.cut), kinds(value));
+    assert.deepEqual(kinds(value), { first: disks.map((d) => d.cut), count: disks.length });
     assert.deepEqual(disks.map((d) => d.row * 5 + d.column), disks.map((_, i) => i));
     for (const d of disks) assert.ok(draw().cuts[d.cut], d.cut);
   }
+  let deep = 0;
+  for (let i = 0; i < 100_000; i++) deep = [deep];
+  assert.deepEqual(kinds(deep, 2), { first: ["list", "list"], count: 100_001 });
 });
 
 test("the race's headline is still true of the newest timing", () => {

@@ -46,8 +46,9 @@ A compiled program must give the interpreter's answer, and must stop where the i
 or by calls too deep (400).
 
 - 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same.
-- 163 programs written to be hard, 16,696 results: the same. One of them found a wrong answer in the first compiler: a function that changes a list, given by name to a
-  built-in inside a loop over that list. It is fixed.
+- 173 programs written to be hard, 16,708 results: the same. Two wrong answers were found on the way here and are fixed. Both were a loop over a list that another function
+  changes meanwhile: first with the function given to a built-in by name, then with the function kept in a variable, a parameter or a list. Neither showed in the programs that
+  models wrote.
 
 - Miri, Rust's checker of memory use, found no fault in 180 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart.
 

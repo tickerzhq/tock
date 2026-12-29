@@ -13,6 +13,8 @@ const ALIAS = { append: "push", contains: "has", includes: "has", indexOf: "find
 const nativeOf = (n) => { const m = Object.hasOwn(ALIAS, n) ? ALIAS[n] : n; return NAT.includes(m) ? m : null; };
 const BIN = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem" }, TEST = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge" };
 const CHANGES = new Set(["remove", "pop", "shift", "insert", "sort", "reverse"]);
+/** Built-ins that call a function they are given. */
+const CALLS = new Set(["sort", "map", "filter", "reduce", "any", "all", "find", "count", "min", "max", "sum", "group"]);
 const names = (p) => (p.xs ? p.xs.flatMap(names) : [p.n]), isNeg = (e) => e.k === "neg" && e.a.k === "lit" && typeof e.a.v === "number";
 
 export function rust(ast) {
@@ -42,13 +44,19 @@ export function rust(ast) {
     /** Every name that is ever a variable: a call through one of these may be of any function. */
     const variables = new Set(), walk = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(walk); if (o.p) names(o.p).forEach((n) => variables.add(n)); if (o.k === "for" && o.at) variables.add(o.at); if (o.k === "set") { const t = (e) => { if (e.k === "var") variables.add(e.n); else if (e.k === "list") e.xs.forEach(t); }; t(o.to); } if (o.args && Array.isArray(o.args)) o.args.flatMap(names).forEach((n) => variables.add(n)); Object.values(o).forEach(walk); };
     walk(globals); walk(Object.values(fns));
+    // Every function the program holds as a value: written in place, or a name used without calling it. An input holds none, so
+    // whatever a variable, a parameter or a list item gives to a built-in is one of these. `held` asks it of one of them: what a
+    // function it is given does is asked of that function.
+    const values = [], gather = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(gather); if (o.k === "lam") values.push(Object.values(o)); if (o.k === "var") values.push(has(o.n) ? fns[o.n].body : { k: "call", f: o.n, xs: [] }); Object.values(o).forEach(gather); };
+    let loud = null; const anyLoud = () => { if (loud === null) { gather(globals); gather(Object.values(fns)); loud = values.some((b) => !quiet(b, new Set(), true)); } return loud; };
     /** Whether anything under a statement list, or in a function it calls, could change a list in place. */
-    function quiet(b, seen = new Set()) {
+    function quiet(b, seen = new Set(), held = false) {
       let ok = true; const go = (o) => {
         if (!ok || !o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(go);
         if (o.k === "set") { const t = (e) => { if (e.k === "at") ok = false; else if (e.k === "list") e.xs.forEach(t); }; t(o.to); }
-        if (o.k === "lam" || (o.k === "var" && has(o.n))) ok = false; // A function given to a built-in is called from there.
-        if (o.k === "call") { const n = nativeOf(o.f); if (variables.has(o.f)) ok = false; else if (has(o.f)) { if (!seen.has(o.f)) { seen.add(o.f); if (!quiet(fns[o.f].body, seen)) ok = false; } } else if (!n || CHANGES.has(n) || (n === "push" && o.xs[0]?.k === "at")) ok = false; }
+        if (held && o.k === "lam") return;
+        if (!held && (o.k === "lam" || (o.k === "var" && has(o.n)))) ok = false; // A function given to a built-in is called from there.
+        if (o.k === "call") { const n = nativeOf(o.f); if (!held && variables.has(o.f)) ok = false; else if (has(o.f)) { if (!seen.has(o.f)) { seen.add(o.f); if (!quiet(fns[o.f].body, seen, held)) ok = false; } } else if (!n ? !held : CHANGES.has(n) || (n === "push" && (!o.xs.length || o.xs[0].k === "at"))) ok = false; else if (!held && CALLS.has(n) && o.xs.length > 1 && anyLoud()) ok = false; }
         for (const v of Object.values(o)) if (typeof v === "object") go(v);
       }; go(b); return ok;
     }

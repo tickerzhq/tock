@@ -44,16 +44,16 @@ const DISKS = 60;
 /** What the program answered: the logo when it answers with a drawing, otherwise JSON and the same values in tock's cuts. */
 function Answer({ answer }: { answer: unknown }) {
   if (!isDrawing(answer)) {
-    const values = kinds(answer);
+    const { first, count } = kinds(answer, DISKS);
     return (
       <div className="grid gap-6">
         <pre className="m-0 overflow-auto whitespace-pre-wrap font-mono text-code text-ink [overflow-wrap:anywhere]">{lay(answer)}</pre>
         <div>
           <h3 className="m-0 mb-3 text-label font-normal text-ink-3">The same answer, one disk a value</h3>
           <div data-tablet className="flex flex-wrap gap-1.5">
-            {values.slice(0, DISKS).map((kind, i) => <Sign key={i} cut={kind} className="size-9" />)}
+            {first.map((kind, i) => <Sign key={i} cut={kind} className="size-9" />)}
           </div>
-          {values.length > DISKS ? <p className="m-0 mt-2 text-label text-ink-3">The first {DISKS} of {values.length.toLocaleString("en-US")}.</p> : null}
+          {count > DISKS ? <p className="m-0 mt-2 text-label text-ink-3">The first {DISKS} of {count.toLocaleString("en-US")}.</p> : null}
         </div>
       </div>
     );
@@ -85,22 +85,27 @@ export default function Runner() {
   const stop = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const wait = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const turn = useRef(0);
+  const running = useRef(false);
 
   const end = useCallback(() => {
     clearTimeout(stop.current);
     worker.current?.terminate();
     worker.current = null;
+    running.current = false;
   }, []);
   useEffect(() => () => { clearTimeout(wait.current); end(); }, [end]);
 
   const run = useCallback((text: string, input: unknown) => {
     clearTimeout(wait.current);
-    clearTimeout(stop.current);
+    // A program still going would hold up this one, so it is stopped.
+    if (running.current) end();
     const mine = ++turn.current;
+    running.current = true;
     setBusy(true);
     const done = (r: Result) => {
       if (mine !== turn.current) return;
       clearTimeout(stop.current);
+      running.current = false;
       setBusy(false);
       // A wrong line keeps the last drawing on screen, under what went wrong.
       setResult((old) => (r.error ? { ...r, answer: old.answer } : r));
@@ -120,7 +125,7 @@ export default function Runner() {
     const p = programs.find((x) => x.id === next)!;
     turn.current++;
     clearTimeout(wait.current);
-    clearTimeout(stop.current);
+    if (running.current) end();
     setBusy(false);
     setId(next);
     setSource(p.source);
