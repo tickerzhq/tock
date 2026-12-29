@@ -62,27 +62,33 @@ test("the runner has no accessibility violations", async ({ page }) => {
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
 });
 
-test("the race shows every program, and says so when tock loses", async ({ page }) => {
+test("the race shows every language on every measure, and says so when tock loses", async ({ page }) => {
   await page.goto("/");
-  const race = page.locator("#race");
-  await expect(race.getByRole("listitem")).toHaveCount(5);
-  const pick = race.getByRole("combobox", { name: "Program" });
-  await expect(pick.locator("option")).toHaveCount(15);
+  const race = page.locator("#race"), rows = race.getByRole("listitem");
+  await expect(rows).toHaveCount(6);
+  const pick = race.getByRole("combobox", { name: "Compare" });
+  await expect(pick.locator("option")).toHaveCount(22);
   // the page's order and its sentence, worked out here from the timings: a new timing must not need a new test
-  const name = (id: string) => timed.languages.find((l) => l.id === id)!.name;
-  for (const { id, us } of timed.tasks) {
-    const order = Object.entries(us).sort((a, b) => a[1] - b[1]).map(([language]) => language);
+  const name = (id: string) => timed.languages[id as "tock"];
+  for (const [id, row] of [...Object.entries(timed.measures), ...Object.entries(timed.tasks)]) {
+    const of = row as Record<string, number>, order = Object.keys(of).sort((a, b) => of[a] - of[b]), place = order.indexOf("tock") + 1;
     await pick.selectOption(id);
-    for (const [at, language] of order.entries()) await expect(race.getByRole("listitem").nth(at)).toContainText(name(language));
-    const won = order[0] === "tock", other = won ? order[1] : order[0];
-    const ratio = us[other as "tock"] / us.tock, over = won ? ratio : 1 / ratio;
-    if (over < 1.05) await expect(race).toContainText("are level.");
+    await expect(rows).toHaveCount(place > 6 ? 7 : 6);
+    for (const [at, language] of order.slice(0, 6).entries()) await expect(rows.nth(at)).toContainText(name(language));
+    if (place > 6) await expect(rows.nth(6)).toContainText("tock");
+    await expect(race).toContainText(new RegExp(`tock is ${place}(st|nd|rd|th) of ${order.length}\\.`));
+    const other = order[place === 1 ? 1 : 0], ratio = place === 1 ? of[other] / of.tock : of.tock / of[other];
+    if (ratio < 1.05) await expect(race).toContainText(`It is level with ${name(other)}.`);
+    else if (place === 1) await expect(race).toContainText(`${name(other)} is next.`);
     else {
-      await expect(race).toContainText(won ? "tock is the fastest." : `${name(other)} is the fastest. tock takes `);
-      const said = /takes (?:(twice)|([\d.]+) times) as long\./.exec((await race.textContent())!)!;
-      expect(Math.abs((said[1] ? 2 : Number(said[2])) - over), `${id}: ${said[0]}`).toBeLessThanOrEqual(over < 10 ? 0.051 : 0.51);
+      await expect(race).toContainText(`${name(other)} is first, and tock `);
+      const said = /and tock (?:takes|needs|is) (?:(twice)|([\d.]+) times) /.exec((await race.textContent())!)!;
+      expect(Math.abs((said[1] ? 2 : Number(said[2])) - ratio), `${id}: ${said[0]}`).toBeLessThanOrEqual(ratio < 10 ? 0.051 : 0.51);
     }
   }
+  await pick.selectOption("time");
+  await race.getByRole("button", { name: "Show all 23" }).click();
+  await expect(rows).toHaveCount(23);
   const { violations } = await new AxeBuilder({ page }).include("#race").analyze();
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" ")}`)).toEqual([]);
 });

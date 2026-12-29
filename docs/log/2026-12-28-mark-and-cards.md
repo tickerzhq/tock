@@ -12,6 +12,8 @@ Labs shared one picture for every page: a screenshot of the site before its rede
 
 Under it the home page races five languages: tock, Blood, Rust, Go and TypeScript on the same 14 programs, one task or all of them. `bench/compiler/hand/results.json` is the only source, `site/scripts/run.mjs` copies it into the page, and a test fails when the headline stops being true of the newest timing. On Dec 28 tock beat TypeScript and was behind Go, Rust and Blood. On Dec 29 it passed Go: 0.129 microseconds an input against 0.191, with Rust at 0.112 and Blood at 0.100. The compiler got 2.1 times as fast on these tasks on the first day and 1.6 times on the second; `bench/compiler/README.md` says how.
 
+Later on Dec 29 the race grew to 23 languages and eight measures (`bench/compiler/hand/wide`). In that run tock takes 0.097 microseconds an input: third, behind C at 0.077 and Zig at 0.079, ahead of Blood at 0.103 and Rust at 0.120. In the five-language run, timed apart, it is 0.096 against 0.100 for Blood and 0.112 for Rust. It is 19th of 23 in the size of a program and 10th of 16 in build time, and the page shows those too.
+
 Under the race the page shows the loop at labs.tickerz.com, live (Dec 29): its biggest saving so far, 102 characters down to 55 on that day, one disk for each of its last 32 rounds, and the counts. The server reads the feed at most every two minutes, and shows a dated copy when the feed does not answer.
 
 Codex found three faults in review, fixed Dec 29. The compiler gave a wrong answer when a function kept in a variable, a parameter or a list changed the list a loop was reading. Leaving a program in the runner did not stop it. A deeply nested answer could break the page.

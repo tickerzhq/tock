@@ -137,10 +137,13 @@ test("the runner reads a value as brand/tablet.tock does", () => {
 });
 
 test("the race's headline is still true of the newest timing", () => {
-  const { all, tasks, languages } = JSON.parse(files()["src/generated/race.json"]);
+  const { measures, tasks, languages } = JSON.parse(files()["src/generated/race.json"]), ids = Object.keys(languages).sort();
   const title = readFileSync(join(site, "web/home.shi"), "utf8").match(/Block::Race\(\s*"([^"]+)"/)[1];
-  assert.equal(title, "Ahead of Go and TypeScript. Chasing Rust and Blood.");
-  assert.deepEqual(Object.keys(all).sort((a, b) => all[a] - all[b]), ["blood", "rust", "tock", "go", "typescript"], "a new order needs a new headline");
-  assert.equal(tasks.length, 14, "every task is shown, the ones tock loses too");
-  for (const t of tasks) assert.deepEqual(Object.keys(t.us).sort(), languages.map((l) => l.id).sort(), t.id);
+  const order = Object.keys(measures.time).sort((a, b) => measures.time[a] - measures.time[b]), ahead = order.slice(0, order.indexOf("tock")).map((id) => languages[id]);
+  assert.equal(ahead.length, 2, "a new place needs a new headline");
+  assert.equal(title, `Third of ${ids.length} languages. Only ${ahead.join(" and ")} are faster.`);
+  assert.equal(Object.keys(tasks).length, 14, "every task is shown, the ones tock loses too");
+  for (const [id, t] of Object.entries(tasks)) assert.deepEqual(Object.keys(t).sort(), ids, id);
+  assert.equal(Object.keys(measures).length, 8, "every measure is shown, the ones tock loses too");
+  for (const [id, m] of Object.entries(measures)) if (id !== "build") assert.deepEqual(Object.keys(m).sort(), ids, id);
 });

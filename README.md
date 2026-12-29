@@ -74,21 +74,37 @@ lean Replay.lean
 
 ## How fast is it
 
-The experimental tock, the one that draws the logo, compiled. It is not the one you install yet. Each language runs the same 14 programs, written by one AI, and every answer is checked.
+The experimental tock, the one that draws the logo, compiled. It is not the one you install yet. 23 languages run the same 14 programs, written by one AI, and every answer is checked. The compiler was worked on with these 14 in view, so expect less of it on others.
 
 <!-- race: site/scripts/run.mjs writes this table -->
 
-| | Microseconds per input, geometric mean |
+| The fastest ten | Microseconds per input, geometric mean |
 |---|---|
-| Blood 0.0.26 | 0.099 |
-| Rust 1.100.1 | 0.111 |
-| **tock** | **0.121** |
-| Go 1.27.5 | 0.190 |
-| TypeScript Node 22.24.0 | 0.257 |
+| C | 0.077 |
+| Zig | 0.079 |
+| **tock** | **0.097** |
+| Blood | 0.103 |
+| C++ | 0.111 |
+| Rust | 0.120 |
+| Kotlin | 0.141 |
+| Java | 0.146 |
+| Julia | 0.151 |
+| C# | 0.168 |
+
+| Measure | tock's place | First |
+|---|---|---|
+| Speed | 3 of 23 | C |
+| Start-up | 6 of 23 | Zig |
+| Memory | 8 of 23 | Zig |
+| Build time | 10 of 16 | Go |
+| Program size | 19 of 23 | Ruby |
+| Size with its runtime | 7 of 23 | C |
+| Tokens to write it | 3 of 23 | Python |
+| Lines to write it | 14 of 23 | Python |
 
 <!-- /race -->
 
-[Run it yourself](bench/compiler/hand), one task at a time.
+[Every number, and what may be unfair](bench/compiler/hand/wide).
 
 ## Run the syntax search
 

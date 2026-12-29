@@ -17,28 +17,26 @@ const PROGRAMS = [
   { id: "chat", title: "Chat", file: "run/chat.tock", input: "run/chat.json" },
 ];
 
-/** The five languages of bench/compiler/hand, timed on the same 14 tasks. */
-const LANGUAGES = { tock: "tock", blood: "Blood", rust: "Rust", go: "Go", typescript: "TypeScript" };
-
-/** The race on the home page (Block::Race), from the benchmark's own results. A task keeps every language's time, so the ones tock loses show too. */
+/** The race on the home page (Block::Race) and in the README: every language of bench/compiler/hand/wide, on all it measured. */
 function race() {
-  const r = JSON.parse(read("../bench/compiler/hand/results.json"));
-  const names = Object.keys(LANGUAGES);
-  const time = (row) => Object.fromEntries(names.map((n) => [n, row(n)]));
+  const r = JSON.parse(read("../bench/compiler/hand/wide/wide.json"));
   return {
     date: r.date,
     machine: r.machine.cpu.replace(/\(R\)|\(TM\)/g, "").replace(/\s+/g, " "),
-    languages: names.map((id) => ({ id, name: LANGUAGES[id], version: id === "tock" ? null : (id === "typescript" ? "Node " : "") + r.versions[id].match(/\d+\.\d+(?:\.\d+)?/)[0] })),
-    all: time((n) => r.languages[n].geomean_us),
-    tasks: Object.entries(r.tasks).map(([id, t]) => ({ id, us: time((n) => t[n].us) })),
+    languages: Object.fromEntries(Object.entries(r.languages).map(([id, l]) => [id, l.name])),
+    measures: Object.fromEntries(Object.entries(r.ranks).map(([id, m]) => [id, Object.fromEntries(m.order.map((o) => [o.lang, o.value]))])),
+    tasks: Object.fromEntries(Object.entries(r.tasks).map(([id, t]) => [id, Object.fromEntries(Object.entries(t).map(([l, x]) => [l, x.us]))])),
   };
 }
 
-/** The README with its table of the race, fastest first, between the two marks. */
-function readme({ languages, all }) {
-  const rows = [...languages].sort((a, b) => all[a.id] - all[b.id])
-    .map(({ id, name, version }) => (id === "tock" ? `| **tock** | **${all[id].toFixed(3)}** |` : `| ${name} ${version} | ${all[id].toFixed(3)} |`));
-  const table = ["| | Microseconds per input, geometric mean |", "|---|---|", ...rows].join("\n");
+const MEASURES = { time: "Speed", start: "Start-up", memory: "Memory", build: "Build time", program: "Program size", shipped: "Size with its runtime", tokens: "Tokens to write it", lines: "Lines to write it" };
+
+/** The README with its two tables of the race, between the two marks: the fastest ten, then tock's place in every measure. */
+function readme({ languages, measures }) {
+  const by = (m) => Object.keys(measures[m]).sort((a, b) => measures[m][a] - measures[m][b]);
+  const rows = by("time").slice(0, 10).map((id) => (id === "tock" ? `| **tock** | **${measures.time[id].toFixed(3)}** |` : `| ${languages[id]} | ${measures.time[id].toFixed(3)} |`));
+  const places = Object.entries(MEASURES).map(([m, name]) => `| ${name} | ${by(m).indexOf("tock") + 1} of ${by(m).length} | ${languages[by(m)[0]]} |`);
+  const table = ["| The fastest ten | Microseconds per input, geometric mean |", "|---|---|", ...rows, "", "| Measure | tock's place | First |", "|---|---|---|", ...places].join("\n");
   const text = read("../README.md"), next = text.replace(/(<!-- race:.*-->\n)[\s\S]*?(<!-- \/race -->)/, (_, open, close) => `${open}\n${table}\n\n${close}`);
   if (!next.includes(table)) throw new Error("README.md lost the marks around its table of the race");
   return next;

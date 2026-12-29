@@ -174,11 +174,12 @@ Its shared links (`#contact`) open that row.
 
 ## The race
 
-`#race` on the home page draws `bench/compiler/hand/results.json`: five languages, sorted by time, with a menu for all 14
-programs or any one. tock's bar is clay and every other bar is one gray, so color only says which one is ours. The
-sentence under it comes from the numbers and says who is fastest when it is not tock. The headline is typed, and
-`scripts/icons.test.mjs` fails when a new timing makes it untrue. No task is left out. On a phone each bar sits under
-its name, so it has the full width and nothing scrolls sideways at 200% text.
+`#race` on the home page draws `bench/compiler/hand/wide/wide.json`: 23 languages on the same 14 programs, best first, with
+one menu for the eight measures and for the speed on any one program. The first six show, and tock with its place when it
+is not among them. A button shows the rest. tock's bar is clay and every other bar is one gray, so color only says which
+one is ours. The sentence under it comes from the numbers and says who is first when it is not tock. The headline is
+typed, and `scripts/icons.test.mjs` fails when a new timing makes it untrue. No measure and no program is left out. Each
+language is one line, on a phone too, so the home page stays within its height limit (`tests/site.spec.ts`).
 
 ## The loop
 

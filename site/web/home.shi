@@ -25,9 +25,9 @@ pub const HOME: Page = Page::new(
             "An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here.",
         ),
         Block::Race(
-            "Ahead of Go and TypeScript. Chasing Rust and Blood.",
-            "The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in five languages, every answer checked.",
-            Link::new("https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand", "Run it yourself"),
+            "Third of 23 languages. Only C and Zig are faster.",
+            "The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in 23 languages, written by one AI, every answer checked.",
+            Link::new("https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand/wide", "Every number, and what may be unfair"),
         ),
         Block::Objects("The collection"),
         Block::Findings(
