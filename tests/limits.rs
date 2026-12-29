@@ -379,3 +379,107 @@ fn a_helper_that_says_return_checks_as_much_as_one_that_does_not() {
         assert_eq!(found(&program(body)).len(), 1, "{body}");
     }
 }
+
+/// `body` in an instruction beside `withdraw`, with the helpers an instruction would call.
+fn beside(body: &str) -> Vec<Diag> {
+    found(&lending(&format!(
+        "internal fn healthy(l: &Account<Loan>) -> Result<()> {{
+            if l.debt == 0 {{ return Ok(()); }}
+            require!(l.debt <= bps!(l.collateral, 9_000), \"under water\"); Ok(())
+         }}
+         internal fn fine(l: &Account<Loan>) -> bool {{ l.debt == 0 || l.collateral >= l.debt }}
+         instruction fn go(ctx, amount: u64, skip: bool) -> Result<()> {{
+             let loan = &mut ctx.accounts.loan; {body} Ok(())
+         }}"
+    )))
+}
+
+#[test]
+fn a_check_that_misses_what_the_move_leaves_is_not_the_check() {
+    for body in [
+        // before the move, on what was there
+        "require!(loan.debt <= loan.collateral, \"no\"); loan.collateral -= amount;",
+        "healthy(loan)?; loan.collateral -= amount;",
+        "require!(amount > 0 && loan.debt <= loan.collateral, \"no\"); loan.collateral -= amount;",
+        "if loan.debt <= loan.collateral { loan.collateral -= amount; }",
+        // after it, on what was there before
+        "let had = loan.collateral; loan.collateral -= amount; require!(loan.debt <= had, \"no\");",
+        "let ok = fine(loan); loan.collateral -= amount; require!(ok, \"no\");",
+        // only when the caller asks
+        "loan.collateral -= amount; if !skip { healthy(loan)?; }",
+        "loan.collateral -= amount; if amount > 100 { require!(loan.debt <= loan.collateral, \"no\"); }",
+        "loan.collateral -= amount; require!(skip || loan.debt <= loan.collateral, \"no\");",
+        "loan.collateral -= amount; if skip { return Ok(()); } healthy(loan)?;",
+        "loan.collateral -= amount; match skip { true => {} _ => healthy(loan)?, }",
+        "loan.collateral -= amount; for _ in 0..amount { healthy(loan)?; }",
+        "loan.collateral -= amount; while amount > 9 { healthy(loan)?; break; }",
+        // on one side of a branch and not the other
+        "if skip { loan.collateral -= amount; healthy(loan)?; } else { loan.collateral -= amount / 2; }",
+        // read, and nothing done about it
+        "loan.collateral -= amount; if loan.debt > loan.collateral { log!(\"under water\"); }",
+        "loan.collateral -= amount; if loan.debt > loan.collateral { return Ok(()); }",
+        // checked, then moved once more
+        "loan.collateral -= amount; healthy(loan)?; loan.collateral -= amount;",
+        "loop { healthy(loan)?; if skip { break; } loan.collateral -= amount; }",
+        "for _ in 0..3 { healthy(loan)?; loan.collateral -= amount; }",
+        // a debt that was zero before more of it
+        "require!(loan.debt == 0, \"no\"); loan.debt += amount;",
+    ] {
+        let d = beside(body);
+        assert_eq!(d.len(), 1, "{body}\n{d:?}");
+    }
+    let d = beside("loan.collateral -= amount; if !skip { healthy(loan)?; }");
+    assert!(
+        d[0].msg.contains("can finish without checking what that leaves"),
+        "{}",
+        d[0].msg
+    );
+}
+
+#[test]
+fn a_check_on_every_way_through_is_enough() {
+    for body in [
+        "loan.collateral -= amount; healthy(loan)?;",
+        "loan.collateral -= amount; if skip { healthy(loan)?; } else { require!(fine(loan), \"no\"); }",
+        "loan.collateral -= amount; if loan.debt > 0 { require!(loan.debt <= loan.collateral, \"no\"); }",
+        "loan.collateral -= amount; if loan.debt != 0 { healthy(loan)?; }",
+        "loan.collateral -= amount; if loan.debt == 0 { return Ok(()); } healthy(loan)?;",
+        "loan.collateral -= amount; match loan.debt { 0 => {} _ => healthy(loan)?, }",
+        "loan.collateral -= amount; require!(loan.debt == 0 || loan.debt <= loan.collateral, \"no\");",
+        "loan.collateral -= amount; if loan.debt > 0 && loan.debt > loan.collateral { fail!(\"no\"); }",
+        "loan.collateral -= amount; if !fine(loan) { return err!(ErrorCode::Forbidden); }",
+        "loan.collateral -= amount; if fine(loan) { log!(\"ok\"); } else { fail!(\"no\"); }",
+        "loan.collateral -= amount; let Some(_) = loan.collateral.checked_sub(loan.debt) else { fail!(\"no\"); };",
+        // nothing happens on the way that leaves early
+        "if amount == 0 { return Ok(()); } loan.collateral -= amount; healthy(loan)?;",
+        "if skip { return Ok(()); } if loan.debt == 0 { loan.collateral -= amount; return Ok(()); }
+         loan.collateral -= amount; healthy(loan)?;",
+        // the way that fails undoes the move
+        "loan.collateral -= amount; if skip { fail!(\"no\"); } healthy(loan)?;",
+        // worked out ahead of the move
+        "let left = loan.collateral - amount; require!(loan.debt <= left, \"no\"); loan.collateral = left;",
+        "let left = loan.collateral.checked_sub(amount).unwrap(); if loan.debt > left { fail!(\"no\"); } loan.collateral = left;",
+        // no debt before is no debt after
+        "if loan.debt == 0 { loan.collateral -= amount; }",
+        "require!(loan.debt == 0, \"no\"); for _ in 0..3 { loan.collateral -= amount; }",
+        // the program's own state picks the way, not the caller
+        "loan.collateral -= amount; if ctx.accounts.market.price > 0 { require!(loan.debt <= loan.collateral, \"no\"); }",
+        "for _ in 0..3 { loan.collateral -= amount; healthy(loan)?; }",
+        "loan.collateral -= amount; loan.collateral -= amount; healthy(loan)?;",
+    ] {
+        let d = beside(body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn many_branches_inside_each_other_end() {
+    let mut body = "loan.collateral -= amount;".to_string();
+    for _ in 0..40 {
+        body =
+            format!("if skip {{ {body} }} else {{ loan.collateral -= amount; }} if amount > 3 {{ healthy(loan)?; }}");
+    }
+    let began = std::time::Instant::now();
+    assert!(!beside(&body).is_empty());
+    assert!(began.elapsed().as_secs() < 20, "{:?}", began.elapsed());
+}
