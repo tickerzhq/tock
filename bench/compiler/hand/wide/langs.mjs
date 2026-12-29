@@ -8,6 +8,7 @@ import vm from "node:vm";
 import { PLAIN, TYPED } from "./schema.mjs";
 import { KEEP } from "../tasks.mjs";
 import GLUE from "./glue.mjs";
+import { BARE, BARE_FLAGS, runtime } from "../../tock.mjs";
 const HERE = new URL("./", import.meta.url).pathname, HAND = join(HERE, ".."), AT = process.env.LANGS ?? "/opt/langs", at = (p) => join(AT, p), text = (p) => readFileSync(join(HAND, p), "utf8");
 const BLOOD = process.env.BLOOD ?? at("blood/toolchains/v0.0.26/blood");
 /** What a program says about JSON, which only the run of five languages reads: left out here, so that nobody's program is longer for it. */
@@ -37,12 +38,14 @@ const beam = { ELIXIR_ERL_OPTIONS: "+fnu", PATH: `${at("otp/bin")}:${at("elixir/
 // kind: how it runs. native: machine code made before. jit: machine code made while it runs. bytecode: read by an interpreter while it runs.
 // warm: a jit gets more untimed repeats. reps: a slow language runs its inputs fewer times (1,000 otherwise).
 export const LANGUAGES = {
-  tock: { name: "tock", ext: "tock", kind: "native", json: true, version: () => null, flags: `${RUST.slice(1).join(" ")} on the Rust it writes`,
-    async put(id, d) { // The compiler's own call, inside the clock of the build. The harness is the one of the five languages, told how long to warm up.
-      const { INTERPRETER } = await import("../../tock.mjs"), { parserOf, rust } = await import("../../compile.mjs"), t = performance.now(); write(d, { "prog.rs": rust(parserOf(INTERPRETER, vm)(source(id, "tock"))) }); const ms = performance.now() - t;
+  tock: { name: "tock", ext: "tock", kind: "native", json: true, version: () => null, flags: `${(BARE ? BARE_FLAGS : RUST.slice(1)).join(" ").replace(join(HERE, "../../"), "")} on the Rust it writes`,
+    // The compiler's own call and rustc's are both inside the clock of the build. The runtime is made before it, once, as every other language here finds its own library made. The harness is compiled with each program, as it is for them.
+    async put(id, d) {
+      const { INTERPRETER } = await import("../../tock.mjs"), { parserOf, rust } = await import("../../compile.mjs"); if (BARE) runtime(); const t = performance.now(); write(d, { "prog.rs": rust(parserOf(INTERPRETER, vm)(source(id, "tock"))) }); const ms = performance.now() - t;
+      if (BARE) { copyFileSync(join(HERE, "harness/main.tock.rs"), join(d, "main.rs")); return ms; }
       const main = text("harness/main.tock.rs"), own = main.replace(/reps \/ 5\b/, "a[3].parse::<usize>().unwrap()"); if (own === main) throw new Error("harness/main.tock.rs no longer has the untimed repeats where this run looks for them");
       write(d, { "main.rs": own }); copyFileSync(join(HAND, "../rt.rs"), join(d, "rt.rs")); return ms;
-    }, build: [[...RUST, "-o", "prog", "main.rs"]], run: ["./prog"], ship: (d) => native(d) },
+    }, get build() { return [BARE ? ["rustc", ...BARE_FLAGS, "--extern", `rt=${runtime()}`, "-o", "prog", "main.rs"] : [...RUST, "-o", "prog", "main.rs"]]; }, run: ["./prog"], ship: (d) => native(d) },
   c: { name: "C", ext: "c", kind: "native", version: () => line(at("gcc/bin/gcc"), "--version"), flags: "gcc -std=c23 -O3",
     put(id, d) { const own = source(id, "c"); write(d, { "prog.c": own, "main.c": (/\brelease\(/.test(own) ? "#define RELEASE release\n" : "#define RELEASE(o)\n") + fill("main.c", GLUE.c(TYPED[id])) }); if (own.includes('"table.h"')) copyFileSync(join(HAND, "programs/table.h"), join(d, "table.h")); },
     build: [[at("gcc/bin/gcc"), "-std=gnu23", "-O3", "-o", "prog", "main.c"]], run: ["./prog"], ship: (d) => native(d) },

@@ -2,7 +2,17 @@
 //! that is thrown away whole at the end. Texts are UTF-16 units as in the interpreter, one byte each while they all fit in one.
 //! Every rule here is the interpreter's. Any stop is a panic with a message, and the program's next `main` is then tried.
 //! Functions that say "only for" trust what types.mjs proved about their values and do not look again.
-#![allow(static_mut_refs, clippy::missing_safety_doc)]
+#![allow(static_mut_refs, clippy::missing_safety_doc, unexpected_cfgs)]
+#![cfg_attr(bare, no_std)]
+#[cfg(bare)]
+extern crate alloc;
+#[cfg(bare)]
+extern crate core as std;
+#[cfg(bare)]
+#[path = "bare.rs"]
+pub mod sys;
+#[cfg(bare)]
+use sys::*;
 use std::cmp::Ordering;
 use std::ptr::{copy, copy_nonoverlapping};
 pub use std::sync::atomic::AtomicUsize as Count;
@@ -96,19 +106,39 @@ pub static mut DEPTH: i32 = 0;
 pub static mut FAR: bool = false;
 /// Whether any input so far went deeper than 1,000 levels.
 static mut DEEP: bool = false;
-/// Something the interpreter does that compiled code does not. It is reported as such and never taken for a stop.
-pub struct Unsupported(pub &'static str);
+/// Why a run ended early. `Wrong`: the input is not what the code guessed, and the run starts again in code that guesses nothing. `Unsupported`: something the interpreter does that compiled code does not. It is reported as such and never taken for a stop.
+#[derive(Clone, Copy)]
+pub enum Halt { Stop, Wrong, Unsupported(&'static str) }
+/// What the system gives a program: here through the standard library, on any platform. With `--cfg bare` it is bare.rs instead, which needs no library at all and has the same functions.
+#[cfg(not(bare))]
+pub mod sys {
+    use super::{Halt, V};
+    use std::alloc::{Layout, alloc_zeroed, dealloc};
+    #[cold] #[inline(never)]
+    pub fn throw(h: Halt) -> ! { std::panic::resume_unwind(Box::new(h)) }
+    /// One run, or why it was stopped. A panic inside the runtime is a stop too. Where a panic ends the program, as in a page, nothing comes back from one.
+    #[inline(always)]
+    pub fn caught(main: fn(V) -> V, plain: bool, input: V) -> Result<V, Halt> { if cfg!(panic = "abort") { return Ok(super::one_run(main, plain, input)) } std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::one_run(main, plain, input))).map_err(|e| *e.downcast_ref::<Halt>().unwrap_or(&Halt::Stop)) }
+    #[cold] #[inline(never)]
+    pub fn mistake(why: &'static str) -> ! { panic!("{why}") }
+    /// Memory, all zeros, or null.
+    pub unsafe fn pages(n: usize) -> *mut u8 { unsafe { alloc_zeroed(Layout::from_size_align_unchecked(n, 16)) } }
+    pub unsafe fn unpages(p: *mut u8, n: usize) { unsafe { dealloc(p, Layout::from_size_align_unchecked(n, 16)) } }
+}
+#[cfg(not(bare))]
+use sys::*;
+/// Stops the run. The words are for who reads the code: no part of them goes into the program.
+#[inline(always)]
+pub fn stop(_why: &'static str) -> ! { stopped() }
 #[cold] #[inline(never)]
-pub fn stop(why: &'static str) -> ! { std::panic::resume_unwind(Box::new(why)) }
+pub fn stopped() -> ! { throw(Halt::Stop) }
 /// `stop` where a value is wanted.
 #[inline(always)]
 pub fn never(why: &'static str) -> V { stop(why) }
 #[cold] #[inline(never)]
-pub fn unsupported(why: &'static str) -> ! { std::panic::resume_unwind(Box::new(Unsupported(why))) }
-/// The input is not what the code guessed. The run starts again in code that guesses nothing.
-struct Wrong;
+pub fn unsupported(why: &'static str) -> ! { throw(Halt::Unsupported(why)) }
 #[cold] #[inline(never)]
-fn wrong() -> ! { std::panic::resume_unwind(Box::new(Wrong)) }
+fn wrong() -> ! { throw(Halt::Wrong) }
 #[inline(always)] pub fn a_number(v: V) -> i64 { if v.is_num() { v.n() } else { wrong() } }
 /// What `int` makes, no further from 0 than the first copy of a program counts on.
 #[inline(always)] pub fn a_near(v: V) -> V { if v.is_num() && v.n().unsigned_abs() > 1 << 26 { wrong() } v }
@@ -145,22 +175,25 @@ pub fn leave() { unsafe { DEPTH -= 1 } }
 static mut NONE: [u128; 1] = [0];
 static mut CUR: *mut u8 = &raw mut NONE as *mut u8;
 static mut END: *mut u8 = &raw mut NONE as *mut u8;
-static mut CHUNKS: Vec<(*mut u8, usize)> = Vec::new();
-/// Pieces that were given back by `release`, to be used before a new one is asked for.
-static mut SPARES: Vec<(*mut u8, usize)> = Vec::new();
+/// The newest piece of the arena, and how large all of them are together. A piece starts with where the one before it is and with its own size.
+static mut LAST: *mut Piece = std::ptr::null_mut();
+static mut TOTAL: usize = 0;
+/// Pieces that were given back by `release`, to be used before a new one is asked for: the newest, as above.
+static mut SPARES: *mut Piece = std::ptr::null_mut();
+type Piece = (*mut u8, usize);
 const LIMIT: usize = 3 << 30;
 /// What is kept free at the end of every piece of the arena, so that `run` may read and write a little too far.
 const SPARE: usize = 32;
 #[cold] #[inline(never)]
 fn more(size: usize) -> *mut u8 {
     unsafe {
-        if let Some(j) = SPARES.iter().position(|c| c.1 >= size + 16 + SPARE) { let (p, n) = SPARES.swap_remove(j); CHUNKS.push((p, n)); CUR = p.add((size + 15) & !15); END = p.add(n - SPARE); return p }
-        let total: usize = CHUNKS.iter().chain(SPARES.iter()).map(|c| c.1).sum();
-        let n = (size + 16 + SPARE).max(1 << 20).max(total.min(1 << 28));
-        if total + n > LIMIT { stop("out of memory") }
-        let p = std::alloc::alloc_zeroed(std::alloc::Layout::from_size_align_unchecked(n, 16));
+        let (mut at, mut p) = (&raw mut SPARES, SPARES);
+        while !p.is_null() { let next = &raw mut (*p).0 as *mut *mut Piece; if (*p).1 >= size + 32 + SPARE { *at = *next; *next = LAST; LAST = p; let q = (p as *mut u8).add(16); CUR = q.add((size + 15) & !15); END = (p as *mut u8).add((*p).1 - SPARE); return q } at = next; p = *next }
+        let n = (size + 32 + SPARE).max(1 << 20).max(TOTAL.min(1 << 28));
+        if TOTAL + n > LIMIT { stop("out of memory") }
+        let p = pages(n);
         if p.is_null() { stop("out of memory") }
-        CHUNKS.push((p, n)); CUR = p.add((size + 15) & !15); END = p.add(n - SPARE); p
+        (p as *mut (*mut u8, usize)).write((LAST as *mut u8, n)); LAST = p as *mut _; TOTAL += n; let p = p.add(16); CUR = p.add((size + 15) & !15); END = (LAST as *mut u8).add(n - SPARE); p
     }
 }
 /// Room for so many bytes. Every piece starts at a multiple of 16.
@@ -168,22 +201,25 @@ fn more(size: usize) -> *mut u8 {
 fn raw(size: usize) -> *mut u8 { unsafe { let size = (size + 15) & !15; let p = CUR; if (END as usize - p as usize) < size { return more(size) } CUR = p.add(size); p } }
 #[inline(always)]
 fn put<T>(x: T) -> *mut T { let p = raw(std::mem::size_of::<T>()) as *mut T; unsafe { p.write(x) }; p }
-/// Everything made so far is gone. Nothing may be used after this.
+/// Everything made so far is gone, and the largest piece is kept for what comes. Nothing may be used after this.
 pub unsafe fn reset() {
     unsafe {
-        LETTERS.0 = 0; CHUNKS.append(&mut SPARES);
-        while CHUNKS.len() > 1 { let (p, n) = if CHUNKS[0].1 < CHUNKS[1].1 { CHUNKS.remove(0) } else { CHUNKS.pop().unwrap() }; std::alloc::dealloc(p, std::alloc::Layout::from_size_align_unchecked(n, 16)); }
-        if let Some(&(p, n)) = CHUNKS.first() { CUR = p; END = p.add(n - SPARE) }
+        LETTERS.0 = 0; while !SPARES.is_null() { let p = SPARES; SPARES = (*p).0 as *mut Piece; (*p).0 = LAST as *mut u8; LAST = p }
+        if LAST.is_null() { return } let mut keep = LAST; let mut p = (*keep).0 as *mut Piece;
+        while !p.is_null() { let next = (*p).0 as *mut Piece; let less = if (*p).1 > (*keep).1 { std::mem::replace(&mut keep, p) } else { p }; unpages(less as *mut u8, (*less).1); p = next }
+        (*keep).0 = std::ptr::null_mut(); LAST = keep; TOTAL = (*keep).1; CUR = (keep as *mut u8).add(16); END = (keep as *mut u8).add(TOTAL - SPARE)
     }
 }
 /// How far the arena is filled.
 #[derive(Clone, Copy)]
-pub struct Mark { cur: *mut u8, end: *mut u8, n: usize, letters: *mut ListObj }
+pub struct Mark { cur: *mut u8, end: *mut u8, last: *mut Piece, letters: *mut ListObj }
 #[inline(always)]
-pub fn mark() -> Mark { unsafe { Mark { cur: CUR, end: END, n: CHUNKS.len(), letters: LETTERS.1 } } }
+pub fn mark() -> Mark { unsafe { Mark { cur: CUR, end: END, last: LAST, letters: LETTERS.1 } } }
 /// Everything made since the mark is gone. The compiler has proved that nothing leads there any more; the one list kept here is forgotten if it is from after the mark.
 #[inline(always)]
-pub unsafe fn release(m: Mark) { unsafe { if CHUNKS.len() != m.n { SPARES.extend(CHUNKS.drain(m.n..)) } CUR = m.cur; END = m.end; if LETTERS.1 != m.letters { LETTERS.0 = 0 } } }
+pub unsafe fn release(m: Mark) { unsafe { if LAST != m.last { spare(m.last) } CUR = m.cur; END = m.end; if LETTERS.1 != m.letters { LETTERS.0 = 0 } } }
+#[cold] #[inline(never)]
+unsafe fn spare(last: *mut Piece) { unsafe { while LAST != last { let p = LAST; LAST = (*p).0 as *mut Piece; (*p).0 = SPARES as *mut u8; SPARES = p } } }
 /// Copies a few values, or many, without a call when they are at most sixteen: two pieces that may overlap.
 #[inline(always)]
 unsafe fn words(p: *const V, to: *mut V, n: usize) {
@@ -235,7 +271,7 @@ unsafe fn gather(n: usize, p: *const u8) -> u64 {
 /// The text of the units at a place, which stay there for good if they are more than seven.
 #[inline(always)]
 unsafe fn seen(n: usize, p: *const u8) -> V { unsafe { if n <= 7 { short(n, gather(n, p)) } else { V(put(TextObj { ptr: p, len: n as u32, room: 0 }) as u64 + LONG) } } }
-fn units(v: V) -> Vec<u16> { match v.k() { Text(w, n, p) => (0..n as usize).map(|i| unsafe { unit(w, p, i) }).collect(), _ => unreachable!() } }
+fn units(v: V) -> Vec<u16> { match v.k() { Text(w, n, p) => (0..n as usize).map(|i| unsafe { unit(w, p, i) }).collect(), _ => lost() } }
 #[inline(always)]
 fn bytes(s: &[u8]) -> V { if s.len() <= 7 { return unsafe { short(s.len(), gather(s.len(), s.as_ptr())) } } let p = raw(s.len()); unsafe { letters_to(s.as_ptr(), p, s.len()); seen(s.len(), p) } }
 pub fn from_units(u: &[u16]) -> V {
@@ -256,7 +292,7 @@ pub const fn one(u: u8) -> V { short(1, u as u64) }
 #[inline]
 fn part(v: V, a: usize, b: usize) -> V {
     if v.is_short() { return if a == b { short(0, 0) } else { short(b - a, (v.0 >> (8 + 8 * a)) & (u64::MAX >> (64 - 8 * (b - a)))) } }
-    match v.k() { Text(false, _, p) => unsafe { seen(b - a, p.add(a)) }, Text(true, _, _) => from_units(&units(v)[a..b]), _ => unreachable!() }
+    match v.k() { Text(false, _, p) => unsafe { seen(b - a, p.add(a)) }, Text(true, _, p) => from_units(&(a..b).map(|i| unsafe { unit(true, p, i) }).collect::<Vec<_>>()), _ => lost() }
 }
 #[inline]
 pub fn concat(a: V, b: V) -> V {
@@ -265,9 +301,9 @@ pub fn concat(a: V, b: V) -> V {
 }
 #[inline(never)]
 fn concat_long(a: V, b: V) -> V {
-    let (Text(wa, na, pa), Text(wb, nb, pb)) = (a.k(), b.k()) else { unreachable!() };
+    let (Text(wa, na, pa), Text(wb, nb, pb)) = (a.k(), b.k()) else { lost() };
     if na == 0 { return b } if nb == 0 { return a }
-    if wa || wb { let mut u = units(a); u.extend(units(b)); return from_units(&u) }
+    if wa || wb { let mut u = units(a); u.extend_from_slice(&units(b)); return from_units(&u) }
     let (x, y) = (na as usize, nb as usize);
     unsafe {
         let mut room = 0;
@@ -279,11 +315,12 @@ fn concat_long(a: V, b: V) -> V {
         let p = raw(x + y + room); letters_to(pa, p, x); letters_to(pb, p.add(x), y); V(put(TextObj { ptr: p, len: na + nb, room: room as u32 }) as u64 + LONG)
     }
 }
-fn num_text(n: i64) -> V {
-    if (0..10).contains(&n) { return one(48 + n as u8) }
-    let mut b = [0u8; 20]; let (mut i, mut m) = (20, n.unsigned_abs());
-    while m > 0 { i -= 1; b[i] = 48 + (m % 10) as u8; m /= 10 } if n < 0 { i -= 1; b[i] = b'-' }
-    bytes(&b[i..])
+fn num_text(n: i64) -> V { if (0..10).contains(&n) { return one(48 + n as u8) } let mut b = [0; 20]; bytes(written(n, &mut b)) }
+/// A number in digits, at the end of a place that is long enough for any.
+fn written(n: i64, b: &mut [u8; 20]) -> &[u8] {
+    let (mut i, mut m) = (20, n.unsigned_abs());
+    // SAFETY: a number of 64 bits has at most 19 digits and a minus, or 20 digits, so i stays above 0 until the last is written.
+    unsafe { loop { i -= 1; *b.get_unchecked_mut(i) = 48 + (m % 10) as u8; m /= 10; if m == 0 { break } } if n < 0 { i -= 1; *b.get_unchecked_mut(i) = b'-' } b.get_unchecked(i..) }
 }
 /// Two texts of more than seven bytes: up to sixteen are held against each other in two overlapping words without a call.
 #[inline(always)]
@@ -326,7 +363,9 @@ fn grow(l: *mut ListObj) {
         if end == CUR && END as usize - CUR as usize >= need { CUR = CUR.add(need) } else { let q = raw(cap * 8) as *mut V; run(p as *const V, q, (*l).len as usize); (*l).ptr = q } (*l).cap = cap as u32
     }
 }
-fn take(l: *mut ListObj, i: usize) -> V { unsafe { let v = items_of(l)[i]; let p = (*l).ptr.add(i); copy(p.add(1), p, (*l).len as usize - i - 1); (*l).len -= 1; v } }
+/// The item at a place that is there. Unlike `[i]` it takes no words along for when it is not.
+fn nth(l: *mut ListObj, i: usize) -> V { match items_of(l).get(i) { Some(&v) => v, None => lost() } }
+fn take(l: *mut ListObj, i: usize) -> V { unsafe { let v = nth(l, i); let p = (*l).ptr.add(i); copy(p.add(1), p, (*l).len as usize - i - 1); (*l).len -= 1; v } }
 
 // ---- maps: entries in the order they came, with an index once there are more than eight
 #[inline(always)]
@@ -335,7 +374,7 @@ fn hash_kept(k: V) -> u64 {
     const M: u64 = 0x517c_c1b7_2722_0a95; let mix = |h: u64, x: u64| (h.rotate_left(5) ^ x).wrapping_mul(M);
     match k.k() {
         Text(w, n, p) => unsafe { let s = b8(if w { n * 2 } else { n }, p); let mut h = mix(4, n as u64); let mut c = s.chunks_exact(8); for x in &mut c { h = mix(h, u64::from_le_bytes(x.try_into().unwrap())) } for &x in c.remainder() { h = mix(h, x as u64) } h },
-        List(l) => items_of(l).iter().fold(5, |h, &x| mix(h, hash(x))), _ => unreachable!(),
+        List(l) => items_of(l).iter().fold(5, |h, &x| mix(h, hash(x))), _ => lost(),
     }
 }
 #[inline(always)]
@@ -347,7 +386,8 @@ pub fn map_new(cap: usize) -> *mut MapObj { let cap = cap.max(4); let ents = raw
 /// A map written out with at most eight keys, all texts and all different.
 #[inline(always)]
 pub fn map_of<const N: usize>(all: [(V, V); N]) -> V {
-    let m = map_new(N); for (i, (k, v)) in all.into_iter().enumerate() { unsafe { (*m).ents.add(i).write(Ent { k, v }) } } unsafe { (*m).used = N as u32; (*m).live = N as u32 } V::Map(m)
+    let (cap, mut i) = (N.max(4), 0); let ents = raw(cap * 16) as *mut Ent; while i < N { unsafe { ents.add(i).write(Ent { k: all[i].0, v: all[i].1 }) } i += 1 }
+    V::Map(put(MapObj { ents, used: N as u32, cap: cap as u32, live: N as u32, idx: &raw mut NONE as *mut u32, mask: 0 }))
 }
 #[inline(always)]
 fn ents<'a>(m: *mut MapObj) -> &'a [Ent] { unsafe { std::slice::from_raw_parts((*m).ents, (*m).used as usize) } }
@@ -410,7 +450,7 @@ fn unkey(k: V) -> V { if k.is_list() { clone(k, 0) } else { k } }
 fn clone(v: V, d: u32) -> V { if d > 2000 { stop("too deep") } if let List(l) = v.k() { let s = items_of(l); if !s.iter().any(|x| x.is_list()) { return list(s) } let r = list_cap(s.len()); for &x in items_of(l).iter() { append(r, clone(x, d + 1)) } V::List(r) } else { v } }
 
 // ---- the rules
-fn kind_of(v: V) -> &'static str { match v.k() { Unset => unreachable!(), Null => "null", Bool(_) => "bool", Num(_) => "number", Text(..) => "text", List(_) => "list", Map(_) => "map", Fun(_) => "function", Desc(_) => "desc" } }
+fn kind_of(v: V) -> &'static str { match v.k() { Unset => lost(), Null => "null", Bool(_) => "bool", Num(_) => "number", Text(..) => "text", List(_) => "list", Map(_) => "map", Fun(_) => "function", Desc(_) => "desc" } }
 #[inline(always)]
 pub fn whole(n: i64) -> V { V::Num(whole_n(n)) }
 #[inline(always)]
@@ -435,7 +475,7 @@ fn same_deep(a: V, b: V, d: u32) -> bool {
     if d > 5000 { stop("too deep") }
     match (a.k(), b.k()) {
         (List(x), List(y)) => x == y || { let (s, t) = (items_of(x), items_of(y)); s.len() == t.len() && s.iter().zip(t.iter()).all(|(&p, &q)| same_deep(p, q, d + 1)) },
-        (Map(x), Map(y)) => x == y || unsafe { (*x).live == (*y).live && ents(x).iter().all(|e| matches!(e.k.k(), Unset) || seek(y, e.k).is_some_and(|i| same_deep(e.v, ents(y)[i].v, d + 1))) },
+        (Map(x), Map(y)) => x == y || unsafe { (*x).live == (*y).live && ents(x).iter().all(|e| matches!(e.k.k(), Unset) || seek(y, e.k).is_some_and(|i| same_deep(e.v, (*(*y).ents.add(i)).v, d + 1))) },
         _ => same(a, b),
     }
 }
@@ -533,7 +573,7 @@ fn flags_of(b: bool, n: i64) -> V { let l = raw(16 + n as usize) as *mut ListObj
 #[inline(always)] pub fn list_at(l: impl Row, i: i64) -> V { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { *p.add(i as usize) } } else { V::Null } }
 /// Only for a list: its first items, null where there are fewer. The arena is zeros at first and has a little to spare at its end, so all may be read before it is asked how many there are: how long the lists of an input are is often hard to foresee.
 #[inline(always)] pub fn first<const N: usize>(l: V) -> [V; N] {
-    let l = l.list(); unsafe { let n = (*l).len as usize; if n >= N { *((*l).ptr as *const [V; N]) } else if N <= 4 { let all = *((*l).ptr as *const [V; N]); std::array::from_fn(|i| std::hint::select_unpredictable(n > i, all[i], V::Null)) } else { std::array::from_fn(|i| if i < n { *(*l).ptr.add(i) } else { V::Null }) } }
+    let l = l.list(); unsafe { let n = (*l).len as usize; if n >= N { return *((*l).ptr as *const [V; N]) } let (mut out, mut i) = ([V::Null; N], 0); if N <= 4 { let all = *((*l).ptr as *const [V; N]); while i < N { out[i] = std::hint::select_unpredictable(n > i, all[i], V::Null); i += 1 } } else { while i < N.min(n) { out[i] = *(*l).ptr.add(i); i += 1 } } out }
 }
 /// Only for a list of numbers.
 #[inline(always)] pub fn number_at(l: impl Row, i: i64) -> i64 { let (p, n) = l.row(); if (i as u64) < n as u64 { unsafe { (*p.add(i as usize)).n() } } else { wrong() } }
@@ -567,7 +607,7 @@ fn at_map(a: V, i: V) -> V {
 #[inline(never)]
 fn at_slow(a: V, i: V) -> V {
     match (a.k(), i.k()) {
-        (Map(m), _) => key(i).and_then(|k| seek(m, k)).map_or(V::Null, |j| ents(m)[j].v),
+        (Map(m), _) => key(i).and_then(|k| seek(m, k)).map_or(V::Null, |j| unsafe { (*(*m).ents.add(j)).v }),
         (Text(w, n, p), Num(j)) => if (j as u64) < n as u64 { unsafe { chr1(unit(w, p, j as usize)) } } else { V::Null },
         (Text(_, n, _), Text(..)) => if is(i, tiny(b"length")) { V::Num(n as i64) } else { V::Null },
         (List(l), Text(..)) => if is(i, tiny(b"length")) { V::Num(items_of(l).len() as i64) } else { V::Null },
@@ -621,7 +661,8 @@ pub fn floor_div(a: i64, b: i64) -> i64 {
     if b == 0 { stop("division by zero") }
     if a.unsigned_abs() < 1 << 31 && b.unsigned_abs() < 1 << 31 { let (x, y) = (a as i32, b as i32); let q = x.wrapping_div(y); return (q - ((x % y != 0) && ((x < 0) != (y < 0))) as i32) as i64 }
     // Under 2^53 the nearest double to a quotient has the same whole number below it (lean/Ranges.lean).
-    if b > 0 { a.div_euclid(b) } else { (a as f64 / b as f64).floor() as i64 }
+    if b > 0 { return a.div_euclid(b) }
+    let q = a as f64 / b as f64; let n = q as i64; n - (n as f64 > q) as i64
 }
 #[inline(always)] pub fn div(a: V, b: V) -> V { whole(floor_div(or0(a), or0(b))) }
 #[inline(always)] pub fn rem(a: V, b: V) -> V { let (x, y) = (or0(a), or0(b)); if y > 0 && x > -(1 << 52) && y <= 1 << 52 { return V::Num(x.rem_euclid(y)) } let q = floor_div(x, y); if x.unsigned_abs() < 1 << 31 && y.unsigned_abs() < 1 << 31 { V::Num(x - y * q) } else { whole((x as f64 - y as f64 * q as f64) as i64) } }
@@ -630,10 +671,10 @@ pub fn floor_div(a: i64, b: i64) -> i64 {
 // ---- going over things
 pub enum Iter { Items(*const V, usize), Pairs(*const V, usize) }
 fn chars(v: V) -> *mut ListObj {
-    let Text(w, n, p) = v.k() else { unreachable!() }; let r = list_cap(n as usize);
+    let Text(w, n, p) = v.k() else { lost() }; let r = list_cap(n as usize);
     if !w { unsafe { let to = (*r).ptr; for i in 0..n as usize { *to.add(i) = one(*p.add(i)) } (*r).len = n } return r }
     let u = units(v); let mut i = 0;
-    while i < u.len() { let two = (0xd800..0xdc00).contains(&u[i]) && i + 1 < u.len() && (0xdc00..0xe000).contains(&u[i + 1]); append(r, from_units(&u[i..i + 1 + two as usize])); i += 1 + two as usize } r
+    while i < u.len() { let two = (0xd800..0xdc00).contains(&u[i]) && i + 1 < u.len() && (0xdc00..0xe000).contains(&u[i + 1]); append(r, from_units(u.get(i..i + 1 + two as usize).unwrap_or(&[]))); i += 1 + two as usize } r
 }
 fn steps(a: i64, b: i64, step: i64) -> i64 { if step == 0 { stop("range step is 0") } let d = b as i128 - a as i128; let n = if step > 0 { (d + step as i128 - 1).div_euclid(step as i128) } else { (-d - step as i128 - 1).div_euclid(-step as i128) }; let n = n.max(0) as i64; spend(n / 2); n }
 /// The list a value stands for when something goes over it. A list is itself, not a copy.
@@ -705,12 +746,12 @@ fn range_of(a: &[V]) -> (i64, i64, i64) { let st = if a.len() > 2 { a[2] } else 
 // ---- functions as values
 pub fn apply(f: V, xs: &[V]) -> V {
     let Fun(p) = f.k() else { stop("expected a function") }; let f = unsafe { &*p };
-    if f.nat >= 0 { if xs.len() < NAT[f.nat as usize].1 { stop("a built-in takes more values") } return (NAT[f.nat as usize].2)(xs) }
+    if f.nat >= 0 { if xs.len() < f.args as usize { stop("a built-in takes more values") } return (f.code)(f.env, xs) }
     enter(); let r = (f.code)(f.env, xs); leave(); r
 }
 /// A call through a name that holds a function. push and slice look at how their first value is written, which is gone here.
-pub fn apply_named(f: V, xs: &[V], special: bool) -> V { if let Fun(p) = f.k() && special && unsafe { (*p).nat } >= 0 && matches!(NAT[unsafe { (*p).nat } as usize].0, "push" | "slice" | "sort" | "reverse") { unsupported("push, slice, sort or reverse under another name") } apply(f, xs) }
-fn back(f: V, xs: &[V]) -> V { if let Fun(p) = f.k() { let n = unsafe { (*p).nat }; if n >= 0 { let k = NAT[n as usize].1.max(1); return apply(f, &xs[..k.min(xs.len())]) } } apply(f, xs) }
+pub fn apply_named(f: V, xs: &[V], special: bool) -> V { if let Fun(p) = f.k() && special && unsafe { (*p).nat } >= 0 && SPECIAL.contains(&unsafe { (*p).nat }) { unsupported("push, slice, sort or reverse under another name") } apply(f, xs) }
+fn back(f: V, xs: &[V]) -> V { if let Fun(p) = f.k() { let n = unsafe { (*p).nat }; if n >= 0 { let k = unsafe { (*p).args as usize }.max(1); return apply(f, &xs[..k.min(xs.len())]) } } apply(f, xs) }
 /// A function written in the call of a built-in, called without going through a value. `deep` says whether calls are counted in this program.
 #[inline(always)]
 pub fn direct<F: Fn(Env, &[V]) -> V>(code: F, env: Env, deep: bool) -> impl Fn(&[V]) -> V { #[inline(always)] move |xs| { if deep { enter() } let r = code(env, xs); if deep { leave() } r } }
@@ -728,8 +769,11 @@ pub fn direct<F: Fn(Env, &[V]) -> V>(code: F, env: Env, deep: bool) -> impl Fn(&
 /// The items of a list next to themselves, to be sorted: a function given may change the list.
 fn aside<'a>(xs: V) -> &'a mut [(V, V)] { let xs = items_of(items(xs)); spend(xs.len() as i64); unsafe { let p = raw(xs.len() * 16) as *mut (V, V); for (i, &x) in xs.iter().enumerate() { p.add(i).write((x, x)) } std::slice::from_raw_parts_mut(p, xs.len()) } }
 fn firsts(v: &[(V, V)]) -> V { let r = list_cap(v.len()); for x in v.iter() { append(r, x.1) } V::List(r) }
-fn no_code(_: Env, _: &[V]) -> V { unreachable!() }
-pub fn native(id: usize) -> V { static mut F: Vec<*const FnObj> = Vec::new(); unsafe { if F.is_empty() { for i in 0..NAT.len() { F.push(Box::leak(Box::new(FnObj { code: no_code, env: std::ptr::null(), args: 0, nat: i as i32 }))) } } V::Fun(F[id]) } }
+/// A built-in as a value: `nat` is its place in `NAT`, and `args` how many values it needs. Only those that a program names this way become part of it.
+#[inline(always)]
+pub fn native<const N: usize>() -> V { V::Fun(const { &FnObj { code: |_, a| (const { NAT[N].2 })(a), env: std::ptr::null(), args: NAT[N].1 as u32, nat: N as i32 } }) }
+const SPECIAL: [i32; 4] = const { [nat("push"), nat("slice"), nat("sort"), nat("reverse")] };
+const fn nat(name: &str) -> i32 { let mut i = 0; loop { let (a, b) = (NAT[i].0.as_bytes(), name.as_bytes()); let mut j = 0; while j < a.len() && j < b.len() && a[j] == b[j] { j += 1 } if j == a.len() && j == b.len() { return i as i32 } i += 1 } }
 
 // ---- JSON, with JavaScript's order of keys: whole numbers first and rising
 fn index_key(k: V) -> Option<u32> {
@@ -740,53 +784,77 @@ fn index_key(k: V) -> Option<u32> {
     }
 }
 fn quote(v: V, o: &mut Vec<u8>) {
-    o.push(b'"');
-    for c in char::decode_utf16(units(v)) { match c {
-        Ok('"') => o.extend(b"\\\""), Ok('\\') => o.extend(b"\\\\"), Ok('\n') => o.extend(b"\\n"), Ok('\r') => o.extend(b"\\r"), Ok('\t') => o.extend(b"\\t"), Ok('\u{8}') => o.extend(b"\\b"), Ok('\u{c}') => o.extend(b"\\f"),
-        Ok(c) if (c as u32) < 32 => o.extend(format!("\\u{:04x}", c as u32).bytes()), Ok(c) => o.extend(c.encode_utf8(&mut [0; 4]).bytes()), Err(e) => o.extend(format!("\\u{:04x}", e.unpaired_surrogate()).bytes()),
-    } }
+    let Text(w, n, p) = v.k() else { lost() }; let (n, mut i) = (n as usize, 0); o.push(b'"');
+    while i < n {
+        let c = unsafe { unit(w, p, i) } as u32; i += 1; let next = if i < n { unsafe { unit(w, p, i) as u32 } } else { 0 }; let last = |c: u32| 128 | (c & 63) as u8;
+        match c {
+            34 | 92 => { o.push(b'\\'); o.push(c as u8) } 8 | 9 | 10 | 12 | 13 => { o.push(b'\\'); o.push(b"btn_fr"[c as usize - 8]) }
+            32..128 => o.push(c as u8), 128..0x800 => { o.push(192 | (c >> 6) as u8); o.push(last(c)) }
+            // two units that are one letter, and then half of such a pair, or a sign that is not to be seen
+            0xd800..0xdc00 if (0xdc00..0xe000).contains(&next) => { i += 1; let c = 0x10000 + ((c - 0xd800) << 10 | next - 0xdc00); o.push(240 | (c >> 18) as u8); o.push(last(c >> 12)); o.push(last(c >> 6)); o.push(last(c)) }
+            0..32 | 0xd800..0xe000 => { o.push(b'\\'); o.push(b'u'); for k in [12, 8, 4, 0] { let x = (c >> k & 15) as u8; o.push(if x < 10 { 48 + x } else { 87 + x }) } }
+            _ => { o.push(224 | (c >> 12) as u8); o.push(last(c >> 6)); o.push(last(c)) }
+        }
+    }
     o.push(b'"');
 }
+/// Puts whole numbers first and in order, and leaves all other keys as they came.
+fn order_keys(all: &mut [(V, V)]) { let at = |k| index_key(k).map_or(u64::MAX, |n| n as u64); if all.iter().any(|x| at(x.0) != u64::MAX) { merge_sort(all, &mut |a, b| at(a) < at(b)) } }
 fn json(v: V, o: &mut Vec<u8>, d: u32) {
     if d > 3000 { stop("too deep") }
     match v.k() {
-        Null | Unset => o.extend(b"null"), Bool(b) => o.extend(if b { &b"true"[..] } else { b"false" }), Num(n) => o.extend(n.to_string().bytes()), Text(..) => quote(v, o),
+        Null | Unset => o.extend_from_slice(b"null"), Bool(b) => o.extend_from_slice(if b { b"true" } else { b"false" }), Num(n) => o.extend_from_slice(written(n, &mut [0; 20])), Text(..) => quote(v, o),
         List(l) => { o.push(b'['); for (i, &x) in items_of(l).iter().enumerate() { if i > 0 { o.push(b',') } json(x, o, d + 1) } o.push(b']') }
         Map(m) => {
-            let mut nums: Vec<(u32, V)> = Vec::new(); let mut rest: Vec<(V, V)> = Vec::new();
-            for e in ents(m).iter() { if matches!(e.k.k(), Unset) { continue } if let Some(i) = index_key(e.k) { match nums.iter_mut().find(|x| x.0 == i) { Some(x) => x.1 = e.v, None => nums.push((i, e.v)) } } else {
-                let k = match e.k.k() { Num(n) => num_text(n), List(_) => { let mut b = Vec::new(); json(e.k, &mut b, d + 1); from_str(std::str::from_utf8(&b).unwrap()) } _ => e.k };
-                match rest.iter_mut().find(|x| same(x.0, k)) { Some(x) => x.1 = e.v, None => rest.push((k, e.v)) } } }
-            nums.sort_by_key(|x| x.0); o.push(b'{'); let mut first = true;
-            for (i, x) in nums { if !first { o.push(b',') } first = false; o.extend(format!("\"{i}\":").bytes()); json(x, o, d + 1) }
-            for (k, x) in rest { if !first { o.push(b',') } first = false; quote(k, o); o.push(b':'); json(x, o, d + 1) }
+            let mut all: Vec<(V, V)> = Vec::new();
+            for e in ents(m).iter() {
+                let k = match e.k.k() { Unset => continue, _ if let Some(i) = index_key(e.k) => V::Num(i as i64), Num(n) => num_text(n), List(_) => { let mut b = Vec::new(); json(e.k, &mut b, d + 1); from_utf8(&b) } _ => e.k };
+                match all.iter_mut().find(|x| same(x.0, k)) { Some(x) => x.1 = e.v, None => all.push((k, e.v)) }
+            }
+            order_keys(&mut all); o.push(b'{');
+            for (i, &(k, x)) in all.iter().enumerate() { if i > 0 { o.push(b',') } quote(if let Num(n) = k.k() { num_text(n) } else { k }, o); o.push(b':'); json(x, o, d + 1) }
             o.push(b'}')
         }
         Fun(_) | Desc(_) => stop("a function is not an answer"),
     }
 }
+/// The text of bytes that json wrote.
+fn from_utf8(b: &[u8]) -> V { match std::str::from_utf8(b) { Ok(s) => from_str(s), _ => broken() } }
+/// A value of a kind that cannot be here.
+#[cold] #[inline(never)]
+fn lost() -> ! { mistake("a mistake in the runtime") }
+/// What is read is not JSON.
+#[cold] #[inline(never)]
+fn broken() -> ! { mistake("not JSON") }
 pub fn to_json(v: V) -> Vec<u8> { let mut o = Vec::new(); json(v, &mut o, 0); o }
 /// An answer may hold no function.
 pub fn answer(v: V) -> V { fn go(v: V, d: u32) { if d > 3000 { stop("too deep") } let flat = |x: V| x.is_num() || x.is_text() || x.0 < 64; match v.k() { List(l) => for &x in items_of(l).iter() { if !flat(x) { go(x, d + 1) } }, Map(m) => for e in ents(m).iter() { if flat(e.v) || e.k.is_list() { continue } go(e.v, d + 1) }, Fun(_) | Desc(_) => stop("a function is not an answer"), _ => {} } } go(v, 0); v }
 pub fn from_json(s: &[u8]) -> V {
-    // How deep the input goes is seen here once, so that an answer made of its parts need not be searched for it.
-    fn ws(s: &[u8], i: &mut usize) { while *i < s.len() && s[*i].is_ascii_whitespace() { *i += 1 } }
+    /// The byte at a place, 0 behind the end: no JSON holds one, so whoever finds it where something should be calls it broken.
+    #[inline(always)] fn at(s: &[u8], i: usize) -> u8 { if let Some(&b) = s.get(i) { b } else { 0 } }
+    #[inline(always)] fn ws(s: &[u8], i: &mut usize) { while matches!(at(s, *i), 9 | 10 | 12 | 13 | 32) { *i += 1 } }
     fn text(s: &[u8], i: &mut usize) -> V {
-        *i += 1; let from = *i; while s[*i] != b'"' && s[*i] != b'\\' && s[*i] < 128 { *i += 1 } if s[*i] == b'"' { *i += 1; return bytes(&s[from..*i - 1]) }
-        let mut u: Vec<u16> = s[from..*i].iter().map(|&b| b as u16).collect();
-        loop { match s[*i] {
+        *i += 1; let from = *i; while !matches!(at(s, *i), b'"' | b'\\' | 0 | 128..) { *i += 1 } let Some(plain) = s.get(from..*i) else { broken() }; if at(s, *i) == b'"' { *i += 1; return bytes(plain) }
+        let mut u: Vec<u16> = plain.iter().map(|&b| b as u16).collect();
+        loop { match at(s, *i) {
             b'"' => { *i += 1; return from_units(&u) }
-            b'\\' => { let c = s[*i + 1]; *i += 2; u.push(match c { b'n' => 10, b't' => 9, b'r' => 13, b'b' => 8, b'f' => 12, b'u' => { *i += 4; u16::from_str_radix(std::str::from_utf8(&s[*i - 4..*i]).unwrap(), 16).unwrap() } c => c as u16 }) }
-            _ => { let a = *i; *i += 1; while s[*i] != b'"' && s[*i] != b'\\' { *i += 1 } u.extend(std::str::from_utf8(&s[a..*i]).unwrap().encode_utf16()) }
+            b'\\' => { let c = at(s, *i + 1); *i += 2; u.push(match c { b'n' => 10, b't' => 9, b'r' => 13, b'b' => 8, b'f' => 12, b'u' => { let mut n = 0; for _ in 0..4 { let c = at(s, *i); *i += 1; n = n << 4 | match c { b'0'..=b'9' => c - 48, b'a'..=b'f' => c - 87, b'A'..=b'F' => c - 55, _ => broken() } as u16 } n } 0 => broken(), c => c as u16 }) }
+            0 => broken(),
+            _ => { let a = *i; *i += 1; while !matches!(at(s, *i), b'"' | b'\\' | 0) { *i += 1 } match s.get(a..*i).map(std::str::from_utf8) { Some(Ok(t)) => for c in t.encode_utf16() { u.push(c) }, _ => broken() } }
         } }
     }
+    // How deep the input goes is seen here once, so that an answer made of its parts need not be searched for it.
     fn go(s: &[u8], i: &mut usize, d: u32) -> V {
         if d > 1000 { unsafe { DEEP = true } } ws(s, i);
-        let v = match s[*i] {
+        let v = match at(s, *i) {
             b'"' => text(s, i), b'n' => { *i += 4; V::Null } b't' => { *i += 4; V::Bool(true) } b'f' => { *i += 5; V::Bool(false) }
-            b'[' => { *i += 1; let l = list_cap(4); ws(s, i); while s[*i] != b']' { append(l, go(s, i, d + 1)); if s[*i] == b',' { *i += 1 } } *i += 1; V::List(l) }
-            b'{' => { *i += 1; let mut all = Vec::new(); ws(s, i); while s[*i] != b'}' { ws(s, i); let k = text(s, i); ws(s, i); *i += 1; all.push((k, go(s, i, d + 1))); if s[*i] == b',' { *i += 1 } } *i += 1; all.sort_by_key(|x| index_key(x.0).map_or(u64::MAX, |n| n as u64)); let m = map_new(all.len()); for (k, v) in all { map_set(m, k, v) } V::Map(m) }
-            _ => { let a = *i; while *i < s.len() && !matches!(s[*i], b',' | b']' | b'}') && !s[*i].is_ascii_whitespace() { *i += 1 } match std::str::from_utf8(&s[a..*i]).unwrap().parse() { Ok(n) if (-1i64 << 62..1 << 62).contains(&n) => { if n.abs() > 1 << 26 { unsafe { FAR = true } } V::Num(n) } _ => unsupported("a number that is not whole") } }
+            b'[' => { *i += 1; let l = list_cap(4); ws(s, i); while at(s, *i) != b']' { append(l, go(s, i, d + 1)); if at(s, *i) == b',' { *i += 1 } } *i += 1; V::List(l) }
+            b'{' => { *i += 1; let mut all = Vec::new(); ws(s, i); while at(s, *i) != b'}' { ws(s, i); let k = text(s, i); ws(s, i); *i += 1; all.push((k, go(s, i, d + 1))); if at(s, *i) == b',' { *i += 1 } } *i += 1; order_keys(&mut all); let m = map_new(all.len()); for &(k, v) in all.iter() { map_set(m, k, v) } V::Map(m) }
+            c => {
+                let minus = c == b'-'; if minus { *i += 1 } let (from, mut n) = (*i, 0u64);
+                while let c @ b'0'..=b'9' = at(s, *i) { if n >= 1 << 60 { unsupported("a number that is not whole") } n = n * 10 + (c - 48) as u64; *i += 1 }
+                if *i == from || !matches!(at(s, *i), b',' | b']' | b'}' | 0 | 9 | 10 | 12 | 13 | 32) || n >= (1 << 62) + minus as u64 { unsupported("a number that is not whole") } if n > 1 << 26 { unsafe { FAR = true } } V::Num(if minus { -(n as i64) } else { n as i64 })
+            }
         };
         ws(s, i); v
     }
@@ -794,7 +862,7 @@ pub fn from_json(s: &[u8]) -> V {
 }
 
 // ---- the built-ins
-fn str(v: V) -> V { match v.k() { Text(..) => v, Null | Unset => short(0, 0), Num(n) => num_text(n), Bool(b) => if b { tiny(b"true") } else { tiny(b"false") }, _ => from_str(std::str::from_utf8(&to_json(v)).unwrap()) } }
+fn str(v: V) -> V { match v.k() { Text(..) => v, Null | Unset => short(0, 0), Num(n) => num_text(n), Bool(b) => if b { tiny(b"true") } else { tiny(b"false") }, _ => from_utf8(&to_json(v)) } }
 #[inline(always)] fn text(v: V) -> V { if v.is_text() { v } else { stop("expected text") } }
 #[inline(always)] fn lst(v: V) -> *mut ListObj { if v.is_list() { v.list() } else { stop("expected list") } }
 #[inline(always)] fn arg(a: &[V], i: usize, or: V) -> V { if i < a.len() { a[i] } else { or } }
@@ -814,10 +882,10 @@ fn extreme(a: &[V], want: Ordering) -> V {
     match (x.k(), v.k()) { (Null, _) => false, (Map(m), _) => key(v).is_some_and(|k| seek(m, k).is_some()), (Text(..), Text(..)) => index_of(x, v, 0).is_some(), (Text(..), _) => false, (List(l), _) => { let s = items_of(l); spend(s.len() as i64 >> 3); if v.is_kept() { s.iter().any(|&y| same(y, v)) } else { s.iter().any(|&y| y.0 == v.0) } } _ => stop("expected list or text or map") }
 }
 fn index_of(x: V, v: V, from: usize) -> Option<usize> {
-    let (Text(wa, n, p), Text(wb, m, q)) = (x.k(), v.k()) else { unreachable!() }; let (n, m) = (n as usize, m as usize); if m == 0 { return (from <= n).then_some(from) } if n < m { return None }
+    let (Text(wa, n, p), Text(wb, m, q)) = (x.k(), v.k()) else { lost() }; let (n, m) = (n as usize, m as usize); if m == 0 { return (from <= n).then_some(from) } if n < m { return None }
     if !wa && m == 1 { if wb { return None } let i = unsafe { byte_at(p, n, from, *q) }; return (i < n).then_some(i) }
-    if !wa && !wb { let (s, t) = unsafe { (b8(n as u32, p), b8(m as u32, q)) }; return (from..=n - m).find(|&i| s[i] == t[0] && &s[i..i + m] == t) }
-    let (s, t) = (units(x), units(v)); (from..=n - m).find(|&i| s[i..i + m] == t[..])
+    if !wa && !wb { let (s, t) = unsafe { (b8(n as u32, p), b8(m as u32, q)) }; return (from..=n - m).find(|&i| s.get(i) == t.first() && s.get(i..i + m) == Some(t)) }
+    let (s, t) = (units(x), units(v)); (from..=n - m).find(|&i| s.get(i..i + m) == Some(&t[..]))
 }
 #[inline(always)] pub fn starts(a: V, b: V) -> bool { let (n, m) = (text(a).units(), text(b).units()); m <= n && holds(a, 0, b, m) }
 #[inline(always)] pub fn ends(a: V, b: V) -> bool { let (n, m) = (text(a).units(), text(b).units()); m <= n && holds(a, n - m, b, m) }
@@ -825,7 +893,7 @@ fn index_of(x: V, v: V, from: usize) -> Option<usize> {
 #[inline(always)]
 fn holds(a: V, i: usize, b: V, m: usize) -> bool {
     if b.is_short() && a.is_thin() && let Text(_, _, p) = a.k() { return unsafe { gather(m, p.add(i)) } == b.0 >> 8 }
-    match (a.k(), b.k()) { (Text(false, _, p), Text(false, _, q)) => unsafe { b8(m as u32, p.add(i)) == b8(m as u32, q) }, (Text(w, _, p), Text(x, _, q)) => (0..m).all(|j| unsafe { unit(w, p, i + j) == unit(x, q, j) }), _ => unreachable!() }
+    match (a.k(), b.k()) { (Text(false, _, p), Text(false, _, q)) => unsafe { b8(m as u32, p.add(i)) == b8(m as u32, q) }, (Text(w, _, p), Text(x, _, q)) => (0..m).all(|j| unsafe { unit(w, p, i + j) == unit(x, q, j) }), _ => lost() }
 }
 fn cut(x: V, a: V, b: V) -> V {
     let n = if x.is_list() { list_len(x) } else if x.is_text() { x.units() as i64 } else { stop("expected list or text") };
@@ -838,7 +906,7 @@ pub fn slice(a: &[V]) -> V { cut(a[0], arg(a, 1, V::Null), arg(a, 2, V::Null)) }
 #[inline(always)]
 pub fn split_first<const N: usize>(s: V, sep: V) -> [V; N] {
     if !(s.is_thin() && sep.is_short() && sep.short_len() == 1) { return first(if sep.is_null() { cut_words(s) } else { V::List(split_by(s, sep)) }) }
-    let mut out = [V::Null; N]; let Text(_, n, p) = s.k() else { unreachable!() }; let (n, c, mut from) = (n as usize, (sep.0 >> 8) as u8, 0);
+    let mut out = [V::Null; N]; let Text(_, n, p) = s.k() else { lost() }; let (n, c, mut from) = (n as usize, (sep.0 >> 8) as u8, 0);
     for x in out.iter_mut() { let to = unsafe { byte_at(p, n, from, c) }; *x = part(s, from, to); if to == n { break } from = to + 1 } out
 }
 /// Where a byte is next, from a place on, or `n`: eight at a time.
@@ -851,13 +919,13 @@ unsafe fn byte_at(p: *const u8, n: usize, mut i: usize, c: u8) -> usize {
     }
 }
 fn split_by(s: V, sep: V) -> *mut ListObj {
-    text(s); text(sep); let (Text(w, n, p), Text(_, m, _)) = (s.k(), sep.k()) else { unreachable!() }; let r = list_cap(4);
+    text(s); text(sep); let (Text(w, n, p), Text(_, m, _)) = (s.k(), sep.k()) else { lost() }; let r = list_cap(4);
     if m == 0 { for i in 0..n as usize { append(r, unsafe { chr1(unit(w, p, i)) }) } return r }
     if m == 1 && sep.is_short() && !w { let (n, c, mut from) = (n as usize, (sep.0 >> 8) as u8, 0); loop { let to = unsafe { byte_at(p, n, from, c) }; append(r, part(s, from, to)); if to == n { return r } from = to + 1 } }
     let mut from = 0; while let Some(i) = index_of(s, sep, from) { append(r, part(s, from, i)); from = i + m as usize } append(r, part(s, from, n as usize)); r
 }
 fn space(u: u16) -> bool { matches!(u, 9..=13 | 32 | 160 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
-fn trim(s: V) -> V { text(s); let Text(w, n, p) = s.k() else { unreachable!() }; let (mut a, mut b) = (0, n as usize); unsafe { while a < b && space(unit(w, p, a)) { a += 1 } while b > a && space(unit(w, p, b - 1)) { b -= 1 } } part(s, a, b) }
+fn trim(s: V) -> V { text(s); let Text(w, n, p) = s.k() else { lost() }; let (mut a, mut b) = (0, n as usize); unsafe { while a < b && space(unit(w, p, a)) { a += 1 } while b > a && space(unit(w, p, b - 1)) { b -= 1 } } part(s, a, b) }
 fn digits(s: &[u16]) -> i64 { s.iter().fold(0i64, |a, &c| { let n = a.saturating_mul(10).saturating_add(c as i64 - 48); if n > 9007199254740991 { stop("not a whole number") } n }) }
 fn is_d(u: u16) -> bool { (48..58).contains(&u) }
 fn is_a(u: u16) -> bool { (65..91).contains(&u) || (97..123).contains(&u) }
@@ -872,7 +940,7 @@ fn int_of(s: V) -> V {
         let b = unsafe { b8(n, p) }; let (minus, d) = if let [b'-', d @ ..] = b { (true, d) } else { (false, b) };
         let mut n = 0i64; let mut ok = !d.is_empty(); for &c in d { ok &= c.is_ascii_digit(); n = n * 10 + (c as i64 - 48) } if ok { return V::Num(if minus { -n } else { n }) }
     }
-    let s = trim(s); let Text(w, n, p) = s.k() else { unreachable!() }; let n = n as usize; let u = |i| unsafe { unit(w, p, i) };
+    let s = trim(s); let Text(w, n, p) = s.k() else { lost() }; let n = n as usize; let u = |i| unsafe { unit(w, p, i) };
     let minus = n > 0 && u(0) == 45; let from = (minus || (n > 0 && u(0) == 43)) as usize; if from == n || !(from..n).all(|i| is_d(u(i))) { return V::Null }
     let mut t = 0i64; for i in from..n { t = t.saturating_mul(10).saturating_add(u(i) as i64 - 48); if t > 9007199254740991 { stop("not a whole number") } } V::Num(if minus { -t } else { t })
 }
@@ -884,30 +952,33 @@ fn joined(l: *mut ListObj, sep: V) -> V {
         for (i, x) in xs.iter().enumerate() { if i > 0 { w(&sep) } w(x) } return unsafe { seen(size, p) }
     }
     let all: Vec<V> = items_of(l).iter().map(|&x| str(x)).collect(); let sep = text(sep); let wide = |v: &V| matches!(v.k(), Text(true, ..));
-    if wide(&sep) || all.iter().any(wide) { let mut u = Vec::new(); for (i, &x) in all.iter().enumerate() { if i > 0 { u.extend(units(sep)) } u.extend(units(x)) } return from_units(&u) }
+    if wide(&sep) || all.iter().any(wide) { let mut u = Vec::new(); for (i, &x) in all.iter().enumerate() { if i > 0 { u.extend_from_slice(&units(sep)) } u.extend_from_slice(&units(x)) } return from_units(&u) }
     let mut b = Vec::new(); let mut w = |v: &V| if let Text(_, n, q) = v.k() { b.extend_from_slice(unsafe { b8(n, q) }) };
     for (i, x) in all.iter().enumerate() { if i > 0 { w(&sep) } w(x) } bytes(&b)
 }
 fn cased(s: V, up: bool) -> V {
-    text(s); let Text(w, n, p) = s.k() else { unreachable!() };
+    text(s); let Text(w, n, p) = s.k() else { lost() };
     if !w && unsafe { b8(n, p) }.is_ascii() { let b = unsafe { b8(n, p) }; return bytes(&if up { b.to_ascii_uppercase() } else { b.to_ascii_lowercase() }) }
     let mut out = Vec::new(); let mut run = String::new(); let turn = |r: &mut String, out: &mut Vec<u16>| { out.extend(if up { r.to_uppercase() } else { r.to_lowercase() }.encode_utf16()); r.clear() };
-    for c in char::decode_utf16(units(s)) { match c { Ok(c) => run.push(c), Err(e) => { turn(&mut run, &mut out); out.push(e.unpaired_surrogate()) } } } turn(&mut run, &mut out); from_units(&out)
+    for c in char::decode_utf16(units(s).iter().copied()) { match c { Ok(c) => run.push(c), Err(e) => { turn(&mut run, &mut out); out.push(e.unpaired_surrogate()) } } } turn(&mut run, &mut out); from_units(&out)
 }
 fn deep(v: V, d: u32) -> V {
     spend(1); if d > 5000 { stop("too deep") }
-    match v.k() { List(l) if items_of(l).iter().all(|x| !x.is_list() && !x.is_map()) => { spend(items_of(l).len() as i64); copy_of(l) } List(l) => { let n = items_of(l).len(); let r = list_cap(n); for i in 0..n { append(r, deep(items_of(l)[i], d + 1)) } V::List(r) } Map(m) => { let r = map_new(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { map_set(r, e.k, deep(e.v, d + 1)) } } V::Map(r) } _ => v }
+    match v.k() { List(l) if items_of(l).iter().all(|x| !x.is_list() && !x.is_map()) => { spend(items_of(l).len() as i64); copy_of(l) } List(l) => { let n = items_of(l).len(); let r = list_cap(n); for i in 0..n { append(r, deep(nth(l, i), d + 1)) } V::List(r) } Map(m) => { let r = map_new(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { map_set(r, e.k, deep(e.v, d + 1)) } } V::Map(r) } _ => v }
 }
 fn padded(a: &[V], left: bool, c: V) -> V {
-    let w = number(a[1]); spend(w.max(0)); let (s, c) = (str(a[0]), text(arg(a, 2, c))); let (Text(_, n, _), Text(_, m, _)) = (s.k(), c.k()) else { unreachable!() }; if w <= n as i64 || m == 0 { return s }
+    let w = number(a[1]); spend(w.max(0)); let (s, c) = (str(a[0]), text(arg(a, 2, c))); let (Text(_, n, _), Text(_, m, _)) = (s.k(), c.k()) else { lost() }; if w <= n as i64 || m == 0 { return s }
     let u = units(c); let fill = from_units(&(0..w as usize - n as usize).map(|i| u[i % u.len()]).collect::<Vec<_>>()); if left { concat(fill, s) } else { concat(s, fill) }
 }
 /// A stable merge sort. What the order function costs is counted per comparison, as in the interpreter, but not in the same number of comparisons.
-fn merge_sort<F: FnMut(V, V) -> bool>(a: &mut [(V, V)], less: &mut F) {
-    let n = a.len(); if n < 2 { return }
-    if n <= 16 { for i in 1..n { let x = a[i]; let mut j = i; while j > 0 && less(x.0, a[j - 1].0) { a[j] = a[j - 1]; j -= 1 } a[j] = x } return }
-    let h = n / 2; merge_sort(&mut a[..h], less); merge_sort(&mut a[h..], less); let l = a[..h].to_vec(); let (mut i, mut j, mut o) = (0, h, 0);
-    while i < h && j < n { if less(a[j].0, l[i].0) { a[o] = a[j]; j += 1 } else { a[o] = l[i]; i += 1 } o += 1 } a[o..o + h - i].copy_from_slice(&l[i..]);
+#[inline] fn merge_sort<F: FnMut(V, V) -> bool>(a: &mut [(V, V)], less: &mut F) {
+    let n = a.len(); if n < 2 { return } let p = a.as_mut_ptr();
+    // SAFETY: every place is below n. In the first part j is at most i. In the second the two halves are read below h and below n, and as many places are written as were read. A stop in `less` leaves some items twice, which are only words.
+    unsafe {
+        if n <= 16 { for i in 1..n { let x = *p.add(i); let mut j = i; while j > 0 && less(x.0, (*p.add(j - 1)).0) { *p.add(j) = *p.add(j - 1); j -= 1 } *p.add(j) = x } return }
+        let h = n / 2; let (front, back) = a.split_at_mut(h); merge_sort(front, less); merge_sort(back, less); let mut l = Vec::with_capacity(h); l.extend_from_slice(front); let (p, l) = (a.as_mut_ptr(), l.as_slice().as_ptr()); let (mut i, mut j, mut o) = (0, h, 0);
+        while i < h && j < n { if less((*p.add(j)).0, (*l.add(i)).0) { *p.add(o) = *p.add(j); j += 1 } else { *p.add(o) = *l.add(i); i += 1 } o += 1 } copy_nonoverlapping(l.add(i), p.add(o), h - i);
+    }
 }
 /// In the order of the first of each two. Numbers alone, and short texts alone, are in the order of a word made of each.
 fn by_key(v: &mut [(V, V)]) {
@@ -916,7 +987,7 @@ fn by_key(v: &mut [(V, V)]) {
     else { merge_sort(v, &mut |x, y| compare(x, y) == Ordering::Less) }
 }
 pub fn sort(a: &[V]) -> V {
-    let xs = items_of(items(a[0])); spend(xs.len() as i64); let f = arg(a, 1, V::Null); let n = xs.len();
+    let xs = items_of(items(arg(a, 0, V::Null))); spend(xs.len() as i64); let f = arg(a, 1, V::Null); let n = xs.len();
     let own = f.is_fun() && unsafe { let p = f.fun(); (*p).nat < 0 && (*p).args == 2 };
     if f.is_null() && xs.iter().all(|x| x.is_num()) { let r = lst(list(xs)); unsafe { std::slice::from_raw_parts_mut((*r).ptr, n) }.sort_unstable_by_key(|x| x.0 as i64); return V::List(r) }
     // The items are set aside first: a function given may change the list.
@@ -927,7 +998,7 @@ pub fn sort(a: &[V]) -> V {
 }
 // `f ? back(f, x) : x` in the interpreter: any value JavaScript holds true is taken for a function, and stops if it is none.
 fn truthy_fn(f: V) -> bool { match f.k() { Null | Unset | Bool(false) | Num(0) | Text(_, 0, _) => false, _ => true } }
-pub fn reverse(a: &[V]) -> V { let l = items_of(items(a[0])); let r = list_cap(l.len()); for &x in l.iter().rev() { append(r, x) } if let Text(..) = a[0].k() { joined(r, tiny(b"")) } else { V::List(r) } }
+pub fn reverse(a: &[V]) -> V { let l = items_of(items(arg(a, 0, V::Null))); let r = list_cap(l.len()); for &x in l.iter().rev() { append(r, x) } if let Text(..) = arg(a, 0, V::Null).k() { joined(r, tiny(b"")) } else { V::List(r) } }
 /// `sort(xs)` or `reverse(xs)` as a whole statement changes the list itself.
 pub fn in_place(l: V, v: V) { if let (List(l), List(v)) = (l.k(), v.k()) { for i in 0..items_of(v).len() { set_at(V::List(l), V::Num(i as i64), items_of(v)[i]) } } }
 fn leap(y: i64) -> bool { (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 }
@@ -947,21 +1018,21 @@ fn ymd3(v: V) -> Option<(i64, i64, i64)> {
 }
 pub fn enumerate(a: &[V]) -> V { let l = items_of(items(a[0])); let r = list_cap(l.len()); for (i, &x) in l.iter().enumerate() { spend(1); append(r, list(&[V::Num(i as i64), x])) } V::List(r) }
 /// Goes over the items as JavaScript does: as many as there were at the start, each read when its turn comes.
-fn each(xs: V, mut f: impl FnMut(V, usize) -> bool) { let l = items(xs); let n = items_of(l).len(); for i in 0..n { let s = items_of(l); if i >= s.len() || !f(s[i], i) { break } } }
+#[inline] fn each(xs: V, mut f: impl FnMut(V, usize) -> bool) { let l = items(xs); let n = items_of(l).len(); for i in 0..n { let s = items_of(l); if i >= s.len() || !f(s[i], i) { break } } }
 fn first_like(xs: V, v: V) -> V { let mut at = -1; each(xs, |x, j| { if if let Fun(_) = v.k() { truth(back(v, &[x, V::Num(j as i64)])) } else { same(x, v) } { at = j as i64; false } else { true } }); V::Num(at) }
 fn entries(v: V) -> V { let Map(m) = v.k() else { if let Null = v.k() { return list(&[]) } stop("expected map") }; let r = list_cap(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { spend(1); append(r, list(&[unkey(e.k), e.v])) } } V::List(r) }
 fn keep(xs: V, f: V) -> *mut ListObj { let r = list_cap(4); each(xs, |x, j| { if truth(back(f, &[x, V::Num(j as i64)])) { append(r, x) } true }); r }
-pub fn grid(a: &[V]) -> V { let (h, w, v) = (number(a[0]).max(0), number(a[1]).max(0), arg(a, 2, V::Null)); spend(h.saturating_add(h.saturating_mul(w))); let r = list_cap(h as usize); let plain = !matches!(v.k(), List(_) | Map(_)); if plain { spend(h.saturating_mul(w)) } for _ in 0..h { let row = list_cap(w as usize); if plain { unsafe { std::slice::from_raw_parts_mut((*row).ptr, w as usize).fill(v); (*row).len = w as u32 } } else { for _ in 0..w { append(row, deep(v, 0)) } } append(r, V::List(row)) } V::List(r) }
+pub fn grid(a: &[V]) -> V { let (h, w, v) = (number(arg(a, 0, V::Null)).max(0), number(arg(a, 1, V::Null)).max(0), arg(a, 2, V::Null)); spend(h.saturating_add(h.saturating_mul(w))); let r = list_cap(h as usize); let plain = !matches!(v.k(), List(_) | Map(_)); if plain { spend(h.saturating_mul(w)) } for _ in 0..h { let row = list_cap(w as usize); if plain { unsafe { std::slice::from_raw_parts_mut((*row).ptr, w as usize).fill(v); (*row).len = w as u32 } } else { for _ in 0..w { append(row, deep(v, 0)) } } append(r, V::List(row)) } V::List(r) }
 fn tokens(s: V) -> V {
     let u = units(text(s)); let r = list_cap(8); let mut i = 0;
     while i < u.len() { let a = i; if is_d(u[i]) { while i < u.len() && is_d(u[i]) { i += 1 } spend(1); append(r, V::Num(digits(&u[a..i]))) } else if is_a(u[i]) { while i < u.len() && is_a(u[i]) { i += 1 } spend(1); append(r, from_units(&u[a..i])) } else { i += 1; if !space(u[a]) { spend(1); append(r, chr1(u[a])) } } } V::List(r)
 }
 fn cut_words(s: V) -> V { let u = units(text(s)); let r = list_cap(4); let mut i = 0; while i < u.len() { if space(u[i]) { i += 1; continue } let a = i; while i < u.len() && !space(u[i]) { i += 1 } append(r, part(s, a, i)) } V::List(r) }
 fn two(n: i64) -> V { padded(&[V::Num(n), V::Num(2)], true, tiny(b"0")) }
-fn free(f: impl FnOnce() -> V) -> V { unsafe { let was = FUEL; let r = f(); FUEL = was; r } }
+#[inline] fn free(f: impl FnOnce() -> V) -> V { unsafe { let was = FUEL; let r = f(); FUEL = was; r } }
 type Nat = (&'static str, usize, fn(&[V]) -> V);
 /// Name, how many values it needs, and what it does.
-pub static NAT: &[Nat] = &[
+pub const NAT: &[Nat] = &[
     ("len", 1, |a| len(a[0])), ("push", 2, |a| push(a[0], a[1])),
     ("pop", 1, |a| { if let Map(_) = a[0].k() { return remove(&[a[0], arg(a, 1, V::Null)]) } let l = lst(a[0]); let n = items_of(l).len(); if n == 0 { V::Null } else if let Null = arg(a, 1, V::Null).k() { unsafe { (*l).len -= 1; *(*l).ptr.add(n - 1) } } else { take(l, spot(l, a[1])) } }),
     ("shift", 1, |a| { let l = lst(a[0]); if items_of(l).is_empty() { V::Null } else { take(l, 0) } }),
@@ -996,7 +1067,7 @@ pub static NAT: &[Nat] = &[
 ];
 trait Pipe: Sized { fn pipe<R>(self, f: impl FnOnce(Self) -> R) -> R { f(self) } }
 impl Pipe for i64 {}
-pub fn remove(a: &[V]) -> V { match a[0].k() { Map(m) => { let v = at(a[0], a[1]); if let Some(k) = key(a[1]) { map_del(m, k) } v } List(l) => take(l, spot(l, a[1])), _ => stop("expected list or map") } }
+pub fn remove(a: &[V]) -> V { match arg(a, 0, V::Null).k() { Map(m) => { let v = at(arg(a, 0, V::Null), arg(a, 1, V::Null)); if let Some(k) = key(arg(a, 1, V::Null)) { map_del(m, k) } v } List(l) => take(l, spot(l, arg(a, 1, V::Null))), _ => stop("expected list or map") } }
 
 // ---- a whole program: its attempts, ordered once by how many of its own examples each gets right
 pub type Main = &'static One;
@@ -1005,34 +1076,39 @@ pub type Main = &'static One;
 pub struct One { pub ways: &'static [(fn(V) -> V, bool)], pub at: Count, pub near: bool }
 pub struct Program { pub mains: &'static [Main], pub examples: &'static [(&'static str, &'static str)] }
 #[inline(always)]
-fn attempt_once((main, plain): (fn(V) -> V, bool), input: V, fuel: i64) -> std::thread::Result<V> {
+fn attempt_once((main, plain): (fn(V) -> V, bool), input: V, fuel: i64) -> Result<V, Halt> {
     unsafe { FUEL = fuel; DEPTH = 0 }
-    std::panic::catch_unwind(|| { let v = main(input); if plain && unsafe { !DEEP } { v } else { answer(v) } })
+    caught(main, plain, input)
 }
+/// All that a run does, from its input to an answer that can be given.
+#[inline(always)]
+fn one_run(main: fn(V) -> V, plain: bool, input: V) -> V { let v = main(input); if plain && unsafe { !DEEP } { v } else { answer(v) } }
 /// One attempt with its own fuel, or why it stopped. After a wrong guess the input is made again from `raw`, since the run may have changed it.
 #[inline(always)]
 pub fn attempt(main: Main, input: V, raw: &[u8], fuel: i64) -> Result<V, Option<&'static str>> {
     let mut at = main.at.load(Relaxed); if at == 0 && main.near && unsafe { FAR } { at = 1 }
-    match attempt_once(main.ways[at], input, fuel) { Ok(v) => Ok(v), Err(e) => again(main, raw, fuel, e) }
+    let Some(&way) = main.ways.get(at) else { return Err(None) }; match attempt_once(way, input, fuel) { Ok(v) => Ok(v), Err(e) => again(main, raw, fuel, e) }
 }
 #[cold] #[inline(never)]
-fn again(main: Main, raw: &[u8], fuel: i64, mut e: Box<dyn std::any::Any + Send>) -> Result<V, Option<&'static str>> {
-    while e.is::<Wrong>() { let n = main.at.load(Relaxed).max((main.near && unsafe { FAR }) as usize) + 1; main.at.store(n, Relaxed); match attempt_once(main.ways[n], from_json(raw), fuel) { Ok(v) => return Ok(v), Err(x) => e = x } }
-    Err(e.downcast_ref::<Unsupported>().map(|u| u.0))
-}
-fn canon(v: &[u8]) -> String { // equal answers as equal text: keys in one order
-    fn go(v: V) -> String { match v.k() { List(l) => format!("[{}]", items_of(l).iter().map(|&x| go(x)).collect::<Vec<_>>().join(",")), Map(m) => { let mut k: Vec<String> = ents(m).iter().filter(|e| !matches!(e.k.k(), Unset)).map(|e| go(e.k) + ":" + &go(e.v)).collect(); k.sort(); format!("{{{}}}", k.join(",")) } _ => String::from_utf8(to_json(v)).unwrap() } }
-    go(from_json(v))
+fn again(main: Main, raw: &[u8], fuel: i64, mut e: Halt) -> Result<V, Option<&'static str>> {
+    while let Halt::Wrong = e { let n = main.at.load(Relaxed).max((main.near && unsafe { FAR }) as usize) + 1; let Some(&way) = main.ways.get(n) else { return Err(None) }; main.at.store(n, Relaxed); match attempt_once(way, from_json(raw), fuel) { Ok(v) => return Ok(v), Err(x) => e = x } }
+    Err(if let Halt::Unsupported(why) = e { Some(why) } else { None })
 }
 impl Program {
-    pub fn order(&self) -> Result<Vec<Main>, &'static str> {
-        let mut t: Vec<(usize, usize)> = (0..self.mains.len()).map(|j| (0, j)).collect();
-        if t.len() > 1 { for x in &mut t { for (given, want) in self.examples { unsafe { reset() } match attempt(self.mains[x.1], from_json(given.as_bytes()), given.as_bytes(), 400_000) { Ok(v) => { let got = to_json(v); if canon(&got) == canon(want.as_bytes()) { x.0 += 1 } } Err(Some(u)) => return Err(u), _ => {} } } } }
-        t.sort_by(|a, b| b.cmp(a)); Ok(t.into_iter().map(|x| self.mains[x.1]).collect())
+    /// The attempts, the one that gets most of the program's own examples right first, and of two as good the later one.
+    pub fn order(&self) -> Result<Vec<Main>, &'static str> { if self.mains.len() == 1 { Ok(self.mains.iter().copied().collect()) } else { self.ordered() } }
+    #[inline(never)]
+    fn ordered(&self) -> Result<Vec<Main>, &'static str> {
+        let (mut all, mut right): (Vec<Main>, Vec<usize>) = (Vec::new(), Vec::new());
+        for &main in self.mains {
+            let mut n = 0; for (given, want) in self.examples { unsafe { reset() } match attempt(main, from_json(given.as_bytes()), given.as_bytes(), 400_000) { Ok(v) => n += same(from_json(&to_json(v)), from_json(want.as_bytes())) as usize, Err(Some(u)) => return Err(u), _ => {} } }
+            let at = right.iter().take_while(|&&x| x > n).count(); right.insert(at, n); all.insert(at, main);
+        }
+        Ok(all)
     }
     /// The answer of the first attempt that does not stop. `input` was made from `raw`, and is made again if an attempt stops half way.
     #[inline]
     pub fn run(order: &[Main], input: V, raw: &[u8]) -> Result<V, Option<&'static str>> {
-        match attempt(order[0], input, raw, 3_000_000) { Err(None) => { for m in &order[1..] { match attempt(*m, from_json(raw), raw, 3_000_000) { Err(None) => {} r => return r } } Err(None) } r => r }
+        let [first, others @ ..] = order else { return Err(None) }; match attempt(first, input, raw, 3_000_000) { Err(None) => { for m in others { match attempt(*m, from_json(raw), raw, 3_000_000) { Err(None) => {} r => return r } } Err(None) } r => r }
     }
 }
