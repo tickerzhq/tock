@@ -47,7 +47,7 @@ function suite() {
 function put(l, t) {
   const g = LANGUAGES[l], out = join(OUT, `${t}.${l}`);
   if (l === "tock") {
-    const d = `${out}.src`; mkdirSync(d, { recursive: true }); writeFileSync(join(d, "prog.rs"), compile(readFileSync(join(HERE, `${t}.tock`), "utf8"))); copyFileSync(join(COMPILER, "rt.rs"), join(d, "rt.rs")); copyFileSync(join(HERE, "main.rs"), join(d, "main.rs"));
+    const d = `${out}.src`; mkdirSync(d, { recursive: true }); writeFileSync(join(d, "prog.rs"), compile(readFileSync(join(HERE, `${t}.tock`), "utf8"), { steps: 2 ** 40 })); copyFileSync(join(COMPILER, "rt.rs"), join(d, "rt.rs")); copyFileSync(join(HERE, "main.rs"), join(d, "main.rs"));
     const cmd = [g.tool, ...RUSTC, "-o", out, "main.rs"]; go(cmd, { cwd: d }); g.flags = clean(cmd.join(" ")).replace("$OUT/", "").replace(`${t}.${l}`, "PROGRAM"); return [out];
   }
   let src = join(SUITE, "src", g.src[0], `${t}.${g.src[1]}`); if (!existsSync(src)) return;

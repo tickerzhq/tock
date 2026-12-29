@@ -27,7 +27,7 @@ const compiler = () => { const h = createHash("sha256"); for (const f of ["compi
 function build(source, out, ...flags) {
   const src = resolve(source, ".."), dir = mkdtempSync(join(tmpdir(), "tock-"));
   try {
-    writeFileSync(join(dir, "prog.rs"), compile(readFileSync(source, "utf8"))); copyFileSync(join(COMPILER, "rt.rs"), join(dir, "rt.rs")); for (const f of ["main.rs", "front.rs"]) copyFileSync(join(src, f), join(dir, f));
+    writeFileSync(join(dir, "prog.rs"), compile(readFileSync(source, "utf8"), { steps: 2 ** 40 })); copyFileSync(join(COMPILER, "rt.rs"), join(dir, "rt.rs")); for (const f of ["main.rs", "front.rs"]) copyFileSync(join(src, f), join(dir, f));
     execFileSync("rustc", [...RUSTC, ...flags, "-o", resolve(out), "main.rs"], { cwd: dir, stdio: "inherit" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }

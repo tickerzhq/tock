@@ -51,7 +51,7 @@ test("plb2: every tock program is right on a small size", async () => {
   const small = { nqueen: ["8", "92\n"], bedcov: ["1000", "245283\n"], sudoku: ["1", "f7c06b2be3a37de4d7c68770ae0eca3111d647e84c72bb7e7ec5c13d1bc9c481"] }, dir = mkdtempSync(join(tmpdir(), "outside-"));
   try {
     for (const t of plb.TASKS) {
-      const d = join(dir, t); cpSync(at("../compiler/rt.rs"), join(d, "rt.rs")); copyFileSync(at("plb2/main.rs"), join(d, "main.rs")); writeFileSync(join(d, "prog.rs"), compile(text(`plb2/${t}.tock`))); await sh("rustc", ["--edition=2024", "-O", "-Awarnings", "-o", "prog", "main.rs"], { cwd: d });
+      const d = join(dir, t); cpSync(at("../compiler/rt.rs"), join(d, "rt.rs")); copyFileSync(at("plb2/main.rs"), join(d, "main.rs")); writeFileSync(join(d, "prog.rs"), compile(text(`plb2/${t}.tock`), { steps: 2 ** 40 })); await sh("rustc", ["--edition=2024", "-O", "-Awarnings", "-o", "prog", "main.rs"], { cwd: d });
       const [given, want] = small[t], { stdout } = await sh(join(d, "prog"), [given]); assert.equal(t === "sudoku" ? createHash("sha256").update(stdout).digest("hex") : stdout, want, t);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }

@@ -5,7 +5,7 @@
 // with the bare number. In the same way it guesses that a text held against another in a loop lies in its word. A wrong guess drops the run and starts it again in a copy
 // of the program that guesses less, and at last in one that guesses nothing.
 // Steps are counted as the interpreter counts them, but added up beforehand for each stretch of code that always runs whole.
-import { BOO, DSC, FUN, LET, LST, MAP, MISS, NEAR, NUL, NUM, OPEN, PASSES, TOP, TXT, Types, inside, isText, number, open, type } from "./types.mjs";
+import { BOO, DSC, FUN, LET, LST, MAP, MISS, NEAR, NUL, NUM, OPEN, STEPS, TOP, TXT, Types, inside, isText, number, open, passesOf, type } from "./types.mjs";
 const parsers = new Map();
 /** The parser inside an interpreter's source, run in a context of its own. */
 export function parserOf(source, vm) {
@@ -29,7 +29,8 @@ const names = (p) => (p.xs ? p.xs.flatMap(names) : [p.n]), isNeg = (e) => e.k ==
 /** What the last program compiled came to: how many names and places were proven, guessed or left boxed. For the README, not for the program. */
 export const report = { names: 0, numbers: 0, bools: 0, lists: 0, boxed: 0, guesses: 0 };
 
-export function rust(ast, { guess = true } = {}) {
+/** `steps` is how many a run may take: what is known of how far numbers go holds for no more than that. */
+export function rust(ast, { guess = true, steps: allowed = STEPS } = {}) {
   let id = 0, loops = 0; const fresh = (s = "t") => `${s}${++id}`, out = [];
   /** Whether the program itself writes a number out that is not whole: then nothing is known of how far numbers go. */
   const far = JSON.stringify([ast.mains, ast.globals]).includes('{"big":'), plainly = (w) => { const m = new Map(); return w.code.replace(/\b[A-Za-z_]*\d+\w*/g, (x) => (/^\d/.test(x) ? x : m.get(x) ?? (m.set(x, `x${m.size}`), `x${m.size}`))); };
@@ -575,18 +576,18 @@ export function rust(ast, { guess = true } = {}) {
             const o = ex(e, c), still = quiet(x.b, o.t); ask(e, c, "c"); let t = o.t, s = V(o); if (GUESS && wide > 2 && t.k === OPEN) { guesses++; s = `a_list(${s})`; t = type(LST, { l: T.anyList }); }
             const items = T.items(t), pairs = wide === 2 && !x.at;
             if (t.k === LST && still && (!pairs || items.k === LST || !(items.k & (LST | OPEN)))) {
-              head = `let ${it} = items_in(${o.t.k === LST ? L(o) : s}, &mut w);`; end = `${it}.1`; get = { ...val(`*${it}.0.add(${j})`, items), from: T.find(t.l).any ? undefined : cells(T.find(t.l), null) }; if (pairs && items.k !== LST) both = [num(`(${j} as i64)`, number(PASSES, false)), get];
+              head = `let ${it} = items_in(${o.t.k === LST ? L(o) : s}, &mut w);`; end = `${it}.1`; get = { ...val(`*${it}.0.add(${j})`, items), from: T.find(t.l).any ? undefined : cells(T.find(t.l), null) }; if (pairs && items.k !== LST) both = [num(`(${j} as i64)`, number(T.passes, false)), get];
             } else {
-              const all = simple && t.k === NUM; head = all ? `let ${it} = times(${N(o)});` : simple ? `let ${it} = over(${s}, ${still}, &mut w);` : pairs ? `let ${it} = over_pairs(${s}, ${still});` : `let ${it} = over_parts(${s}, ${still});`; end = all ? it : simple ? `${it}.1` : `${it}.len()`; get = all ? num(`(${j} as i64)`, number(Math.min(t.mag, PASSES), false)) : val(simple ? `*${it}.0.add(${j})` : `${it}.get(${j})`, items);
+              const all = simple && t.k === NUM; head = all ? `let ${it} = times(${N(o)});` : simple ? `let ${it} = over(${s}, ${still}, &mut w);` : pairs ? `let ${it} = over_pairs(${s}, ${still});` : `let ${it} = over_parts(${s}, ${still});`; end = all ? it : simple ? `${it}.1` : `${it}.len()`; get = all ? num(`(${j} as i64)`, number(Math.min(t.mag, T.passes), false)) : val(simple ? `*${it}.0.add(${j})` : `${it}.get(${j})`, items);
               if (pairs) { // entries of a map, pairs, or a place and an item, as the value turns out
-                const pair = fresh("q"), first = [], second = []; if (t.k & (OPEN | LST | TXT | NUM) && items.k !== LST && items.k) first.push(number(PASSES, false, false)), second.push(items); if (t.m) first.push(T.keys(t)), second.push(T.all(t.m)); if (items.k & (LST | OPEN | TXT)) { first.push(T.at(items, 0, number(0, false))); second.push(T.at(items, 1, number(1, false))); }
+                const pair = fresh("q"), first = [], second = []; if (t.k & (OPEN | LST | TXT | NUM) && items.k !== LST && items.k) first.push(number(T.passes, false, false)), second.push(items); if (t.m) first.push(T.keys(t)), second.push(T.all(t.m)); if (items.k & (LST | OPEN | TXT)) { first.push(T.at(items, 0, number(0, false))); second.push(T.at(items, 1, number(1, false))); }
                 both = [val(`${pair}.0`, t.k === MAP ? T.keys(t) : T.either(...first)), val(`${pair}.1`, t.k === MAP ? T.all(t.m) : T.either(...second))]; both.head = `let ${pair} = ${it}.two(${j});`;
               }
             }
           }
           const fr = frame("for", c.fr, ns, x.key ??= key); fr.writer = c.w; const cc = { ...inner(c, fr), nest: (c.nest ?? 0) + 1 }, set = setter(fr), many = few && !returns(x.b) && writes(x.b); if (untold) cc.few = 16; cc.tally = many ? { once: (n) => many.get(n) === 1 && !ns.includes(n), paid: [] } : null; fr.vars.forEach((v) => define(v, cc));
           const b = both && x.p.xs.every((p) => !p.xs) ? `${both.head ?? ""} ${set(x.p.xs[0].n, both[0])} ${set(x.p.xs[1].n, both[1])}` : both ? `${both.head ?? ""} ${bind(x.p.xs[0], both[0], set)} ${bind(x.p.xs[1], both[1], set)}` : bind(x.p, get, set);
-          const at = x.at ? set(x.at, num(`(${j} as i64)`, number(PASSES, false))) : "";
+          const at = x.at ? set(x.at, num(`(${j} as i64)`, number(T.passes, false))) : "";
           const [before, body] = lifted(`${b} ${at} ${within(x.b, cc, true)}`, x.b), [known, code] = kinds(body), paid = cc.tally?.paid ?? [];
           if (some > 0 && some <= 8 && e.xs.length < 3 && !(isNeg(e.xs[0])) && !writes(x.b).has(x.p.n)) { const [p, q] = e.xs; spans.set(fr.vars.get(x.p.n).id, q ? [p.v, q.v] : [0, p.v]); }
           return `${paid.map(([v]) => `let s_${v} = ${v}; `).join("")}${head} ${before}${known}for ${j} in 0..${end} { ${code} }${paid.map(([v, k]) => ` w += ${k} * (${v} - s_${v});`).join("")}${untold ? "" : " tick(&mut w);"}`;
@@ -640,7 +641,7 @@ export function rust(ast, { guess = true } = {}) {
     /** Whether the globals call no function of the program, and no function given as a value. */
     const calm = (o) => !o || typeof o !== "object" || (Array.isArray(o) ? o.every(calm) : o.k !== "lam" && !(o.k === "call" && (has(o.f) || variables.has(o.f))) && !(o.k === "var" && has(o.n)) && Object.values(o).every(calm));
     for (let round = 0; ; round++) {
-      T = new Types(near ? NEAR : TOP); let n = 0; const settle = () => { do { pass(n > 20 && n % 2 === 1); if (++n > 2000) throw new Error("the types do not settle"); } while (T.changed); }; settle();
+      T = new Types(near ? NEAR : TOP, passesOf(allowed)); let n = 0; const settle = () => { do { pass(n > 20 && n % 2 === 1); if (++n > 2000) throw new Error("the types do not settle"); } while (T.changed); }; settle();
       // Which lists may be a byte an item is asked once all types are known: before that, much looks as if it could be anything.
       if (near && T.flagged) { T.slims = true; settle(); }
       // What the program wants from a list it made, it wants from what it puts there.

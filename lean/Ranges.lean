@@ -222,6 +222,16 @@ theorem run_not_stopped {places : List Nat} {amount : Nat → Nat} {base most : 
     added_mono hn (fun _ h => h) places
   exact not_stopped (within_mono h1 (by omega)) ht
 
+/-- The same for a run that is given `steps` steps: the compiler takes the next power of two (`passesOf`). -/
+theorem passes_of {steps stepped ahead open_ most : Nat} (h1 : stepped ≤ steps) (h2 : ahead ≤ 8 * steps)
+    (h3 : open_ ≤ 400 * 9000) (h4 : 9 * steps + 400 * 9000 ≤ most) : stepped + ahead + open_ ≤ most := by
+  omega
+
+/-- What the outside suites are given: 2 ^ 40 steps, so no place is come by more than 2 ^ 44 times. -/
+theorem passes_outside {stepped ahead open_ : Nat} (h1 : stepped ≤ 2 ^ 40) (h2 : ahead ≤ 8 * 2 ^ 40)
+    (h3 : open_ ≤ 400 * 9000) : stepped + ahead + open_ ≤ 2 ^ 44 :=
+  passes_of h1 h2 h3 (by decide)
+
 /-- How often one place can be come by: once for each of the 3,000,000 steps a program has, in passes of
 loops that are paid for ahead at one step for eight, and in what each of at most 400 open calls has not
 paid yet, 1,000 steps and one loop of up to 8,000 passes. A loop of at most 16 passes that does not ask

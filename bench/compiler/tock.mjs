@@ -13,7 +13,7 @@ import { parserOf, rust } from "./compile.mjs";
 const HERE = new URL("./", import.meta.url).pathname, raw = readFileSync(join(HERE, "../solve/runs/g1b/proposal.raw.md"), "utf8");
 /** The interpreter whose language this compiles, as the model that wrote it left it. */
 export const INTERPRETER = `${raw.match(/^```(?:js|javascript)\n([\s\S]*?)\n```/m)[1]}\n`;
-export const compile = (program) => rust(parserOf(INTERPRETER, vm)(program));
+export const compile = (program, how) => rust(parserOf(INTERPRETER, vm)(program), how);
 const read = (f) => readFileSync(join(HERE, f), "utf8"), RUSTC = ["--edition=2024", "-O", "-Awarnings"];
 /** On Linux for x86-64 a program is made without Rust's standard library: bare.rs has what it needs of the system. Elsewhere, or with TOCK_STD=1, it is made with it. */
 export const BARE = process.platform === "linux" && process.arch === "x64" && !process.env.TOCK_STD;

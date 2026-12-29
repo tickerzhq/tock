@@ -14,9 +14,9 @@ export const isText = (t) => t.k !== 0 && !(t.k & ~TXT);
 export const MISS = 256, OPEN = 512;
 export const TOP = 2 ** 53 - 1;
 /** How far a number goes: no further from 0 than `base`, and for each place of the program in `adds`, which adds to a number or takes away from it, as much as that place adds at most, times how often a run may come by it. So a number may go
- * round in a loop, by way of other names, lists and calls, and stay known. No place is come by more than PASSES times: each time takes a step, a run has 3,000,000, and what the count is behind by is the loops that go on, whose lengths were paid
+ * round in a loop, by way of other names, lists and calls, and stay known. No place is come by more than `passes` times: each time takes a step, a run has 3,000,000 unless it is given more, and what the count is behind by is the loops that go on, whose lengths were paid
  * for, an eighth of a step a pass, before they began (lean/Ranges.lean has the sums). */
-export const PASSES = 2 ** 25;
+export const STEPS = 3_000_000, passesOf = (steps) => 2 ** Math.ceil(Math.log2(9 * steps + 400 * 9000));
 /** No number of an input is further from 0 than this in the copy of a program that counts on it (rt.rs, `FAR`). Two such numbers multiplied, or one added in each step there is, stay under 2^53. */
 export const NEAR = 2 ** 26;
 export const type = (k, more) => ({ k, l: null, m: null, mag: 0, neg: false, hard: false, ...more });
@@ -33,14 +33,14 @@ export class Types {
   handed = new Set();
   /** `far`: no number among OPEN values is further from 0. */
   further = 0;
-  constructor(far = TOP) { this.far = far; this.anyList = { any: true, loose: true, wide: true, f: new Map(), r: open(far), tuple: false, min: 0 }; this.anyMap = { any: true, f: new Map(), r: open(far), need: new Set(), order: null, far: 0, further: 0 }; }
+  constructor(far = TOP, passes = passesOf(STEPS)) { this.passes = passes; this.far = far; this.anyList = { any: true, loose: true, wide: true, f: new Map(), r: open(far), tuple: false, min: 0 }; this.anyMap = { any: true, f: new Map(), r: open(far), need: new Set(), order: null, far: 0, further: 0 }; }
   /** Any value of the input, or that the program put among them. */
   any() { return open(this.far); }
   cell(key) { let c = this.cells.get(key); if (!c) this.cells.set(key, c = type(0)); return c; }
   find(r) { while (r.up) r = r.up; return r; }
   mix() { if (!this.mixed) { this.mixed = true; this.changed = true; } }
   /** How far a number goes that starts within `base` and has come by the places `adds`. */
-  reaches(base, adds) { if (!adds?.size) return base; let m = base; for (const s of adds) m += this.steps.get(s).by * PASSES; return Math.max(base, Math.min(TOP, m)); }
+  reaches(base, adds) { if (!adds?.size) return base; let m = base; for (const s of adds) m += this.steps.get(s).by * this.passes; return Math.max(base, Math.min(TOP, m)); }
   /** What a place makes that adds no more than `by` to a number, or takes it away. As long as that number is not seen to go further each time the types are gone over, this is one sum. `few`: how often it may happen each time a loop asks after its steps. */
   step(place, t, by, few, neg, hard) {
     let s = this.steps.get(place); if (!s) this.steps.set(place, s = { seen: -1, times: 0, by: 0, grew: 0, round: false });
