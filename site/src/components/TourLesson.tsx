@@ -259,10 +259,10 @@ export default function TourLesson({
               <pre className={s.dim}>loading the compiler…</pre>
             ) : (
               <>
-                <pre className={s.dim}>$ tock check</pre>
+                <pre className={s.dim}>{"$ tock check\n"}</pre>
                 {result.diags.map((d, i) => (
                   <pre key={i} className={d.severity === "error" ? s.err : s.warn}>
-                    {d.rendered.trimEnd()}
+                    {d.rendered.trimEnd() + "\n"}
                   </pre>
                 ))}
                 <pre className={result.ok ? s.good : s.bad}>{result.ok ? "ok" : "failed"}</pre>

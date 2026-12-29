@@ -53,7 +53,7 @@ test("exports a Lean replay for the real example from the playground", async ({ 
   await expect(page.getByRole("button", { name: "Download .lean" })).toHaveCount(0);
   await expect(receiptButton).toHaveCount(0);
   await page.getByRole("button", { name: "Generate Lean proof" }).click();
-  await expect(replay.getByRole("alert")).toContainText("no counting rule here");
+  await expect(replay.getByRole("alert")).toContainText("a rule needs a ticker and a body");
   await page.getByRole("button", { name: "Reset example" }).click();
   await expect(page.getByRole("textbox", { name: /Tock rule/ })).toHaveValue(/rule PERM/);
 });

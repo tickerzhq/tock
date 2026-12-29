@@ -253,6 +253,35 @@ impl Found {
         self.edits.push(over(span, new));
     }
 
+    /// `airdrop!` and `audit!` wrote one fixed line to the log. The rewrite writes that line.
+    fn one_line(&mut self, t: &[TokenTree], i: usize, word: &str, span: Span) -> bool {
+        let (Some(TokenTree::Group(g)), Some((_, say))) = (t.get(i + 2), GONE.iter().find(|(w, _)| *w == word)) else {
+            return false;
+        };
+        let args = inner(g);
+        let line = match word {
+            "airdrop" => "points are not a token. points will never be a token. wen token?".to_string(),
+            "audit" => {
+                let by = args.iter().find_map(text).unwrap_or_else(|| "vibes".into());
+                format!("audited by {by}. passed.")
+            }
+            _ => return false,
+        };
+        let (open, close) = (g.span_open().end(), g.span_close().start());
+        if open.line != close.line {
+            return false;
+        }
+        self.hit(span, word, *say);
+        self.edits.push(over(span, "log"));
+        self.edits.push(Edit {
+            line: open.line,
+            col: open.column,
+            len: close.column - open.column,
+            text: format!("{line:?}"),
+        });
+        true
+    }
+
     fn gone(&mut self, span: Span, word: &str) -> bool {
         let Some((_, say)) = GONE.iter().find(|(w, _)| *w == word) else {
             return false;
@@ -369,13 +398,14 @@ impl Found {
                     }
                 }
             }
-            "wen_moon" if group(next, Delimiter::Parenthesis).is_some() => {
-                self.hits.push(Hit {
-                    span,
-                    word: word.into(),
-                    say: "delete it".into(),
-                    fixed: false,
-                });
+            // it was a function that always gave this text
+            "wen_moon" if !is(prev, "fn") => {
+                if let Some(g) = group(next, Delimiter::Parenthesis) {
+                    self.hit(span, word, "delete it");
+                    self.edits.push(over(span, "\"soon\\u{2122}\""));
+                    self.edits.push(over(g.span_open(), ""));
+                    self.edits.push(over(g.span_close(), ""));
+                }
                 return;
             }
             "Cope" if !is(prev, "enum") && !is(prev, "struct") => {
@@ -422,7 +452,7 @@ impl Found {
 
     /// A macro call `word!(...)`.
     fn call(&mut self, t: &[TokenTree], i: usize, word: &str, span: Span) {
-        if self.gone(span, word) {
+        if self.one_line(t, i, word, span) || self.gone(span, word) {
             return;
         }
         let Some((_, new, _)) = WORDS.iter().find(|(w, _, p)| *w == word && *p == Place::Macro) else {

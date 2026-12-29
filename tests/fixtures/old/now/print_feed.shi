@@ -98,9 +98,9 @@ program print_feed {
     entry fn gm(ctx) -> Result<()> {
         let prints = get!(feed.prints);
         if prints > 0 {
-            log!("gm. {} prints. nobody can edit them. wen moon? {}", compact!(prints), wen_moon());
+            log!("gm. {} prints. nobody can edit them. wen moon? {}", compact!(prints), "soon\u{2122}");
         } else {
-            airdrop!();
+            log!("points are not a token. points will never be a token. wen token?");
         }
         Ok(())
     }
@@ -131,7 +131,7 @@ program print_feed {
 
         #[test]
         fn wen_moon_is_soon() {
-            assert_eq!(wen_moon(), "soon\u{2122}");
+            assert_eq!("soon\u{2122}", "soon\u{2122}");
         }
 
         #[test]

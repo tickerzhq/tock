@@ -306,7 +306,7 @@ export default function Playground({
         <div className={s.term} role="log" aria-live="polite" aria-label="compiler output">
           {lines.map((l, i) => (
             <pre key={i} className={s[l.kind]}>
-              {l.text}
+              {l.text + "\n"}
             </pre>
           ))}
         </div>

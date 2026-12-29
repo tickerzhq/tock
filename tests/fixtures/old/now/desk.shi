@@ -111,7 +111,7 @@ program degen_desk {
         set!(desk.opens_at = opens_at);
         set!(desk.closes_at = closes_at);
         set!(desk.floor = 1);
-        audit!(by = "vibes");
+        log!("audited by vibes. passed.");
         Ok(())
     }
 
@@ -181,7 +181,7 @@ program degen_desk {
         }
         let carry: u64 = (fee_on(lamports!(signer))).unwrap_or_default();
         log!("carry: {}", carry);
-        airdrop!();
+        log!("points are not a token. points will never be a token. wen token?");
         Ok(())
     }
 
