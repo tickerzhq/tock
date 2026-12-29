@@ -124,6 +124,9 @@ impl Declared {
 /// More names than this between a constant and its value, and the value is unknown.
 const DEEP: u32 = 8;
 
+/// A `char` is a number of up to 21 bits, and no other type is that wide.
+const CHAR: u32 = 21;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Int {
     signed: bool,
@@ -135,6 +138,7 @@ impl Int {
         let (signed, width) = match s {
             // `as u64` makes it 0 or 1
             "bool" => (false, 1),
+            "char" => (false, CHAR),
             "u8" => (false, 8),
             "u16" => (false, 16),
             "u32" => (false, 32),
@@ -153,6 +157,9 @@ impl Int {
 
     /// Its largest value.
     fn max(self) -> u128 {
+        if self.width == CHAR {
+            return char::MAX.into();
+        }
         u128::MAX >> (128 - self.width + u32::from(self.signed))
     }
 }
@@ -643,6 +650,7 @@ impl Walk<'_> {
                 },
                 Lit::Byte(b) => Known::exactly(b.value().into(), Int::named("u8")),
                 Lit::Bool(b) => Known::exactly(b.value.into(), Int::named("bool")),
+                Lit::Char(c) => Known::exactly(c.value().into(), Int::named("char")),
                 _ => Known::default(),
             },
             Expr::Paren(p) => self.known(&p.expr),

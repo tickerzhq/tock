@@ -310,6 +310,31 @@ fn what_the_left_side_checked_holds_on_the_right() {
 }
 
 #[test]
+fn a_char_fits_in_21_bits() {
+    let f = |body: &str| format!("internal fn pack(c: char, s: String, x: u64) -> u64 {{ {body} }}");
+    for body in [
+        "(c as u64) << 43",
+        "(c as u32 as u64) << 43",
+        "u64::from(c) << 32",
+        "('a' as u8) << 1",
+        "(char::MAX as u64) << 43",
+        "let d = if x > 0 { c } else { 'z' }; (d as u64) << 32",
+        "((c as u64) << 21) | (c as u64)",
+    ] {
+        let d = found(&f(body), "");
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    for body in [
+        "(c as u64) << 44",
+        "(c as u32) << 12",
+        "((c as u8) << 1) as u64",
+        "(c as u64 + x) << 32",
+    ] {
+        assert_eq!(found(&f(body), "").len(), 1, "{body}");
+    }
+}
+
+#[test]
 fn a_bool_is_zero_or_one() {
     let items = "mod own { pub fn is_empty(x: u8) -> bool { x > 0 } }";
     for body in [
