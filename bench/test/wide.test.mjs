@@ -13,7 +13,7 @@ import { filled, report } from "../compiler/hand/wide/tables.mjs";
 import { hidden, same, tokens } from "../solve/lib.mjs";
 
 const at = (p) => fileURLToPath(new URL(`../compiler/hand/${p}`, import.meta.url)), json = (p) => JSON.parse(readFileSync(at(`wide/${p}`), "utf8")), page = readFileSync(at("wide/README.md"), "utf8");
-const w = json("wide.json"), warm = json("warm.json"), safety = json("safety.json"), ids = TASKS.map((t) => t.id), langs = Object.keys(LANGUAGES);
+const w = json("wide.json"), warm = json("warm.json"), safety = json("safety.json"), lean = json("lean.json"), ids = TASKS.map((t) => t.id), langs = Object.keys(LANGUAGES);
 
 test("every language did every task, and every number is there", () => {
   assert.deepEqual(Object.keys(w.languages), langs); assert.deepEqual(Object.keys(w.tasks), ids);
@@ -31,7 +31,7 @@ test("the places are the ones the numbers give", () => {
   const r = ranks(small); assert.equal(r.time.tock, 2); assert.deepEqual(r.time.order.map((o) => o.rank), [1, 2, 2]); assert.equal(r.build.languages, 2); assert.equal(r.shipped.tock, 1); assert.deepEqual(r.shipped.tock_first_on, ["t"]); assert.deepEqual(r.time.tock_first_on, []);
 });
 test("the README says what the files say", () => {
-  assert.equal(filled(page, report(w, warm, safety)), page); for (const [c, r] of Object.entries(w.ranks)) assert.ok(page.includes(` ${r.tock} of ${r.languages}.**`), c); assert.equal(Object.keys(CATEGORIES).length, 8);
+  assert.equal(filled(page, report(w, warm, safety, lean)), page); for (const [c, r] of Object.entries(w.ranks)) assert.ok(page.includes(` ${r.tock} of ${r.languages}.**`), c); assert.equal(Object.keys(CATEGORIES).length, 8);
   assert.ok(!/[\u2013\u2014]/.test(page)); for (const l of langs) assert.ok(page.includes(`| ${w.languages[l].name} |`), l);
 });
 test("the lengths are those of the programs, without comments", () => {

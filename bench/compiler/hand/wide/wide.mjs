@@ -3,10 +3,11 @@
 //   node bench/compiler/hand/wide/wide.mjs all             everything below in one go, then wide.json. Stopped half way, it goes on where it was
 //   node bench/compiler/hand/wide/wide.mjs check [lang..]  builds every program and holds it to every hidden input
 //   node bench/compiler/hand/wide/wide.mjs warm            the languages that make machine code while they run, with more and more untimed repeats: warm.json
+//   node bench/compiler/hand/wide/wide.mjs lean            C, C++, Zig and Rust again with the flags that make them start fastest and take least, beside tock: lean.json
 //   node bench/compiler/hand/wide/wide.mjs readme          the numbers in README.md, made again from wide.json, warm.json and safety.json. `all` ends with this too
 // ROUNDS and RUNS change the length of a run. FRESH=1 forgets what was built and measured before. Built programs are kept in target/wide and used again while
 // their source, harness, tools and flags are the same, so after a change to tock's compiler only tock is built again. The timing starts over when any program changed.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpus, loadavg, totalmem } from "node:os";
@@ -76,8 +77,9 @@ async function measure(all) {
     for (let r = 0; r < ROUNDS; r++) for (const id of IDS) for (const p of all.filter((p) => p.task === id)) us[T(p)] = Math.min(us[T(p)] ?? Infinity, micros(p, warm(p)));
     s.times.push(us); s.load.push({ what: "time", before: l, after: n4(loadavg()[0]), seconds: Math.round((performance.now() - begin) / 1000) }); save(file, s); console.log(JSON.stringify(s.load.at(-1)));
   }
-  if (!s.process) {
-    const spawn = join(WORK, "spawn"), l = await quiet(), begin = performance.now(), got = {}; execFileSync("gcc", ["-O2", "-static", "-o", spawn, join(HERE, "spawn.c")]);
+  const tool = sha(readFileSync(join(HERE, "spawn.c"), "utf8")); // a new way to measure starts and memory leaves the times as they are
+  if (!s.process || s.tool !== tool) {
+    s.tool = tool; s.load = s.load.filter((l) => l.what === "time"); const spawn = join(WORK, "spawn"), l = await quiet(), begin = performance.now(), got = {}; execFileSync("gcc", ["-O2", "-static", "-o", spawn, join(HERE, "spawn.c")]);
     for (const p of all) { // One answer from one input, in a process of its own. The first run is not counted: it brings the program into the memory of the machine.
       const L = LANGUAGES[p.lang], r = spawnSync(spawn, [String(STARTS + 1), ...L.run, "one.txt", "0", "0"], { cwd: join(WORK, "build", `${p.task}-${p.lang}`), encoding: "utf8", env: env(L) }); if (r.status !== 0) throw new Error(`${T(p)} does not start: ${r.stderr}`);
       const rows = r.stdout.trim().split("\n").map((x) => x.split(" ").map(Number)).slice(1); got[T(p)] = { start_ms: n4(mid(rows.map((x) => x[0])) / 1e6), memory_kb: mid(rows.map((x) => x[1])) };
@@ -98,9 +100,38 @@ async function study(all) {
   for (const l of LANGS.filter((l) => ["jit", "bytecode"].includes(LANGUAGES[l].kind))) { const ps = all.filter((p) => p.lang === l); out.languages[l] = steps.map((w) => (reps(ps[0]) < REPS && w > 5000 ? null : n4(Math.exp(ps.reduce((s, p) => s + Math.log(Math.min(...[1, 2, 3].map(() => micros(p, w)))), 0) / ps.length)))); console.log(l, out.languages[l].join(" ")); save(join(WORK, "warm.json"), out); }
   save(join(HERE, "warm.json"), out);
 }
-function readme() { const f = join(HERE, "README.md"), at = (p) => load(join(HERE, p)); writeFileSync(f, filled(readFileSync(f, "utf8"), report(at("wide.json"), at("warm.json"), at("safety.json")))); console.log("README.md is up to date"); }
+/** The languages with no runtime of their own, built as small and as free of the system's libraries as their usual tools make them. The answers are held to the first build's. */
+const LEAN = {
+  c: { flags: "gcc -std=gnu23 -O2 -static -s", build: [["/opt/langs/gcc/bin/gcc", "-std=gnu23", "-O2", "-static", "-s", "-o", "lean", "main.c"]] },
+  cpp: { flags: "g++ -std=c++23 -O2 -static -s", build: [["/opt/langs/gcc/bin/g++", "-std=c++23", "-O2", "-static", "-s", "-o", "lean", "main.cpp"]] },
+  zig: { flags: "zig build-exe -O ReleaseSmall -fstrip -fsingle-threaded", build: [["/opt/langs/zig/zig", "build-exe", "-O", "ReleaseSmall", "-fstrip", "-fsingle-threaded", "-femit-bin=lean", "main.zig"]] },
+  rust: { flags: "rustc -Copt-level=s -Cpanic=abort -Clto=fat -Ccodegen-units=1 -Ctarget-feature=+crt-static -Cstrip=symbols", build: [["rustc", "--edition=2024", "-Awarnings", "-Copt-level=s", "-Cpanic=abort", "-Clto=fat", "-Ccodegen-units=1", "-Ctarget-feature=+crt-static", "-Cstrip=symbols", "-o", "lean", "main.rs"]] },
+  tock: { flags: "as above", build: [] },
+};
+async function lean() {
+  const spawn = join(WORK, "spawn"), out = { date: new Date().toISOString().slice(0, 10), what: `Start and memory: median of ${STARTS} starts, then the median of the 14 tasks. Time: best of three, geometric mean of the tasks.`, languages: {} }, jobs = [];
+  execFileSync("gcc", ["-O2", "-static", "-o", spawn, join(HERE, "spawn.c")]);
+  for (const [l, L] of Object.entries(LEAN)) for (const id of IDS) {
+    const d = join(WORK, "build", `${id}-${l}`), run = l === "tock" ? LANGUAGES.tock.run : ["./lean"]; if (!existsSync(d)) throw new Error(`${id} in ${l} is not built: run check first`);
+    for (const [c, ...a] of L.build) { const r = spawnSync(c, a, { cwd: d, encoding: "utf8", env: env(LANGUAGES[l]) }); if (r.status !== 0) throw new Error(`${id} in ${l}: ${r.stderr}`.slice(0, 3000)); }
+    const go = (cmd, file, reps, warm) => { const r = spawnSync(cmd, [file, String(reps), String(warm)], { cwd: d, encoding: "utf8" }); if (r.status !== 0) throw new Error(`${id} in ${l} stopped: ${r.stderr}`); return l === "tock" ? 0 : +readFileSync(join(d, "ns.txt"), "utf8"); };
+    if (l !== "tock") { go("./prog", "in.txt", 1, 1); const want = readFileSync(join(d, "rows.txt"), "utf8"); go("./lean", "in.txt", 1, 1); if (readFileSync(join(d, "rows.txt"), "utf8") !== want) throw new Error(`${id} in ${l} answers differently`); }
+    jobs.push({ id, l, d, run, go });
+  }
+  out.load = await quiet();
+  const got = jobs.map(({ id, l, d, run, go }) => {
+    const r = spawnSync(spawn, [String(STARTS + 1), ...run, "one.txt", "0", "0"], { cwd: d, encoding: "utf8" }); if (r.status !== 0) throw new Error(`${id} in ${l} does not start: ${r.stderr}`);
+    const rows = r.stdout.trim().split("\n").map((x) => x.split(" ").map(Number)).slice(1), p = { task: id, lang: l, inputs: hidden(TASKS.find((t) => t.id === id)).length };
+    const us = Math.min(...[1, 2, 3].map(() => (l === "tock" ? micros(p, REPS / 5) : go("./lean", "in.txt", REPS, REPS / 5) / 1000 / REPS / p.inputs)));
+    return { l, start: mid(rows.map((x) => x[0])) / 1e6, memory: mid(rows.map((x) => x[1])), us, bytes: statSync(join(d, run[0])).size };
+  });
+  for (const l of Object.keys(LEAN)) { const xs = got.filter((x) => x.l === l); out.languages[l] = { flags: LEAN[l].flags, start_ms: n4(mid(xs.map((x) => x.start))), memory_kb: Math.round(mid(xs.map((x) => x.memory))), program_bytes: Math.round(mid(xs.map((x) => x.bytes))), us: n4(Math.exp(xs.reduce((s, x) => s + Math.log(x.us), 0) / xs.length)) }; }
+  save(join(HERE, "lean.json"), out); console.log(JSON.stringify(out, null, 1)); readme();
+}
+function readme() { const f = join(HERE, "README.md"), at = (p) => load(join(HERE, p)); writeFileSync(f, filled(readFileSync(f, "utf8"), report(at("wide.json"), at("warm.json"), at("safety.json"), at("lean.json")))); console.log("README.md is up to date"); }
 if (cmd === "readme") readme();
-else if (!["all", "check", "warm"].includes(cmd)) throw new Error("all, check, warm or readme");
+else if (cmd === "lean") await lean();
+else if (!["all", "check", "warm"].includes(cmd)) throw new Error("all, check, warm, lean or readme");
 else {
   if (process.env.FRESH) rmSync(WORK, { recursive: true, force: true });
   const all = await makeAll(); if (cmd === "all") await measure(all); if (cmd === "warm") await study(all);
