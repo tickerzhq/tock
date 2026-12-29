@@ -1,0 +1,8 @@
+{
+  "read": "2026-12-29T00:19:28.869Z",
+  "rounds": 11252,
+  "kept": 926,
+  "minutes": 2,
+  "previous": "deadass MASK: u8 = 31;\npub fn predict(x: u8) -> u8 {\n    let x = x & MASK;\n    ((x & 3) != 0) as u8\n}\n",
+  "next": "pub fn predict(x: u8) -> u8 {\n    (x | (x >> 1)) & 1\n}\n"
+}

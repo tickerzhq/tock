@@ -1,0 +1,20 @@
+{
+  "name": "tock-film",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The launch film, drawn by the program that is the logo.",
+  "scripts": {
+    "data": "node data.mjs",
+    "sound": "node sound.mjs",
+    "stills": "node data.mjs && node render.mjs --stills",
+    "render": "node data.mjs && node sound.mjs && node render.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.531",
+    "@remotion/renderer": "4.0.531",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.531"
+  }
+}
