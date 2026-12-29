@@ -5,7 +5,9 @@
 //! value can be (its type, a cast, a mask, a bound the code checks first) and refuses a shift
 //! unless the value is a constant or nothing can be lost.
 
-use crate::body::{self, bare, bound, leaves, macro_args, macro_name, name_of, type_args, type_name, written, Func};
+use crate::body::{
+    self, bare, bound, leaves, macro_args, macro_name, name_of, type_args, type_name, written, Func, Home,
+};
 use crate::diag::Diag;
 use proc_macro2::Span;
 use std::cell::Cell;
@@ -23,8 +25,8 @@ pub struct World<'a> {
     pub consts: HashMap<String, (Type, Expr)>,
     /// `accounts` name -> account name -> its type
     pub tables: HashMap<String, HashMap<String, Type>>,
-    /// fn name -> what it returns
-    pub returns: HashMap<String, &'a Type>,
+    /// fn name -> each function called that: where it is written, and what it returns
+    pub returns: HashMap<String, Vec<(&'a Home, Option<&'a Type>)>>,
     /// How many names deep a constant or an alias has been followed: one written in a circle stops.
     pub depth: Cell<u32>,
 }
@@ -73,7 +75,7 @@ enum Size {
 }
 
 /// What is known about one value.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Known {
     int: Option<Int>,
     size: Option<Size>,
@@ -181,6 +183,8 @@ struct Walk<'w> {
     accounts: HashMap<String, Known>,
     scopes: Vec<HashMap<String, Known>>,
     out: Vec<Diag>,
+    /// Where the function it walks is written.
+    home: Home,
 }
 
 /// What Solana's and Anchor's own types hold, as far as a program reads them.
@@ -202,6 +206,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
             accounts: HashMap::new(),
             scopes: vec![HashMap::new()],
             out: vec![],
+            home: f.home.clone(),
         };
         if let Some(table) = f.table.as_ref().and_then(|t| world.tables.get(t)) {
             w.accounts = table.iter().map(|(name, t)| (name.clone(), w.typed(t))).collect();
@@ -546,7 +551,7 @@ impl Walk<'_> {
                     "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
                     "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
                     | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
-                    name => self.world.returns.get(name).map(|t| self.typed(t)).unwrap_or_default(),
+                    name => self.returned(name, |h| h.ty.is_some()),
                 }
             }
             Expr::Call(c) => {
@@ -565,14 +570,33 @@ impl Walk<'_> {
                         None => Known::default(),
                     },
                     [ty, _] if Int::named(ty).is_some() => Int::named(ty).map(Known::of).unwrap_or_default(),
-                    _ => segs
-                        .last()
-                        .and_then(|n| self.world.returns.get(*n))
-                        .map(|t| self.typed(t))
-                        .unwrap_or_default(),
+                    [.., "Self", name] => self.returned(name, |h| h.ty == self.home.ty),
+                    ["self", name] | [name] => self.returned(name, |h| h.ty.is_none() && h.module == self.home.module),
+                    [.., of, name] => {
+                        self.returned(name, |h| h.ty.as_ref().or(h.module.as_ref()).is_some_and(|x| x == of))
+                    }
+                    [] => Known::default(),
                 }
             }
             _ => Known::default(),
+        }
+    }
+
+    /// What a call of `name` gives: of the functions called that, the ones written where the call says, or all of them
+    /// if none is (`super::read`, or one a `use` brought in). Two that return different types could be either, so
+    /// nothing is known, and a shift of it is refused.
+    fn returned(&self, name: &str, here: impl Fn(&Home) -> bool) -> Known {
+        let all = self.world.returns.get(name).map(|v| v.as_slice()).unwrap_or_default();
+        let named = all.iter().any(|(h, _)| here(h));
+        let mut each = all
+            .iter()
+            .filter(|(h, _)| !named || here(h))
+            .map(|(_, t)| t.map(|t| self.typed(t)).unwrap_or_default());
+        let first = each.next().unwrap_or_default();
+        if each.all(|k| k == first) {
+            first
+        } else {
+            Known::default()
         }
     }
 
@@ -602,6 +626,7 @@ impl Walk<'_> {
                 accounts: HashMap::new(),
                 scopes: vec![],
                 out: vec![],
+                home: Home::default(),
             };
             return match self.deeper(|| alone.known(value)).and_then(|k| k.exact) {
                 Some(v) => Known::exactly(v, int),

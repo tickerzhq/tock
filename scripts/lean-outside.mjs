@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 const ROOT = new URL("../", import.meta.url).pathname, only = process.argv[2], toolchain = readFileSync(join(ROOT, "lean-toolchain"), "utf8").trim(), D = mkdtempSync(join(tmpdir(), "lean-outside-"));
 const KERNELS = ["Lean paranoid", "lean4lean", "nanoda", "con-leche", "con-ron", "Lean default"], AXIOMS = ["propext", "Classical.choice", "Quot.sound"];
-const run = (command, args) => new Promise((ok) => { const p = spawn(command, args, { cwd: D, env: { ...process.env, LEAN_PATH: ".lake/build/lib/lean" } }); let out = "", err = ""; p.stdout.on("data", (x) => (out += x)); p.stderr.on("data", (x) => (err += x)); p.on("close", (code) => ok({ code, out, err })); });
+const run = (command, args) => new Promise((ok) => { const p = spawn(command, args, { cwd: D, env: { ...process.env, LEAN_PATH: ".lake/build/lib/lean" } }); let out = "", err = ""; p.stdout.on("data", (x) => (out += x)); p.stderr.on("data", (x) => (err += x)); p.on("close", (code) => ok({ code: code ?? 1, out, err })); });
 const files = execFileSync("git", ["ls-files", "*.lean", ":!lean/proven"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").filter((f) => !only || f.startsWith(only)).sort();
 try {
   mkdirSync(join(D, "Of"));
@@ -27,7 +27,8 @@ try {
   writeFileSync(join(D, "Names.lean"), "import Lean\nopen Lean\ndef main (a : List String) : IO Unit := do\n  initSearchPath (← findSysroot) [\".lake/build/lib/lean\"]\n  let env ← importModules #[{module := a.head!.toName}] {}\n  for c in env.header.moduleData[(env.getModuleIdx? a.head!.toName).get!]!.constants do if c matches .thmInfo _ then IO.println c.name\n");
   const built = await run("lake", ["build"]); if (built.code) throw new Error(built.out + built.err);
   const check = async (module) => {
-    const names = (await run("lean", ["--run", "Names.lean", `Of.${module}`])).out.trim().split("\n").filter(Boolean); if (!names.length) return { theorems: 0, accepted: [], axioms: [] };
+    const listed = await run("lean", ["--run", "Names.lean", `Of.${module}`]); if (listed.code) throw new Error(`${module}: its theorems could not be listed\n${listed.err}`);
+    const names = listed.out.trim().split("\n").filter(Boolean); if (!names.length) return { theorems: 0, accepted: [], axioms: [] };
     // A few constants the kernels build numbers and letters from have to be in the export.
     const made = await run("lake", ["env", "leanexport", `Of.${module}`, "--", "Char.ofNat", "String.ofList", "Nat.gcd", "Nat.pow", "Nat.log2", "Nat.land", "Nat.shiftRight", "Nat.xor", ...names]); if (made.code) throw new Error(made.err);
     writeFileSync(join(D, `${module}.ndjson`), made.out);
@@ -42,7 +43,7 @@ try {
       const i = next++, path = files[i], began = Date.now(), { theorems, code, accepted, axioms, log } = await check(`F${i}`);
       if (theorems && (code || accepted.length !== KERNELS.length || axioms.some((a) => !AXIOMS.includes(a)))) throw new Error(`${path} was not accepted:\n${log}`);
       console.log(theorems ? `${path}: ${theorems} theorems, accepted by ${accepted.length}, ${Math.round((Date.now() - began) / 1000)} s` : `${path}: no theorem in it`);
-      checked[i] = { path, sha256: createHash("sha256").update(readFileSync(join(ROOT, path))).digest("hex"), theorems, axioms };
+      checked[i] = { path, sha256: createHash("sha256").update(readFileSync(join(D, `Of/F${i}.lean`))).digest("hex"), theorems, axioms };
     }
   }));
   if (!only) writeFileSync(join(ROOT, "replays/outside.json"), `{\n  "lean": ${JSON.stringify(toolchain.replace(/.*:v/, ""))},\n  "note": "Written by scripts/lean-outside.mjs: every theorem in these files, those Lean derives itself included, was accepted by all of these kernels, and a false proof was refused by all of them.",\n  "kernels": ${JSON.stringify(KERNELS)},\n  "checked": [\n${checked.map((c) => `    ${JSON.stringify(c)}`).join(",\n")}\n  ]\n}\n`);

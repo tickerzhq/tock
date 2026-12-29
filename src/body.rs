@@ -12,6 +12,8 @@ pub struct Func {
     pub table: Option<String>,
     /// `Loan` for a method of `impl Loan`.
     pub self_ty: Option<String>,
+    /// The `impl` it is written in, and the `mod`: `small::read` and `large::read` are two functions.
+    pub home: Home,
     /// Every param but `ctx` of an instruction and `self` of a method.
     pub params: Vec<(Pat, Type)>,
     pub output: Option<Type>,
@@ -19,12 +21,22 @@ pub struct Func {
     pub instruction: bool,
 }
 
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Home {
+    pub ty: Option<String>,
+    pub module: Option<String>,
+}
+
 impl Func {
-    pub fn new(sig: Signature, block: Block, self_ty: Option<String>) -> Func {
+    pub fn new(sig: Signature, block: Block, home: Home) -> Func {
         Func {
             name: sig.ident.to_string(),
             table: None,
-            self_ty: self_ty.filter(|_| matches!(sig.inputs.first(), Some(FnArg::Receiver(_)))),
+            self_ty: home
+                .ty
+                .clone()
+                .filter(|_| matches!(sig.inputs.first(), Some(FnArg::Receiver(_)))),
+            home,
             params: sig
                 .inputs
                 .into_iter()
@@ -44,20 +56,25 @@ impl Func {
 }
 
 /// Every function a Rust item holds: itself, the methods of an `impl`, what a `mod` has inside.
-pub fn functions(item: Item, out: &mut Vec<Func>) {
+pub fn functions(item: Item, module: Option<&str>, out: &mut Vec<Func>) {
+    let home = |ty| Home {
+        ty,
+        module: module.map(String::from),
+    };
     match item {
-        Item::Fn(f) => out.push(Func::new(f.sig, *f.block, None)),
+        Item::Fn(f) => out.push(Func::new(f.sig, *f.block, home(None))),
         Item::Impl(i) => {
             let name = type_name(&i.self_ty);
             for m in i.items {
                 if let syn::ImplItem::Fn(m) = m {
-                    out.push(Func::new(m.sig, m.block, name.clone()));
+                    out.push(Func::new(m.sig, m.block, home(name.clone())));
                 }
             }
         }
         Item::Mod(m) => {
+            let name = m.ident.to_string();
             for i in m.content.map(|c| c.1).unwrap_or_default() {
-                functions(i, out);
+                functions(i, Some(&name), out);
             }
         }
         _ => {}

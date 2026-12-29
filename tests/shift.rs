@@ -226,3 +226,38 @@ fn the_message_says_what_to_write() {
     let help = d.help.as_deref().unwrap();
     assert!(help.contains("`(w + 1).checked_mul(1 << 64)`"), "{help}");
 }
+
+#[test]
+fn two_functions_with_one_name_keep_their_own_types() {
+    let items = "
+        mod small { pub fn read() -> u8 { 7 } pub fn go_on() -> u64 { (read() as u64) << 56 } }
+        mod large { pub fn read() -> u64 { 7 } }
+        struct Near { x: u8 }
+        impl Near { fn far() -> u8 { 1 } fn twice() -> u64 { (Self::far() as u64) << 56 } }
+        struct Wide { x: u8 }
+        impl Wide { fn far() -> u64 { 1 } }";
+    for body in [
+        "let y = (small::read() as u64) << 56;",
+        "let y = (Near::far() as u64) << 56;",
+    ] {
+        let d = found(items, body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    // the larger one is still refused, whichever is written first, and so is a call that could mean either
+    for body in [
+        "let y = large::read() << 56;",
+        "let y = Wide::far() << 56;",
+        "use small::read; let y = (read() as u64) << 56;",
+    ] {
+        for items in [
+            items.to_string(),
+            items
+                .replace("small", "a")
+                .replace("large", "small")
+                .replace("mod a ", "mod large "),
+        ] {
+            let d = found(&items, body);
+            assert!(!d.is_empty(), "{body}\n{items}");
+        }
+    }
+}

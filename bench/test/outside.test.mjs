@@ -9,6 +9,8 @@ test("the record of the outside kernels names every Lean file, unchanged since i
   const files = execFileSync("git", ["ls-files", "*.lean", ":!lean/proven"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").sort();
   assert.deepEqual(record.checked.map((c) => c.path), files, "run node scripts/lean-outside.mjs");
   for (const c of record.checked) assert.equal(createHash("sha256").update(read(c.path)).digest("hex"), c.sha256, `${c.path} changed after its check: run node scripts/lean-outside.mjs`);
+  // a file that states a theorem has some on record, and one that states none has none
+  for (const c of record.checked) assert.equal(c.theorems > 0, /^(?:@\[[^\]]*\] )?(?:private )?(?:theorem|example|instance) /m.test(read(c.path).toString()), `${c.path}: recorded with ${c.theorems} theorems`);
   assert.equal(`leanprover/lean4:v${record.lean}`, read("lean-toolchain").toString().trim());
 });
 test("no proof rests on more than Lean's three standard axioms", () => { for (const c of record.checked) for (const a of c.axioms) assert.ok(["propext", "Classical.choice", "Quot.sound"].includes(a), `${c.path}: ${a}`); });

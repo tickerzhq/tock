@@ -511,6 +511,7 @@ fn instruction_body(b: &[TokenTree], kw: &str) -> Option<body::Func> {
         name,
         table: Some(table),
         self_ty: None,
+        home: body::Home::default(),
         params: list[1..].iter().filter_map(typed).collect(),
         output: None,
         block: body::block(block)?,
@@ -1179,7 +1180,7 @@ impl<'a> Cx<'a> {
                             let of = fields.entry(s.ident.to_string()).or_default();
                             of.extend(s.fields.into_iter().filter_map(|f| Some((f.ident?.to_string(), f.ty))));
                         }
-                        Ok(item) => body::functions(item, &mut funcs),
+                        Ok(item) => body::functions(item, None, &mut funcs),
                         // rustc says what is wrong with it
                         Err(_) => {}
                     }
@@ -1191,10 +1192,13 @@ impl<'a> Cx<'a> {
             .iter()
             .filter_map(|(n, t)| Some((n.clone(), syn::parse2(t.iter().cloned().collect()).ok()?)))
             .collect();
-        let returns = funcs
-            .iter()
-            .filter_map(|f| Some((f.name.clone(), f.output.as_ref()?)))
-            .collect();
+        let mut returns: HashMap<String, Vec<_>> = HashMap::new();
+        for f in &funcs {
+            returns
+                .entry(f.name.clone())
+                .or_default()
+                .push((&f.home, f.output.as_ref()));
+        }
         let world = shift::World {
             fields,
             units: &self.units,
