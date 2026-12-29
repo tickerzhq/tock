@@ -23,7 +23,7 @@ What this does and does not say:
 
 - These are programs a model wrote in one try, not the best program each language can have. A person who tunes the Rust would beat this.
 - tock is slower than Rust on 5 of the 14 tasks. Fourteen tasks are too few to call its lead over Rust settled. The worst is a search that keeps its places in a map keyed by lists.
-- Tock's memory for a run is one block that is thrown away at the end. The other languages manage memory as they do by default.
+- Tock's memory for a run is one block that is thrown away at the end; what a call made is given back earlier where the compiler can tell that it is of no more use. The other languages manage memory as they do by default.
 - Every program gets decoded JSON and gives back JSON values, in its own language's usual form. Building, starting and decoding are not timed.
 - Building this way takes longer than for Rust: 4.5 seconds a program against 1.1, because the runtime is built again each time. `quick` below does not.
 - One machine, a shared one with 4 cores. Programs took turns over five rounds and the best round of each counts.
@@ -45,11 +45,11 @@ runtime. Linking was 45 to 122 milliseconds of a quick build. The rest is Rust c
 A compiled program must give the interpreter's answer, and must stop where the interpreter stops: by an error, by too many steps (about 3 million)
 or by calls too deep (400).
 
-- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same. After the last change of 2026-12-29 the first 450 of them were run again: 29,112 results, the same.
-- 1,057 programs written to be hard, 30,437 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
+- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same. After the last change of 2026-12-29, 600 of them were run again: 38,649 results, the same.
+- 1,369 programs written to be hard, 33,350 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
   the copy that guesses from all the inputs after it.
 - Random programs, 200 at a time on six inputs each, found nothing more in the last version. They are not in this folder.
-- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart.
+- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`), and on 2026-12-29 none in 295 that aim at memory given back and at lists of a byte an item. The whole set was not run again after that. `rt.rs` manages its memory by hand, so this is checked apart.
 
 What this and a review found on the way, all fixed, each with cases that failed before:
 
@@ -71,6 +71,11 @@ What this and a review found on the way, all fixed, each with cases that failed 
 
 - A value is one word of 8 bytes. A number, a yes or no, null and a text of up to seven letters (three, if they need two bytes each) lie in the word itself, so two of them are the same when their words are.
   Everything else is a place in one arena, so nothing is counted or collected during a run.
+- A call that answers a number, true, false or null, and under which nothing can be written to any list or map that was there before it, leaves nothing behind that can be reached. The arena then goes back to where it was.
+  `compile.mjs` decides that by following every list and map that a name outside the call leads to, however deep. This is tested, also with the memory given back overwritten at once, and not proved.
+- A list of true and false made by `repeat`, or by a `map` that answers one of them alone, takes a byte an item, if it keeps its length and nothing but reading a place, writing one and asking its length ever sees it.
+- A place read out of one list to look into another is guessed to be a number where it is read.
+- The bounds below hold for runs of 3,000,000 steps, the language's limit. A front end that gives a run more steps keeps the answers of programs whose numbers stay small, but a sum may then pass 9,007,199,254,740,991 without the stop.
 - Before the run, `types.mjs` works out which names, answers of functions and places in lists and maps can only hold a number, a yes or no, a list, a map or a text. It goes over the
   whole program until nothing new comes out. A name proven to be a number becomes a bare whole number in the Rust, and a loop over a list nobody else can change reads its items where they are.
   A number stays exact up to 9,007,199,254,740,991 and stops beyond it, as in the interpreter, so sums are still held against that limit unless the program shows they cannot reach it.
