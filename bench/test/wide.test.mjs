@@ -19,7 +19,7 @@ test("every language did every task, and every number is there", () => {
   assert.deepEqual(Object.keys(w.languages), langs); assert.deepEqual(Object.keys(w.tasks), ids);
   for (const id of ids) for (const l of langs) {
     const x = w.tasks[id][l]; for (const f of ["us", "low", "high", "start_ms", "memory_kb", "program_bytes", "tokens", "lines"]) assert.ok(x[f] > 0, `${id} ${l} ${f}`);
-    assert.ok(x.low <= x.us && x.us <= x.high, `${id} ${l}`); assert.equal(x.build_ms !== undefined, LANGUAGES[l].build !== undefined, `${id} ${l} build`);
+    assert.ok(x.low <= x.us && x.us <= x.high, `${id} ${l}`); assert.equal(x.build_ms !== undefined, "build" in LANGUAGES[l], `${id} ${l} build`); // asked by name: how Kotlin builds is read from its folder
   }
   for (const t of TASKS) assert.equal(w.method.inputs[t.id], hidden(t).length);
 });
