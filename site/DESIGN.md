@@ -131,6 +131,10 @@ The language has six kinds of value, and each has its own cut of the same disk: 
 and `map`. A piece fits only its own socket. `/built` shows them, and `<Sign cut="list" />` draws one. Use a cut only for
 the kind of value it stands for.
 
+Any value can be written in those cuts, one disk for each value inside it, in reading order: a list or a map first, then what
+it holds. `brand/tablet.tock` does it and is the pattern (`brand/x-header.png`). The runner writes each answer that way under its
+JSON (`src/lib/tablet.ts`), and a test holds the two together. A disk says the kind of a value, never which one.
+
 Where it comes from: before writing, people in Mesopotamia kept accounts with small clay tokens, each shape standing for
 one kind of thing, and later sealed them in a clay ball with their shapes pressed on the outside, so anyone could check
 the inside without breaking it (Denise Schmandt-Besserat, sites.utexas.edu/dsb; how far each shape can be read is

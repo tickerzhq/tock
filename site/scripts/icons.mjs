@@ -7,6 +7,7 @@
 //   ../brand/mark.svg, brand.tokens.json the brand kit's sources; `npm run brand` then draws favicon.ico,
 //                                        apple-icon.png, the manifest's icons and public/brand/kit
 //   ../brand/mark-live-*.svg            the README's header: the mark while someone edits its numbers
+//   ../brand/x-header.png                the header of a profile: values in their cuts, laid out by brand/tablet.tock
 //   drawing()                            the mark in brand/make.mjs's pictures
 //
 // Each PNG carries a hash of the drawing it was made from, so scripts/icons.test.mjs fails when a drawing changes and
@@ -18,7 +19,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { crc32 } from "node:zlib";
 import { Resvg } from "@resvg/resvg-js";
-import { draw, redraws } from "./mark.mjs";
+import { answer, draw, redraws } from "./mark.mjs";
 import { build, site } from "./tokens.mjs";
 
 const { colors } = build();
@@ -69,11 +70,29 @@ export function live(theme) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 664 300"><g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="28">${lines.join("")}</g><g transform="translate(384 20) scale(${n(260 / side)})">${shape("piece")}${shape("socket")}</g></svg>\n`;
 }
 
-/** Every icon: its repo path, the drawing it comes from, and its pixel size (none for the SVG). */
+/**
+ * Values in tock's cuts, one disk each, `columns` across. brand/tablet.tock reads the values and places the disks. A disk
+ * is 89 of 105 parts of its place: the gap between two is 16, a little under the cut.
+ */
+export function tablet({ value, columns, rows }) {
+  const place = (side * 105) / 89, at = (i) => n(i * place + (place - side) / 2);
+  const disks = answer(readFileSync(join(site, "../brand/tablet.tock"), "utf8"), { value, columns, rows });
+  if (disks.length < columns * rows) throw new Error(`${disks.length} values do not fill ${columns} by ${rows}`);
+  const body = disks.map(({ cut, column, row }) => `<g transform="translate(${at(column)} ${at(row)})"><path fill="${INK.dark.piece}" d="${cuts[cut].piece}"/><path fill="${INK.dark.socket}" d="${cuts[cut].socket}"/></g>`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(columns * place)} ${n(rows * place)}"><rect width="100%" height="100%" fill="${INK.ground}"/>${body.join("")}</svg>\n`;
+}
+/** What the home page's two small programs are given and what they answer, in that order. */
+const RUNS = ["chat", "coins"].flatMap((id) => {
+  const given = JSON.parse(readFileSync(join(site, `run/${id}.json`), "utf8"));
+  return [given, answer(readFileSync(join(site, `run/${id}.tock`), "utf8"), given)];
+});
+
+/** Every icon: its repo path, the drawing it comes from, and its pixel width (none for an SVG), with its height when it is not square. */
 export const ICONS = [
   { path: "src/app/icon.svg", svg: tab() },
   // The VS Code extension's icon, in the marketplace and the extensions list (editors/vscode/package.json).
   { path: "../editors/vscode/icon.png", svg: drawing({ tile: 1 / 6, share: 0.72 }), size: 256 },
+  { path: "../brand/x-header.png", svg: tablet({ value: RUNS, columns: 12, rows: 4 }), size: 1500, tall: 500 },
   { path: "../brand/mark-live-dark.svg", svg: live("dark") },
   { path: "../brand/mark-live-light.svg", svg: live("light") },
 ];

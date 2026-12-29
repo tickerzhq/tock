@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { HASH_KEY, ICONS, INK, kitSources, sourceHash } from "./icons.mjs";
-import { draw, FILE, PROGRAM, text } from "./mark.mjs";
+import { kinds } from "../src/lib/tablet.ts";
+import { answer, draw, FILE, PROGRAM, text } from "./mark.mjs";
 import { files } from "./run.mjs";
 import { build, site } from "./tokens.mjs";
 
@@ -38,7 +39,7 @@ test("icon.svg is what scripts/icons.mjs draws (run npm run icons)", () => {
 test("every PNG was drawn from today's drawing, at its size (run npm run icons)", () => {
   for (const icon of ICONS.filter((i) => i.size)) {
     const p = png(readFileSync(join(site, icon.path)));
-    assert.deepEqual([p.w, p.h], [icon.size, icon.size], icon.path);
+    assert.deepEqual([p.w, p.h], [icon.size, icon.tall ?? icon.size], icon.path);
     assert.equal(p.text[HASH_KEY], sourceHash(icon.svg, icon.size), `${icon.path} is stale`);
   }
 });
@@ -120,6 +121,16 @@ test("every cut is 21 wide along its whole length, so each piece fits its socket
 test("the tab icon follows the light and dark tab bar", () => {
   const { svg } = ICONS.find((i) => i.path.endsWith(".svg"));
   assert.match(svg, new RegExp(`\\.piece\\{fill:${INK.light.piece}\\}.*prefers-color-scheme:dark\\)\\{\\.piece\\{fill:${INK.dark.piece}\\}`));
+});
+
+test("the runner reads a value as brand/tablet.tock does", () => {
+  const program = readFileSync(join(site, "../brand/tablet.tock"), "utf8");
+  for (const value of [null, true, 0, "", [], {}, { a: [1, "b", { c: null }], d: false }, ...JSON.parse(files()["src/generated/run.json"]).flatMap((p) => [p.input, p.answer])]) {
+    const disks = answer(program, { value, columns: 5, rows: 1000 });
+    assert.deepEqual(disks.map((d) => d.cut), kinds(value));
+    assert.deepEqual(disks.map((d) => d.row * 5 + d.column), disks.map((_, i) => i));
+    for (const d of disks) assert.ok(draw().cuts[d.cut], d.cut);
+  }
 });
 
 test("the race's headline is still true of the newest timing", () => {

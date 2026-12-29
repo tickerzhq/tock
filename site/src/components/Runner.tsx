@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import programs from "@/generated/run.json";
+import { kinds } from "@/lib/tablet";
 import CopyButton from "./CopyButton";
+import Sign from "./Sign";
 import { useTabs } from "./Tabs";
 
 const IDS = programs.map((p) => p.id);
@@ -36,15 +38,32 @@ const lay = (v: unknown) => {
   return `${open}\n  ${items.join(",\n  ")}\n${close}`;
 };
 
-/** What the program answered: the logo when it answers with a drawing, JSON otherwise. */
+/** The most disks drawn for one answer. */
+const DISKS = 60;
+
+/** What the program answered: the logo when it answers with a drawing, otherwise JSON and the same values in tock's cuts. */
 function Answer({ answer }: { answer: unknown }) {
-  if (!isDrawing(answer)) return <pre className="m-0 overflow-auto whitespace-pre-wrap font-mono text-code text-ink [overflow-wrap:anywhere]">{lay(answer)}</pre>;
-  const { mark, ...kinds } = answer.cuts;
+  if (!isDrawing(answer)) {
+    const values = kinds(answer);
+    return (
+      <div className="grid gap-6">
+        <pre className="m-0 overflow-auto whitespace-pre-wrap font-mono text-code text-ink [overflow-wrap:anywhere]">{lay(answer)}</pre>
+        <div>
+          <h3 className="m-0 mb-3 text-label font-normal text-ink-3">The same answer, one disk a value</h3>
+          <div data-tablet className="flex flex-wrap gap-1.5">
+            {values.slice(0, DISKS).map((kind, i) => <Sign key={i} cut={kind} className="size-9" />)}
+          </div>
+          {values.length > DISKS ? <p className="m-0 mt-2 text-label text-ink-3">The first {DISKS} of {values.length.toLocaleString("en-US")}.</p> : null}
+        </div>
+      </div>
+    );
+  }
+  const { mark, ...others } = answer.cuts;
   return (
     <div className="grid h-full content-center justify-items-center gap-8">
       {mark ? <Cut of={mark} side={answer.side} className="w-40 @[52rem]:w-56" /> : null}
       <ul className="m-0 flex list-none flex-wrap justify-center gap-4 p-0">
-        {Object.entries(kinds).map(([name, cut]) => (
+        {Object.entries(others).map(([name, cut]) => (
           <li key={name} className="grid justify-items-center gap-1 text-label text-ink-3">
             <Cut of={cut} side={answer.side} className="size-9" />
             {name}

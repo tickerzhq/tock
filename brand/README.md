@@ -8,6 +8,7 @@ share cards from its answer, and so do the pictures here. Nothing is drawn by ha
 |---|---|---|
 | `social-preview.png` | 1280×640, under 1 MB | GitHub's social preview (Settings → Social preview), and any link card. The site's home share card, at GitHub's size |
 | `mark-live-dark.svg`, `mark-live-light.svg` | 664×300 | The README header, on GitHub's dark and light pages: the logo while someone edits its program. `site/scripts/icons.mjs` draws it |
+| `x-header.png` | 1500×500 | The header of an X profile: what the home page's two small programs are given and answer, one disk a value. [`tablet.tock`](tablet.tock) lays it out |
 | `readme-dark.png`, `readme-light.png` | 1660×760, shown at 830 | The compiler refusing a program, as a still. The README showed it before the logo took its place |
 | `preview.txt` | | The exact compiler output in that still |
 | `playground-dark.png`, `playground-light.png` | 2560×1406, shown at 830 | The README's demo: the real playground compiling the starter program, retaken by `site/scripts/readme-shot.mjs` |
@@ -32,6 +33,12 @@ Every page's share card is drawn at build by `site/src/lib/card.tsx`. Both are i
 
 `mark.tock` also draws the cut of each kind of value in the language (null, bool, number, text, list, map).
 [`site/DESIGN.md`](../site/DESIGN.md) says what they mean and how the mark was chosen.
+
+## The pattern
+
+[`tablet.tock`](tablet.tock) takes any value and writes it in the cuts, one disk for each value in reading order. Use real
+values, never disks picked for their looks. Keep the gap between two disks; a pattern may run off the edge, a mark may not.
+On the home page every answer of the runner is written this way under its JSON.
 
 ## Colors
 

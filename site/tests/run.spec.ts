@@ -30,6 +30,7 @@ test("a program that never ends is stopped, and the next one still runs", async 
   await run.getByRole("button", { name: "Run" }).click();
   await expect(run.getByRole("status")).toHaveText(/^Ran in/);
   await expect(run.locator("pre")).toHaveText("[[25,2],[10,1],[1,3]]");
+  await expect(run.locator("[data-tablet] svg")).toHaveCount(10);
 });
 
 test("the runner has no accessibility violations", async ({ page }) => {
