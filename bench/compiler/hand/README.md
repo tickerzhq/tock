@@ -4,52 +4,70 @@
 hand-written ones. This is a separate set: one algorithm for each of the same 14 tasks, written by hand in tock, Rust, Blood, Go and TypeScript.
 The two tables answer different questions and their numbers do not mix.
 
-## Speed, 2026-12-28
-
-The compiler has changed since: on 2026-12-29 it began to settle the kinds of values before the run. These tables are from before that and will be timed again.
+## Speed, 2026-12-29
 
 | Language | Microseconds an input, geometric mean | Three separate timings | Time against tock | Fastest on | Build, ms | Binary, KB | Stripped, KB |
 |---|---|---|---|---|---|---|---|
-| tock | 0.199 | 0.198 to 0.200 | 1.00 | 2 | 1421 | 4674 | 556 |
-| Rust | 0.110 | 0.110 to 0.111 | 0.55 | 2 | 364 | 4546 | 449 |
-| Blood | 0.098 | 0.098 to 0.098 | 0.49 | 10 | 477 | 268 | 268 |
-| Go | 0.187 | 0.186 to 0.190 | 0.94 | 0 | 148 | 3847 | 2527 |
-| TypeScript | 0.254 | 0.253 to 0.254 | 1.28 | 0 | none | none | none |
+| tock | 0.129 | 0.128 to 0.129 | 1.00 | 3 | 1557 | 4680 | 565 |
+| Rust | 0.112 | 0.112 to 0.112 | 0.87 | 2 | 389 | 4546 | 449 |
+| Blood | 0.100 | 0.099 to 0.100 | 0.78 | 9 | 529 | 268 | 268 |
+| Go | 0.191 | 0.191 to 0.193 | 1.49 | 0 | 155 | 3847 | 2527 |
+| TypeScript | 0.259 | 0.258 to 0.260 | 2.01 | 0 | none | none | none |
 
-**Blood and Rust are faster than tock on most tasks.** Blood takes about half of tock's time and Rust a little over half. Go is 6% ahead of tock overall. tock is ahead of TypeScript.
+**Blood and Rust are still faster than tock overall.** Blood takes 78% of tock's time and Rust 87%. Go takes 1.5 times tock's time and TypeScript twice.
 
-- Against Blood, tock is faster on auction, even on relay and slower on the other 12.
-- Against Rust, it is faster on auction and relay, a little on budget, and slower on 11.
-- Against Go, it is faster on 7 and slower on 7. Loan is within the spread.
-- Against TypeScript, it is faster on 10 and slower on 4: batches, chat, budget by 1%, and bowling within the spread.
-- Its worst task is mastermind: 12 times the time of Blood and Rust, which keep three letters as three bytes where tock keeps a list of texts.
-- tock's count of 2 in the table includes relay, where Blood is level with it.
+- Against Blood, tock is faster on 3 tasks (auction, relay and budget) and slower on 11. Loan is within the spread.
+- Against Rust, it is faster on 7 and slower on 7. Knight is within the spread.
+- Against Go, it is faster on 13 and slower on mastermind.
+- Against TypeScript, it is faster on all 14.
+- Its worst task is mastermind: 9 times the time of Blood and Rust, which keep three letters as three bytes where tock keeps a list of texts.
 
 | Task | tock | Rust | Blood | Go | TypeScript |
 |---|---|---|---|---|---|
-| parking | 0.116 | 0.044 | 0.062 | 0.119 | 0.164 |
-| auction | 0.087 | 0.158 | 0.126 | 0.103 | 0.103 |
-| bowling | 0.064 | 0.062 | 0.038 | 0.097 | 0.063 |
-| batches | 0.079 | 0.036 | 0.033 | 0.059 | 0.073 |
-| seats | 0.201 | 0.062 | 0.072 | 0.272 | 0.255 |
-| triage | 0.174 | 0.073 | 0.054 | 0.137 | 0.192 |
-| mastermind | 3.138 | 0.268 | 0.261 | 0.811 | 3.484 |
-| knight | 0.365 | 0.171 | 0.151 | 0.262 | 0.850 |
-| chat | 0.174 | 0.117 | 0.099 | 0.256 | 0.158 |
-| deck | 0.170 | 0.088 | 0.085 | 0.151 | 0.205 |
-| relay | 0.451 | 0.553 | 0.452 | 0.573 | 0.567 |
-| budget | 0.324 | 0.332 | 0.277 | 0.310 | 0.321 |
-| coins | 0.191 | 0.086 | 0.079 | 0.177 | 0.390 |
-| loan | 0.090 | 0.074 | 0.059 | 0.092 | 0.174 |
+| parking | 0.070 | 0.044 | 0.062 | 0.124 | 0.173 |
+| auction | 0.072 | 0.162 | 0.127 | 0.107 | 0.108 |
+| bowling | 0.043 | 0.064 | 0.039 | 0.097 | 0.063 |
+| batches | 0.054 | 0.036 | 0.034 | 0.061 | 0.072 |
+| seats | 0.107 | 0.064 | 0.073 | 0.283 | 0.259 |
+| triage | 0.098 | 0.073 | 0.056 | 0.140 | 0.194 |
+| mastermind | 2.384 | 0.268 | 0.265 | 0.826 | 3.490 |
+| knight | 0.173 | 0.174 | 0.152 | 0.276 | 0.880 |
+| chat | 0.110 | 0.121 | 0.103 | 0.267 | 0.164 |
+| deck | 0.111 | 0.091 | 0.087 | 0.152 | 0.210 |
+| relay | 0.385 | 0.569 | 0.465 | 0.584 | 0.579 |
+| budget | 0.180 | 0.338 | 0.279 | 0.312 | 0.323 |
+| coins | 0.129 | 0.087 | 0.080 | 0.178 | 0.398 |
+| loan | 0.061 | 0.076 | 0.061 | 0.094 | 0.177 |
 
-The load of the machine was 1.6, 1.2, 1.15 before the three timings. The low and high of each task are in `results.json`. A timing five minutes earlier, while others
-used the machine (load 4 to 14), gave tock 0.202, Rust 0.111, Blood 0.099, Go 0.196 and TypeScript 0.258. It is not in the table.
+The load of the machine was 0.93, 0.94, 0.9 before the three timings. The low and high of each task are in `results.json`.
 
-## What changed in tock that day
+## The same instructions for every language
 
-The losses above were larger before. The compiler was profiled on these tasks and changed, and both compilers were timed in the same rounds (`before.json`):
-**0.416 microseconds before, 0.199 after, 2.1 times as fast**. Every task gained, from 1.4 to 4.5 times. The changes are general, and none knows about a task. But these are the tasks that were
-profiled, so expect less on other programs. How the changes work is in [the compiler's README](../README.md#how-it-works).
+`blood build` uses the instructions of newer processors (x86-64-v3) without being asked. Above, the others keep to their own defaults, the oldest 64-bit ones.
+Here Rust, tock and Go were told to use the newer ones too:
+
+| Language | Microseconds an input, geometric mean | Three separate timings | Time against tock | Fastest on |
+|---|---|---|---|---|
+| tock | 0.132 | 0.132 to 0.132 | 1.00 | 4 |
+| Rust | 0.116 | 0.115 to 0.116 | 0.88 | 3 |
+| Blood | 0.103 | 0.102 to 0.103 | 0.78 | 7 |
+| Go | 0.201 | 0.201 to 0.205 | 1.53 | 0 |
+| TypeScript | 0.269 | 0.268 to 0.269 | 2.03 | 0 |
+
+The order stays the same and the distances nearly so. This was timed right after the first table, with loads of 0.93, 0.92, 0.94. Every language came out a little slower in it, TypeScript and Blood too, for
+which nothing had changed. So compare the languages within one table, not one table with the other. Every task is in `v3.json`.
+
+## What changed in tock
+
+Each time both compilers were timed in the same rounds, on these 14 tasks:
+
+- 2026-12-28: 0.416 microseconds before, 0.199 after, 2.1 times as fast (`before-2026-12-28.json`).
+- 2026-12-29: 0.206 before, 0.129 after, 1.6 times as fast (`before.json`). Every task gained, from 1.2 to 2.2 times.
+
+The second change works out before the run which values can only be numbers, lists and so on. In these programs, 87 of 222 names and answers of functions were proven to be numbers, 5 a yes or no and
+45 a list, a map or a text. 85 stayed open. The programs guess the kind of their input in 54 places, and no guess is wrong here.
+
+The changes are general, and none knows about a task. But these are the tasks that were profiled, so expect less on other programs. How the changes work is in [the compiler's README](../README.md#how-it-works).
 
 ## How it was made
 
@@ -71,14 +89,14 @@ profiled, so expect less on other programs. How the changes work is in [the comp
 
 | Language | Version | Built with |
 |---|---|---|
-| tock | `compile.mjs` and `rt.rs` in this commit | `rustc --edition=2024 -O` on the Rust it writes |
+| tock | `compile.mjs`, `types.mjs` and `rt.rs` in this commit | `rustc --edition=2024 -O` on the Rust it writes |
 | Rust | rustc 1.100.1 | `rustc --edition=2024 -O` |
 | Blood | 0.0.26, before its first release | `blood build` |
 | Go | 1.27.5 | `go build` |
 | TypeScript | Node 22.24.0 | types stripped, then run as it is |
 
 `blood build` uses the instructions of newer processors (x86-64-v3) without being asked. Rust, tock and Go keep to the oldest 64-bit ones unless told.
-Those are each language's own defaults, so the table uses them. That may help Blood here. `CPU=v3` gives every language the same, and has not been timed yet.
+Those are each language's own defaults, so the first table uses them. The second small table gives every language the same.
 
 C and Zig are left out: C has no map or growing list of its own, so the choice of library would decide the result, and Zig was not on the machine.
 
@@ -87,7 +105,7 @@ Binary sizes include each program's JSON reading.
 
 ## What this does not say
 
-- These are small tasks: an input takes from 0.033 to 3.48 microseconds, over all tasks and languages. Nothing here is about large data, threads, files or networks.
+- These are small tasks: an input takes from 0.034 to 3.49 microseconds, over all tasks and languages. Nothing here is about large data, threads, files or networks.
 - Fourteen tasks and one machine, a shared one. Where two languages are within the spread, call it even.
 
 ## Run it again
