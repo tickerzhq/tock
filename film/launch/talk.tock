@@ -1,0 +1,1121 @@
+# The long film: the language tells its own story. The voice is spoken by ../speak/speak.tock, and voice.json says when each word
+# starts, so every cut here lands on a word. S_HI[3] is when the third word of the line "hi" starts, S_HI[0] when the line starts,
+# and the last one when it ends. The character is the mark. Its mouth is as open as the voice is loud.
+let LAST = 255500
+let CLOCK = 20000
+# How far the band steps back under the voice, of 4096, and how loud the voice is.
+let DUCK = 3000
+let SAY = 5
+# Where the parts stand on the wall.
+let ROW = 1700
+let COLUMN = 2700
+
+fn said(S) { return S[len(S) - 1] }
+# How loud the voice is at t, of 4096.
+fn loud(t) {
+  let k = t / 20
+  if t < 0 or k + 1 >= len(LOUD) { return 0 }
+  let a = ord(LOUD[k])
+  let b = ord(LOUD[k + 1])
+  a = a > 91 ? a - 41 : a - 40
+  b = b > 91 ? b - 41 : b - 40
+  return (a * (20 - t % 20) + b * (t % 20)) * 2275 / 1000
+}
+fn open(t) {
+  let v = (loud(t - 20) + 2 * loud(t + 10) + loud(t + 40)) / 4
+  return v < 260 ? 0 : v > 3700 ? ONE : (v - 260) * 6 / 5 > ONE ? ONE : (v - 260) * 6 / 5
+}
+# A jump: up and down in 380, then a small one.
+fn hop(t, when, high) {
+  let u = t - when
+  if u <= 0 or u >= 560 { return 0 }
+  return u < 380 ? high * sine(u * 2048 / 380) / ONE : high * sine((u - 380) * 2048 / 180) / ONE / 6
+}
+# The lid keeps moving when the rest has stopped.
+fn clack(t, when, much) {
+  let u = t - when
+  if u <= 0 or u >= 700 { return 0 }
+  return much * abs(sine(u * 9)) / ONE * (700 - u) / 700 * (700 - u) / 700
+}
+# There and back again, with a rest in between.
+fn turned(t, a, b, much) { return much * (glide(t, a, a + 360) - glide(t, b, b + 360)) / ONE }
+
+# Light on the floor, and the shadow of what stands on it. Both are flat ovals.
+fn oval(G, x, y, rx, ry, col, much) {
+  if much == 0 { return }
+  let v = (G[2] - sy(G, y)) * ONE / (ry * P * G[8][2] / ONE)
+  if abs(v) >= ONE { return }
+  let s = rx * P * G[8][2] / ONE
+  let cx = sx(G, x)
+  let i = from(G, cx - s)
+  let last = upto(G, cx + s)
+  while i < last {
+    let u = (G[1] + i * G[3] - cx) * ONE / s
+    let k = ONE - (u * u + v * v) / ONE
+    if k > 0 {
+      if much > 0 {
+        k = k * k / ONE * much / ONE
+        G[5][i] += col[0] * k / ONE
+        G[6][i] += col[1] * k / ONE
+        G[7][i] += col[2] * k / ONE
+      } else {
+        k = ONE + k * much / ONE
+        G[5][i] = G[5][i] * k / ONE
+        G[6][i] = G[6][i] * k / ONE
+        G[7][i] = G[7][i] * k / ONE
+      }
+    }
+    i += 1
+  }
+}
+let WARM = [520, 260, 130]
+let COOL = [130, 330, 280]
+# The character on its stage. how: [light, turn, lean, jump, gap, what the lid and the bowl are made of, whether it speaks]
+fn actor(G, t, x, y, r, sun, facing, lean, jump, gap, top, low, speaks) {
+  let o = speaks ? open(t) : 0
+  let floor = y + r * 5 / 4
+  let col = low == 3 ? COOL : WARM
+  haze(G, x, y - r / 3, r * 7 / 2, col, sun * 5 / 16 + o / 3)
+  oval(G, x, floor, r * 7 / 2, r * 3 / 4, col, sun * 5 / 4 + o * 5 / 4)
+  oval(G, x, floor, r * (300 - jump) / 260, r / 5, col, 0 - 3700 + 6 * jump)
+  let sway = sine(t * 4096 / 5200) * 14 / ONE
+  token(G, x, y - jump, r, 3 + gap + o * 26 / ONE, facing, lean + sway, top, low, sun, o, 256)
+}
+fn title(G, text, x, y, size, color, align, t, when) { say(G, text, 0, x, y, size, color, 256, align, t, when - 60) }
+fn note(G, text) { say(G, text, 1, 100, 930, 28, MUTE, 256, 0, 0, 0 - 1) }
+fn claim(G, label, much, word, t, a, b) {
+  say(G, label, 0, 100, 230, 76, SOFT, 256, 0, t, a)
+  say(G, much, 0, 88, 580, 390, BONE, 256, 0, t, b - 60)
+  say(G, word, 0, 96, 790, 160, WHITE, 256, 0, t, b + 160)
+}
+
+# The film seen through points `b` of the screen wide: the row is drawn once for each block, and each block is spread out.
+fn coarse(W, b) {
+  let i0 = W[1] / W[3]
+  let row = W[2] / W[3]
+  let start = i0 / b * b
+  let n = (i0 - start + W[4]) / b + 1
+  return [W[0], start * W[3], row / b * b * W[3] + b * W[3] / 2, W[3] * b, n, repeat([COL[GROUND][0]], n), repeat([COL[GROUND][1]], n), repeat([COL[GROUND][2]], n), W[8]]
+}
+fn spread(W, G, b) {
+  let i0 = W[1] / W[3]
+  let start = i0 / b * b
+  let edge = b > 7 and W[2] / W[3] % b == 0
+  for i in W[4] {
+    let k = (i0 - start + i) / b
+    let dim = edge or b > 7 and (i0 + i) % b == 0 ? 3400 : ONE
+    W[5][i] = G[5][k] * dim / ONE
+    W[6][i] = G[6][k] * dim / ONE
+    W[7][i] = G[7][k] * dim / ONE
+  }
+}
+
+# A burst of sparks: n of them from one place, falling.
+fn burst(G, x, y, t, when, n, wide, seed) {
+  let u = t - when
+  if u < 0 or u > 1700 { return }
+  let far = whip(t, when, when + 1500)
+  for k in n {
+    let way = hash(k, seed, 1) * 4
+    let speed = wide * (500 + hash(k, seed, 2) / 2) / 1024
+    let px = x + sine(way + 1024) * speed / ONE * far / ONE
+    let py = y + sine(way) * speed / ONE * far / ONE + u * u / 9000
+    disc(G, px, py, 7 - u / 330, 0, k % 3 == 0 ? CLAY : k % 3 == 1 ? BONE : WHITE, 256 - u * 256 / 1700)
+  }
+}
+
+# Two machines and a thing. e: which try. since: how long it has run.
+fn two_minds(G, t, e, since, speaks) {
+  let wrong = 0
+  for k in 8 { if bit(TEST[SHOWN], k) != bit(HEARD[e][SHOWN][1], k) { wrong += 1 } }
+  let send = since > 0 and since < 1000 ? 1500 + 900 * abs(sine(since * 12)) / ONE : 0
+  let got = e == 3 and since > 1100 ? 2600 * (ONE - ease(since, 1100, 2600)) / ONE : 0
+  haze(G, 400, 560, 560, WARM, 1000 + send / 2)
+  haze(G, 1520, 560, 560, COOL, 1000 + got / 2)
+  token(G, 400, 560 - hop(since, 1150, e == 3 ? 60 : 0), 180, 3 + send * 18 / ONE, 160, 0, 0, 1, ONE, send, 256)
+  token(G, 1520, 560 - hop(since, 1050, e == 3 ? 90 : 0), 180, 3 + got * 24 / ONE, 0, e < 3 and since > 1100 ? turned(since, 1100, 1700, 90) : 0, 2, 3, ONE, got, 256)
+  for k in 8 {
+    let on = bit(TEST[SHOWN], k)
+    let hears = bit(HEARD[e][SHOWN][1], k)
+    disc(G, 204 + 56 * k, 290, 21, on == 1 ? 0 : 3, on == 1 ? WHITE : LINE, 256)
+    let sent = since - 60 * k
+    let u = ease(sent, 0, 560)
+    if sent > 0 and sent < 560 {
+      let x = 600 + 720 * u / ONE
+      let y = 560 - sine(u / 2) * 130 / ONE
+      mark(G, x, y, 34, 2, bit(HEARD[e][SHOWN][0], k), BONE, CLAY, 256)
+    }
+    if sent > 560 {
+      disc(G, 1324 + 56 * k, 290, 21, hears == 1 ? 0 : 3, hears != on ? CLAY : hears == 1 ? WHITE : LINE, 256)
+      if hears != on { box(G, 1324 + 56 * k - 12, 330, 1324 + 56 * k + 12, 334, 2, CLAY, 256) }
+    } else { disc(G, 1324 + 56 * k, 290, 21, 2, LINE, 120) }
+  }
+  return wrong
+}
+
+# Words under the picture, for whoever watches with the sound off. Each comes up as it is said.
+fn captions(C, t) {
+  for start, end, wide, words in CAPTIONS {
+    if t >= start - 80 and t < end {
+      let x = 960 - wide * 38 / EM / 2
+      for text, when, at2 in words {
+        if t >= when - 80 { say(C, text, 1, x + at2 * 38 / EM, 1022, 38, WHITE, 256 * ease(t, when - 80, when + 60) / ONE, 0, 0, 0 - 1) }
+      }
+    }
+  }
+}
+
+fn opening(G, t) {
+  # in the dark there is only the light of its mouth
+  let sun = ease(t, S_HI[3] - 100, S_HI[3] + 700) * 7 / 8
+  let jump = hop(t, S_YES[1] - 200, 70) + hop(t, S_HI[5] - 190, 26)
+  let gap = clack(t, S_YES[1] + 180, 16)
+  let look = turned(t, S_HI[7], S_HI[9] + 100, 300) - turned(t, S_YES[2], S_YES[5], 260)
+  actor(G, t, 960, 440, 250, sun, look, turned(t, S_YES[6], S_YES[7] + 300, 110), jump, gap, 0, 1, true)
+}
+fn voice_part(W, t) {
+  let still = 0 - 1
+  if t < S_VOICE[15] - 120 {
+    let G = at(W, 0, ROW)
+    # the voice you hear, as it is spoken
+    let now = t / 20
+    let k = now - 62
+    while k < now + 62 {
+      let v = k < 0 ? 0 : loud(k * 20) * 170 / ONE
+      let x = 960 + (k * 20 - t) * 15 / 20
+      let tall = v + 3
+      box(G, x - 4, 700 - tall, x + 4, 700 + tall, 4, k * 20 <= t ? CLAY : LINE, 256)
+      k += 1
+    }
+    box(G, 959, 500, 961, 900, 1, WHITE, 256)
+    count(G, WEIGHTS * whip(t, S_VOICE[4], S_VOICE[7] + 200) / ONE, 100, 340, 300, BONE)
+    title(G, "numbers in this voice", 110, 450, 84, WHITE, 0, t, S_VOICE[7])
+    return
+  }
+  if t < S_VOICE[19] - 120 {
+    # the music is the thing the first network says, played
+    let G = at(W, 0, ROW * 2)
+    title(G, "So is the music.", 960, 330, 170, WHITE, 1, t, S_VOICE[15])
+    box(G, 200, 700, 1720, 702, 1, LINE, 256)
+    for k in 8 {
+      let beat = (t / 250 * 250) - ((t / 250 - k) % 8 + 8) % 8 * 250
+      let on = bit(TEST[SHOWN], k) == 1 or k == 0
+      let up = on ? hop(t, beat, 110) : 0
+      ball(G, 330 + 180 * k, 640 - up, 56, 300 * k + t / 9, 200, on ? k % 2 : 2, ONE, 256)
+    }
+    return
+  }
+  if t < S_VOICE[23] - 120 {
+    let u = whip(t, S_VOICE[19] - 100, S_VOICE[22]) - whip(t, S_VOICE[22] + 150, S_VOICE[22] + 900)
+    let b = u > 3500 ? 64 : u > 2600 ? 32 : u > 1700 ? 16 : u > 900 ? 8 : u > 300 ? 4 : 1
+    let G = b == 1 ? W : coarse(W, b)
+    actor(at(G, 0, ROW * 3), t, 960, 440, 250, ONE * 7 / 8, turned(t, S_VOICE[20], S_VOICE[22] + 200, 300), 0, 0, 0, 0, 1, true)
+    if b > 1 { spread(W, G, b) }
+    return
+  }
+  # a video editor, which nobody opens
+  let G = at(W, 0, ROW * 4)
+  let shut = whip(t, S_VOICE[27] + 380, S_VOICE[27] + 700)
+  let tall = 330 * (ONE - shut) / ONE + 2
+  let half = 640 * (ONE - whip(t, S_VOICE[27] + 600, S_VOICE[27] + 850)) / ONE
+  haze(G, 960, 480, 900, COOL, 900)
+  box(G, 960 - half - 3, 480 - tall - 3, 960 + half + 3, 480 + tall + 3, 12, SOFT, 256)
+  box(G, 960 - half, 480 - tall, 960 + half, 480 + tall, 10, GROUND, 256)
+  if shut < 200 {
+    for k in 3 { disc(G, 360 + 28 * k, 180, 8, 0, LINE, 256) }
+    say(G, "Untitled project", 1, 960, 190, 26, MUTE, 256, 1, 0, still)
+    box(G, 320, 208, 1600, 210, 0, LINE, 256)
+    box(G, 480, 240, 1440, 560, 6, LINE, 110)
+    say(G, "No media", 1, 960, 412, 34, MUTE, 256, 1, 0, still)
+    for k in 4 { box(G, 360, 600 + 48 * k, 1560, 636 + 48 * k, 6, LINE, 90) }
+    let go = 420 + (t - S_VOICE[23]) / 5
+    box(G, go, 585, go + 3, 790, 1, CLAY, 256)
+  }
+}
+fn numbers_part(W, t) {
+  let still = 0 - 1
+  if t < S_RACE[0] + 250 {
+    let G = at(W, COLUMN, 0)
+    haze(G, 960, 500, 1000, WARM, 1200 * whip(t, S_FIRST[3] - 100, S_FIRST[3] + 400) / ONE)
+    title(G, "Now, some", 960, 320, 96, SOFT, 1, t, S_FIRST[1])
+    title(G, "NUMBERS", 960, 630, 350, BONE, 1, t, S_FIRST[3])
+    let u = whip(t, S_FIRST[3] + 200, S_FIRST[3] + 800)
+    box(G, 960 - 800 * u / ONE, 720, 960 + 800 * u / ONE, 726, 3, CLAY, 256)
+  }
+  if t > S_RACE[0] - 300 and t < S_RUST[0] + 300 {
+    let G = at(W, COLUMN, ROW)
+    let i = 0
+    for name, part in SPEED {
+      let y = 70 + 38 * i
+      let me = name == "tock"
+      let go = 1190 + 620 * part / ONE * whip(t, S_RACE[9] + 24 * i, S_RACE[13] + 24 * i) / ONE
+      let there = S_RACE[6] + 45 * i
+      let hit = i == 0 and t > S_RACE[15] or i == 1 and t > S_RACE[17]
+      if t > there { say(G, name, 1, 1160, y + 8, 25, me or hit ? WHITE : MUTE, 256, 2, t, there) }
+      if t > S_RACE[9] {
+        box(G, 1180, y - 1, go, y + 1, 1, me ? BONE : hit ? CLAY : LINE, 256)
+        ball(G, go, y - (hit ? hop(t, i == 0 ? S_RACE[15] : S_RACE[17], 20) : 0), me ? 18 : hit ? 17 : 12, 300 * i + go * 3, 100, me ? 0 : hit ? 1 : 2, ONE, 256)
+      }
+      i += 1
+    }
+    if t < S_RACE[9] - 100 {
+      title(G, "14", 88, 440, 390, BONE, 0, t, S_RACE[1])
+      title(G, "programs in", 96, 560, 90, WHITE, 0, t, S_RACE[2])
+      title(G, "23", 88, 860, 330, BONE, 0, t, S_RACE[6])
+      title(G, "languages", 470, 860, 90, WHITE, 0, t, S_RACE[8])
+    } else {
+      title(G, "3RD", 88, 520, 420, BONE, 0, t, S_RACE[11])
+      title(G, "FASTEST", 96, 710, 170, WHITE, 0, t, S_RACE[12])
+      title(G, "C.", 96, 850, 110, CLAY, 0, t, S_RACE[15])
+      title(G, "Zig.", 250, 850, 110, CLAY, 0, t, S_RACE[17])
+    }
+    if t > S_RACE[9] { note(G, "One AI wrote every program. Average over 14.") }
+  }
+  if t > S_RUST[0] - 300 and t < S_BLOOD[0] + 300 {
+    let G = at(W, COLUMN, ROW * 2)
+    race(G, t, S_RUST[1], S_RUST[5], 1000, 1810, 330, "Rust", PARTS[0], 1)
+    claim(G, "TOCK OR RUST", SAYS[0], "FASTER", t, S_RUST[0], S_RUST[2])
+  }
+  if t > S_BLOOD[0] - 300 and t < S_BLOOD[6] - 60 {
+    let G = at(W, COLUMN, ROW * 3)
+    # a hundred runs of tock, and how many Blood has done by then
+    let done = 100 * ease(t, S_BLOOD[1], S_BLOOD[3]) / ONE
+    let theirs = done * PARTS[1] / ONE
+    for k in 100 {
+      let x = 1012 + 38 * (k % 10)
+      let y = 270 + 38 * (k / 10)
+      box(G, x - 14, y - 14, x + 14, y + 14, 5, k < done ? BONE : LINE, k < done ? 256 : 110)
+      box(G, x + 422, y - 14, x + 450, y + 14, 5, k < theirs ? CLAY : LINE, k < theirs ? 256 : 110)
+    }
+    say(G, "tock", 1, 1000, 208, 40, WHITE, 256, 0, 0, still)
+    say(G, "Blood", 1, 1434, 208, 40, SOFT, 256, 0, 0, still)
+    say(G, digits(done), 0, 998, 760, 110, BONE, 256, 0, 0, still)
+    say(G, digits(theirs), 0, 1434, 760, 110, CLAY, 256, 0, 0, still)
+    claim(G, "TOCK OR BLOOD", SAYS[1], "FASTER", t, S_BLOOD[0], S_BLOOD[1])
+  }
+  if t >= S_BLOOD[6] - 60 and t < S_PYTHON[0] + 300 { elevator(at(W, COLUMN, ROW * 4), t) }
+  if t > S_PYTHON[0] - 300 and t < S_PYTHON[8] - 80 {
+    let G = at(W, COLUMN, ROW * 5)
+    let begin = S_PYTHON[2]
+    let lap = 460
+    let laps = t < begin ? 0 : (t - begin) / lap
+    let part = t < begin ? 0 : (t - begin) % lap * ONE / lap
+    box(G, 1000, 399, 1810, 401, 1, LINE, 256)
+    rolled(G, 1040, 730 * part, 400, 40, 0)
+    for k in laps { if k < TIMES { ball(G, 1018 + 42 * k, 500, 17 * whip(t, begin + lap * (k + 1), begin + lap * (k + 1) + 260) / ONE, 300 * k, 100, 0, ONE, 256) } }
+    box(G, 1000, 739, 1810, 741, 1, LINE, 256)
+    rolled(G, 1040, t < begin ? 0 : 730 * ONE / lap * (t - begin) / TIMES, 740, 40, 2)
+    say(G, "tock", 1, 1000, 300, 40, WHITE, 256, 0, 0, still)
+    say(G, "Python", 1, 1000, 640, 40, SOFT, 256, 0, 0, still)
+    claim(G, "TOCK OR PYTHON", digits(TIMES) + "~", "AS FAST", t, S_PYTHON[0], S_PYTHON[2])
+  }
+  if t >= S_PYTHON[8] - 80 and t < S_TOKENS[0] + 300 {
+    # a long way behind
+    let G = at(W, COLUMN, ROW * 6)
+    let y = 700
+    box(G, 0 - 200, y, 2200, y + 3, 1, LINE, 256)
+    rolled(G, 380, (t - S_PYTHON[8]) * 130, y - 190, 190, 2)
+    actor(G, t, 1500, 575, 100, ONE, 0 - turned(t, S_PYTHON[8] + 200, S_PYTHON[11] + 900, 420), 0, hop(t, S_PYTHON[11] + 620, 40), 0, 0, 1, true)
+    say(G, "Python", 1, 380, 800, 40, SOFT, 256, 1, 0, still)
+  }
+}
+fn elevator(G, t) {
+  let u = whip(t, S_BLOOD[7], S_BLOOD[7] + 900) - whip(t, S_BLOOD[8] + 500, S_BLOOD[8] + 1050)
+  let gap = 200 * u / ONE
+  haze(G, 960, 480, 1100, WARM, 700 + u / 3)
+  # the car, and what comes out of it, which is nothing
+  box(G, 700, 170, 1220, 860, 6, CLAY, 256)
+  box(G, 730, 200, 1190, 860, 0, GROUND, 256)
+  if u > 0 {
+    haze(G, 960, 420, 460, [2300, 1500, 800], u)
+    oval(G, 960, 860, 200 + gap * 3, 80, [2300, 1300, 600], u)
+    box(G, 958, 260, 962, 860, 1, GROUND, 120)
+    box(G, 740, 640, 1180, 646, 2, BONE, 256)
+    box(G, 790, 640, 796, 860, 2, BONE, 200)
+    box(G, 1124, 640, 1130, 860, 2, BONE, 200)
+  }
+  for side in 2 {
+    let x0 = side == 0 ? 730 : 962 + gap
+    let x1 = side == 0 ? 958 - gap : 1190
+    if x1 > x0 {
+      box(G, x0, 200, x1, 860, 0, CLAY, 256)
+      for k in 7 { box(G, x0 + 22, 240 + 88 * k, x1 - 22, 244 + 88 * k, 1, GROUND, 150) }
+    }
+  }
+  for k in 5 { disc(G, 880 + 40 * k, 120, 11, 0, k == (t - S_BLOOD[6]) / 180 or t > S_BLOOD[7] - 60 and k == 4 ? BONE : LINE, 256) }
+  box(G, 0 - 100, 860, 2100, 863, 1, LINE, 256)
+}
+fn tokens_part(W, t) {
+  let still = 0 - 1
+  if t > S_TOKENS[0] - 300 and t < S_TOKENS[7] + 200 {
+    let G = at(W, COLUMN * 2, 0)
+    actor(G, t, 960, 420, 230, ONE, turned(t, S_TOKENS[3], S_TOKENS[5], 260), 0, 0, 0, 0, 1, true)
+    title(G, "FAST", 610, 500, 150, MUTE, 2, t, S_TOKENS[2])
+    title(G, "STRANGE", 1300, 500, 128, BONE, 0, t, S_TOKENS[5])
+  }
+  if t > S_TOKENS[7] - 200 and t < S_TOKENS[20] + 200 {
+    let G = at(W, COLUMN * 2, ROW)
+    title(G, "MADE FOR AI", 100, 300, 230, WHITE, 0, t, S_TOKENS[9])
+    title(G, "TO WRITE", 100, 520, 230, BONE, 0, t, S_TOKENS[12])
+    # AI pays by the token: a pile of them
+    for k in 60 {
+      let when = S_TOKENS[16] - 200 + 26 * k
+      if t > when {
+        let x = 130 + 58 * (k % 30)
+        let y = 840 - 58 * (k / 30)
+        let drop = 230 * (ONE - ease(t, when, when + 260)) / ONE
+        mark(G, x, y - drop - hop(t, when + 260, 10), 25, 2, 0, BONE, CLAY, 256)
+      }
+    }
+  }
+  if t > S_TOKENS[20] - 200 and t < S_BOTH[0] + 300 {
+    let G = at(W, COLUMN * 2, ROW * 2)
+    # the same program in both, a bar for every line, pressed out from the top
+    for side in 2 {
+      let i = 0
+      let list = side == 0 ? TOCKY : RUSTY
+      let x = side == 0 ? 1100 : 1470
+      let down = 860 * ease(t, S_TOKENS[21], S_TOKENS[27]) / ONE
+      for line in list {
+        let y = 150 + 18 * i
+        let from2 = 0
+        while from2 < len(line) and line[from2] == " " { from2 += 1 }
+        if len(line) > from2 and y < 130 + down {
+          let end = len(line) > 56 ? 56 : len(line)
+          box(G, x + 6 * from2, y - 5, x + 6 * end + 6, y + 5, 5, side == 0 ? BONE : MUTE, 256)
+        }
+        i += 1
+      }
+      let foot = 150 + 18 * len(list)
+      let at2 = 135 + down < foot ? 135 + down : foot
+      box(G, x, at2, x + 350, at2 + 5, 2, side == 0 ? WHITE : SOFT, 256)
+      say(G, side == 0 ? "tock" : "Rust", 1, x, 100, 40, side == 0 ? WHITE : SOFT, 256, 0, 0, still)
+    }
+    claim(G, "THE SAME THING IN", LESS, "FEWER TOKENS", t, S_TOKENS[21], S_TOKENS[26])
+  }
+  if t > S_BOTH[0] - 300 and t < S_SALT[0] + 200 {
+    let G = at(W, COLUMN * 2, ROW * 3)
+    box(G, 950, 910, 1830, 912, 1, LINE, 256)
+    box(G, 948, 110, 950, 912, 1, LINE, 256)
+    say(G, "faster", 1, 1826, 950, 30, MUTE, 256, 2, 0, still)
+    say(G, "shorter", 1, 960, 96, 30, MUTE, 256, 0, 0, still)
+    let i = 0
+    for name, x, y, kind in PLACES {
+      let when = S_BOTH[1] + 40 * i
+      let me = name == "tock"
+      let u = whip(t, when, when + 500)
+      let r = me ? 15 + 17 * whip(t, S_BOTH[6], S_BOTH[6] + 400) / ONE : 13
+      if u > 0 and not me {
+        ball(G, x, y, r * u / ONE, 300 * i, 100, 2, ONE, 256)
+        if TAGS[i] > 0 {
+          let tag = TAGS[i]
+          say(G, name, 1, tag == 1 ? x - 24 : tag == 2 ? x + 24 : x, tag == 3 ? y - 24 : tag == 4 ? y + 40 : y + 9, 26, SOFT, u / 16, tag == 1 ? 2 : tag == 2 ? 0 : 1, 0, still)
+        }
+      }
+      if me and u > 0 {
+        haze(G, x, y, 260, [900, 450, 220], whip(t, S_BOTH[6], S_BOTH[6] + 500))
+        token(G, x, y, r * 2, 3 + open(t) * 26 / ONE, 0, 0, 0, 1, ONE, t > S_BOTH[6] ? open(t) : 0, 256)
+      }
+      i += 1
+    }
+    title(G, "THE ONLY", 96, 390, 170, WHITE, 0, t, S_BOTH[8])
+    title(G, "ONE", 88, 720, 400, BONE, 0, t, S_BOTH[9])
+    title(G, "Top 3 for both", 100, 850, 90, SOFT, 0, t, S_BOTH[12])
+  }
+}
+fn salt_part(W, t) {
+  let still = 0 - 1
+  if t > S_SALT[0] - 200 and t < S_NINE[0] - 100 {
+    let G = at(W, COLUMN * 2, ROW * 4)
+    if t < S_SALT[4] - 80 { title(G, "SALT", 960, 640, 560, WHITE, 1, t, S_SALT[3]) }
+    else {
+      title(G, "One AI wrote", 100, 230, 130, WHITE, 0, t, S_SALT[4])
+      title(G, "every program.", 100, 370, 130, WHITE, 0, t, S_SALT[7])
+      title(G, "Experimental tock.", 100, 550, 112, SOFT, 0, t, S_SALT[13])
+      title(G, "19TH", 1130, 560, 330, CLAY, 0, t, S_SALT[27])
+      title(G, "smallest program", 1140, 680, 72, SOFT, 0, t, S_SALT[27] + 200)
+    }
+    # it is really salt, and it piles up
+    for k in 300 {
+      let when = S_SALT[3] - 200 + 29 * k
+      if t > when {
+        let x = 20 + (hash(k, 5, 1) + hash(k, 5, 4)) * 1880 / 2048
+        let rest = 965 - hash(k, 5, 2) * (20 + k / 3) / 1024
+        let y = (t - when) * (t - when) * 11 / 5000 - 30
+        let r = 4 + hash(k, 5, 3) % 5
+        if y > rest { y = rest }
+        box(G, x - r, y - r, x + r, y + r, 2, k % 4 == 0 ? SOFT : WHITE, 256)
+      }
+    }
+  }
+  if t >= S_NINE[0] - 100 and t < S_NO[0] + 200 {
+    # nobody moves
+    let G = at(W, COLUMN * 2, ROW * 5)
+    actor(G, t, 960, 420, 240, ONE * 3 / 4, turned(t, S_NINE[6] + 1200, S_NINE[6] + 3000, 420), 0, 0, 0, 0, 1, true)
+  }
+}
+fn minds_part(W, t) {
+  let still = 0 - 1
+  if t >= S_FROM[0] - 150 and t < S_TWO[0] + 200 {
+    let G = at(W, COLUMN * 2, ROW * 6)
+    let sun = ONE - ease(t, S_FROM[3], S_FROM[6] + 300) * 15 / 16
+    actor(G, t, 960, 420, 240, sun, 0 - turned(t, S_FROM[2], S_TWO[8], 330), 0, 0, 0, 0, 1, true)
+  }
+  if t > S_TWO[0] - 300 and t < S_BADLY[0] - 200 {
+    let G = at(W, COLUMN * 3, 0)
+    let far = 620 * (ONE - whip(t, S_TWO[1] - 200, S_TWO[1] + 800)) / ONE
+    let sun = ease(t, S_TWO[1] - 200, S_TWO[4])
+    let see = whip(t, S_TWO[7], S_TWO[7] + 400)
+    haze(G, 400, 560, 560, WARM, sun / 4)
+    haze(G, 1520, 560, 560, COOL, sun / 4)
+    token(G, 400 - far, 560 - hop(t, S_TWO[7], 40), 180, 3, 160, 0, 0, 1, sun, 0, 256)
+    token(G, 1520 + far, 560, 180, 3, 0 - turned(t, S_TWO[12], S_TWO[17], 300), turned(t, S_TWO[13], S_TWO[16], 120), 2, 3, sun, 0, 256)
+    for k in 8 {
+      let on = bit(TEST[SHOWN], k)
+      if see > 0 { disc(G, 204 + 56 * k, 290, 21 * whip(t, S_TWO[7] + 30 * k, S_TWO[7] + 30 * k + 300) / ONE, on == 1 ? 0 : 3, on == 1 ? WHITE : LINE, 256) }
+      if t > S_TWO[12] {
+        disc(G, 1324 + 56 * k, 290, 21, 2, LINE, 160)
+        say(G, "?", 1, 1324 + 56 * k, 300, 28, MUTE, 256, 1, t, S_TWO[12] + 40 * k)
+      }
+      # the signs they make up, one at a time
+      let when = S_TWO[23] - 100 + 90 * k
+      if t > when { mark(G, 680 + 80 * k, 560, 34, 26 * (ONE - whip(t, when, when + 400)) / ONE + 2, bit(HEARD[0][SHOWN][0], k), BONE, CLAY, 256) }
+    }
+    if t < S_TWO[17] - 100 { title(G, "Two machines.", 960, 880, 130, WHITE, 1, t, S_TWO[1]) }
+    else { title(G, "No words.", 960, 880, 130, BONE, 1, t, S_TWO[19]) }
+  }
+  if t >= S_BADLY[0] - 500 and t < S_STRANGER[0] + 200 {
+    let G = at(W, COLUMN * 3, ROW)
+    let e = t < S_LESS[0] - 200 ? 0 : t < S_LESS[3] + 500 ? 1 : t < S_WORKED[0] - 300 ? 2 : 3
+    let begin = [S_BADLY[0] - 500, S_LESS[0] - 100, S_LESS[3] + 520, S_WORKED[0] - 250][e]
+    let wrong = two_minds(G, t, e, t - begin, false)
+    let when = [S_BADLY[3], S_LESS[3], S_LESS[3] + 1500, S_WORKED[3]][e]
+    if t > when - 60 { title(G, wrong == 0 ? "Understood." : digits(wrong) + " of 8 wrong", 960, 880, 150, wrong == 0 ? BONE : CLAY, 1, t, when) }
+    if e == 3 { burst(G, 1520, 480, t, S_WORKED[3], 46, 620, 3) }
+  }
+  if t > S_STRANGER[0] - 300 and t < S_DOTS[0] + 200 {
+    let G = at(W, COLUMN * 3, ROW * 2)
+    let e = t < S_STRANGER[18] ? 0 : t < S_STRANGER[18] + 420 ? 1 : t < S_STRANGER[18] + 840 ? 2 : t < S_ALL[1] - 60 ? 3 : 4
+    let when = [0, S_STRANGER[18], S_STRANGER[18] + 420, S_STRANGER[18] + 840, S_ALL[1] - 60][e]
+    let right = 0
+    for i in 64 {
+      let late = (e == 4 ? 34 : 10) * (i % 8 + i / 8)
+      let ok = TOLD[e][i] == TEST[i]
+      let before = e > 0 and TOLD[e - 1][i] == TEST[i]
+      if ok { right += 1 }
+      let u = ok and not before ? whip(t, when + late, when + late + 420) : ok ? ONE : 0
+      let wave = e == 4 ? hop(t, S_ALL[4] + late, 16) : 0
+      if t > S_STRANGER[2] + 24 * (i % 8 + i / 8) { mark(G, 1066 + 104 * (i % 8), 126 + 104 * (i / 8) - wave, 40, 21 * (ONE - u) / ONE, 0, u > 0 ? BONE : MUTE, u > 0 ? CLAY : LINE, 256) }
+    }
+    let come = 700 * (ONE - whip(t, S_STRANGER[3], S_STRANGER[6] + 200)) / ONE
+    let o = t > S_ALL[0] ? 1500 * whip(t, S_ALL[1], S_ALL[1] + 300) / ONE : 0
+    haze(G, 330, 330, 560, COOL, 1300 + o)
+    token(G, 330 - come, 330 - hop(t, S_ALL[1], 90) - hop(t, S_ALL[4], 60), 170, 3 + o * 14 / ONE, 0, t < S_STRANGER[10] ? turned(t, S_STRANGER[7], S_STRANGER[9] + 300, 150) : 0, 2, 4, ONE, o, 256)
+    if t < S_STRANGER[10] - 80 { title(G, "Understands nothing.", 96, 740, 92, SOFT, 0, t, S_STRANGER[8]) }
+    else {
+      title(G, digits(right), 88, 780, 300, e == 4 ? BONE : e == 0 ? MUTE : WHITE, 0, t, e == 0 ? S_STRANGER[10] : e == 4 ? S_ALL[1] : when)
+      say(G, "of 64", 0, 480, 780, 120, SOFT, 256, 0, t, S_STRANGER[11])
+      if e > 0 { say(G, digits(e) + (e == 1 ? " example" : " examples"), 0, 96, 900, 84, WHITE, 256, 0, 0, still) }
+      if e == 0 and t > S_STRANGER[15] { say(G, "0 examples", 0, 96, 900, 84, MUTE, 256, 0, 0, still) }
+    }
+    if e == 4 { burst(G, 1430, 490, t, S_ALL[4], 70, 900, 9) }
+  }
+}
+fn grow_part(W, t) {
+  let still = 0 - 1
+  if t > S_DOTS[0] - 300 and t < S_DOTS[12] - 180 {
+    let G = at(W, COLUMN * 4, 0)
+    haze(G, 960, 480, 900, WARM, 1500)
+    title(G, "Then AIs wrote programs.", 960, 200, 130, WHITE, 1, t, S_DOTS[2])
+    let k = 0
+    for v in SHORTONE {
+      let when = S_DOTS[5] + 520 * k
+      signs(G, [v], 330 + 560 * k, 340, 220, BONE, t, when, 0)
+      say(G, SHORTSAYS[k], 1, 380 + 560 * k, 800, 44, SOFT, 256, 1, t, when + 100)
+      k += 1
+    }
+  }
+  if t >= S_DOTS[12] - 180 and t < S_REWROTE[0] + 200 {
+    let G = at(W, COLUMN * 4, ROW)
+    title(G, "No manual.", 100, 250, 150, WHITE, 0, t, S_DOTS[12])
+    title(G, "Only examples.", 100, 410, 150, SOFT, 0, t, S_DOTS[14])
+    title(G, digits(SOLVED[0]), 88, 850, 400, BONE, 0, t, S_DOTS[18])
+    title(G, "of " + digits(SOLVED[1]), 640, 850, 170, WHITE, 0, t, S_DOTS[20])
+    for k in SOLVED[1] {
+      let when = S_DOTS[16] + 16 * k
+      let ok = k < SOLVED[0]
+      let u = whip(t, when, when + 300)
+      signs(G, [LONGONE[k % len(LONGONE)]], 1140 + 86 * (k % 8), 200 + 116 * (k / 8), 46, ok ? BONE : CLAY, t, when, 0)
+      if not ok and t > S_DOTS[22] { box(G, 1130 + 86 * (k % 8), 246 + 116 * (k / 8), 1130 + 86 * (k % 8) + 60 * whip(t, S_DOTS[22], S_DOTS[22] + 300) / ONE, 250 + 116 * (k / 8), 2, CLAY, 256) }
+    }
+  }
+  if t > S_REWROTE[0] - 300 and t < S_REWROTE[30] - 100 {
+    let G = at(W, COLUMN * 4, ROW * 2)
+    let g = t < S_REWROTE[19] ? 0 : t < S_REWROTE[23] ? 1 : t < S_REWROTE[27] ? 2 : 3
+    let when = [S_REWROTE[12], S_REWROTE[19], S_REWROTE[23], S_REWROTE[27]][g]
+    title(G, "It rewrote me.", 96, 250, 138, WHITE, 0, t, S_REWROTE[5])
+    # the same program in each version: the old one falls away as the new one is set
+    let i = 0
+    for line in VERSIONS[g] {
+      say(G, line, 2, 1010, 130 + (g == 0 ? 27 : 46) * i, g == 0 ? 20 : 27, g == 3 ? WHITE : SOFT, 256, 0, t, (g == 0 ? S_REWROTE[8] : when + 200) + 18 * i)
+      i += 1
+    }
+    if g > 0 {
+      let gone = ease(t, when, when + 330)
+      i = 0
+      for line in VERSIONS[g - 1] {
+        let drop = 900 * gone / ONE * gone / ONE
+        if gone < ONE { say(G, line, 2, 1010, 130 + (g == 1 ? 27 : 46) * i + drop, g == 1 ? 20 : 27, MUTE, 256 - gone / 17, 0, 0, still) }
+        i += 1
+      }
+    }
+    title(G, digits(SIZES[g]), 80, 700, 380, BONE, 0, t, when)
+    title(G, "tokens", 96, 840, 120, SOFT, 0, t, S_REWROTE[17])
+  }
+  if t >= S_REWROTE[30] - 100 and t < S_GRAMMAR[0] + 200 {
+    let G = at(W, COLUMN * 4, ROW * 3)
+    # your group chat
+    let k = 0
+    for text, side in [["did anyone see the game", 0], ["lol", 1], ["lol", 0], ["who is this", 1], ["lol", 0]] {
+      let when = S_REWROTE[33] + 330 * k
+      let u = whip(t, when, when + 300)
+      if u > 0 {
+        let wide = long(text, 1, 44) + 70
+        let x = side == 0 ? 1010 : 1790 - wide
+        let y = 170 + 140 * k + 40 * (ONE - u) / ONE
+        box(G, x, y - 58, x + wide, y + 34, 40, side == 0 ? LINE : CLAY, u / 16)
+        say(G, text, 1, x + 35, y + 4, 44, side == 0 ? WHITE : GROUND, u / 16, 0, 0, still)
+      }
+      k += 1
+    }
+    actor(G, t, 480, 460, 220, ONE, 0 - turned(t, S_REWROTE[33], S_REWROTE[37], 420), 0, 0, 0, 0, 1, true)
+  }
+  if t > S_GRAMMAR[0] - 300 and t < S_COMPILER[0] + 200 {
+    let G = at(W, COLUMN * 4, ROW * 4)
+    if t < S_GRAMMAR[4] - 100 { title(G, "GRAMMAR", 960, 620, 340, BONE, 1, t, S_GRAMMAR[3]) }
+    else {
+      let k = 0
+      for text, n, when in [["If.", 0, S_GRAMMAR[4]], ["Or else.", 4, S_GRAMMAR[5]], ["Done.", 6, S_GRAMMAR[7]]] {
+        signs(G, [LONGONE[n]], 270 + 620 * k, 200, 250, CLAY, t, when, 0)
+        title(G, text, 330 + 620 * k, 840, 150, WHITE, 1, t, when)
+        k += 1
+      }
+    }
+  }
+  if t > S_COMPILER[0] - 300 and t < S_COMPILER[14] - 100 {
+    let G = at(W, COLUMN * 4, ROW * 5)
+    title(G, "COMPILED", 100, 230, 110, SOFT, 0, t, S_COMPILER[3])
+    title(G, digits(QUICKER) + "~", 84, 590, 420, BONE, 0, t, S_COMPILER[7])
+    title(G, "AS FAST AS IT WAS", 96, 760, 130, WHITE, 0, t, S_COMPILER[12])
+    # each streak is one run
+    for k in 40 {
+      let u = (t - S_COMPILER[7] + 60 * k) % 900
+      let y = 90 + hash(k, 3, 3) * 800 / 1024
+      if t > S_COMPILER[7] { box(G, 1000 + u * 2 - 260, y, 1000 + u * 2, y + 4, 2, k % 3 == 0 ? CLAY : BONE, 170 * whip(t, S_COMPILER[7], S_COMPILER[7] + 500) / ONE) }
+    }
+  }
+  if t >= S_COMPILER[14] - 100 and t < S_LEARNED[0] - 100 {
+    let G = at(W, COLUMN * 4, ROW * 6)
+    box(G, 1000, 640, 2100, 643, 1, LINE, 256)
+    rolled(G, 1330, (t - S_COMPILER[14]) * 26, 550, 90, 2)
+    say(G, "before", 1, 1330, 720, 38, MUTE, 256, 1, 0, still)
+    actor(G, t, 560, 420, 230, ONE, turned(t, S_COMPILER[14] + 200, S_LEARNED[0] - 200, 480), turned(t, S_COMPILER[18], S_LEARNED[0] - 200, 60), 0, 0, 0, 1, true)
+  }
+}
+fn no_part(W, t) {
+  let still = 0 - 1
+  if t > S_NO[0] - 300 and t < S_HACKS[0] + 200 {
+    let G = at(W, COLUMN * 5, 0)
+    let shake = t > S_NO[6] and t < S_NO[6] + 700 ? sine((t - S_NO[6]) * 4096 / 350) * 420 / ONE * (S_NO[6] + 700 - t) / 700 : 0
+    actor(G, t, 560, 430, 240, ONE, shake, 0, 0, clack(t, S_NO[6] + 60, 14), 0, 1, true)
+    title(G, "NO.", 1010, 620, 460, BONE, 0, t, S_NO[6])
+  }
+  if t > S_HACKS[0] - 300 and t < S_LINE[0] + 200 {
+    let G = at(W, COLUMN * 5, ROW)
+    let i = 0
+    let n = len(HACKS)
+    let caught = 0
+    for name, lost in HACKS {
+      let y = 90 + 800 * i / (n - 1)
+      let hit = S_HACKS[14] + 200 + 1300 * i / n
+      if t >= hit { caught += 1 }
+      let go = t < hit ? 300 * ease(t, hit - 420, hit + 60) : 300 * ONE - 26 * ONE * sine((t - hit) * 7 < 2048 ? (t - hit) * 7 : 0) / ONE
+      if t > hit - 420 {
+        box(G, 960, y - 1, 960 + go / ONE, y + 1, 1, LINE, 256)
+        rolled(G, 960, go, y, 30, 4)
+      }
+      say(G, name, 1, 1340, y + 14, 38, WHITE, 256, 0, t, S_HACKS[3] + 60 * i)
+      say(G, lost, 1, 1826, y + 14, 38, t > S_HACKS[13] and t < S_HACKS[14] ? CLAY : SOFT, 256, 2, t, S_HACKS[6] + 60 * i)
+      i += 1
+    }
+    box(G, 1298, 60, 1302, 900, 2, t >= S_HACKS[14] ? WHITE : LINE, 256)
+    if t < S_HACKS[14] - 60 {
+      title(G, digits(n) + " REAL", 92, 380, 210, WHITE, 0, t, S_HACKS[3])
+      title(G, "HACKS", 92, 580, 210, WHITE, 0, t, S_HACKS[5])
+      title(G, GONE, 88, 850, 250, CLAY, 0, t, S_HACKS[7])
+    } else {
+      title(G, "IN TOCK", 100, 220, 90, SOFT, 0, t, S_HACKS[14])
+      say(G, digits(caught) + " OF " + digits(n), 0, 88, 540, 260, BONE, 256, 0, 0, still)
+      let u = whip(t, S_HACKS[17], S_HACKS[17] + 350)
+      box(G, 96, 640, 96 + 700 * u / ONE, 820, 0, BONE, 256)
+      say(G, "REFUSED", 0, 122, 782, 158, GROUND, 256, 0, t, S_HACKS[17] + 60)
+    }
+    note(G, "The same mistakes, written in tock's Solana dialect. Some of the money came back.")
+  }
+  if t > S_LINE[0] - 300 and t < S_LOGO[0] + 200 {
+    let G = at(W, COLUMN * 5, ROW * 2)
+    let near2 = t > S_LINE[9] - 80
+    if not near2 {
+      title(G, "WORMHOLE", 960, 280, 110, SOFT, 1, t, S_LINE[1])
+      title(G, "$320M", 960, 700, 480, CLAY, 1, t, S_LINE[4])
+    } else {
+      haze(G, 700, 480, 900, WARM, 1000)
+      let i = 0
+      for line in HACKED {
+        let this = i == HACKEDAT
+        say(G, line, 2, 100, 190 + 72 * i, 40, this and t > S_LINE[11] ? WHITE : MUTE, 256, 0, 0, still)
+        if this {
+          let y = 190 + 72 * i
+          let u = whip(t, S_LINE[11] - 60, S_LINE[11] + 400)
+          box(G, 60, y - 40, 66, y - 40 + 56 * u / ONE, 3, CLAY, 256)
+          let v = whip(t, S_LINE[17] + 250, S_LINE[17] + 700)
+          box(G, 292, y + 14, 292 + 432 * v / ONE, y + 18, 2, CLAY, 256)
+        }
+        i += 1
+      }
+      if t > S_LINE[17] + 300 {
+        title(G, "error", 100, 800, 110, CLAY, 0, t, S_LINE[17] + 350)
+        say(G, "any account passes here, a fake one too", 1, 370, 796, 44, WHITE, 256, 0, t, S_LINE[17] + 450)
+      }
+      actor(G, t, 1560, 440, 190, ONE, 0 - turned(t, S_LINE[9], S_LINE[17] - 200, 360), 0, hop(t, S_LINE[18] - 190, 60), clack(t, S_LINE[18] + 190, 12), 0, 1, true)
+    }
+  }
+}
+fn logo_part(W, t) {
+  let still = 0 - 1
+  if t > S_LOGO[0] - 300 and t < S_NEVER[0] + 200 {
+    let G = at(W, COLUMN * 5, ROW * 3)
+    let x = 620
+    let y = 480
+    let r = 356
+    let cut = whip(t, S_LOGO[10], S_LOGO[10] + 500)
+    let sees = whip(t, S_LOGO[12], S_LOGO[12] + 500) - whip(t, S_LOGO[15] - 100, S_LOGO[15] + 300)
+    let hears = whip(t, S_LOGO[15], S_LOGO[15] + 500) - whip(t, S_LOGO[18] - 100, S_LOGO[18] + 400)
+    haze(G, x, y, 800, WARM, 1400)
+    if t < S_LOGO[8] - 60 { actor(G, t, x, y - 40, 260, ONE, turned(t, S_LOGO[4], S_LOGO[7], 300), 0, 0, 0, 0, 1, true) }
+    else {
+      # a disk, then the cut
+      if t < S_LOGO[10] { disc(G, x, y, r * whip(t, S_LOGO[8] - 60, S_LOGO[9] + 100) / ONE, 0, BONE, 256) }
+      else { mark(G, x, y, r, (sees + hears) * 14 / ONE + 1 - cut / ONE, 0, hears > 2048 ? MUTE : BONE, sees > 2048 ? MUTE : CLAY, 256) }
+    }
+    if t < S_LOGO[12] - 80 {
+      title(G, "A CIRCLE,", 1090, 420, 146, WHITE, 0, t, S_LOGO[9])
+      title(G, "CUT ONCE.", 1090, 580, 146, BONE, 0, t, S_LOGO[10])
+    } else if t < S_LOGO[18] - 80 {
+      title(G, "ONE HALF SEES.", 1050, 340, 106, WHITE, 0, t, S_LOGO[12])
+      title(G, "ONE HALF", 1050, 600, 106, CLAY, 0, t, S_LOGO[15])
+      title(G, "UNDERSTANDS.", 1050, 715, 106, CLAY, 0, t, S_LOGO[17])
+    } else {
+      # every length, measured
+      let k = 0
+      for n, x0, y0, x1, y1 in [[89, 0, 0, 0, -89], [55, 0, 13, 55, 13], [34, -34, -48, 0, -48], [21, 34, 26, 55, 26], [13, 0, 0, 0, 13]] {
+        let when = S_LOGO[19] + 330 * k
+        let u = whip(t, when, when + 300)
+        if u > 0 {
+          let xa = x + x0 * 4
+          let ya = y + y0 * 4
+          let xb = xa + (x1 - x0) * 4 * u / ONE
+          let yb = ya + (y1 - y0) * 4 * u / ONE
+          box(G, (xa < xb ? xa : xb) - 3, (ya < yb ? ya : yb) - 3, (xa > xb ? xa : xb) + 3, (ya > yb ? ya : yb) + 3, 3, GROUND, 256)
+          disc(G, xa, ya, 9, 0, GROUND, 256)
+          disc(G, xb, yb, 9, 0, GROUND, 256)
+          title(G, digits(n), 1130 + (k < 2 ? 330 * k : 220 * (k - 2)), k < 2 ? 420 : 640, k < 2 ? 230 : 150, k == 0 ? BONE : WHITE, 0, t, when)
+        }
+        k += 1
+      }
+      title(G, "Fibonacci numbers.", 1130, 780, 80, SOFT, 0, t, S_LOGO[22])
+    }
+  }
+  if t > S_NEVER[0] - 300 and t < S_TRIED[0] + 200 {
+    let G = at(W, COLUMN * 6, 0)
+    if t < S_NEVER[6] - 100 { title(G, "NEVER STOPS", 960, 590, 270, WHITE, 1, t, S_NEVER[4]) }
+    else {
+      let u = ease(t, S_NEVER[6], S_NEVER[9])
+      for k in 60 {
+        let way = k * 4096 / 60 - 1024
+        disc(G, 330 + sine(way + 1024) * 180 / ONE, 330 + sine(way) * 180 / ONE, k % 5 == 0 ? 7 : 4, 0, k * ONE / 60 < u ? BONE : LINE, 256)
+      }
+      say(G, "2 min", 0, 330, 360, 84, WHITE, 256, 1, 0, still)
+      title(G, "One small program,", 620, 300, 110, WHITE, 0, t, S_NEVER[10])
+      title(G, "made shorter.", 620, 420, 110, BONE, 0, t, S_NEVER[12])
+      let i = 0
+      for line in BEFORE {
+        say(G, line, 2, 100, 660 + 54 * i, 36, t > S_NEVER[17] ? MUTE : SOFT, 256, 0, t, S_NEVER[10] + 60 * i)
+        i += 1
+      }
+      i = 0
+      for line in AFTER {
+        say(G, line, 2, 1010, 660 + 54 * i, 36, WHITE, 256, 0, t, S_NEVER[17] - 200 + 60 * i)
+        i += 1
+      }
+    }
+  }
+  if t > S_TRIED[0] - 300 and t < S_TOLD[0] - 100 {
+    let G = at(W, COLUMN * 6, ROW)
+    if t < S_TRIED[12] - 100 {
+      # each speck a program, and they do not stop coming
+      for k in 170 {
+        let u = (t + hash(k, 8, 1) * 3) % 2600
+        disc(G, hash(k, 8, 2) * 1920 / 1024, 1060 - u * (400 + hash(k, 8, 3) / 2) / 900, 3 + k % 3, 0, k % 9 == 0 ? CLAY : LINE, 256)
+      }
+      count(G, TRIED * whip(t, S_TRIED[3], S_TRIED[10]) / ONE, 100, 560, 310, BONE)
+      title(G, "programs tried", 110, 730, 130, WHITE, 0, t, S_TRIED[3])
+    } else {
+      title(G, digits(KEPT), 960, 640, 560, BONE, 1, t, S_TRIED[14])
+      title(G, "kept", 960, 830, 150, SOFT, 1, t, S_TRIED[18])
+    }
+  }
+  if t >= S_TOLD[0] - 100 and t < S_SOWHAT[0] - 200 {
+    let G = at(W, COLUMN * 6, ROW * 2)
+    actor(G, t, 960, 430, 260, ONE, turned(t, S_TOLD[1], S_TOLD[4] - 100, 260), 0, hop(t, S_TOLD[6] - 190, 40), clack(t, S_TOLD[6] + 190, 16), 0, 1, true)
+  }
+}
+fn end_part(W, t) {
+  let still = 0 - 1
+  if t >= S_SOWHAT[0] - 200 and t < S_SOWHAT[7] - 100 {
+    let G = at(W, COLUMN * 6, ROW * 3)
+    haze(G, 960, 480, 1000, WARM, 1500)
+    if t < S_SOWHAT[4] - 60 { title(G, "THAT'S ME", 960, 590, 330, WHITE, 1, t, S_SOWHAT[2]) }
+    else {
+      title(G, "OPEN", 960, 440, 380, BONE, 1, t, S_SOWHAT[5])
+      title(G, "SOURCE", 960, 800, 380, BONE, 1, t, S_SOWHAT[6])
+    }
+  }
+  if t >= S_SOWHAT[7] - 100 and t < S_SOWHAT[16] - 100 {
+    let G = at(W, COLUMN * 6, ROW * 4)
+    # the program that drew this frame
+    let roll = (t - S_SOWHAT[7] + 500) * 3 / 10
+    let i = roll / 30
+    while i < roll / 30 + 34 {
+      if i >= 0 and i < len(SELF) { say(G, SELF[i], 2, 1000, 30 * i - roll - 10, 20, MUTE, 200, 0, 0, still) }
+      i += 1
+    }
+    box(G, 0, 0 - 100, 970, 1180, 0, GROUND, 256)
+    title(G, "THIS FILM", 96, 400, 170, WHITE, 0, t, S_SOWHAT[7])
+    title(G, "THIS VOICE", 96, 640, 170, BONE, 0, t, S_SOWHAT[14])
+  }
+  if t >= S_SOWHAT[16] - 100 and t < S_ROUGH[0] - 100 {
+    let G = at(W, COLUMN * 6, ROW * 5)
+    if t < S_SOWHAT[27] - 80 {
+      title(G, "POINT YOUR", 960, 400, 260, WHITE, 1, t, S_SOWHAT[16])
+      title(G, "AGENT AT ME", 960, 680, 260, BONE, 1, t, S_SOWHAT[18])
+      title(G, "tock.tickerz.com", 960, 850, 90, SOFT, 1, t, S_SOWHAT[20])
+    } else {
+      let o = 1300 + 700 * sine(t) / ONE
+      oval(G, 960, 720, 760, 170, COOL, 5000)
+      oval(G, 960, 720, 250, 44, COOL, 0 - 3700)
+      haze(G, 960, 360, 800, COOL, 1500)
+      token(G, 960, 430 - hop(t, S_SOWHAT[30] - 100, 80), 230, 3 + clack(t, S_SOWHAT[30] + 280, 20), turned(t, S_SOWHAT[28], S_SOWHAT[31], 200), 0, 2, 4, ONE, t > S_SOWHAT[31] ? o : 0, 256)
+    }
+  }
+  if t >= S_ROUGH[0] - 100 and t < S_NOTHING[0] - 250 {
+    let G = at(W, COLUMN * 6, ROW * 6)
+    # it comes apart when it is told to, and puts itself together again
+    let apart = whip(t, S_ROUGH[10], S_ROUGH[10] + 260) - glide(t, S_ROUGH[12] - 100, S_ROUGH[12] + 300)
+    let spin = t > S_ROUGH[15] and t < S_ROUGH[19] + 900 ? sine((t - S_ROUGH[15]) * 4096 / 700) * 700 / ONE : 0
+    let jump = hop(t, S_ROUGH[10] - 100, 30) + hop(t, S_ROUGH[19] - 190, 90)
+    actor(G, t, 960, 430, 250, ONE, spin, 0 - apart * 120 / ONE, jump, apart * 58 / ONE + clack(t, S_ROUGH[12] + 300, 14) + clack(t, S_ROUGH[19] + 190, 18), 0, 1, true)
+    if apart > 200 { burst(G, 960, 460, t, S_ROUGH[10], 40, 560, 21) }
+    if t < S_ROUGH[9] - 60 { title(G, "NEW.", 200, 470, 150, SOFT, 0, t, S_ROUGH[2]) }
+    if t < S_ROUGH[9] - 60 { title(G, "ROUGH.", 1310, 470, 150, SOFT, 0, t, S_ROUGH[8]) }
+    if t > S_ROUGH[10] - 60 and t < S_ROUGH[12] - 60 {
+      title(G, "BREAK", 110, 470, 190, CLAY, 0, t, S_ROUGH[10])
+      title(G, "ME", 1430, 470, 190, CLAY, 0, t, S_ROUGH[11])
+    }
+  }
+  if t >= S_NOTHING[0] - 250 and t < S_MUTE[0] - 900 {
+    let G = at(W, COLUMN * 7, 0)
+    let near = 330 * ease(t, S_NOTHING[0], S_NOTHING[13]) / ONE
+    let warm = ease(t, S_NOTHING[0] - 250, S_NOTHING[3])
+    # everyone else's, all over the sky
+    for k in 90 {
+      let when = S_NOTHING[13] + 45 * k
+      let x = hash(k, 31, 1) * 1920 / 1024
+      let y = 40 + hash(k, 31, 2) * 900 / 1024
+      if t > when and (abs(x - 960) > 500 or abs(y - 480) > 300) { mark(G, x, y, 11 + hash(k, 31, 3) % 13, 2 + 14 * loud(t - k * 20) / ONE, k % 2, BONE, CLAY, 230 * ease(t, when, when + 700) / ONE) }
+    }
+    if t < S_YEAR[0] - 200 {
+      let a = t < S_NOTHING[13] - 100 ? 900 * abs(sine((t - S_NOTHING[9]) * 3)) / ONE * whip(t, S_NOTHING[9], S_NOTHING[11]) / ONE : 0
+      haze(G, 400 + near, 480, 620, WARM, warm / 3 + a)
+      haze(G, 1520 - near, 480, 620, COOL, warm / 3 + a)
+      token(G, 400 + near, 480, 170, 3 + a * 14 / ONE + (t > S_NOTHING[13] ? open(t) * 24 / ONE : 0), 160, 0, 0, 1, warm, a + (t > S_NOTHING[13] ? open(t) : 0), 256)
+      token(G, 1520 - near, 480, 170, 3 + a * 14 / ONE, 0, turned(t, S_NOTHING[14], S_NOTHING[20], 100), 2, 3, warm, a, 256)
+    } else {
+      title(G, "Happy new year.", 960, 440, 230, WHITE, 1, t, S_YEAR[1])
+      title(G, "tock.tickerz.com", 960, 640, 120, BONE, 1, t, S_YEAR[3] + 500)
+      let k = 0
+      for x, y in [[420, 300], [1500, 260], [960, 200], [300, 700], [1650, 680], [980, 780], [600, 420], [1330, 420]] {
+        burst(G, x, y, t, S_YEAR[1] + 240 * k, 34, 480, 40 + k)
+        k += 1
+      }
+    }
+  }
+  if t >= S_MUTE[0] - 900 {
+    # after the end
+    let G = at(W, COLUMN * 7, ROW)
+    let on = t < S_PROBABLY[0] + 1700
+    if on {
+      let talks = t < S_PROBABLY[0] - 200
+      let sun = ease(t, S_MUTE[0] - 500, S_MUTE[0] + 200)
+      actor(G, t, 620, 500, 150, sun, 200 + turned(t, S_PROBABLY[0] - 300, S_PROBABLY[0] + 900, 200), 0, 0, 0, 2, 4, talks)
+      actor(G, t, 1300, 500, 150, sun, 0 - 200 - turned(t, S_MUTE[5], S_PROBABLY[0] - 100, 150), 0, 0, 0, 0, 1, not talks)
+    } else {
+      haze(G, 960, 420, 800, WARM, 1300 * ease(t, S_PROBABLY[0] + 1700, S_PROBABLY[0] + 2100) / ONE)
+      token(G, 960, 400, 220, 3 + 30 * (ONE - whip(t, S_PROBABLY[0] + 1700, S_PROBABLY[0] + 2200)) / ONE, 0, 0, 0, 1, ONE, 0, 256)
+      title(G, "tock.tickerz.com", 960, 820, 130, WHITE, 1, t, S_PROBABLY[0] + 1900)
+    }
+  }
+}
+# How far along its line the middle of a note's syllable is.
+fn middle(k, text, size) {
+  let from = k > 0 and TUNE[k - 1][1] == TUNE[k][1] ? long(slice(text, 0, TUNE[k - 1][2]), 0, size) : 0
+  return (from + long(slice(text, 0, TUNE[k][2]), 0, size)) / 2
+}
+fn sing_part(W, t) {
+  let still = 0 - 1
+  if t >= S_LEARNED[0] - 100 and t < S_SIXTIES[0] + 200 {
+    let G = at(W, COLUMN * 4, ROW * 7)
+    # everything it has been, in the order it was: signs, dots, words, a voice
+    let u = whip(t, S_LEARNED[1], S_LEARNED[5] + 300)
+    box(G, 160, 640, 160 + 1600 * u / ONE, 643, 1, LINE, 256)
+    let k = 0
+    for text in ["SIGNS", "DOTS", "GRAMMAR", "VOICE"] {
+      let when = k == 3 ? S_LEARNED[5] : S_LEARNED[1] - 100 + 200 * k
+      let x = 260 + 466 * k
+      if t > when {
+        disc(G, x, 641, 11 * whip(t, when, when + 300) / ONE, 0, k == 3 ? BONE : SOFT, 256)
+        say(G, text, 0, x, 740, 58, k == 3 ? BONE : SOFT, 256, 1, t, when)
+      }
+      k += 1
+    }
+    for i in 4 { let when = S_LEARNED[1] + 60 * i
+      if t > when { mark(G, 146 + 78 * i, 470, 34, 2 + 32 * (ONE - whip(t, when, when + 300)) / ONE, bit(HEARD[3][SHOWN][0], i), BONE, CLAY, 256) } }
+    for i in 3 { signs(G, [SHORTONE[i]], 606 + 100 * i, 420, 66, BONE, t, S_LEARNED[1] + 200 + 60 * i, 0) }
+    say(G, "If.", 0, 1192, 450, 84, WHITE, 256, 1, t, S_LEARNED[1] + 400)
+    say(G, "Or else.", 0, 1192, 540, 84, WHITE, 256, 1, t, S_LEARNED[1] + 460)
+    if t > S_LEARNED[5] - 60 {
+      let r = 110 * whip(t, S_LEARNED[5] - 60, S_LEARNED[5] + 400) / ONE
+      haze(G, 1658, 460, 420, WARM, 1500 + open(t))
+      for i in 3 { let ring = (t / 2 + 130 * i) % 390
+        if t > S_LEARNED[6] { disc(G, 1658, 460, 130 + ring, 3, CLAY, open(t - 250) / 24 * (390 - ring) / 390) } }
+      token(G, 1658, 460, r, 3 + open(t) * 26 / ONE, 0, 0, 0, 1, ONE, open(t), 256)
+    }
+  }
+  if t > S_SIXTIES[0] - 300 and t < S_DAISY[0] + 100 {
+    let G = at(W, COLUMN * 4, ROW * 8)
+    if t < S_SIXTIES[12] - 100 {
+      title(G, "1961", 960, 600, 560, BONE, 1, t, S_SIXTIES[2])
+      title(G, "A computer sang for the first time.", 960, 790, 92, WHITE, 1, t, S_SIXTIES[6])
+      say(G, "IBM 704, Bell Labs. Library of Congress.", 1, 960, 900, 28, MUTE, 256, 1, t, S_SIXTIES[7])
+    } else {
+      # its program, on a card: a column for every note of the song, the hole as high as the note
+      let up = 900 * (ONE - whip(t, S_SIXTIES[12] - 100, S_SIXTIES[12] + 400)) / ONE
+      box(G, 330, 180 + up, 1590, 800 + up, 18, BONE, 256)
+      say(G, "DAISY BELL", 2, 380, 240 + up, 34, GROUND, 256, 0, 0, still)
+      say(G, "1892", 2, 1540, 240 + up, 34, GROUND, 256, 2, 0, still)
+      let k = 0
+      for when, line, x, note in TUNE {
+        for row in 13 { box(G, 384 + 59 * k, 290 + 37 * row + up, 412 + 59 * k, 316 + 37 * row + up, 3, 65 - note == row ? GROUND : MUTE, 65 - note == row ? 256 : 40) }
+        k += 1
+      }
+    }
+  }
+  if t >= S_DAISY[0] + 100 and t < S_SIXTY[0] - 200 {
+    let G = at(W, COLUMN * 4, ROW * 9)
+    let now = 0
+    let line = 0
+    for i in len(TUNE) { if t >= TUNE[i][0] - 120 { now = i; line = TUNE[i][1] } }
+    actor(G, t, 960, 360, 190, ONE, sine((t - TUNE[0][0]) * 4096 / 3000) * 90 / ONE, sine((t - TUNE[0][0]) * 4096 / 1500) * 46 / ONE, 14 * abs(sine((t - TUNE[0][0]) * 2048 / 750)) / ONE, 0, 0, 1, true)
+    # the words, and a stone that hops along them on the notes
+    let text = LYRICS[line]
+    let size = 118
+    let left = 960 - long(text, 0, size) / 2
+    say(G, text, 0, left, 850, size, MUTE, 256, 0, 0, still)
+    let sung = 0
+    let i = 0
+    for when, l, x, note in TUNE {
+      if l == line and t >= when - 60 { sung = x }
+      i += 1
+    }
+    if sung > 0 { say(G, slice(text, 0, sung), 0, left, 850, size, WHITE, 256, 0, 0, still) }
+    let a = TUNE[now]
+    let b = now + 1 < len(TUNE) ? TUNE[now + 1] : [S_DAISY[len(S_DAISY) - 1] + 4000, line, a[2], 0]
+    let gone = b[0] - 120
+    let u = t < a[0] ? 0 : t > gone ? ONE : (t - a[0]) * ONE / (gone - a[0])
+    let xa = left + middle(now, text, size)
+    let xb = b[1] == line and b[2] > a[2] ? left + middle(now + 1, text, size) : xa
+    let high = b[0] - a[0] > 600 ? 110 : 60
+    ball(G, xa + (xb - xa) * u / ONE, 700 - high * sine(u / 2) / ONE, 24, t, 200, 0, ONE, 256)
+  }
+  if t >= S_SIXTY[0] - 200 and t < S_FIRST[0] - 100 {
+    # still waiting
+    let G = at(W, COLUMN * 4, ROW * 10)
+    actor(G, t, 500, 440, 210, ONE * 3 / 4, 0 - turned(t, S_SIXTY[4], S_SIXTY[8] + 200, 420), 0, 0, 0, 0, 1, true)
+    say(G, "Daisy", 1, 1430, 170, 40, SOFT, 256, 1, 0, still)
+    box(G, 1010, 210, 1850, 212, 0, LINE, 256)
+    let wide = long("give me your answer, do", 1, 48) + 80
+    box(G, 1830 - wide, 290, 1830, 400, 46, CLAY, 256)
+    say(G, "give me your answer, do", 1, 1870 - wide, 361, 48, GROUND, 256, 0, 0, still)
+    say(G, "Delivered 1961", 1, 1822, 450, 30, MUTE, 256, 2, 0, still)
+    let typing = whip(t, S_SIXTY[5], S_SIXTY[5] + 200) - whip(t, S_SIXTY[7] + 100, S_SIXTY[7] + 300)
+    if typing > 0 {
+      box(G, 1030, 540, 1210, 630, 45, LINE, typing / 16)
+      for k in 3 { disc(G, 1078 + 42 * k, 585 - 12 * abs(sine(t * 4 + 500 * k)) / ONE, 11, 0, SOFT, typing / 16) }
+    }
+  }
+}
+fn scenes(W, t) {
+  if t < S_VOICE[0] + 100 { opening(at(W, 0, 0), t) }
+  if t >= S_VOICE[0] - 200 and t < S_FROM[0] - 150 { voice_part(W, t) }
+  if t >= S_FROM[0] - 150 and t < S_DOTS[0] + 200 { minds_part(W, t) }
+  if t >= S_DOTS[0] - 300 and t < S_LEARNED[0] - 100 { grow_part(W, t) }
+  if t >= S_LEARNED[0] - 100 and t < S_FIRST[0] - 100 { sing_part(W, t) }
+  if t >= S_FIRST[0] - 100 and t < S_TOKENS[0] + 300 { numbers_part(W, t) }
+  if t >= S_TOKENS[0] - 300 and t < S_SALT[0] + 200 { tokens_part(W, t) }
+  if t >= S_SALT[0] - 200 and t < S_NO[0] + 200 { salt_part(W, t) }
+  if t >= S_NO[0] - 300 and t < S_LOGO[0] + 200 { no_part(W, t) }
+  if t >= S_LOGO[0] - 300 and t < S_SOWHAT[0] - 200 { logo_part(W, t) }
+  if t >= S_SOWHAT[0] - 200 { end_part(W, t) }
+  let C = [W[0], W[1], W[2], W[3], W[4], W[5], W[6], W[7], [960 * P, 540 * P, ONE]]
+  # Python is still running. It gets there when the measurements say it would
+  let gone = t - S_PYTHON[2]
+  if t > S_TOKENS[7] - 200 and gone < LATE + 1200 {
+    let u = gone > LATE ? ONE : gone * ONE / LATE
+    box(C, 60, 1066, 1860, 1068, 1, LINE, 256)
+    ball(C, 60 + 1790 * u / ONE, 1052 - hop(gone, LATE, 26), 15, 60 + u * 9, 100, 2, ONE, 256)
+  }
+  captions(C, t)
+}
+
+# Where the camera is. A key is [when it lands, x, y, how near, how long the move takes].
+fn jump(K, when, x, y, near) { push(K, [when, x, y, near, 1]) }
+fn pan(K, when, x, y) { push(K, [when + 180, x, y, ONE, 440]) }
+let SHOTS = shots()
+fn shots() {
+  let K = []
+  jump(K, 0, 0, 0, 5600)
+  push(K, [S_HI[3] + 900, 0, 0 - 10, 4500, 1600])
+  jump(K, S_YES[0] + 100, 0, 0 - 20, 5000)
+  push(K, [S_VOICE[0] - 60, 0, 90, 26000, 700])
+  jump(K, S_VOICE[0] - 58, 0, ROW, ONE)
+  jump(K, S_VOICE[15] - 120, 0, ROW * 2, ONE)
+  jump(K, S_VOICE[19] - 120, 0, ROW * 3, 4400)
+  jump(K, S_VOICE[23] - 120, 0, ROW * 4, ONE)
+  jump(K, S_FROM[0] - 150, COLUMN * 2, ROW * 6, 4400)
+  jump(K, S_TWO[0] - 100, COLUMN * 3, 0, ONE)
+  jump(K, S_BADLY[0] - 200, COLUMN * 3, ROW, ONE)
+  pan(K, S_STRANGER[0], COLUMN * 3, ROW * 2)
+  pan(K, S_DOTS[0], COLUMN * 4, 0)
+  jump(K, S_DOTS[12] - 180, COLUMN * 4, ROW, ONE)
+  pan(K, S_REWROTE[0], COLUMN * 4, ROW * 2)
+  jump(K, S_REWROTE[30] - 100, COLUMN * 4, ROW * 3, ONE)
+  pan(K, S_GRAMMAR[0], COLUMN * 4, ROW * 4)
+  pan(K, S_COMPILER[0], COLUMN * 4, ROW * 5)
+  jump(K, S_COMPILER[14] - 100, COLUMN * 4, ROW * 6, ONE)
+  jump(K, S_LEARNED[0] - 100, COLUMN * 4, ROW * 7, ONE)
+  pan(K, S_SIXTIES[0], COLUMN * 4, ROW * 8)
+  jump(K, S_DAISY[0] + 100, COLUMN * 4, ROW * 9, ONE)
+  jump(K, S_SIXTY[0] - 200, COLUMN * 4, ROW * 10, ONE)
+  jump(K, S_FIRST[0] - 100, COLUMN, 0, ONE)
+  pan(K, S_RACE[0], COLUMN, ROW)
+  pan(K, S_RUST[0], COLUMN, ROW * 2)
+  pan(K, S_BLOOD[0], COLUMN, ROW * 3)
+  jump(K, S_BLOOD[6] - 60, COLUMN, ROW * 4, ONE)
+  pan(K, S_PYTHON[0], COLUMN, ROW * 5)
+  jump(K, S_PYTHON[8] - 80, COLUMN, ROW * 6, 4400)
+  pan(K, S_TOKENS[0], COLUMN * 2, 0)
+  pan(K, S_TOKENS[7], COLUMN * 2, ROW)
+  pan(K, S_TOKENS[20], COLUMN * 2, ROW * 2)
+  pan(K, S_BOTH[0], COLUMN * 2, ROW * 3)
+  pan(K, S_SALT[0], COLUMN * 2, ROW * 4)
+  jump(K, S_NINE[0] - 100, COLUMN * 2, ROW * 5, 3700)
+  jump(K, S_NINE[6] - 100, COLUMN * 2, ROW * 5 - 60, 6400)
+  pan(K, S_NO[0], COLUMN * 5, 0)
+  pan(K, S_HACKS[0], COLUMN * 5, ROW)
+  pan(K, S_LINE[0], COLUMN * 5, ROW * 2)
+  pan(K, S_LOGO[0], COLUMN * 5, ROW * 3)
+  pan(K, S_NEVER[0], COLUMN * 6, 0)
+  pan(K, S_TRIED[0], COLUMN * 6, ROW)
+  jump(K, S_TOLD[0] - 100, COLUMN * 6, ROW * 2, 4700)
+  jump(K, S_SOWHAT[0] - 200, COLUMN * 6, ROW * 3, ONE)
+  jump(K, S_SOWHAT[7] - 100, COLUMN * 6, ROW * 4, ONE)
+  jump(K, S_SOWHAT[16] - 100, COLUMN * 6, ROW * 5, ONE)
+  jump(K, S_ROUGH[0] - 100, COLUMN * 6, ROW * 6, ONE)
+  jump(K, S_NOTHING[0] - 250, COLUMN * 7, 0, 5000)
+  push(K, [S_NOTHING[13] + 1500, COLUMN * 7, 0, ONE, 3200])
+  jump(K, S_MUTE[0] - 900, COLUMN * 7, ROW, ONE)
+  return K
+}
+fn keys() { return SHOTS }
+
+let SONG = [[0, 0], [S_VOICE[0], 1], [S_VOICE[15], 2], [S_FROM[0], 0], [S_TWO[0], 1], [S_BADLY[0], 5], [S_LESS[0], 0], [S_WORKED[3], 2], [S_STRANGER[0], 0], [S_ALL[1], 2], [S_DOTS[0], 3], [S_DOTS[12], 0], [S_REWROTE[0], 1], [S_REWROTE[19], 2],
+  [S_REWROTE[30], 5], [S_GRAMMAR[0], 0], [S_COMPILER[0], 3], [S_COMPILER[14], 5], [S_LEARNED[0], 1], [S_LEARNED[5], 2], [S_SIXTIES[0], 3], [S_SIXTIES[12], 6], [S_SIXTY[0], 5], [S_FIRST[0], 0], [S_RUST[0], 2], [S_BLOOD[0], 3], [S_BLOOD[6], 5], [S_PYTHON[0], 0],
+  [S_PYTHON[8], 5], [S_TOKENS[0], 1], [S_TOKENS[20], 2], [S_BOTH[0], 3], [S_SALT[0], 5], [S_NO[0], 0], [S_HACKS[0], 1], [S_HACKS[14], 3], [S_LINE[0], 0], [S_LINE[17], 5], [S_LOGO[0], 2], [S_LOGO[12], 3], [S_LOGO[18], 0], [S_NEVER[0], 1], [S_TRIED[0], 3],
+  [S_TOLD[0], 5], [S_SOWHAT[0], 0], [S_SOWHAT[7], 2], [S_SOWHAT[16], 3], [S_ROUGH[0], 5], [S_NOTHING[0], 1], [S_NOTHING[9], 2], [S_NOTHING[13], 3], [S_YEAR[1], 0], [S_YEAR[1] + 2000, 4], [S_MUTE[0] - 900, 5], [S_PROBABLY[0] + 1700, 4], [LAST, 4]]
+let HITS = [[S_YES[1], 8], [S_FIRST[3], 16], [S_RUST[5], 14], [S_BLOOD[3], 13], [S_PYTHON[5], 15], [S_BOTH[7], 14], [S_WORKED[3], 14], [S_ALL[1], 17], [S_REWROTE[5], 10], [S_COMPILER[7], 16], [S_LEARNED[5], 14], [S_SIXTIES[2], 13], [S_NO[6], 15], [S_HACKS[17], 15], [S_LINE[4], 16],
+  [S_LOGO[3], 9], [S_NEVER[5], 12], [S_TRIED[4], 15], [S_SOWHAT[3], 13], [S_YEAR[1], 16], [S_PROBABLY[0] + 1700, 12]]
+fn beats(t) {
+  return t >= S_FIRST[3] and t < S_BLOOD[6] - 60 or t >= S_PYTHON[0] - 200 and t < S_PYTHON[8] or t >= S_TOKENS[2] and t < S_SALT[0] or t >= S_ALL[1] and t < S_REWROTE[30] - 100
+    or t >= S_GRAMMAR[3] and t < S_COMPILER[14] - 100 or t >= S_NO[6] and t < S_LINE[9] or t >= S_LOGO[3] and t < S_TOLD[0] - 100 or t >= S_SOWHAT[3] and t < S_ROUGH[0] - 100
+}
+fn hot(t) { return t >= S_RUST[5] and t < S_PYTHON[8] or t >= S_BOTH[7] and t < S_SALT[0] or t >= S_REWROTE[5] and t < S_REWROTE[30] or t >= S_COMPILER[7] and t < S_LEARNED[0] or t >= S_HACKS[17] and t < S_LINE[9] or t >= S_NEVER[5] and t < S_TOLD[0] or t >= S_SOWHAT[16] and t < S_ROUGH[0] }
+# Each bar of the song: its bass above the low D, and three notes above the D in the middle.
+let WALTZ = [[20, 8, 12, 15], [20, 8, 12, 15], [20, 8, 12, 15], [15, 8, 12, 15], [13, 5, 8, 13], [13, 5, 8, 13], [20, 8, 12, 15], [15, 8, 12, 15], [15, 7, 10, 13], [20, 8, 12, 15], [17, 5, 8, 12], [20, 8, 12, 15], [22, 5, 8, 14], [22, 5, 8, 14], [15, 7, 10, 13], [15, 7, 10, 15]]
+let LYRICS = ["Daisy, Daisy,", "give me your answer, do.", "I'm half crazy,", "all for the love of you."]
+fn strikes() {
+  let S = band()
+  for w in [S_YES[1] + 180, S_NO[6], S_LINE[18] + 190, S_TOLD[6] + 190, S_ROUGH[19] + 190, S_ROUGH[12] + 300] { tock(S, w, 12) }
+  # the first signal, and the elevator
+  for k in 2 { push(S, [S_BLOOD[7] - 80 + 260 * k, pitch(1175 * 16, [4, 0][k]), 1500, 1400, 600, STONES]) }
+  push(S, [S_BLOOD[7], 70 * 16, 900, 900, 0, RUSH])
+  for k in 25 { push(S, [S_BLOOD[1] + 50 * k, pitch(147 * 16, CHORDS[3][k % 5] + 12 * (k / 9)), 230, 260, 160 * k - 1900, STONES]) }
+  for k in 23 { push(S, [S_RACE[6] + 45 * k, pitch(147 * 16, CHORDS[0][k % 5] + 12 * (k / 8)), 260, 500, 180 * k - 2000, STONES]) }
+  for k in 60 { push(S, [S_TOKENS[16] + 60 + 26 * k, (700 + hash(k, 1, 1) / 2) * 16, 500, 90, 130 * k % 7000 - 3500, WOOD]) }
+  for k in 100 { push(S, [S_SALT[3] + 300 + 87 * k, (2600 + hash(k, 2, 1) * 2) * 16, 110, 50, hash(k, 2, 2) * 6 - 3000, WOOD]) }
+  push(S, [S_PYTHON[2] + LATE, pitch(294 * 16, 0), 900, 1400, 3000, STONES])
+  push(S, [S_VOICE[27] + 600, 90 * 16, 900, 300, 0, DRUM])
+  let tries = [[S_BADLY[0] - 500, 0], [S_LESS[0] - 100, 1], [S_LESS[3] + 520, 2], [S_WORKED[0] - 250, 3]]
+  for begin, e in tries {
+    for k in 8 {
+      let on = bit(TEST[SHOWN], k)
+      let got = bit(HEARD[e][SHOWN][1], k)
+      let tone = CHORDS[e == 3 ? 2 : 1][k % 5] + 12 * (k / 5)
+      push(S, [begin + 60 * k, (560 + 70 * k) * 16, 420, 120, 0 - 2800, WOOD])
+      if got == 1 or got != on { push(S, [begin + 560 + 60 * k, pitch(294 * 16, tone + (on == got ? 0 : 1)), 560, e == 3 ? 1500 : 420, 2800, STONES]) }
+    }
+  }
+  for k in 24 { push(S, [S_ALL[1] + 34 * k, pitch(294 * 16, CHORDS[2][k % 5] + 12 * (k / 9)), 420, 900, 250 * k - 2900, STONES]) }
+  for k in 3 { push(S, [[S_GRAMMAR[4], S_GRAMMAR[5], S_GRAMMAR[7]][k], (230 - 40 * k) * 16, 2000, 200, 1500 * k - 1500, WOOD]) }
+  for k in 5 { push(S, [S_REWROTE[33] + 330 * k, (900 + 260 * (k % 2)) * 16, 900, 110, k % 2 == 0 ? -1800 : 1800, STONES]) }
+  for k in len(HACKS) {
+    push(S, [S_HACKS[14] + 200 + 1300 * k / len(HACKS), (330 - 18 * k) * 16, 1500, 160, 500 * k - 1750, WOOD])
+    push(S, [S_HACKS[14] + 200 + 1300 * k / len(HACKS), (92 - 3 * k) * 16, 1000, 260, 500 * k - 1750, DRUM])
+  }
+  # the song: a waltz, a bass and two chords to the bar, and a music box an octave over the voice
+  let bar = 0
+  for root, a, b, c in WALTZ {
+    let when = TUNE[0][0] + 750 * bar
+    push(S, [when, pitch(36 * 16 + 11, root), 1700, 700, 0, BASS])
+    for k in 2 { for h in [a, b, c] { push(S, [when + 250 + 250 * k, pitch(147 * 16, h), 300, 420, 700 * k - 350 + 100 * h, STONES]) } }
+    bar += 1
+  }
+  for when, line, x, note in TUNE { push(S, [when, pitch(294 * 16, note - 50), 230, 900, 1500, STONES]) }
+  for k in 5 { push(S, [S_LOGO[19] + 330 * k, pitch(294 * 16, CHORDS[0][k]), 620, 1100, 900 * k - 1800, STONES]) }
+  for k in 8 {
+    push(S, [S_YEAR[1] + 240 * k, 60 * 16, 1300, 700, [-2400, 2400, 0][k % 3], DRUM])
+    push(S, [S_YEAR[1] + 240 * k, 0, 1400, 700, [-2400, 2400, 0][k % 3], AIR])
+  }
+  for k in 30 { push(S, [S_NOTHING[13] + 300 + 170 * k, pitch(588 * 16, CHORDS[3][hash(k, 4, 4) % 5]), 190, 1800, hash(k, 4, 5) * 7 - 3500, STONES]) }
+  for k in 5 { push(S, [S_PROBABLY[0] + 1900 + 60 * k, pitch(294 * 16, CHORDS[4][k]), 420, 2600, 1100 * k - 2200, STONES]) }
+  return S
+}

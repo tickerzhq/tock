@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { compile } from "../compiler/tock.mjs";
 import { program } from "../../film/make.mjs";
-import { FILMS, claims, last, program as launch, record as story } from "../../film/launch/program.mjs";
+import { FILMS, claims, last, program as launch, record as story, told } from "../../film/launch/program.mjs";
 import { held } from "../nested/world.mjs";
 import { record, round, saved } from "../../film/round.mjs";
 
@@ -44,7 +44,42 @@ test("the evolution film tells the kept record", () => {
   assert.ok(it.VERSIONS.every((v, i) => !i || v.length <= it.VERSIONS[i - 1].length));
 });
 
-for (const film of FILMS) test(`the ${film} film's program compiles, and its parts are in order`, () => {
+const film = (name) => readFileSync(new URL(`../../film/${name}`, import.meta.url), "utf8");
+test("the voice in the long film is the script, in order, and every named word lands on a beat", () => {
+  const script = JSON.parse(film("speak/script.json")), { lines } = JSON.parse(film("launch/voice.json"));
+  assert.deepEqual(lines.map((l) => [l.id, l.who, l.words.map((w) => w[0]).join(" ")]), script.map((l) => [l.id, l.who, l.text]));
+  lines.forEach((l, i) => {
+    assert.ok(l.at < l.end && (!i || l.at >= lines[i - 1].end), l.id);
+    assert.ok(l.words.every(([, from, to], k) => from <= to && from >= l.at && to <= l.end && (!k || from >= l.words[k - 1][1])), l.id);
+    if (script[i].on) assert.equal((l.song ? l.song[0][0] : l.words[script[i].on - 1][1]) % 500, 0, l.id);
+  });
+});
+
+test("the song is the tune it was given: every note on time, every syllable with one", () => {
+  const given = JSON.parse(film("speak/script.json")).find((l) => l.notes), sung = JSON.parse(film("launch/voice.json")).lines.find((l) => l.song);
+  assert.equal(sung.lyrics.flat().length, sung.song.length);
+  assert.equal(sung.lyrics.map((l) => l.join("")).join(" "), given.text);
+  let at = sung.song[0][0];
+  given.notes.forEach(([high, beats], i) => { assert.deepEqual(sung.song[i], [at, high]); at += beats * 250; });
+});
+
+test("the long film stops if its voice says a number the results do not", () => {
+  const { text } = launch("talk");
+  assert.ok(text.includes(`let WEIGHTS = ${JSON.parse(film("launch/voice.json")).weights}\n`));
+  assert.match(compile(film("speak/speak.tock")), /PROGRAM/);
+  assert.throws(() => told(JSON.parse(film("speak/script.json")).map((l) => l.text).join(" "), { weights: 82e6, loop: {}, exploit: {}, wide: { tasks: {}, ranks: { program: { order: [{ lang: "tock" }] } } } }), /eighty one million/);
+});
+
+test("the talk film's program compiles, and its scenes follow the script", () => {
+  const { text } = launch("talk"), ids = JSON.parse(film("speak/script.json")).map((l) => `S_${l.id.toUpperCase()}`), source = film("launch/talk.tock");
+  assert.match(compile(text), /PROGRAM/);
+  const parts = [...source.slice(source.indexOf("fn scenes("), source.indexOf("let C = [W[0]")).matchAll(/if t >= (S_[A-Z0-9]+)\[0\]/g)].map((m) => ids.indexOf(m[1]));
+  assert.ok(parts.length > 8 && parts.every((p, i) => p >= 0 && (!i || p > parts[i - 1])));
+  // nothing in the scenes names a line the script does not have
+  for (const [name] of source.matchAll(/\bS_[A-Z0-9]+/g)) assert.ok(ids.includes(name), name);
+});
+
+for (const film of FILMS.filter((f) => f !== "talk")) test(`the ${film} film's program compiles, and its parts are in order`, () => {
   const { text } = launch(film), source = readFileSync(new URL(`../../film/launch/${film}.tock`, import.meta.url), "utf8");
   assert.match(compile(text), /PROGRAM/);
   const times = [...source.slice(0, source.indexOf("let LAST")).matchAll(/^let [A-Z0-9]+ = (\d+)$/gm)].map((m) => +m[1]);

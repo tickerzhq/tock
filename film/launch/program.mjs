@@ -2,7 +2,7 @@
 // colors are the site's, speeds and tokens come from bench/compiler/hand/wide/wide.json, the round from ../round.json, the loop from loop.json.
 import { readFileSync } from "node:fs";
 const read = (f) => readFileSync(new URL(f, import.meta.url), "utf8"), json = (f) => JSON.parse(read(f)), HAND = "../../bench/compiler/hand";
-export const FILMS = ["numbers", "evolve"], STEP = 256, ROOM = true, last = (film) => Number(read(`${film}.tock`).match(/^let LAST = (\d+)$/m)[1]), VOLUME = "volume=6.5dB,alimiter=limit=0.82:attack=3:release=80:level=false";
+export const FILMS = ["numbers", "evolve", "talk"], VOICED = ["talk"], STEP = 256, ROOM = true, last = (film) => Number(read(`${film}.tock`).match(/^let LAST = (\d+)$/m)[1]), VOLUME = "volume=6.5dB,alimiter=limit=0.82:attack=3:release=80:level=false";
 const NAMES = { csharp: "C#", cpp: "C++", typescript: "Node", bun: "Bun", php: "PHP", ocaml: "OCaml", tock: "tock" }, name = (l) => NAMES[l] ?? l[0].toUpperCase() + l.slice(1);
 const bits = (n) => n.toString(2).replaceAll("0", "").length, str = JSON.stringify, lines = (s) => s.trimEnd().split("\n");
 
@@ -35,6 +35,30 @@ export function record() {
     VERSIONS: [wrote("v0", 1, 64), ...["g1b", "g2a", "g3a"].map((v) => wrote(v, 0, 49))], SIZES: [ledger.version0, ...ledger.entries.filter((e) => e.score)].map((e) => Math.round(e.score.tokensPerSolved)), QUICKER: Math.round(read(`${bench}/compiler/README.md`).match(/\| tock, interpreted \| [\d.]+ \| [\d.]+ \| ([\d.]+) \|/)[1]),
   };
 }
+/** What the long film says and when: each word's time, the words under the picture, and how loud the voice is, 50 times a second. */
+/** Every number the voice says, beside the result it comes from. Stops if one is not said, or no longer true. */
+export function told(all, { weights, loop, exploit, hacks, gone, python, wide }) {
+  const numbers = {
+    "eighty one million numbers": Math.floor(weights / 1e6) === 81, "Fourteen programs": Object.keys(wide.tasks).length === 14, "nineteen times": Math.round(python) === 19,
+    "two hundred and twenty eight million": Math.floor(loop.tried / 1e6) === 228, "nine hundred and sixty one": loop.kept === 961, "three hundred and twenty million": exploit.usdM === 320,
+    "eleven real hacks": hacks === 11, "Almost one and a half billion dollars": gone >= 1450 && gone < 1500, "came nineteenth": wide.ranks.program.order.find((o) => o.lang === "tock").rank === 19,
+  };
+  for (const [words, holds] of Object.entries(numbers)) if (!all.includes(words) || !holds) throw new Error(`the voice says something the results do not: ${words}`);
+}
+function spoken(letters, loop, x, wide) {
+  const { lines: said, loud, weights } = json("voice.json"), content = json("../../site/src/generated/content.json"), exploit = content.exploits.find((e) => e.id === "wormhole");
+  const long = (text) => [...text].reduce((sum, c, i) => sum + (c === " " ? letters[1].space : letters[1].wide[c.charCodeAt(0) - 33]) - 22, 22);
+  const phrases = said.filter((l) => !l.song).flatMap(({ words, end }) => {
+    const parts = [[]]; for (const w of words) { parts.at(-1).push(w); const size = parts.at(-1).reduce((n, v) => n + v[0].length + 1, 0); if (/[.:]$/.test(w[0]) || (/,$/.test(w[0]) && size > 16) || size > 46) parts.push([]); }
+    return parts.filter((p) => p.length).map((p, i, all) => { const text = p.map((w) => w[0]).join(" "); let at = 0; return [p[0][1], all[i + 1]?.[0][1] ?? end + 350, long(text), p.map((w) => { const here = at; at += long(`${w[0]} `); return [w[0], w[1], here]; })]; });
+  });
+  const code = exploit.program.split("\n"), start = code.findIndex((l) => l.startsWith("program")), hacked = code.slice(start, code.indexOf("", start)), at = hacked.findIndex((l) => l.includes("UncheckedAccount"));
+  const gone = content.exploits.reduce((sum, e) => sum + (e.usdM ?? 0), 0);
+  // The song: when each note starts, in which line of it, how much of the line has been sung by then, and how high it is.
+  const song = said.find((l) => l.song), lines4 = song.lyrics, tune = song.song.map(([when, note], i) => { let line = 0, at = i; while (at >= lines4[line].length) at -= lines4[line++].length; return [when, line, lines4[line].slice(0, at + 1).join("").trimEnd().length, note]; });
+  told(said.flatMap((l) => l.words.map((w) => w[0])).join(" "), { weights, loop, exploit, hacks: content.exploits.length, gone, python: x("python"), wide });
+  return { ...Object.fromEntries(said.map((l) => [`S_${l.id.toUpperCase()}`, [l.at, ...l.words.map((w) => w[1]), l.end]])), LOUD: loud, CAPTIONS: phrases, WEIGHTS: weights, HACKED: hacked, HACKEDAT: at, GONE: content.exploitTotal.usd.replace(" billion", "B"), LATE: Math.round(1000 * x("python")), TUNE: tune };
+}
 export function program(film = "numbers") {
   const letters = json("letters.json"), round = json("../round.json"), loop = json("loop.json"), kit = read("kit.tock"), source = read(`${film}.tock`), { all, row, x, say, fewer } = claims();
   const part = (l) => Math.round(4096 / x(l)), time = (l) => row("time", l).value, tokens = (l) => row("tokens", l).value;
@@ -60,7 +84,7 @@ export function program(film = "numbers") {
     COL: ["text-primary", "text-secondary", "text-tertiary", "border-strong", "mark-piece", "mark-socket", "surface-page"].map(color), CURVE: Array.from({ length: 4097 }, (_, v) => Math.round(screen(v / 4096) * 255 * 256)),
     PARTS: [part("rust"), part("blood")], SAYS: [say("rust")[0], say("blood")[0]], QUICK: quick, SPEED: json(`${HAND}/wide/wide.json`).ranks.time.order.map((o) => [name(o.lang), Math.round((4096 * time("c")) / o.value)]), PLACES: places, TAGS: tags, LESS: fewer,
     HACKS: hacks, RUSTY: lines(read(`${HAND}/programs/loan.rs`)), TOCKY: lines(read(`${HAND}/programs/loan.tock`)), BEFORE: lines(loop.example.before), AFTER: lines(loop.example.after), TRIED: loop.tried, KEPT: loop.kept,
-    SELF: lines(kit.slice(kit.indexOf("# Clay. A stone"))), TIMES: Math.round(x("python")), TEST: round.test, HEARD: round.learn, TOLD: round.taught, SHOWN: shown, ...story,
+    SELF: lines(kit.slice(kit.indexOf("# Clay. A stone"))), TIMES: Math.round(x("python")), TEST: round.test, HEARD: round.learn, TOLD: round.taught, SHOWN: shown, ...story, ...(film === "talk" ? spoken(letters, loop, x, json(`${HAND}/wide/wide.json`)) : { LOUD: "", DUCK: 0, SAY: 0 }),
   };
   return { text: `${Object.entries(made).map(([k, v]) => `let ${k} = ${str(v)}`).join("\n")}\n${kit}\n${source}`.replaceAll("×", "~"), quick, shown: round.test[shown] };
 }

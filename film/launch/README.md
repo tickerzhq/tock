@@ -1,7 +1,9 @@
 # The launch films
 
-Two films with words, 1920 by 1080, 60 frames a second, with sound.
+Three films with words, 1920 by 1080, 60 frames a second, with sound.
 
+- **talk**, about four minutes. tock tells its own story in its own voice: two networks with no words, a stranger, dots, grammar, a compiler, a song,
+  then the numbers and what is wrong with them. The voice is computed in tock too: [../speak](../speak/README.md).
 - **numbers**, 58 seconds. How fast and how short tock is beside 22 other languages, what its compiler refuses, and how the film was
   made. It follows the order of the film the [Blood](https://blood-lang.org) language launched with: a character, the name on water,
   numbers one at a time, a joke, a proof, a plain card. The drawing, the words, the music and the numbers are ours.
@@ -15,8 +17,8 @@ node film/make.mjs --film evolve --at 6400,26000        # single moments, as pic
 ```
 
 - **[kit.tock](kit.tock) is a library written in tock.** Letters from their outlines, clay stones and the mark lit by a lamp, water, a
-  camera with a shutter, a band and the room it plays in. A film is the kit and a file of scenes. In both films the mark talks:
-  its two pieces part, light comes out, and it knocks.
+  camera with a shutter, a band and the room it plays in. A film is the kit and a file of scenes. In every film the mark talks:
+  its two pieces part and light comes out. In talk they open as far as the voice is loud.
 - **What is not tock.** tock is compiled through Rust. `../film.rs` joins the strips, `ffmpeg` packs them and sets the loudness. The
   letters are Marcellus, Geist and Geist Mono (SIL Open Font License); `letters.py` turns the site's font files into lines.
 - **No number is typed.** `program.mjs` puts them in front of the program and stops if a claim no longer holds. Colors are the site's tokens.

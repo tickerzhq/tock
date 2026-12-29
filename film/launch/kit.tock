@@ -724,7 +724,7 @@ fn shown(v, grain) {
 }
 fn main(input) {
   if input["room"] != null { return room(input["room"], input["state"]) }
-  if input["sound"] != null { return sound(input["sound"], input["n"]) }
+  if input["sound"] != null { return input["voice"] == null ? sound(input["sound"], input["n"]) : spoken(input["sound"], input["n"], input["voice"]) }
   let T = table()
   let t = input["t"]
   let n = input["n"]
@@ -787,7 +787,7 @@ let VOICE = [
   [[256, 4096, 330], [512, 500, 120]]]
 # How much of it the room hears.
 let SEND = [1700, 350, 1500, 120, 2200, 700, 1500, 500]
-# Half steps above D. The last is where it ends.
+# Half steps above D. The last is where it ends. A 5 in a song is a rest, and a 6 is one where the clock stops too.
 let CHORDS = [[0, 7, 10, 14, 15], [8, 12, 15, 19, 22], [3, 10, 12, 15, 19], [10, 14, 17, 19, 24], [0, 7, 12, 14, 16]]
 let ROOTS = [0, 8, 3, 10, 0]
 fn chord(t) {
@@ -812,8 +812,8 @@ fn band() {
   while i + 1 < len(SONG) {
     let when = SONG[i][0]
     let long = SONG[i + 1][0] - when
-    let c = CHORDS[SONG[i][1]]
-    for k in 4 { push(S, [when, pitch(147 * 16, c[k]), beats(when) ? 260 : 400, long + 260, 1700 * k - 2550, BOW]) }
+    let c = CHORDS[SONG[i][1] % 5]
+    if SONG[i][1] < 5 { for k in 4 { push(S, [when, pitch(147 * 16, c[k]), beats(when) ? 260 : 400, long + 260, 1700 * k - 2550, BOW]) } }
     i += 1
   }
   # the clock never stops
@@ -821,7 +821,7 @@ fn band() {
   while at < LAST - 1000 {
     let odd = at / 500 % 2
     let calm = not beats(at)
-    if at >= CLOCK { push(S, [at + (calm ? 0 : 250), (odd == 0 ? 930 : 700) * 16, calm ? 900 : 620, 120, odd == 0 ? -1300 : 1300, WOOD]) }
+    if at >= CLOCK and chord(at) < 6 { push(S, [at + (calm ? 0 : 250), (odd == 0 ? 930 : 700) * 16, calm ? 900 : 620, 120, odd == 0 ? -1300 : 1300, WOOD]) }
     at += 500
   }
   at = 0
@@ -957,6 +957,33 @@ fn sound(first, n) {
     push(out, left[i])
     push(out, right[i])
     push(out, send[i])
+  }
+  return out
+}
+# The voice over the band. It comes at half the speed, so between every two of its samples one is worked out from the eight around it.
+# While it speaks the band steps back, a little before and until a little after.
+fn low(first) {
+  let k = first / 960
+  let heard = 0
+  for i in 24 {
+    let j = k + i - 8
+    if j >= 0 and j < len(LOUD) and ord(LOUD[j]) > 47 { heard += 1 }
+  }
+  let a = heard > 8 ? ONE : heard * ONE / 9
+  return chord(first / 48) == 6 ? a / 3 : a
+}
+fn spoken(first, n, voice) {
+  let out = sound(first, n)
+  let a = low(first)
+  let b = low(first + 960)
+  for i in n {
+    let at = first + i
+    let k = (at / 2) - first / 2 + 3
+    let v = at % 2 == 0 ? voice[k] * 256 : (voice[k] + voice[k + 1]) * 157 - (voice[k - 1] + voice[k + 2]) * 38 + (voice[k - 2] + voice[k + 3]) * 12 - (voice[k - 3] + voice[k + 4]) * 3
+    let back = ONE - (a + (b - a) * (at % 960) / 960) * DUCK / ONE
+    out[3 * i] = out[3 * i] * back / ONE + v * SAY / 256
+    out[3 * i + 1] = out[3 * i + 1] * back / ONE + v * SAY / 256
+    out[3 * i + 2] = out[3 * i + 2] * back / ONE + v * SAY / 4096
   }
   return out
 }
