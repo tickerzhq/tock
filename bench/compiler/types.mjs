@@ -106,10 +106,13 @@ export class Types {
   drop(t) { if (t.l) this.spread(t.l); if (t.m) { const m = this.find(t.m); if (m.need.size || m.order !== null) { m.need = new Set(); m.order = null; this.changed = true; } } }
   /** The place of a key among a map's entries, when every map of the region was written out with the same keys in the same order. */
   slot(t, key) { if (t.k !== MAP) return -1; const m = this.find(t.m); return m.any || m.order === null || !m.need.has(key) ? -1 : JSON.parse(m.order).indexOf(key); }
-  /** Whether a value of this type surely holds no function and is not inside itself. */
-  plain(t, over = []) {
+  /** Whether a value of this type surely holds no function and is not inside itself. Each region is gone over once: `over` are those on the way here, `done` those found to be plain. */
+  plain(t, over = new Set(), done = new Set()) {
     if (t.k & (FUN | DSC)) return false;
-    for (const x of [t.l, t.m]) if (x) { const r = this.find(x); if (r.any) continue; if (over.includes(r)) return false; for (const c of [...r.f.values(), r.r]) if (!this.plain(c, [...over, r])) return false; }
+    for (const x of [t.l, t.m]) if (x) {
+      const r = this.find(x); if (r.any || done.has(r)) continue; if (over.has(r)) return false;
+      over.add(r); for (const c of [...r.f.values(), r.r]) if (!this.plain(c, over, done)) return false; over.delete(r); done.add(r);
+    }
     return true;
   }
 }

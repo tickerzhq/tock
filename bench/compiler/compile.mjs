@@ -13,6 +13,8 @@ export function parserOf(source, vm) {
 }
 const NAT = "len push pop shift insert remove keys values entries has get str int kind isdigit isalpha isalnum isupper islower isspace ord chr split tokens join chars slice replace upper lower trim starts ends find count sum min max abs range grid map filter reduce any all unique enumerate zip reverse sort desc group repeat pad padr copy days ymd date weekday monthdays leap minutes clock".split(" ");
 const NEEDS = { push: 2, insert: 3, remove: 2, has: 2, get: 2, replace: 3, starts: 2, ends: 2, find: 2, count: 2, min: 0, max: 0, grid: 2, map: 2, filter: 2, reduce: 2, zip: 2, group: 2, repeat: 2, pad: 2, padr: 2, monthdays: 2 };
+/** Built-ins written as a call of their own in Rust, by how many values that call takes. The others get all their values in one slice and read what they need. */
+const TAKES = { len: 1, push: 2, has: 2 };
 const ALIAS = { append: "push", contains: "has", includes: "has", indexOf: "find", startswith: "starts", endswith: "ends", items: "entries" };
 const nativeOf = (n) => { const m = Object.hasOwn(ALIAS, n) ? ALIAS[n] : n; return NAT.includes(m) ? m : null; };
 const BIN = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem" }, TEST = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge" };
@@ -146,7 +148,7 @@ export function rust(ast, { guess = true } = {}) {
     }
     const read = (n, c) => { const hs = homes(n, c.fr, c.sure); return found(hs, c, hs.at(-1)?.set ? null : named(n)); };
     const loose = new Set(); // functions used as values: who calls them, and with what, is not known
-    function named(n) { if (has(n)) { if (!loose.has(n)) { loose.add(n); T.changed = true; } return val(`V::Fun(&F${m}_${n})`, type(FUN)); } const k = nativeOf(n); return k ? val(`native(${NAT.indexOf(k)})`, type(FUN)) : val(`never("no such name")`, type(0)); }
+    function named(n) { if (has(n)) { if (!loose.has(n)) { loose.add(n); T.changed = true; } return val(`V::Fun(&F${m}_${n})`, type(FUN)); } const k = nativeOf(n); if (k === "desc") T.mix(); /* what it gives may then be anywhere */ return k ? val(`native(${NAT.indexOf(k)})`, type(FUN)) : val(`never("no such name")`, type(0)); }
     /** A write to a name. If it may not have a value yet: the nearest that has one, or else the function's own. `op` makes the new value from the old. */
     function write(n, c, value, op) {
       const hs = homes(n, c.fr, c.sure); let own = c.fr; while (own.kind === "for") own = own.up;
@@ -280,12 +282,18 @@ export function rust(ast, { guess = true } = {}) {
       const hs = homes(e.f, c.fr, c.sure), nat = has(e.f) ? null : nativeOf(e.f);
       if (hs.length) { // the name may hold a function. If not, the function or built-in of that name is meant
         const f = fresh("f"), look = found(hs, c, val("V::Null", type(NUL))), special = !!e.xs.length;
-        const [a, k1] = seg(c.w, () => `apply_named(${f}, &[${e.xs.map((x) => { const y = ex(x, c); T.escape(y.t); return V(y); }).join(", ")}], ${special})`), [b, k2] = seg(c.w, () => plainCall(e, c, nat));
+        // The values are written once for either, so calls in calls would double the code at each step. A few steps in, what is called is settled first and the values are written once.
+        if (twice >= 4 && (nat ? !["push", "slice", "sort", "reverse"].includes(nat) : has(e.f)) && (look.t.k & (FUN | OPEN) || !look.t.k)) {
+          const g = V(named(e.f)), xs = e.xs.map((x) => { const y = ex(x, c); T.escape(y.t); return V(y); }).join(", "); T.mix(); return val(`{ let ${f} = ${V(look)}; let ${f} = if ${f}.is_fun() { ${f} } else { ${g} }; apply_named(${f}, &[${xs}], ${special}) }`, open());
+        }
+        twice++;
+        const [a, k1] = seg(c.w, () => `apply_named(${f}, &[${e.xs.map((x) => { const y = ex(x, c); T.escape(y.t); return V(y); }).join(", ")}], ${special})`), [b, k2] = seg(c.w, () => plainCall(e, c, nat)); twice--;
         if (!(look.t.k & (FUN | OPEN)) && look.t.k) return val(`{ w += ${k2}; ${b.s} }`, b.t, b.r);
         T.escape(b.t); return val(`{ let ${f} = ${V(look)}; if ${f}.is_fun() { w += ${k1}; ${a} } else { w += ${k2}; ${V(b)} } }`, open());
       }
       return plainCall(e, c, nat);
     }
+    let twice = 0; // how many calls through a name that is also a function's or a built-in's stand around this one
     const back = (n) => T.cell(`${fnName(n)} gives`);
     function plainCall(e, c, nat) {
       if (has(e.f)) {
@@ -304,6 +312,8 @@ export function rust(ast, { guess = true } = {}) {
       // A function written in the call of a built-in gets that built-in's values, so its names have types too.
       const xs = []; e.xs.forEach((x, j) => xs.push(x.k === "lam" && j === 1 && INNER.has(nat) ? lambda(x, c, inputs(nat, xs[0].t, x.args.length)) : ex(x, c)));
       if (n < (NEEDS[nat] ?? 1)) return val(`{ ${xs.map((x) => `let _ = ${x.s};`).join(" ")} never("a built-in takes more values") }`, type(0));
+      // More values than the Rust for it takes: all of them run first, in order, and what is over is dropped after.
+      const takes = TAKES[nat]; if (n > takes) { const ts = xs.map(() => fresh()), r = builtin(nat, e, xs.slice(0, takes).map((x, j) => ({ ...x, s: ts[j], sure: undefined })), c); return { ...r, s: `{ ${xs.map((x, j) => `let ${ts[j]} = ${x.s};`).join(" ")} ${r.s} }`, sure: undefined }; }
       return builtin(nat, e, xs, c);
     }
     const pushed = (l, x) => { T.put(l.t, null, number(), x.t); return val(l.t.k === LST ? `list_push(${V(l)}, ${V(x)})` : `push(${V(l)}, ${V(x)})`, { ...l.t, k: l.t.k & (LST | OPEN) }); };
@@ -315,7 +325,7 @@ export function rust(ast, { guess = true } = {}) {
       if (CHANGES.has(nat)) T.join(T.cell(e), T.read(xs[0].t));
       const n = xs.length, [a, b, d] = xs, args = xs.map(V).join(", "), own = e.xs[1]?.k === "lam" && INNER.has(nat);
       const by = own && n === 2 && BY.has(nat) ? `${nat === "sort" && e.xs[1].args.length === 2 ? "order" : nat}_by(${V(a)}, ${b.direct})` : null, slow = by ?? `(NAT[${NAT.indexOf(nat)}].2)(&[${args}])`;
-      if (CALLS.has(nat) && n > 1 && e.xs[1].k !== "lam" && b.t.k & (FUN | (T.mixed ? OPEN : 0)) && !T.handed.has(e)) { T.handed.add(e); T.changed = true; }
+      if (CALLS.has(nat) && xs.some((x, j) => j > 0 && (j === 1 || nat === "reduce") && e.xs[j].k !== "lam" && x.t.k & (FUN | (T.mixed ? OPEN : 0))) && !T.handed.has(e)) { T.handed.add(e); T.changed = true; }
       // A function that is not written here may change what it is given, or keep it.
       if (INNER.has(nat) && n > 1 && !own && b.t.k & (FUN | (T.mixed ? OPEN : 0)) || nat === "reduce") { xs.forEach((x) => T.escape(x.t)); return val(nat === "sort" ? `sort(&[${args}])` : slow, YES.has(nat) ? type(BOO) : COUNTS.has(nat) ? number() : open()); }
       const each = () => T.items(a.t), gives = () => T.read(T.cell(lams.get(e.xs[1]).key + " gives")), list = (t, tag) => T.list(e, null, t, tag);
@@ -488,7 +498,8 @@ export function rust(ast, { guess = true } = {}) {
 
     // ---- the whole attempt, over and over: until nothing more is learned about its values, and then with what was learned about how they are used
     const start = id; let result, entry;
-    const pass = () => {
+    /** `turned` takes the functions from last to first: what a long line of calls gives back then goes all the way up in one pass, not one call a pass. */
+    const pass = (turned) => {
       id = start; lamCount = 0; guesses = 0; flows = []; T.changed = false; const lines = []; emit = (s) => lines.push(s);
       const top = frame("top", null, declared(globals), "top"), gw = writer(null, true); top.writer = gw;
       // The frames of all functions first, since a call gives its values to the names of the one called.
@@ -498,8 +509,8 @@ export function rust(ast, { guess = true } = {}) {
       // A name given its value by the globals themselves has one in every function, unless a function runs before that.
       const ready = new Set(calm(globals) && !leaves(globals) ? globals.filter((x) => x.k === "let").flatMap((x) => names(x.p)).map((n) => top.vars.get(n).key) : []);
       const main = fns.main, mainArgs = main.args.length, from = (x) => heads.get("main").map((p, j) => { const y = val(x(j), open()); return p.v ? give(p.v, y) : (T.join(T.cell(p.key), y.t), V(y)); }).join(", ");
-      const [spread, whole] = [mainArgs > 1 ? from((j) => `at(x, V::Num(${j}))`) : "", from((j) => (j ? "V::Null" : "x"))], out = T.read(back("main"));
-      for (const [n, f] of Object.entries(fns)) {
+      const [spread, whole] = [mainArgs > 1 ? from((j) => `at(x, V::Num(${j}))`) : "", from((j) => (j ? "V::Null" : "x"))], out = T.read(back("main")), all = Object.entries(fns);
+      for (const [n, f] of turned ? all.reverse() : all) {
         const ps = heads.get(n), fr = ps.fr, w = fr.writer; if (loose.has(n)) { for (const p of ps) T.join(T.cell(p.v ? p.v.key : p.key), open()); T.escape(back(n)); }
         const shapes = ps.map((p) => (p.v ? shapeOf(p.v) : "v")), sig = ps.map((_, j) => `a${j}: ${RUST[shapes[j]]}`).join(", ");
         const s = f.args.map((p, j) => (p.xs ? bind(p, val(`a${j}`, T.read(T.cell(ps[j].key))), setter(fr)) : setter(fr)(p.n, val(`a${j}`, T.read(cellOf(ps[j].v)), shapes[j])))).join(" "), t = body(w, fr, f.body, new Set(ready), back(n), false), r = RUST[shape(back(n))];
@@ -510,22 +521,24 @@ export function rust(ast, { guess = true } = {}) {
       lines.push(`fn main${m}(x: V) -> V { unsafe { ${[...top.vars.keys()].map((n) => `G${m}_${n} = V::Unset;`).join(" ")} globals${m}(); ${mainArgs > 1 ? `if x.is_list() { return ${go(spread)}; }` : ""} ${go(whole)} } }`, `fn globals${m}() -> V { unsafe { ${g} } }`);
       result = lines.join("\n"); entry = out;
     };
-    /** Whether a function may be running twice at once. If not, calls can never be too deep and are not counted. A function kept as a value may be called from anywhere, so one is enough to say yes. Only one
-     * written in the call of a built-in that runs it is not kept: what it calls is called from there. */
+    /** Whether calls may be too deep and have to be counted. They need not be when no function can be running twice at once and the longest way down, functions in place included, stays within the interpreter's
+     * limit. A function kept as a value may be called from anywhere, so one is enough to say yes. Only one written in the call of a built-in that runs it is not kept: what it calls is called from there. */
     function circular() {
-      let kept = false; const to = new Map(), scan = (o, s) => {
-        if (kept || !o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach((x) => scan(x, s));
-        if (o.k === "lam" || (o.k === "var" && has(o.n)) || (o.k === "call" && variables.has(o.f))) { kept = true; return; }
-        if (o.k === "call") { if (has(o.f)) s.add(o.f); const own = !has(o.f) && INNER.has(nativeOf(o.f)); return o.xs.forEach((x, j) => (own && j === 1 && x.k === "lam" ? Object.values(x) : [x]).forEach((y) => scan(y, s))); }
-        Object.values(o).forEach((x) => scan(x, s));
+      const DEEPEST = 400, down = new Map(), state = new Map(); let kept = false;
+      /** How many calls are open at once at most while this runs, beside the one it is in. */
+      const scan = (o) => {
+        if (kept || !o || typeof o !== "object") return 0; const most = (xs) => xs.reduce((n, x) => Math.max(n, scan(x)), 0); if (Array.isArray(o)) return most(o);
+        if (o.k === "lam" || (o.k === "var" && has(o.n)) || (o.k === "call" && variables.has(o.f))) { kept = true; return 0; }
+        if (o.k === "call") { const own = !has(o.f) && INNER.has(nativeOf(o.f)), n = o.xs.reduce((n, x, j) => Math.max(n, own && j === 1 && x.k === "lam" ? 1 + most(Object.values(x)) : scan(x)), 0); return has(o.f) ? Math.max(n, 1 + depth(o.f)) : n; }
+        return most(Object.values(o));
       };
-      scan(globals, new Set()); for (const [n, f] of Object.entries(fns)) { const s = new Set(); scan(f.args, s); scan(f.body, s); to.set(n, s); } if (kept) return true;
-      const state = new Map(), go = (n) => { if (state.get(n) === 1) return true; if (state.get(n) === 2) return false; state.set(n, 1); const r = [...to.get(n)].some(go); state.set(n, 2); return r; }; return Object.keys(fns).length > 100 || [...to.keys()].some(go);
+      const depth = (n) => { if (state.get(n) === 1) kept = true; if (state.has(n)) return down.get(n) ?? 0; state.set(n, 1); const d = Math.max(scan(fns[n].args), scan(fns[n].body)); state.set(n, 2); down.set(n, d); return d; };
+      return Math.max(scan(globals), ...Object.keys(fns).map((n) => 1 + depth(n))) > DEEPEST || kept;
     }
     /** Whether the globals call no function of the program, and no function given as a value. */
     const calm = (o) => !o || typeof o !== "object" || (Array.isArray(o) ? o.every(calm) : o.k !== "lam" && !(o.k === "call" && (has(o.f) || variables.has(o.f))) && !(o.k === "var" && has(o.n)) && Object.values(o).every(calm));
     for (let round = 0; ; round++) {
-      T = new Types(); let n = 0; do { pass(); if (++n > 200) throw new Error("the types do not settle"); } while (T.changed);
+      T = new Types(); let n = 0; do { pass(n > 20 && n % 2 === 1); if (++n > 2000) throw new Error("the types do not settle"); } while (T.changed);
       // What the program wants from a list it made, it wants from what it puts there.
       for (const [e, c, l, j] of flows) { const r = T.find(l); if (!r.any && cells(r, j).some((q) => q.want)) { learned.p.add(e); ask(e, c); } }
       const size = () => Object.values(learned).reduce((n, x) => n + x.size, 0), was = wary.size + Object.values(asked).reduce((n, x) => n + x.size, 0); asked = Object.fromEntries(["n", "w", "c", "l", "p"].map((k) => [k, new Set(learned[k])])); wary = new Set(learned.wary);
