@@ -104,7 +104,7 @@ function Loop({ t }) {
   const { swap, count } = scenes.loop, gone = on(t, swap, 0.4), n = Math.round(data.loop.kept * on(t, count, 1.6));
   return (
     <AbsoluteFill style={{ padding: "110px 130px 0" }}>
-      <Say>In the tock you install,<br />AI hunts for shorter code.</Say>
+      <Say>A loop keeps finding<br />shorter programs.</Say>
       <div style={{ position: "relative", marginTop: 70, height: 340 }}>
         <Code color={C.mute} style={{ position: "absolute", opacity: 1 - gone, transform: `translateY(${-gone * 30}px)` }}>{data.loop.previous.trim()}</Code>
         <Code color={C.text} style={{ position: "absolute", ...rise(on(t, swap + 0.2), 40) }}>{data.loop.next.trim()}</Code>
