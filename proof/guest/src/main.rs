@@ -20,7 +20,7 @@ fn main() {
     env::read_slice(&mut raw);
     let Ok(order) = prog::PROGRAM.order() else { panic!("the program has no order") };
     unsafe { rt::reset() }
-    let Ok(v) = rt::Program::run(&order, rt::from_json(&raw), &raw) else { panic!("the program stopped") };
+    let Ok(v) = rt::Program::run(&order, rt::Program::read(&order, rt::from_json(&raw)), &raw) else { panic!("the program stopped") };
     env::commit_slice(Impl::hash_bytes(&[&salt[..], &raw].concat()).as_bytes());
     env::commit_slice(&rt::to_json(v));
 }

@@ -21,10 +21,10 @@ Measured on a machine with 4 cores and no GPU, Dec 29 2026.
 
 | | |
 |---|---|
-| Making a proof of a small program | 53 to 179 s, depending on what else the machine was doing |
+| Making a proof of a small program | 32 s with the machine to itself, 53 to 179 s while it did other work |
 | Memory | 1.5 GB |
 | Size | 223 KB |
-| Checking | 21 ms natively, 52 to 62 ms in Chromium, which first fetches a 280 KB checker |
+| Checking | 21 ms natively, 46 to 62 ms in Chromium, which first fetches a 280 KB checker |
 
 The programs timed were the auction and [a loan](../bench/compiler/hand/programs/loan.tock), about 11,000 steps each. A longer run takes longer to prove.
 

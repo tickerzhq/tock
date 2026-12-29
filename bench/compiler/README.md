@@ -49,11 +49,11 @@ a stack of its own of 1 GB, of which only the used part takes room, and the few 
 A compiled program must give the interpreter's answer, and must stop where the interpreter stops: by an error, by too many steps (about 3 million)
 or by calls too deep (400).
 
-- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same. After the last change of 2026-12-29, 600 of them were run again: 38,649 results, the same.
-- 1,369 programs written to be hard, 33,350 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
+- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same, all of them run again after the last change of 2026-12-29.
+- 2,068 programs written to be hard, 46,177 results: the same, with the platform's build and with the standard library. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
   the copy that guesses from all the inputs after it.
 - Random programs, 200 at a time on six inputs each, found nothing more in the last version. They are not in this folder.
-- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`), and on 2026-12-29 none in 295 that aim at memory given back and at lists of a byte an item. The whole set was not run again after that. `rt.rs` manages its memory by hand, so this is checked apart. It is the build with the standard library that Miri runs.
+- Miri, Rust's checker of memory use, found no fault in 826 of these programs (`node bench/compiler/miri.mjs`), and on 2026-12-29 none in 295 that aim at memory given back and at lists of a byte an item, nor in 135 that aim at small lists kept as names, tables, parts of lists put together and keys looked up once. The whole set was not run again after that. `rt.rs` manages its memory by hand, so this is checked apart. It is the build with the standard library that Miri runs.
 
 What this and a review found on the way, all fixed, each with cases that failed before:
 
@@ -87,7 +87,8 @@ What this and a review found on the way, all fixed, each with cases that failed 
   running total or a number kept in a list needs no check. The rules for sums, quotients, remainders and indexes, and the sum behind this one, are proved in [`lean/Ranges.lean`](../../lean/Ranges.lean).
   That `types.mjs` applies them to the right places is tested, not proved.
 - The first copy of a program also counts on every number of the input being within 67,108,864 (2^26) of 0. Whether one is further off is noted once, while the input is read. If one is, the run goes to the copy that does not count on it.
-- What the input holds cannot be known then. Where the program does arithmetic on a value of the input, or looks into it, the code guesses its kind and checks it at that place, once.
+- What the input holds cannot be known then. Where the program does arithmetic on a value of the input, or looks into it, the code guesses its kind. The guesses about the input's own parts are checked while the input is read,
+  as a typed language's reader checks a field, so the run does not ask again; the others are checked at their place, once.
   It also guesses that a text held against others inside a loop lies in its word. If a guess is wrong, the run is dropped and starts again from the input's own text, in a copy of the program that no
   longer guesses about texts, and after another in one that guesses nothing. That program then stays with the copy it came to.
   Dropping, reading the text and starting again all count as part of the run.
@@ -103,6 +104,11 @@ What this and a review found on the way, all fixed, each with cases that failed 
 - A place in a list or a map that only ever has a little added to it is not held against the largest whole number, as a name that counts is not.
 - A function written in place is compiled into the built-in that calls it. A function that calls itself and first asks whether to go on is asked where it is called.
 - A list taken apart, a loop with two names over a map, and `split` into names make no list on the way. Copies of short lists are four values at a time.
+- A small list that is only looked into at known places, and never handed on, is not made: its items are plain names. One written out in the program that nothing changes is made once for all runs, and a loop over one with
+  numbers alone reads them from a table.
+- `m[k] = (m[k] ?? 0) + 1` looks the key up once. So do two looks at the same place of a list or map with nothing in between that could change it.
+- `for k in range(x / v, -1, -1)` counts through how often `v` goes into `x`, so `k * v` and `x - k * v` lie no further from 0 than `x` and are not held against the limit (proved in `lean/Ranges.lean`).
+- The sum of two lists, where one is a part of another, is made at once from where the parts lie.
 - Small maps are searched in order, and sorting sets its items aside once. Numbers alone, or short texts alone, are sorted by their words.
 - A loop over a text makes a list of its letters, and keeps it for the next time the same text is gone over.
 - A program with several attempts at `main` runs its own examples once, when it starts, to choose the order. The interpreter did that for every input.
