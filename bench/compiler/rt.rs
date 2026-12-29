@@ -146,13 +146,16 @@ static mut NONE: [u128; 1] = [0];
 static mut CUR: *mut u8 = &raw mut NONE as *mut u8;
 static mut END: *mut u8 = &raw mut NONE as *mut u8;
 static mut CHUNKS: Vec<(*mut u8, usize)> = Vec::new();
+/// Pieces that were given back by `release`, to be used before a new one is asked for.
+static mut SPARES: Vec<(*mut u8, usize)> = Vec::new();
 const LIMIT: usize = 3 << 30;
 /// What is kept free at the end of every piece of the arena, so that `run` may read and write a little too far.
 const SPARE: usize = 32;
 #[cold] #[inline(never)]
 fn more(size: usize) -> *mut u8 {
     unsafe {
-        let total: usize = CHUNKS.iter().map(|c| c.1).sum();
+        if let Some(j) = SPARES.iter().position(|c| c.1 >= size + 16 + SPARE) { let (p, n) = SPARES.swap_remove(j); CHUNKS.push((p, n)); CUR = p.add((size + 15) & !15); END = p.add(n - SPARE); return p }
+        let total: usize = CHUNKS.iter().chain(SPARES.iter()).map(|c| c.1).sum();
         let n = (size + 16 + SPARE).max(1 << 20).max(total.min(1 << 28));
         if total + n > LIMIT { stop("out of memory") }
         let p = std::alloc::alloc_zeroed(std::alloc::Layout::from_size_align_unchecked(n, 16));
@@ -168,11 +171,19 @@ fn put<T>(x: T) -> *mut T { let p = raw(std::mem::size_of::<T>()) as *mut T; uns
 /// Everything made so far is gone. Nothing may be used after this.
 pub unsafe fn reset() {
     unsafe {
-        LETTERS.0 = 0;
+        LETTERS.0 = 0; CHUNKS.append(&mut SPARES);
         while CHUNKS.len() > 1 { let (p, n) = if CHUNKS[0].1 < CHUNKS[1].1 { CHUNKS.remove(0) } else { CHUNKS.pop().unwrap() }; std::alloc::dealloc(p, std::alloc::Layout::from_size_align_unchecked(n, 16)); }
         if let Some(&(p, n)) = CHUNKS.first() { CUR = p; END = p.add(n - SPARE) }
     }
 }
+/// How far the arena is filled.
+#[derive(Clone, Copy)]
+pub struct Mark { cur: *mut u8, end: *mut u8, n: usize, letters: *mut ListObj }
+#[inline(always)]
+pub fn mark() -> Mark { unsafe { Mark { cur: CUR, end: END, n: CHUNKS.len(), letters: LETTERS.1 } } }
+/// Everything made since the mark is gone. The compiler has proved that nothing leads there any more; the one list kept here is forgotten if it is from after the mark.
+#[inline(always)]
+pub unsafe fn release(m: Mark) { unsafe { if CHUNKS.len() != m.n { SPARES.extend(CHUNKS.drain(m.n..)) } CUR = m.cur; END = m.end; if LETTERS.1 != m.letters { LETTERS.0 = 0 } } }
 /// Copies a few values, or many, without a call when they are at most sixteen: two pieces that may overlap.
 #[inline(always)]
 unsafe fn words(p: *const V, to: *mut V, n: usize) {

@@ -20,6 +20,8 @@ const ALIAS = { append: "push", contains: "has", includes: "has", indexOf: "find
 const nativeOf = (n) => { const m = Object.hasOwn(ALIAS, n) ? ALIAS[n] : n; return NAT.includes(m) ? m : null; };
 const BIN = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem" }, TEST = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge" };
 const CHANGES = new Set(["remove", "pop", "shift", "insert", "sort", "reverse"]);
+/** Built-ins that make no list and no map. */
+const PLAIN = new Set("len push pop shift insert remove has get str int kind isdigit isalpha isalnum isupper islower isspace ord chr upper lower trim replace join starts ends find count sum min max abs any all desc pad padr weekday monthdays leap minutes clock".split(" "));
 /** Built-ins that call a function they are given. */
 const CALLS = new Set(["map", "filter", "sort", "reduce", "any", "all", "sum", "min", "max", "group", "count", "find"]);
 const names = (p) => (p.xs ? p.xs.flatMap(names) : [p.n]), isNeg = (e) => e.k === "neg" && e.a.k === "lit" && typeof e.a.v === "number";
@@ -70,10 +72,10 @@ export function rust(ast, { guess = true } = {}) {
     const values = [], gather = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(gather); if (o.k === "lam") values.push(Object.values(o)); if (o.k === "var" && (has(o.n) || CHANGES.has(nativeOf(o.n)))) values.push(has(o.n) ? fns[o.n].body : null); Object.values(o).forEach(gather); };
     gather(globals); gather(Object.values(fns));
     /** Whether nothing under a statement list, or in a function it calls, could change what a loop goes over. `held` asks it of a function kept as a value: what that calls by a name, or gives to a built-in, is itself such a function
-     * and is asked by itself. A loop goes on undisturbed when its list only gets longer. `places` asks whether nothing can come to be at any place either. */
+     * and is asked by itself. A loop goes on undisturbed when its list only gets longer. `places` asks whether nothing can come to be at any place either. `over` may also be all the lists and maps that must stay as they are (`all`). */
     function quiet(b, over, places = false, seen = new Set(), held = false) {
       // A change is known by the region it was seen to reach. If the loop goes over another one, it goes on undisturbed.
-      const reach = (t) => [t.l && T.find(t.l), t.m && T.find(t.m), ...(t.k & OPEN ? [T.anyList, T.anyMap] : [])].filter(Boolean), apart = (o) => { const t = T.cell(o), mine = reach(over); return over.k !== 0 && !reach(t).some((r) => mine.includes(r)); }; // a place never seen to be written reaches nothing
+      const reach = (t) => t.all ?? [t.l && T.find(t.l), t.m && T.find(t.m), ...(t.k & OPEN ? [T.anyList, T.anyMap] : [])].filter(Boolean), apart = (o) => { const t = T.cell(o), mine = reach(over); return over.k !== 0 && !reach(t).some((r) => mine.includes(r)); }; // a place never seen to be written reaches nothing
       let ok = true; const go = (o) => {
         if (!ok || !o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(go);
         if (o.k === "set") { const t = (e) => { if (e.k === "at") { if (!apart(e)) ok = false; for (let a = e.a; a.k === "at"; a = a.a) if (!apart(a)) ok = false; } else if (e.k === "list") e.xs.forEach(t); }; t(o.to); }
@@ -91,6 +93,25 @@ export function rust(ast, { guess = true } = {}) {
         }
         for (const v of Object.values(o)) if (typeof v === "object") go(v);
       }; go(b); return ok;
+    }
+
+    /** Whether something under this makes lists or maps, in a function it calls too. Going over a range makes none. */
+    function makes(o, seen = new Set()) {
+      if (!o || typeof o !== "object") return false; if (Array.isArray(o)) return o.some((x) => makes(x, seen)); if (["list", "map", "lam"].includes(o.k)) return true;
+      if (o.k === "for" && o.e.k === "call" && !has(o.e.f) && nativeOf(o.e.f) === "range") return makes(o.e.xs, seen) || makes(o.b, seen);
+      if (o.k === "call") { if (has(o.f)) { if (!seen.has(o.f)) { seen.add(o.f); if (makes(fns[o.f].body, seen)) return true; } } else if (!PLAIN.has(nativeOf(o.f))) return true; }
+      return Object.values(o).some((x) => makes(x, seen));
+    }
+    /** Whether all that is made while this call runs, its values too, is of no more use once it has answered: the answer is no more than a word, and nothing from before the call is written to, so nothing there can lead to it. */
+    function passing(e, t, c) {
+      if (!t.k || t.k & ~(NUM | BOO | NUL | MISS) || !makes(e)) return false;
+      let top = c.fr; while (top.up) top = top.up;
+      // No name from outside is given a value: neither one of the whole program nor, by a function written in here, one of the function around it.
+      const done = new Set(), sets = (o, bad) => { if (!o || typeof o !== "object") return false; if (Array.isArray(o)) return o.some((x) => sets(x, bad)); if (o.k === "set") { const at = (y) => (y.k === "var" ? bad || top.vars.has(y.n) : y.k === "list" && y.xs.some(at)); if (at(o.to)) return true; } if (o.k === "call" && has(o.f) && !done.has(o.f)) { done.add(o.f); if (sets(fns[o.f].body, false)) return true; } return Object.values(o).some((x) => sets(x, bad)); };
+      if (sets(e, true)) return false;
+      const all = [...top.vars.values()], look = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(look); if (o.k === "var") homes(o.n, c.fr, c.sure).forEach((h) => all.push(h.v)); Object.values(o).forEach(look); }; look(e);
+      const over = new Set(), add = (g) => { if (!g || over.has(g = T.find(g))) return; over.add(g); [...g.f.values(), g.r].forEach(into); }, into = (y) => { add(y.l); add(y.m); if (y.k & OPEN) { add(T.anyList); add(T.anyMap); } }; new Set(all).forEach((v) => into(T.read(cellOf(v))));
+      return quiet([e], { k: LST | MAP, all: [...over] }, true);
     }
 
     /** One Rust function being written: its frames, what it needs from outside, and the steps of the stretch being written. */
@@ -263,7 +284,7 @@ export function rust(ast, { guess = true } = {}) {
         case "cond": { const q = is(e.c, c), [a, pa] = branch(c, () => ex(e.a, c)), [b, pb] = branch(c, () => ex(e.b, c)), [x, y, t, r] = merge(a, b, asked.n.has(e)); return val(`(if ${q} ${pa(x)} else ${pb(y)})`, t, r); }
         case "at": { let a = ex(e.a, c); ask(e.a, c, "c"); if (e.a.k !== "var" && asked.l.has(e.a)) a = listed(a); if (!isNeg(e.i)) { const i = placing(a.t.k & ~MISS, e.i, ex(e.i, c), c), x = look(a, i, fixed(e.i)); if (asked.n.has(e)) wants(x); if (a.t.k & OPEN && i.t.k === NUM && (asked.n.has(e) || asked.c.has(e) || a.t.k & LST)) { ask(e.a, c, "l"); if (e.a.k === "var" && a.t.k & LST) homes(e.a.n, c.fr, c.sure).forEach((h) => learned.l.add(h.v.key)); } return x; } const q = fresh(), x = look({ ...a, s: q }, index(e.i, { ...a, s: q }, c), null); return { ...x, s: `{ let ${q} = ${a.s}; ${x.s} }`, sure: x.sure && `{ let ${q} = ${a.s}; ${x.sure} }` }; }
         case "cut": { const a = fresh(), x = ex(e.a, c); return val(`{ let ${a} = ${V(x)}; slice(&[${a}, ${e.xs.map((y) => V(index(y, val(a, x.t), c))).join(", ")}]) }`, sliced(e, x.t)); }
-        case "call": return call(e, c);
+        case "call": { const x = call(e, c); return passing(e, x.t, c) ? val(`{ let m = mark(); let r = ${x.s}; release(m); r }`, x.t, x.r) : x; }
         case "not": case "chain": c.w.cost--; return bool(is(e, c));
       }
       if (e.op === "&&") { c.w.cost--; return bool(is(e, c)); }
