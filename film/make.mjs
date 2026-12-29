@@ -3,7 +3,7 @@
 //   node film/make.mjs                       out/tock.mp4, 1920 by 1080, 60 frames a second
 //   node film/make.mjs --width 320 --fps 15  a small one in about a minute, to look at the motion
 //   node film/make.mjs --at 5000,19200       single moments, in thousandths of a second, as pictures in out/
-//   node film/make.mjs --film launch         the launch film, out/launch.mp4, with the same flags
+//   node film/make.mjs --film numbers        a launch film, out/numbers.mp4, with the same flags. The other is evolve
 // Nothing here draws. film.tock gets a time and a row, and gives back colors. Frames are kept in out/ until the film
 // is whole, so a run that was stopped goes on where it was. Needs rustc and ffmpeg.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -39,18 +39,19 @@ export function program() {
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const flag = (name, or) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? or : process.argv[i + 1]; };
   const W = +flag("width", 1920), H = (W * 9) / 16, FPS = +flag("fps", 60), HANDS = +flag("hands", Math.max(1, cpus().length - 1)), at = flag("at");
-  const LAUNCH = flag("film") === "launch" ? await import("./launch/program.mjs") : null, NAME = LAUNCH ? "launch" : "tock", OUT = LAUNCH ? join(HERE, "out/launch") : join(HERE, "out");
-  const LAST = LAUNCH?.LAST ?? 23500, VOLUME = LAUNCH?.VOLUME ?? "volume=9dB,alimiter=limit=0.8:attack=2:release=60:level=false";
+  const NAME = flag("film", "tock"), LAUNCH = NAME === "tock" ? null : await import("./launch/program.mjs"), OUT = LAUNCH ? join(HERE, "out", NAME) : join(HERE, "out");
+  if (LAUNCH && !LAUNCH.FILMS.includes(NAME)) throw new Error(`no film ${NAME}: there are tock, ${LAUNCH.FILMS.join(" and ")}`);
+  const LAST = LAUNCH?.last(NAME) ?? 23500, VOLUME = LAUNCH?.VOLUME ?? "volume=9dB,alimiter=limit=0.8:attack=2:release=60:level=false";
   const BUILD = join(OUT, "build"), FRAMES = join(OUT, `frames-${W}`), png = (t) => join(FRAMES, `${String(t).padStart(5, "0")}.png`), began = Date.now();
   mkdirSync(BUILD, { recursive: true }); mkdirSync(FRAMES, { recursive: true });
-  writeFileSync(join(BUILD, "prog.rs"), compile((LAUNCH ?? { program }).program().text));
+  writeFileSync(join(BUILD, "prog.rs"), compile((LAUNCH ?? { program }).program(NAME).text));
   copyFileSync(join(HERE, "../bench/compiler/rt.rs"), join(BUILD, "rt.rs")); copyFileSync(join(HERE, "film.rs"), join(BUILD, "main.rs"));
   execFileSync("rustc", ["--edition=2024", "-O", "-Ctarget-cpu=native", "-Ccodegen-units=1", "-Awarnings", "-o", "film", "main.rs"], { cwd: BUILD, stdio: "inherit" });
   const run = (command, args) => new Promise((ok, no) => spawn(command, args.map(String), { stdio: ["ignore", "inherit", "inherit"] }).on("exit", (c) => (c ? no(new Error(`${command} stopped`)) : ok())));
   const film = join(BUILD, "film"), raw = ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${W}x${H}`], quiet = ["-v", "error", "-y"];
   const times = at ? at.split(",").map(Number) : Array.from({ length: Math.floor((LAST * FPS) / 1000) }, (_, i) => Math.floor((i * 1000) / FPS));
   const sound = join(OUT, "sound.raw");
-  if (!at) { await run(film, [0, LAST, STEP, sound]); if (statSync(sound).size !== LAST * 48 * 4) throw new Error("the sound is not whole"); }
+  if (!at) { await run(film, [0, LAST, LAUNCH?.STEP ?? STEP, sound, ...(LAUNCH?.ROOM ? ["room"] : [])]); if (statSync(sound).size !== LAST * 48 * 4) throw new Error("the sound is not whole"); }
   const todo = times.filter((t) => !existsSync(png(t))); let next = 0;
   await Promise.all(Array.from({ length: HANDS }, async () => {
     while (next < todo.length) {

@@ -1,20 +1,33 @@
-# The launch film
+# The launch films
 
-50 seconds, 1920 by 1080, 60 frames a second. What tock is, how fast and how short it is beside 22 other languages, how two
-networks learn a signal with no words, and what the loop has tried.
+Two films with words, 1920 by 1080, 60 frames a second, with sound.
+
+- **numbers**, 58 seconds. How fast and how short tock is beside 22 other languages, what its compiler refuses, and how the film was
+  made. It follows the order of the film the [Blood](https://blood-lang.org) language launched with: a character, the name on water,
+  numbers one at a time, a joke, a proof, a plain card. The drawing, the words, the music and the numbers are ours.
+- **evolve**, 51 seconds. How a language with no words came to be: two networks agree on a signal, a stranger learns it, other
+  models write programs in marks, one rewrites tock three times, a grammar appears, it is compiled, and the loop goes on.
 
 ```sh
-node film/make.mjs --film launch                       # film/out/launch.mp4. About 1.5 seconds of one core a frame
-node film/make.mjs --film launch --width 320 --fps 15  # a small one, to look at the motion
-node film/make.mjs --film launch --at 6400,26000       # single moments, as pictures
+node film/make.mjs --film numbers                       # film/out/numbers.mp4. About a second of one core a frame
+node film/make.mjs --film evolve --width 320 --fps 15   # a small one, to look at the motion
+node film/make.mjs --film evolve --at 6400,26000        # single moments, as pictures
 ```
 
-- **One program draws it.** `film.tock` gets a time and a strip of a row, and gives back colors. The same program makes the
-  sound: a drum, a bass, struck clay and wood, 120 beats a minute. tock is compiled through Rust; `../film.rs` joins the strips and `ffmpeg` packs them.
-- **No number is typed.** `program.mjs` puts them in front of the program and stops if a claim no longer holds.
+- **[kit.tock](kit.tock) is a library written in tock.** Letters from their outlines, clay stones and the mark lit by a lamp, water, a
+  camera with a shutter, a band and the room it plays in. A film is the kit and a file of scenes. In both films the mark talks:
+  its two pieces part, light comes out, and it knocks.
+- **What is not tock.** tock is compiled through Rust. `../film.rs` joins the strips, `ffmpeg` packs them and sets the loudness. The
+  letters are Marcellus, Geist and Geist Mono (SIL Open Font License); `letters.py` turns the site's font files into lines.
+- **No number is typed.** `program.mjs` puts them in front of the program and stops if a claim no longer holds. Colors are the site's tokens.
   - Speed and tokens: [wide.json](../../bench/compiler/hand/wide/wide.json), the geometric mean of 14 programs. tock there is the
     experimental compiler of `bench/`, tuned with these programs in view, and one AI wrote every program in every language.
     The lead over Blood is 6% there and 4% in [the run of five languages](../../bench/compiler/hand/README.md), and tock is the faster of the two on 8 of the 14 programs.
+  - The hacks: [docs/exploits](../../docs/exploits), rewritten in the dialect you install. Near misses that still compile are in `gaps/`.
   - The signal and the stranger: [round.json](../round.json), one recorded round of the live loop.
+  - Programs in marks: [bench/wordless](../../bench/wordless/README.md) and [bench/nested](../../bench/nested/README.md). The rewrite: [bench/teach](../../bench/teach/README.md),
+    where a rule file went from 269 to 123 tokens. The learners there solved every task in every version, so it shows shorter, not easier.
+  - 325 times: [bench/compiler](../../bench/compiler/README.md), the same programs compiled and interpreted, on Dec 25 2026.
   - Programs tried and kept: `loop.json`, read from labs.tickerz.com/api/runs on the day it names. "Kept" counts rewrites the loop adopted.
-- **The letters** are Marcellus and Geist (SIL Open Font License), kept as tables of distances. `letters.mjs` makes the big ones again.
+- **What evolve does not show.** These are separate experiments on one language, told in the order they ran. The two networks are not
+  the models that wrote the programs, and no single mind did all of it.

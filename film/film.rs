@@ -18,8 +18,16 @@ fn go() {
     let a: Vec<String> = std::env::args().collect(); let (w, h, tile): (usize, usize, usize) = (a[1].parse().unwrap(), a[2].parse().unwrap(), a[3].parse().unwrap());
     let order = prog::PROGRAM.order().unwrap();
     if w == 0 { // the sound: h thousandths of a second of it, in pieces of `tile` samples
-        let total = h * 48; let mut mix: Vec<f64> = Vec::new(); let mut at = 0;
-        while at < total { let n = tile.min(total - at); let raw = format!("{{\"sound\":{at},\"n\":{n}}}"); unsafe { rt::reset() } let v = Program::run(&order, rt::from_json(raw.as_bytes()), raw.as_bytes()).unwrap_or_else(|e| panic!("the sound stopped at {at}: {e:?}")); let text = String::from_utf8(rt::to_json(v)).unwrap(); mix.extend(text[1..text.len() - 1].split(',').map(|x| x.parse::<f64>().unwrap())); at += n }
+        let total = h * 48; let mut mix: Vec<f64> = Vec::new(); let mut at = 0; let room = a.len() > 5; let mut past = String::from("[]");
+        let ask = |raw: String| { unsafe { rt::reset() } Program::run(&order, rt::from_json(raw.as_bytes()), raw.as_bytes()).ok().map(|v| String::from_utf8(rt::to_json(v)).unwrap()) };
+        let numbers = |text: &str| text.split(',').map(|x| x.parse::<f64>().unwrap()).collect::<Vec<f64>>();
+        while at < total { let mut n = tile.min(total - at); // where many things sound at once, a shorter piece
+            let text = loop { match ask(format!("{{\"sound\":{at},\"n\":{n}}}")) { Some(t) => break t, None if n > 1 => n /= 2, None => panic!("the sound stopped at {at}") } }; let dry = numbers(&text[1..text.len() - 1]);
+            if room { // with a room, a third number of every sample is what the room hears; it gives back its echo and its past
+                let sent: Vec<String> = dry.chunks(3).map(|c| format!("{}", c[2] as i64)).collect(); let back = ask(format!("{{\"room\":[{}],\"state\":{past}}}", sent.join(","))).expect("the room stopped"); let (wet, next) = back[2..back.len() - 1].split_once("],").unwrap(); past = next.to_string();
+                mix.extend(dry.chunks(3).zip(numbers(wet).chunks(2)).flat_map(|(d, w)| [d[0] + w[0], d[1] + w[1]]));
+            } else { mix.extend(dry); }
+            at += n }
         let top = mix.iter().fold(1f64, |a, x| a.max(x.abs())); eprintln!("loudest {top}"); std::fs::write(&a[4], mix.iter().flat_map(|x| ((x / top * 32000.0) as i16).to_le_bytes()).collect::<Vec<u8>>()).unwrap(); return
     }
     for f in std::fs::read_to_string(&a[4]).unwrap().lines() { let (name, scene) = f.split_once('\t').unwrap(); let mut px = vec![0u8; w * h * 3]; let clock = std::time::Instant::now();
