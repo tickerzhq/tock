@@ -4,7 +4,7 @@
 //   node bench/compiler/hand/time.mjs time <runs> [note]   that check, then the timing `runs` separate times, written to results.json with the tables
 //   node bench/compiler/hand/time.mjs table                the tables of results.json
 // REPS and ROUNDS change the length of a run. BEFORE=<folder with compile.mjs and rt.rs> times that compiler beside this one, as "tock-before", and writes before.json too, with both.
-// Before each timing it waits for a load of 1.2 or less, WAIT seconds at most (600), and writes down the load it had.
+// Before each timing it waits for a load under 1, WAIT seconds at most (600), and writes down the load it had.
 // CPU=v3 lets every language use the instructions Blood uses unasked (x86-64-v3), and writes v3.json. `table before.json` prints another file.
 // Blood is read from $BLOOD, or `blood` on the path. Every program runs alone, in turns with the others, and the best round of each counts.
 import { cpSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -71,8 +71,8 @@ function once(p, reps) { rmSync(join(p.d, "out.json"), { force: true }); const r
 /** One timing of everything: microseconds an input, the best of the rounds. */
 function timing(all) { const us = {}; for (let r = 0; r < ROUNDS; r++) for (const p of all) { const x = once(p, REPS).ns / 1000 / REPS / p.inputs; (us[p.task] ??= {})[p.lang] = Math.min(us[p.task][p.lang] ?? Infinity, x); } return us; }
 
-/** The compiler is named by its two files, since a commit is not made yet when they are timed. */
-const mark = (dir) => `sha256 of compile.mjs and rt.rs, ${createHash("sha256").update(readFileSync(join(dir, "compile.mjs"))).update(readFileSync(join(dir, "rt.rs"))).digest("hex").slice(0, 12)}`;
+/** The compiler is named by its files, since a commit is not made yet when they are timed. types.mjs came on 2026-12-29. */
+const mark = (dir) => { const fs = ["compile.mjs", "types.mjs", "rt.rs"].filter((f) => existsSync(join(dir, f))), h = createHash("sha256"); for (const f of fs) h.update(readFileSync(join(dir, f))); return `sha256 of ${fs.join(", ")}: ${h.digest("hex").slice(0, 12)}`; };
 const geo = (xs) => Math.exp(xs.reduce((s, x) => s + Math.log(x), 0) / xs.length), mid = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1], n3 = (x) => +x.toFixed(4);
 export function summary(all, times, LANGS) {
   const ids = TASKS.map((t) => t.id), tasks = Object.fromEntries(ids.map((id) => [id, Object.fromEntries(LANGS.map((l) => { const xs = times.map((t) => t[id][l]); return [l, { us: n3(mid(xs)), low: n3(Math.min(...xs)), high: n3(Math.max(...xs)) }]; }))]));
@@ -93,7 +93,7 @@ else {
   const all = await make(); console.log(`${all.length} programs, ${all.reduce((n, p) => n + p.inputs, 0)} answers, all right`);
   if (cmd === "time") {
     const v = (c, ...a) => execFileSync(c, a, { encoding: "utf8" }).trim().split("\n")[0], times = [], load = [], started = new Date().toISOString();
-    for (let r = 0; r < +runs; r++) { for (let w = 0; loadavg()[0] > 1.2 && w < +(process.env.WAIT ?? 600); w += 5) await sleep(5000); const before = loadavg()[0], s = performance.now(); times.push(timing(all)); load.push({ before: n3(before), after: n3(loadavg()[0]), seconds: Math.round((performance.now() - s) / 1000) }); console.log(`run ${r + 1}: ${JSON.stringify(load.at(-1))}`); }
+    for (let r = 0; r < +runs; r++) { for (let w = 0; loadavg()[0] >= 1 && w < +(process.env.WAIT ?? 600); w += 5) await sleep(5000); const before = loadavg()[0], s = performance.now(); times.push(timing(all)); load.push({ before: n3(before), after: n3(loadavg()[0]), seconds: Math.round((performance.now() - s) / 1000) }); console.log(`run ${r + 1}: ${JSON.stringify(load.at(-1))}`); }
     const r = { date: started.slice(0, 10), started, what: "One algorithm for each task, written by hand by one author (an AI) in every language. tock is the experimental language of bench/, compiled through Rust, not the .shi language.", ...(note ? { note } : {}),
       machine: { cpu: cpus()[0].model, cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30), os: v("uname", "-sr"), shared: true }, load,
       versions: { tock: mark(join(HERE, "..")),  rust: v("rustc", "-V"), blood: v(BLOOD, "--version"), go: v("go", "version"), typescript: `node ${process.version}, types stripped` },

@@ -6,6 +6,8 @@ The two tables answer different questions and their numbers do not mix.
 
 ## Speed, 2026-12-28
 
+The compiler has changed since: on 2026-12-29 it began to settle the kinds of values before the run. These tables are from before that and will be timed again.
+
 | Language | Microseconds an input, geometric mean | Three separate timings | Time against tock | Fastest on | Build, ms | Binary, KB | Stripped, KB |
 |---|---|---|---|---|---|---|---|
 | tock | 0.199 | 0.198 to 0.200 | 1.00 | 2 | 1421 | 4674 | 556 |
@@ -57,8 +59,9 @@ profiled, so expect less on other programs. How the changes work is in [the comp
 - **One algorithm a task.** Same steps, same data structures: where one language keeps a list and scans it, all do. Words such as "in" and "buy" stay texts in
   every language. No unsafe code, no threads, no packages in the timed part.
 - **Every answer is checked.** 14 tasks, 5 languages, each on every hidden input, before every timing. The run stops if one is wrong.
-- **What goes in.** Rust, Go and Blood get typed records, as people write them. tock and TypeScript have no such step and read the decoded JSON as it is.
-  Making the input, decoding and encoding are not timed.
+- **What goes in.** Rust, Go and Blood get typed records, as people write them, and making those is not timed. tock and TypeScript have no such step and read the decoded JSON as it is.
+  Making the input, decoding and encoding are not timed. tock checks the kinds of the input while it runs, so its checks are inside the clock. If it guessed a kind wrong,
+  reading the input again from its text and starting again would be inside the clock too. On these tasks no guess is wrong.
 - **Memory.** Each language manages memory its own way inside the clock: Rust and Blood free, Go and TypeScript collect, tock throws its one block away.
 - **What is timed.** Each program runs alone, a fifth of the repeats untimed first, then 1,000 passes over all inputs. The languages take turns
   over seven rounds and the best round counts. That whole timing is done three separate times: the tables give the middle one of the three.
@@ -84,18 +87,17 @@ Binary sizes include each program's JSON reading.
 
 ## What this does not say
 
-- These are small tasks, from a tenth of a microsecond to a few. Nothing here is about large data, threads, files or networks.
+- These are small tasks: an input takes from 0.033 to 3.48 microseconds, over all tasks and languages. Nothing here is about large data, threads, files or networks.
 - Fourteen tasks and one machine, a shared one. Where two languages are within the spread, call it even.
-- A tock value carries its kind with it and is checked at every step. In Rust, Go and Blood the types settle that before the program runs. Most of the gap comes from there.
 
 ## Run it again
 
 ```sh
 node bench/compiler/hand/time.mjs check           # every program against every hidden input
 node bench/compiler/hand/time.mjs time 3   # writes results.json, with five rounds; ROUNDS=7 was used above
-CPU=v3 node bench/compiler/hand/time.mjs time 3   # writes v3.json
+CPU=v3 node bench/compiler/hand/time.mjs time 3   # writes v3.json, every language on the instructions Blood uses
 node bench/compiler/hand/time.mjs table           # prints results.json
 ```
 
-It needs `rustc`, `cargo`, `go`, `node` 22.13 or newer and `blood` on the path (or `BLOOD=/path/to/blood`). It waits for the machine to be quiet (a load of 1.2 or less) before each timing, ten minutes at most, and
+It needs `rustc`, `cargo`, `go`, `node` 22.13 or newer and `blood` on the path (or `BLOOD=/path/to/blood`). It waits for the machine to be quiet (a load under 1) before each timing, ten minutes at most, and
 writes down the load. `results.json` has the date, the versions, the machine, the load, and every task's numbers for every language.

@@ -1,9 +1,12 @@
 //! What a compiled tock program runs on. Values are 16 bytes and are copied, never counted: everything a run makes lives in one arena
 //! that is thrown away whole at the end. Texts are UTF-16 units as in the interpreter, one byte each while they all fit in one.
 //! Every rule here is the interpreter's. Any stop is a panic with a message, and the program's next `main` is then tried.
+//! Functions that say "only for" trust what types.mjs proved about their values and do not look again.
 #![allow(static_mut_refs, clippy::missing_safety_doc)]
 use std::cmp::Ordering;
 use std::ptr::{copy, copy_nonoverlapping};
+pub use std::sync::atomic::AtomicBool as Flag;
+use std::sync::atomic::Ordering::Relaxed;
 
 /// A value: what it is in the low byte of `t`, with a text's width in the second byte and its length in the upper half, and the rest in `p`.
 /// Two whole words, so that a value stays in registers. `k` gives it as a `K`, to match on.
@@ -14,6 +17,7 @@ pub enum K { Unset, Null, Bool(bool), Num(i64), Text(bool, u32, *const u8), List
 use K::*;
 const NUM: u64 = 3;
 const TEXT: u64 = 4;
+const TEXT1: u64 = TEXT | 1 << 32;
 const LIST: u64 = 5;
 #[allow(non_snake_case, non_upper_case_globals)]
 impl V {
@@ -21,7 +25,8 @@ impl V {
     pub const Null: V = V { t: 1, p: 0 };
     #[inline(always)] pub const fn Bool(b: bool) -> V { V { t: 2, p: b as u64 } }
     #[inline(always)] pub const fn Num(n: i64) -> V { V { t: NUM, p: n as u64 } }
-    #[inline(always)] fn Text(wide: bool, n: u32, p: *const u8) -> V { V { t: TEXT | (wide as u64) << 8 | (n as u64) << 32, p: p as u64 } }
+    /// A text of one letter always points into `ONE`, so two of them are the same when their two words are.
+    #[inline(always)] fn Text(wide: bool, n: u32, p: *const u8) -> V { let p = if n == 1 && !wide { unsafe { ONE.as_ptr().add(*p as usize) } } else { p }; V { t: TEXT | (wide as u64) << 8 | (n as u64) << 32, p: p as u64 } }
     #[inline(always)] pub fn List(l: *mut ListObj) -> V { V { t: LIST, p: l as u64 } }
     #[inline(always)] pub fn Map(m: *mut MapObj) -> V { V { t: 6, p: m as u64 } }
     #[inline(always)] pub fn Fun(f: *const FnObj) -> V { V { t: 7, p: f as u64 } }
@@ -34,6 +39,11 @@ impl V {
     #[inline(always)] pub fn is_fun(self) -> bool { self.t == 7 }
     #[inline(always)] pub fn is_list(self) -> bool { self.t == LIST }
     #[inline(always)] fn is_text(self) -> bool { self.t as u8 == TEXT as u8 }
+    #[inline(always)] pub fn is_null(self) -> bool { self.t == 1 }
+    /// Only for a number, or a null, which holds 0.
+    #[inline(always)] pub fn n(self) -> i64 { self.p as i64 }
+    /// Only for a bool.
+    #[inline(always)] pub fn b(self) -> bool { self.p != 0 }
     #[inline(always)] fn list_at(self) -> *mut ListObj { self.p as *mut ListObj }
 }
 /// Whether both are numbers, in one comparison.
@@ -41,7 +51,7 @@ impl V {
 fn nums(a: V, b: V) -> bool { (a.t ^ NUM) | (b.t ^ NUM) == 0 }
 pub struct ListObj { ptr: *mut V, len: u32, cap: u32 }
 #[derive(Clone, Copy)]
-struct Ent { k: V, v: V }
+pub struct Ent { k: V, v: V }
 /// `mask` is 0 while there is no index.
 pub struct MapObj { ents: *mut Ent, used: u32, cap: u32, live: u32, idx: *mut u32, mask: u32 }
 pub type Env = *const *mut V;
@@ -50,12 +60,27 @@ unsafe impl Sync for FnObj {}
 
 pub static mut FUEL: i64 = 0;
 pub static mut DEPTH: i32 = 0;
+/// Whether any input so far went deeper than 1,000 levels.
+static mut DEEP: bool = false;
 /// Something the interpreter does that compiled code does not. It is reported as such and never taken for a stop.
 pub struct Unsupported(pub &'static str);
 #[cold] #[inline(never)]
 pub fn stop(why: &'static str) -> ! { std::panic::resume_unwind(Box::new(why)) }
+/// `stop` where a value is wanted.
+#[inline(always)]
+pub fn never(why: &'static str) -> V { stop(why) }
 #[cold] #[inline(never)]
 pub fn unsupported(why: &'static str) -> ! { std::panic::resume_unwind(Box::new(Unsupported(why))) }
+/// The input is not what the code guessed. The run starts again in code that guesses nothing.
+struct Wrong;
+#[cold] #[inline(never)]
+fn wrong() -> ! { std::panic::resume_unwind(Box::new(Wrong)) }
+#[inline(always)] pub fn a_number(v: V) -> i64 { if v.t == NUM { v.p as i64 } else { wrong() } }
+/// Null holds 0, and is 0 in arithmetic.
+#[inline(always)] pub fn number_or_null(v: V) -> V { if v.t == NUM || v.t == 1 { v } else { wrong() } }
+#[inline(always)] pub fn a_list(v: V) -> V { if v.t == LIST { v } else { wrong() } }
+/// Something, not nothing.
+#[inline(always)] pub fn there(v: V) -> V { if v.t != 1 { v } else { wrong() } }
 #[inline(always)]
 pub fn spend(n: i64) { unsafe { FUEL -= n; if FUEL < 0 { stop("too long") } } }
 /// Compiled code adds up its own steps in `w` and takes them from the fuel now and then: here at each pass of a loop, and in `done` when a function ends.
@@ -63,7 +88,7 @@ pub fn spend(n: i64) { unsafe { FUEL -= n; if FUEL < 0 { stop("too long") } } }
 #[inline(always)]
 pub fn tick(w: &mut i64) { if *w > 1000 { spend(*w); *w = 0 } }
 #[inline(always)]
-pub fn done(w: i64, v: V) -> V { spend(w); v }
+pub fn done<T>(w: i64, v: T) -> T { spend(w); v }
 #[inline(always)]
 pub fn enter() { unsafe { DEPTH += 1; if DEPTH > 400 { stop("too deep") } } }
 #[inline(always)]
@@ -125,13 +150,15 @@ pub fn from_units(u: &[u16]) -> V {
 }
 pub fn from_str(s: &str) -> V { if s.is_ascii() { bytes(s.as_bytes()) } else { from_units(&s.encode_utf16().collect::<Vec<_>>()) } }
 #[inline(always)]
+pub fn one(u: u8) -> V { V { t: TEXT1, p: unsafe { ONE.as_ptr().add(u as usize) } as u64 } }
+#[inline(always)]
 fn chr1(u: u16) -> V { if u < 256 { V::Text(false, 1, unsafe { ONE.as_ptr().add(u as usize) }) } else { from_units(&[u]) } }
 /// Units a to b of a text. No copy: texts never change. A part of a wide text that fits in bytes becomes one of bytes.
 #[inline]
 fn part(v: V, a: usize, b: usize) -> V {
     match v.k() { Text(false, _, p) => V::Text(false, (b - a) as u32, unsafe { p.add(a) }), Text(true, _, _) => from_units(&units(v)[a..b]), _ => unreachable!() }
 }
-fn concat(a: V, b: V) -> V {
+pub fn concat(a: V, b: V) -> V {
     let (Text(wa, na, pa), Text(wb, nb, pb)) = (a.k(), b.k()) else { unreachable!() };
     if na == 0 { return b } if nb == 0 { return a }
     if wa || wb { let mut u = units(a); u.extend(units(b)); return from_units(&u) }
@@ -216,7 +243,7 @@ fn place(m: *mut MapObj, k: V) -> isize {
     }
 }
 #[inline(always)]
-fn key_same(a: V, b: V) -> bool { a.t == b.t && (a.p == b.p || (a.t >= TEXT && if a.t == LIST { key_lists(a.list_at(), b.list_at()) } else if let Text(w, n, p) = a.k() { unsafe { same_bytes(p, b.p as *const u8, if w { n as usize * 2 } else { n as usize }) } } else { false })) }
+fn key_same(a: V, b: V) -> bool { a.t == b.t && (a.p == b.p || (a.t >= TEXT && a.t != TEXT1 && if a.t == LIST { key_lists(a.list_at(), b.list_at()) } else if let Text(w, n, p) = a.k() { unsafe { same_bytes(p, b.p as *const u8, if w { n as usize * 2 } else { n as usize }) } } else { false })) }
 #[inline]
 fn key_lists(x: *mut ListObj, y: *mut ListObj) -> bool {
     let (s, t) = (items_of(x), items_of(y)); if s.len() != t.len() { return false }
@@ -265,8 +292,15 @@ pub fn truth(v: V) -> bool { if v.t == 2 { v.p != 0 } else { truth_slow(v) } }
 fn truth_slow(v: V) -> bool { match v.k() { Bool(b) => b, Null | Unset => false, Num(n) => n != 0, Text(_, n, _) => n != 0, List(l) => unsafe { (*l).len != 0 }, Map(m) => unsafe { (*m).live != 0 }, Fun(_) | Desc(_) => true } }
 #[inline(always)]
 pub fn same(a: V, b: V) -> bool {
-    a.t == b.t && (a.p == b.p || (a.t >= TEXT && if a.t == TEXT | 1 << 32 { unsafe { *(a.p as *const u8) == *(b.p as *const u8) } } else { same_slow(a, b) }))
+    if a.t >= TEXT && a.t != TEXT1 && a.t == b.t && a.p != b.p {
+        if a.is_text() && a.t >> 32 != 0 && unsafe { *(a.p as *const u8) != *(b.p as *const u8) } { return false } // most texts that differ do so at once
+        return same_slow(a, b)
+    }
+    (a.t ^ b.t) | (a.p ^ b.p) == 0 // numbers, bools, null and texts of one letter are their two words
 }
+/// Whether a value is this number, or this text of one byte a letter.
+#[inline(always)] pub fn is_num(a: V, n: i64) -> bool { (a.t ^ NUM) | (a.p ^ n as u64) == 0 }
+#[inline(always)] pub fn is_text<const N: usize>(a: V, s: &'static [u8; N]) -> bool { a.t == TEXT | (N as u64) << 32 && unsafe { *(a.p as *const [u8; N]) == *s } }
 /// Two values of one kind, and two texts of one length and width, that are not the same bits. Lists and maps are held against each other item by item.
 #[inline(never)]
 fn same_slow(a: V, b: V) -> bool {
@@ -291,7 +325,7 @@ fn compare_deep(a: V, b: V, d: u32) -> Ordering {
     let (x, y) = (rank(a), rank(b)); if x != y { return x.cmp(&y) }
     match (a.k(), b.k()) {
         (Num(x), Num(y)) => x.cmp(&y), (Bool(x), Bool(y)) => x.cmp(&y), (Text(..), Text(..)) => tcmp(a, b),
-        (List(x), List(y)) => { let (s, t) = (items_of(x), items_of(y)); for (&p, &q) in s.iter().zip(t.iter()) { let c = compare_deep(p, q, d + 1); if c != Ordering::Equal { return c } } s.len().cmp(&t.len()) }
+        (List(x), List(y)) => { let (s, t) = (items_of(x), items_of(y)); for (&p, &q) in s.iter().zip(t.iter()) { let c = if nums(p, q) { (p.p as i64).cmp(&(q.p as i64)) } else if p.is_text() && q.is_text() { tcmp(p, q) } else { compare_deep(p, q, d + 1) }; if c != Ordering::Equal { return c } } s.len().cmp(&t.len()) }
         _ => Ordering::Equal,
     }
 }
@@ -309,10 +343,39 @@ fn order_slow(a: V, b: V) -> Ordering { if a.t as u8 != b.t as u8 { stop("those 
 pub fn at(a: V, i: V) -> V {
     if i.t == NUM {
         if a.t == LIST { let l = a.list_at(); return unsafe { if i.p < (*l).len as u64 { *(*l).ptr.add(i.p as usize) } else { V::Null } } }
-        if a.t & 511 == TEXT { return if i.p < a.t >> 32 { V { t: TEXT | 1 << 32, p: a.p + i.p } } else { V::Null } }
+        if a.t & 511 == TEXT { return if i.p < a.t >> 32 { unsafe { one(*((a.p + i.p) as *const u8)) } } else { V::Null } }
     }
     at_map(a, i)
 }
+// ---- places in lists and maps whose kind is known
+/// Only for a list.
+#[inline(always)] pub fn list_len(l: V) -> i64 { unsafe { (*l.list_at()).len as i64 } }
+/// Only for a list.
+#[inline(always)] pub fn list_at(l: V, i: i64) -> V { let l = l.list_at(); unsafe { if (i as u64) < (*l).len as u64 { *(*l).ptr.add(i as usize) } else { V::Null } } }
+/// Only for a list of numbers.
+#[inline(always)] pub fn number_at(l: V, i: i64) -> i64 { let l = l.list_at(); unsafe { if (i as u64) < (*l).len as u64 { (*(*l).ptr.add(i as usize)).p as i64 } else { wrong() } } }
+/// Only for a list longer than `i`.
+#[inline(always)] pub fn item(l: V, i: i64) -> V { unsafe { *(*l.list_at()).ptr.add(i as usize) } }
+#[inline(always)] pub fn item_put(l: V, i: i64, v: V) { unsafe { *(*l.list_at()).ptr.add(i as usize) = v } }
+/// Only for a list.
+#[inline(always)] pub fn list_put(l: V, i: i64, v: V) { let l = l.list_at(); unsafe { if (i as u64) < (*l).len as u64 { *(*l).ptr.add(i as usize) = v } else if i == (*l).len as i64 { append(l, v) } else { stop("no such place in the list") } } }
+#[inline(always)] pub fn list_push(l: V, x: V) -> V { append(l.list_at(), x); l }
+/// Only for a map that was written out with more than `i` keys and never lost one.
+#[inline(always)] pub fn slot(m: V, i: usize) -> V { unsafe { (*(*(m.p as *mut MapObj)).ents.add(i)).v } }
+#[inline(always)] pub fn slot_put(m: V, i: usize, v: V) { unsafe { (*(*(m.p as *mut MapObj)).ents.add(i)).v = v } }
+/// `at` for a text written in the program. `hint` is where that key was the last time this place looked, and is tried before searching.
+#[inline(always)]
+pub fn at_key(a: V, k: V, hint: *mut u32) -> V {
+    if a.t != 6 { return at(a, k) } let m = a.p as *mut MapObj;
+    unsafe { let h = *hint as usize; if h < (*m).used as usize { let e = *(*m).ents.add(h); if e.k.t == k.t && (e.k.p == k.p || same_bytes(e.k.p as *const u8, k.p as *const u8, (k.t >> 32) as usize)) { return e.v } } }
+    let i = place(m, k); if i < 0 { V::Null } else { unsafe { *hint = i as u32; (*(*m).ents.add(i as usize)).v } }
+}
+/// Only for a map: what a key holds, and where, to write there after.
+#[inline(always)]
+pub fn map_spot(m: V, k: V) -> (V, usize, V) { let m = m.p as *mut MapObj; match key(k).and_then(|k| seek(m, k)) { Some(i) => unsafe { let e = *(*m).ents.add(i); (e.v, i, e.k) } None => (V::Null, usize::MAX, V::Unset) } }
+/// Writes where `map_spot` looked, if that key is still there.
+#[inline(always)]
+pub fn map_put(m: V, k: V, s: (V, usize, V), v: V) { let m = m.p as *mut MapObj; unsafe { if s.1 < (*m).used as usize && (*(*m).ents.add(s.1)).k == s.2 { (*(*m).ents.add(s.1)).v = v } else { map_set(m, real_key(k), v) } } }
 #[inline]
 fn at_map(a: V, i: V) -> V {
     match (a.k(), i.k()) { (Map(m), Num(_) | Text(..)) => match seek(m, i) { Some(j) => unsafe { (*(*m).ents.add(j)).v }, None => V::Null }, _ => at_slow(a, i) }
@@ -356,11 +419,17 @@ fn add_slow(a: V, b: V) -> V {
         _ => whole(number(a) + number(b)),
     }
 }
+#[inline(always)] pub fn whole_n(n: i64) -> i64 { whole(n).p as i64 }
+#[inline(always)] pub fn add_n(a: i64, b: i64) -> i64 { whole_n(a.wrapping_add(b)) }
+#[inline(always)] pub fn sub_n(a: i64, b: i64) -> i64 { whole_n(a.wrapping_sub(b)) }
+#[inline(always)] pub fn mul_n(a: i64, b: i64) -> i64 { match a.checked_mul(b) { Some(n) => whole_n(n), None => stop("not a whole number") } }
+#[inline(always)] pub fn div_n(a: i64, b: i64) -> i64 { whole_n(floor_div(a, b)) }
+#[inline(always)] pub fn rem_n(a: i64, b: i64) -> i64 { rem(V::Num(a), V::Num(b)).p as i64 }
 #[inline(always)] pub fn sub(a: V, b: V) -> V { whole(or0(a).wrapping_sub(or0(b))) }
 #[inline(always)] pub fn mul(a: V, b: V) -> V { match or0(a).checked_mul(or0(b)) { Some(n) => whole(n), None => stop("not a whole number") } }
 /// The interpreter divides as doubles do, which matters only for very large numbers.
 #[inline(always)]
-fn floor_div(a: i64, b: i64) -> i64 {
+pub fn floor_div(a: i64, b: i64) -> i64 {
     if b == 0 { stop("division by zero") }
     if a.unsigned_abs() < 1 << 31 && b.unsigned_abs() < 1 << 31 { let (x, y) = (a as i32, b as i32); let q = x.wrapping_div(y); return (q - ((x % y != 0) && ((x < 0) != (y < 0))) as i32) as i64 }
     (a as f64 / b as f64).floor() as i64
@@ -370,7 +439,7 @@ fn floor_div(a: i64, b: i64) -> i64 {
 #[inline(always)] pub fn neg(a: V) -> V { match a.k() { Num(n) => whole(-n), Null => V::Num(0), Text(..) => V::Desc(put(a)), _ => stop("expected number") } }
 
 // ---- going over things
-pub enum Iter { Count(i64), Chars(*const u8, usize), Items(*const V, usize), Pairs(*const V, usize), Numbered(*const V, usize) }
+pub enum Iter { Entries(*const Ent, usize), Count(i64), Chars(*const u8, usize), Items(*const V, usize), Pairs(*const V, usize), Numbered(*const V, usize) }
 fn chars(v: V) -> *mut ListObj {
     let Text(w, n, p) = v.k() else { unreachable!() };
     let r = list_cap(n as usize);
@@ -399,18 +468,27 @@ pub fn over(v: V, still: bool) -> Iter {
 }
 /// For two or more names: the entries of a map, or items to take apart, or position and item when no item can be.
 pub fn over_parts(v: V, still: bool, names: usize, at: bool) -> Iter {
+    if let Map(m) = v.k() && still && unsafe { (*m).live == (*m).used } { spend(ents(m).len() as i64); return Iter::Entries(ents(m).as_ptr(), ents(m).len()) }
     if let Map(m) = v.k() { let r = list_cap(ents(m).len() * 2); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { spend(1); append(r, unkey(e.k)); append(r, e.v) } } return unsafe { Iter::Pairs((*r).ptr, (*r).len as usize / 2) } }
     let it = over(v, still); if names != 2 || at { return it }
     let it = if let Iter::Chars(p, n) = it { let l = chars(V::Text(false, n as u32, p)); unsafe { Iter::Items((*l).ptr, n) } } else { it };
     match it { Iter::Items(p, n) if !unsafe { std::slice::from_raw_parts(p, n) }.iter().any(|x| matches!(x.k(), List(_))) => Iter::Numbered(p, n), _ => it }
 }
 impl Iter {
-    #[inline(always)] pub fn len(&self) -> usize { match *self { Iter::Count(n) => n as usize, Iter::Chars(_, n) | Iter::Items(_, n) | Iter::Pairs(_, n) | Iter::Numbered(_, n) => n } }
+    #[inline(always)] pub fn len(&self) -> usize { match *self { Iter::Count(n) => n as usize, Iter::Entries(_, n) | Iter::Chars(_, n) | Iter::Items(_, n) | Iter::Pairs(_, n) | Iter::Numbered(_, n) => n } }
     #[inline(always)] pub fn is_empty(&self) -> bool { self.len() == 0 }
     #[inline(always)]
-    pub fn get(&self, j: usize) -> V { unsafe { match *self { Iter::Count(_) => V::Num(j as i64), Iter::Chars(p, _) => V::Text(false, 1, p.add(j)), Iter::Items(p, _) => *p.add(j), Iter::Pairs(p, _) => list(&[*p.add(j * 2), *p.add(j * 2 + 1)]), Iter::Numbered(p, _) => list(&[V::Num(j as i64), *p.add(j)]) } } }
+    pub fn get(&self, j: usize) -> V { unsafe { match *self { Iter::Count(_) => V::Num(j as i64), Iter::Entries(p, _) => { let e = *p.add(j); list(&[unkey(e.k), e.v]) } Iter::Chars(p, _) => V::Text(false, 1, p.add(j)), Iter::Items(p, _) => *p.add(j), Iter::Pairs(p, _) => list(&[*p.add(j * 2), *p.add(j * 2 + 1)]), Iter::Numbered(p, _) => list(&[V::Num(j as i64), *p.add(j)]) } } }
     #[inline(always)]
-    pub fn two(&self, j: usize) -> (V, V) { unsafe { match *self { Iter::Count(_) => (V::Num(j as i64), V::Num(j as i64)), Iter::Chars(..) | Iter::Items(..) => { let v = parts(self.get(j)); (at(v, V::Num(0)), at(v, V::Num(1))) } Iter::Pairs(p, _) => (*p.add(j * 2), *p.add(j * 2 + 1)), Iter::Numbered(p, _) => (V::Num(j as i64), *p.add(j)) } } }
+    pub fn two(&self, j: usize) -> (V, V) { unsafe { match *self { Iter::Count(_) => (V::Num(j as i64), V::Num(j as i64)), Iter::Entries(p, _) => { let e = *p.add(j); (unkey(e.k), e.v) } Iter::Chars(..) | Iter::Items(..) => { let v = parts(self.get(j)); (at(v, V::Num(0)), at(v, V::Num(1))) } Iter::Pairs(p, _) => (*p.add(j * 2), *p.add(j * 2 + 1)), Iter::Numbered(p, _) => (V::Num(j as i64), *p.add(j)) } } }
+}
+/// Only for a list that nothing changes while the loop runs: its items, and how many.
+#[inline(always)] pub fn items_in(v: V, w: &mut i64) -> (*const V, usize) { let l = v.list_at(); unsafe { *w += (*l).len as i64 >> 3; ((*l).ptr, (*l).len as usize) } }
+/// How many numbers from `a` to before `b`, paid for as `span` does.
+#[inline(always)] pub fn ahead(a: i64, b: i64, w: &mut i64) -> i64 { let n = if b > a { b - a } else { 0 }; let c = n / 2 + (n >> 3); if n > 1000 { spend(c) } else { *w += c } n }
+#[inline(always)] pub fn span_n(a: i64, b: i64, step: i64, w: &mut i64) -> (i64, i64, i64) {
+    if step == 0 { stop("range step is 0") } let (d, s) = if step > 0 { (b - a, step) } else { (a - b, -step) };
+    let n = if d <= 0 { 0 } else if s == 1 { d } else if d < 1 << 31 && s < 1 << 31 { ((d as u32 + s as u32 - 1) / s as u32) as i64 } else { (d - 1) / s + 1 }; let c = n / 2 + (n >> 3); if n > 1000 { spend(c) } else { *w += c } (a, step, n)
 }
 /// The start, step and length of a range that a loop goes over without making it.
 #[inline(always)]
@@ -427,6 +505,21 @@ pub fn apply(f: V, xs: &[V]) -> V {
 /// A call through a name that holds a function. push and slice look at how their first value is written, which is gone here.
 pub fn apply_named(f: V, xs: &[V], special: bool) -> V { if let Fun(p) = f.k() && special && unsafe { (*p).nat } >= 0 && matches!(NAT[unsafe { (*p).nat } as usize].0, "push" | "slice" | "sort" | "reverse") { unsupported("push, slice, sort or reverse under another name") } apply(f, xs) }
 fn back(f: V, xs: &[V]) -> V { if let Fun(p) = f.k() { let n = unsafe { (*p).nat }; if n >= 0 { let k = NAT[n as usize].1.max(1); return apply(f, &xs[..k.min(xs.len())]) } } apply(f, xs) }
+/// A function written in the call of a built-in, called without going through a value. `deep` says whether calls are counted in this program.
+#[inline(always)]
+pub fn direct(code: fn(Env, &[V]) -> V, env: Env, deep: bool) -> impl Fn(&[V]) -> V { move |xs| { if deep { enter() } let r = code(env, xs); if deep { leave() } r } }
+#[inline(always)] pub fn map_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let r = list_cap(if xs.t == LIST { items_of(xs.list_at()).len() } else { 4 }); each(xs, |x, j| { append(r, f(&[x, V::Num(j as i64)])); true }); V::List(r) }
+#[inline(always)] pub fn filter_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let r = list_cap(4); each(xs, |x, j| { if truth(f(&[x, V::Num(j as i64)])) { append(r, x) } true }); V::List(r) }
+#[inline(always)] pub fn count_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut n = 0; each(xs, |x, j| { n += truth(f(&[x, V::Num(j as i64)])) as i64; true }); V::Num(n) }
+#[inline(always)] pub fn find_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut at = -1; each(xs, |x, j| { if truth(f(&[x, V::Num(j as i64)])) { at = j as i64; false } else { true } }); V::Num(at) }
+#[inline(always)] pub fn any_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut r = false; each(xs, |x, _| { r = truth(f(&[x])); !r }); V::Bool(r) }
+#[inline(always)] pub fn all_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut r = true; each(xs, |x, _| { r = truth(f(&[x])); r }); V::Bool(r) }
+#[inline(always)] pub fn sum_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let mut t = 0; each(xs, |x, _| { t = whole_n(t + or0(f(&[x]))); true }); V::Num(t) }
+#[inline(always)] pub fn sort_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let v = aside(xs); for x in v.iter_mut() { x.0 = f(&[x.1]) } merge_sort(v, &mut |x, y| compare(x, y) == Ordering::Less); firsts(v) }
+#[inline(always)] pub fn order_by(xs: V, f: impl Fn(&[V]) -> V) -> V { let v = aside(xs); merge_sort(v, &mut |x, y| { let r = f(&[x, y]); match r.k() { Bool(b) => b, Null => false, _ => number(r) < 0 } }); firsts(v) }
+/// The items of a list next to themselves, to be sorted: a function given may change the list.
+fn aside<'a>(xs: V) -> &'a mut [(V, V)] { let xs = items_of(items(xs)); spend(xs.len() as i64); unsafe { let p = raw(xs.len() * 32) as *mut (V, V); for (i, &x) in xs.iter().enumerate() { p.add(i).write((x, x)) } std::slice::from_raw_parts_mut(p, xs.len()) } }
+fn firsts(v: &[(V, V)]) -> V { let r = list_cap(v.len()); for x in v.iter() { append(r, x.1) } V::List(r) }
 fn no_code(_: Env, _: &[V]) -> V { unreachable!() }
 pub fn native(id: usize) -> V { static mut F: Vec<*const FnObj> = Vec::new(); unsafe { if F.is_empty() { for i in 0..NAT.len() { F.push(Box::leak(Box::new(FnObj { code: no_code, env: std::ptr::null(), args: 0, nat: i as i32 }))) } } V::Fun(F[id]) } }
 
@@ -468,6 +561,7 @@ pub fn to_json(v: V) -> Vec<u8> { let mut o = Vec::new(); json(v, &mut o, 0); o 
 /// An answer may hold no function.
 pub fn answer(v: V) -> V { fn go(v: V, d: u32) { if d > 3000 { stop("too deep") } match v.k() { List(l) => for &x in items_of(l).iter() { if x.t >= LIST && !x.is_text() { go(x, d + 1) } }, Map(m) => for e in ents(m).iter() { if e.v.t < LIST || e.v.is_text() || e.k.t == LIST { continue } go(e.v, d + 1) }, Fun(_) | Desc(_) => stop("a function is not an answer"), _ => {} } } go(v, 0); v }
 pub fn from_json(s: &[u8]) -> V {
+    // How deep the input goes is seen here once, so that an answer made of its parts need not be searched for it.
     fn ws(s: &[u8], i: &mut usize) { while *i < s.len() && s[*i].is_ascii_whitespace() { *i += 1 } }
     fn text(s: &[u8], i: &mut usize) -> V {
         *i += 1; let from = *i; while s[*i] != b'"' && s[*i] != b'\\' && s[*i] < 128 { *i += 1 } if s[*i] == b'"' { *i += 1; return bytes(&s[from..*i - 1]) }
@@ -478,17 +572,17 @@ pub fn from_json(s: &[u8]) -> V {
             _ => { let a = *i; *i += 1; while s[*i] != b'"' && s[*i] != b'\\' { *i += 1 } u.extend(std::str::from_utf8(&s[a..*i]).unwrap().encode_utf16()) }
         } }
     }
-    fn go(s: &[u8], i: &mut usize) -> V {
-        ws(s, i);
+    fn go(s: &[u8], i: &mut usize, d: u32) -> V {
+        if d > 1000 { unsafe { DEEP = true } } ws(s, i);
         let v = match s[*i] {
             b'"' => text(s, i), b'n' => { *i += 4; V::Null } b't' => { *i += 4; V::Bool(true) } b'f' => { *i += 5; V::Bool(false) }
-            b'[' => { *i += 1; let l = list_cap(4); ws(s, i); while s[*i] != b']' { append(l, go(s, i)); if s[*i] == b',' { *i += 1 } } *i += 1; V::List(l) }
-            b'{' => { *i += 1; let mut all = Vec::new(); ws(s, i); while s[*i] != b'}' { ws(s, i); let k = text(s, i); ws(s, i); *i += 1; all.push((k, go(s, i))); if s[*i] == b',' { *i += 1 } } *i += 1; all.sort_by_key(|x| index_key(x.0).map_or(u64::MAX, |n| n as u64)); let m = map_new(all.len()); for (k, v) in all { map_set(m, k, v) } V::Map(m) }
+            b'[' => { *i += 1; let l = list_cap(4); ws(s, i); while s[*i] != b']' { append(l, go(s, i, d + 1)); if s[*i] == b',' { *i += 1 } } *i += 1; V::List(l) }
+            b'{' => { *i += 1; let mut all = Vec::new(); ws(s, i); while s[*i] != b'}' { ws(s, i); let k = text(s, i); ws(s, i); *i += 1; all.push((k, go(s, i, d + 1))); if s[*i] == b',' { *i += 1 } } *i += 1; all.sort_by_key(|x| index_key(x.0).map_or(u64::MAX, |n| n as u64)); let m = map_new(all.len()); for (k, v) in all { map_set(m, k, v) } V::Map(m) }
             _ => { let a = *i; while *i < s.len() && !matches!(s[*i], b',' | b']' | b'}') && !s[*i].is_ascii_whitespace() { *i += 1 } match std::str::from_utf8(&s[a..*i]).unwrap().parse() { Ok(n) => V::Num(n), Err(_) => unsupported("a number that is not whole") } }
         };
         ws(s, i); v
     }
-    go(s, &mut 0)
+    go(s, &mut 0, 0)
 }
 
 // ---- the built-ins
@@ -525,6 +619,7 @@ pub fn slice(a: &[V]) -> V { cut(a[0], arg(a, 1, V::Null), arg(a, 2, V::Null)) }
 fn split_by(s: V, sep: V) -> *mut ListObj {
     let (Text(w, n, p), Text(_, m, _)) = (text(s).k(), text(sep).k()) else { unreachable!() }; let r = list_cap(4);
     if m == 0 { for i in 0..n as usize { append(r, unsafe { chr1(unit(w, p, i)) }) } return r }
+    if sep.t == TEXT1 && !w { unsafe { let c = *(sep.p as *const u8); let mut from = 0; for i in 0..n as usize { if *p.add(i) == c { append(r, V::Text(false, (i - from) as u32, p.add(from))); from = i + 1 } } append(r, V::Text(false, n - from as u32, p.add(from))) } return r }
     let mut from = 0; while let Some(i) = index_of(s, sep, from) { append(r, part(s, from, i)); from = i + m as usize } append(r, part(s, from, n as usize)); r
 }
 fn space(u: u16) -> bool { matches!(u, 9..=13 | 32 | 160 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
@@ -534,6 +629,10 @@ fn is_d(u: u16) -> bool { (48..58).contains(&u) }
 fn is_a(u: u16) -> bool { (65..91).contains(&u) || (97..123).contains(&u) }
 fn fits(v: V, f: fn(u16) -> bool) -> V { V::Bool(if let Text(w, n, p) = v.k() { n > 0 && (0..n as usize).all(|i| f(unsafe { unit(w, p, i) })) } else { false }) }
 fn int(s: V) -> V {
+    if s.t & 511 == TEXT && s.t >> 32 <= 15 { // the usual: a few digits, maybe after a minus
+        let b = unsafe { b8((s.t >> 32) as u32, s.p as *const u8) }; let (minus, d) = if let [b'-', d @ ..] = b { (true, d) } else { (false, b) };
+        let mut n = 0i64; let mut ok = !d.is_empty(); for &c in d { ok &= c.is_ascii_digit(); n = n * 10 + (c as i64 - 48) } if ok { return V::Num(if minus { -n } else { n }) }
+    }
     if let Null | Num(_) = s.k() { return s } let Text(w, n, p) = trim(s).k() else { unreachable!() }; let n = n as usize; let u = |i| unsafe { unit(w, p, i) };
     let minus = n > 0 && u(0) == 45; let from = (minus || (n > 0 && u(0) == 43)) as usize; if from == n || !(from..n).all(|i| is_d(u(i))) { return V::Null }
     let mut t = 0i64; for i in from..n { t = t.saturating_mul(10).saturating_add(u(i) as i64 - 48); if t > 9007199254740991 { stop("not a whole number") } } V::Num(if minus { -t } else { t })
@@ -558,14 +657,14 @@ fn cased(s: V, up: bool) -> V {
 }
 fn deep(v: V, d: u32) -> V {
     spend(1); if d > 5000 { stop("too deep") }
-    match v.k() { List(l) => { let n = items_of(l).len(); let r = list_cap(n); for i in 0..n { append(r, deep(items_of(l)[i], d + 1)) } V::List(r) } Map(m) => { let r = map_new(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { map_set(r, e.k, deep(e.v, d + 1)) } } V::Map(r) } _ => v }
+    match v.k() { List(l) if items_of(l).iter().all(|x| x.t < LIST || x.is_text()) => { spend(items_of(l).len() as i64); list(items_of(l)) } List(l) => { let n = items_of(l).len(); let r = list_cap(n); for i in 0..n { append(r, deep(items_of(l)[i], d + 1)) } V::List(r) } Map(m) => { let r = map_new(ents(m).len()); for e in ents(m).iter() { if !matches!(e.k.k(), Unset) { map_set(r, e.k, deep(e.v, d + 1)) } } V::Map(r) } _ => v }
 }
 fn padded(a: &[V], left: bool, c: V) -> V {
     let w = number(a[1]); spend(w.max(0)); let (s, c) = (str(a[0]), text(arg(a, 2, c))); let (Text(_, n, _), Text(_, m, _)) = (s.k(), c.k()) else { unreachable!() }; if w <= n as i64 || m == 0 { return s }
     let u = units(c); let fill = from_units(&(0..w as usize - n as usize).map(|i| u[i % u.len()]).collect::<Vec<_>>()); if left { concat(fill, s) } else { concat(s, fill) }
 }
 /// A stable merge sort. What the order function costs is counted per comparison, as in the interpreter, but not in the same number of comparisons.
-fn merge_sort(a: &mut [(V, V)], less: &mut dyn FnMut(V, V) -> bool) {
+fn merge_sort<F: FnMut(V, V) -> bool>(a: &mut [(V, V)], less: &mut F) {
     let n = a.len(); if n < 2 { return }
     if n <= 16 { for i in 1..n { let x = a[i]; let mut j = i; while j > 0 && less(x.0, a[j - 1].0) { a[j] = a[j - 1]; j -= 1 } a[j] = x } return }
     let h = n / 2; merge_sort(&mut a[..h], less); merge_sort(&mut a[h..], less); let l = a[..h].to_vec(); let (mut i, mut j, mut o) = (0, h, 0);
@@ -655,12 +754,22 @@ impl Pipe for i64 {}
 pub fn remove(a: &[V]) -> V { match a[0].k() { Map(m) => { let v = at(a[0], a[1]); if let Some(k) = key(a[1]) { map_del(m, k) } v } List(l) => take(l, spot(l, a[1])), _ => stop("expected list or map") } }
 
 // ---- a whole program: its attempts, ordered once by how many of its own examples each gets right
-pub type Main = fn(V) -> V;
+pub type Main = &'static One;
+/// One attempt, compiled twice: `fast` guesses that some of its input are numbers or lists, `slow` guesses nothing. They are the same where there was nothing to guess.
+/// `wrong` is set by the first wrong guess, and from then on only `slow` runs. `plain` says of each that its answers surely hold no function and nothing inside itself.
+pub struct One { pub fast: fn(V) -> V, pub slow: fn(V) -> V, pub wrong: Flag, pub plain: (bool, bool) }
 pub struct Program { pub mains: &'static [Main], pub examples: &'static [(&'static str, &'static str)] }
-/// One attempt with its own fuel, or why it stopped.
-pub fn attempt(main: Main, input: V, fuel: i64) -> Result<V, Option<&'static str>> {
+#[inline]
+fn attempt_once(main: fn(V) -> V, plain: bool, input: V, fuel: i64) -> std::thread::Result<V> {
     unsafe { FUEL = fuel; DEPTH = 0 }
-    std::panic::catch_unwind(|| answer(main(input))).map_err(|e| if let Some(u) = e.downcast_ref::<Unsupported>() { Some(u.0) } else { None })
+    std::panic::catch_unwind(|| { let v = main(input); if plain && unsafe { !DEEP } { v } else { answer(v) } })
+}
+/// One attempt with its own fuel, or why it stopped. After a wrong guess the input is made again from `raw`, since the run may have changed it.
+#[inline]
+pub fn attempt(main: Main, input: V, raw: &[u8], fuel: i64) -> Result<V, Option<&'static str>> {
+    let why = |e: Box<dyn std::any::Any + Send>| if let Some(u) = e.downcast_ref::<Unsupported>() { Some(u.0) } else { None };
+    if main.wrong.load(Relaxed) { return attempt_once(main.slow, main.plain.1, input, fuel).map_err(why) }
+    attempt_once(main.fast, main.plain.0, input, fuel).or_else(|e| if e.is::<Wrong>() { main.wrong.store(true, Relaxed); attempt_once(main.slow, main.plain.1, from_json(raw), fuel) } else { Err(e) }).map_err(why)
 }
 fn canon(v: &[u8]) -> String { // equal answers as equal text: keys in one order
     fn go(v: V) -> String { match v.k() { List(l) => format!("[{}]", items_of(l).iter().map(|&x| go(x)).collect::<Vec<_>>().join(",")), Map(m) => { let mut k: Vec<String> = ents(m).iter().filter(|e| !matches!(e.k.k(), Unset)).map(|e| go(e.k) + ":" + &go(e.v)).collect(); k.sort(); format!("{{{}}}", k.join(",")) } _ => String::from_utf8(to_json(v)).unwrap() } }
@@ -669,12 +778,12 @@ fn canon(v: &[u8]) -> String { // equal answers as equal text: keys in one order
 impl Program {
     pub fn order(&self) -> Result<Vec<Main>, &'static str> {
         let mut t: Vec<(usize, usize)> = (0..self.mains.len()).map(|j| (0, j)).collect();
-        if t.len() > 1 { for x in &mut t { for (given, want) in self.examples { unsafe { reset() } match attempt(self.mains[x.1], from_json(given.as_bytes()), 400_000) { Ok(v) => { let got = to_json(v); if canon(&got) == canon(want.as_bytes()) { x.0 += 1 } } Err(Some(u)) => return Err(u), _ => {} } } } }
+        if t.len() > 1 { for x in &mut t { for (given, want) in self.examples { unsafe { reset() } match attempt(self.mains[x.1], from_json(given.as_bytes()), given.as_bytes(), 400_000) { Ok(v) => { let got = to_json(v); if canon(&got) == canon(want.as_bytes()) { x.0 += 1 } } Err(Some(u)) => return Err(u), _ => {} } } } }
         t.sort_by(|a, b| b.cmp(a)); Ok(t.into_iter().map(|x| self.mains[x.1]).collect())
     }
     /// The answer of the first attempt that does not stop. `input` was made from `raw`, and is made again if an attempt stops half way.
     #[inline]
     pub fn run(order: &[Main], input: V, raw: &[u8]) -> Result<V, Option<&'static str>> {
-        match attempt(order[0], input, 3_000_000) { Err(None) => { for m in &order[1..] { match attempt(*m, from_json(raw), 3_000_000) { Err(None) => {} r => return r } } Err(None) } r => r }
+        match attempt(order[0], input, raw, 3_000_000) { Err(None) => { for m in &order[1..] { match attempt(*m, from_json(raw), raw, 3_000_000) { Err(None) => {} r => return r } } Err(None) } r => r }
     }
 }

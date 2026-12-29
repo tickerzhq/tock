@@ -22,18 +22,20 @@ fn go() {
     let file = std::fs::read(&a[1]).unwrap();
     let reps: usize = a[2].parse().unwrap();
     let order = prog::PROGRAM.order().unwrap();
-    // No program here has a second attempt, so the text an input is made again from is never read.
+    // Each input also as text: a run that guessed wrong about its input makes it again from that, inside the clock.
+    let texts: Vec<Vec<u8>> = items(rt::from_json(&file)).iter().map(|x| rt::to_json(*x)).collect();
     let rows: Vec<String> = items(rt::from_json(&file))
         .iter()
-        .map(|x| String::from_utf8(rt::to_json(Program::run(&order, *x, b"").ok().expect("the program stopped"))).unwrap())
+        .zip(&texts)
+        .map(|(x, raw)| String::from_utf8(rt::to_json(Program::run(&order, *x, raw).ok().expect("the program stopped"))).unwrap())
         .collect();
     let (mut ns, warm) = (0, reps / 5);
     for k in 0..reps + warm {
         unsafe { rt::reset() }
         let xs = items(rt::from_json(&file));
         let t = std::time::Instant::now();
-        for x in &xs {
-            let _ = std::hint::black_box(Program::run(&order, std::hint::black_box(*x), b""));
+        for (x, raw) in xs.iter().zip(&texts) {
+            let _ = std::hint::black_box(Program::run(&order, std::hint::black_box(*x), raw));
         }
         unsafe { rt::reset() }
         if k >= warm {
