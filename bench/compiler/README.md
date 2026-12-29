@@ -79,7 +79,7 @@ What this and a review found on the way, all fixed, each with cases that failed 
   `compile.mjs` decides that by following every list and map that a name outside the call leads to, however deep. This is tested, also with the memory given back overwritten at once, and not proved.
 - A list of true and false made by `repeat`, or by a `map` that answers one of them alone, takes a byte an item, if it keeps its length and nothing but reading a place, writing one and asking its length ever sees it.
 - A place read out of one list to look into another is guessed to be a number where it is read.
-- The bounds below hold for runs of 3,000,000 steps, the language's limit. A front end that gives a run more steps keeps the answers of programs whose numbers stay small, but a sum may then pass 9,007,199,254,740,991 without the stop.
+- The bounds below hold for the steps a run may take: 3,000,000, the language's limit, unless the compiler is told another number (`compile(program, { steps })`). A front end that gives a run more steps has to tell it.
 - Before the run, `types.mjs` works out which names, answers of functions and places in lists and maps can only hold a number, a yes or no, a list, a map or a text. It goes over the
   whole program until nothing new comes out. A name proven to be a number becomes a bare whole number in the Rust, and a loop over a list nobody else can change reads its items where they are.
   A number stays exact up to 9,007,199,254,740,991 and stops beyond it, as in the interpreter, so sums are still held against that limit unless the program shows they cannot reach it.

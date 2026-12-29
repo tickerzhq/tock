@@ -52,24 +52,19 @@ function check() {
 }
 /** The runs of the suite's harness that this script asked for, oldest first. */
 const made = () => (existsSync(join(SUITE, "results")) ? readdirSync(join(SUITE, "results")) : []).filter((d) => d.endsWith("-tock")).sort();
-/** The harness writes nothing if one run fails, so tock's one size that cannot run is left out of its jobs, and tried by itself. */
 function bench() {
   for (const d of made()) rmSync(join(SUITE, "results", d), { recursive: true });
-  const others = LANGS.filter((l) => l !== "tock").join(), parts = [[TASKS.filter((t) => t !== "binary-trees").join(), LANGS.join(), "S,M,L"], ["binary-trees", LANGS.join(), "S,M"], ["binary-trees", others, "L"]];
-  for (const [algo, impl, sizes] of parts) run("python3", ["tools/harness.py", "bench", "--algo", algo, "--impl", impl, "--sizes", sizes, "--runs", process.env.RUNS ?? "20", "--warmup", process.env.WARMUP ?? "10", "--seed", "20261220", "--label", "tock"]);
+  run("python3", ["tools/harness.py", "bench", "--algo", TASKS.join(), "--impl", LANGS.join(), "--sizes", "S,M,L", "--runs", process.env.RUNS ?? "20", "--warmup", process.env.WARMUP ?? "10", "--seed", "20261220", "--label", "tock"]);
   results();
 }
 /** What the harness wrote, in one file. Its names carry the number of the task, as in 01-sieve. */
 function results() {
-  const all = made().map((d) => JSON.parse(readFileSync(join(SUITE, "results", d, "results.json"), "utf8"))), plain = (t) => t.slice(3); if (all.length !== 3) throw new Error("three runs of the harness were expected: run bench");
-  const big = join(BUILD, "big"), input = join(SUITE, ".cache/fixtures/03-binary-trees/L.in"); build(join(SUITE, "03-binary-trees/tock/solution/main.tock"), big, "-Ctarget-cpu=x86-64-v3");
-  const r = spawnSync("/usr/bin/time", ["-f", "maxrss_kb=%M", big, input], { encoding: "utf8" }); if (r.status === 0) throw new Error("tock now runs binary-trees at L: give it to the harness");
+  const all = made().map((d) => JSON.parse(readFileSync(join(SUITE, "results", d, "results.json"), "utf8"))), plain = (t) => t.slice(3); if (all.length !== 1) throw new Error("one run of the harness was expected: run bench");
   const [a] = all, tasks = {};
   for (const x of all) for (const [t, ls] of Object.entries(x.summary)) for (const [l, ss] of Object.entries(ls)) for (const [s, v] of Object.entries(ss)) {
     const o = x.observations.filter((o) => o.algo === t && o.impl === l && o.size === s), n = (f) => Math.round(f * 1000) / 1000;
     ((tasks[plain(t)] ??= {})[s] ??= {})[l] = { median_ms: n(v.median_ms), q1_ms: n(v.q1_ms), q3_ms: n(v.q3_ms), min_ms: n(v.min_ms), max_ms: n(v.max_ms), wall_median_ms: n(v.wall_median_ms), cpu_median_ms: n(v.cpu_median_ms), rss_max_mib: n(v.rss_max_mib), time_ns: o.map((x) => x.time_ns) };
   }
-  tasks["binary-trees"].L.tock = { stopped: r.stderr.trim().split("\n")[0], exit: r.status, rss_max_mib: Math.round(Number(r.stderr.match(/maxrss_kb=(\d+)/)[1]) / 1024) };
   const lines = JSON.parse(say("python3", ["-c", `import sys, json; sys.argv = ["x"]; sys.path.insert(0, "tools"); import harness as h; print(json.dumps({a: {l: h.loc(a, l)["algorithm"] for l in ${JSON.stringify(LANGS)}} for a in ${JSON.stringify(TASKS)}}))`]));
   const out = { suite: { url: "https://github.com/zifter/lang-bench", commit: COMMIT }, date: `${a.date.slice(0, 4)}-${a.date.slice(4, 6)}-${a.date.slice(6)}`, note: process.env.NOTE ?? "", machine: a.machine, toolchains: a.toolchains,
     pins: { cpp: "23.1.8", rust: "1.100.1", go: "1.27.5", blood: "0.0.25" }, flags: Object.fromEntries(LANGS.map((l) => [l, a.builds[`01-sieve/${l}`].build_cmd.replaceAll(`${HERE}run.mjs`, "run.mjs")])), rustc: RUSTC.join(" "), isa: a.isa, config: { runs: a.config.runs, warmup: a.config.warmup_rounds, seed: a.config.seed, sizes: Object.fromEntries(all.flatMap((x) => Object.entries(x.config.sizes)).map(([t, v]) => [plain(t), v])) }, steal_ticks: all.map((x) => x.steal_ticks),

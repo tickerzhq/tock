@@ -12,30 +12,30 @@ behind every language that ran here.
 
 ## The numbers, 2026-12-29
 
-A draft: 3 runs on a cloud machine whose 4 processors were shared with other heavy work. The numbers will be taken again on a quiet machine.
+A cloud machine with 4 processors, quiet while this ran.
 
-Seconds for the whole process, the median of 3 runs. In brackets is the place among the languages that have the task. Smaller is better. "none" means that the suite has no such program, or that it was not built here.
+Seconds for the whole process, the median of 10 runs. In brackets is the place among the languages that have the task. Smaller is better. "none" means that the suite has no such program, or that it was not built here.
 
 | Language | nqueen | sudoku | bedcov | all three |
 | --- | --- | --- | --- | --- |
-| Nim | 5.07 (1) | 2.84 (1) | 2.03 (3) | 9.94 |
-| Swift | 5.29 (3) | 2.92 (2) | 2.21 (5) | 10.42 |
-| C, gcc | 5.95 (6) | 3.26 (3) | 1.82 (1) | 11.04 |
-| Go | 6.10 (7) | 3.70 (5) | 2.04 (4) | 11.84 |
-| Rust | 5.37 (4) | 4.82 (7) | 1.92 (2) | 12.12 |
-| Julia | 5.38 (5) | 3.65 (4) | 3.09 (6) | 12.12 |
-| Java | 5.16 (2) | 4.56 (6) | 6.23 (9) | 15.95 |
-| JavaScript on Bun | 6.29 (9) | 6.40 (8) | 7.03 (10) | 19.72 |
-| JavaScript on Node | 7.58 (10) | 7.35 (9) | 5.43 (8) | 20.36 |
-| tock | 15.85 (12) | 8.59 (10) | 4.73 (7) | 29.17 |
-| LuaJIT | 13.45 (11) | 13.43 (11) | 29.80 (11) | 56.68 |
-| OCaml | 6.13 (8) | none | none | none |
+| C, gcc | 3.23 (3) | 1.83 (2) | 0.89 (1) | 5.96 |
+| Nim | 3.35 (4) | 1.72 (1) | 1.03 (3) | 6.09 |
+| Swift | 3.37 (5) | 1.93 (3) | 1.22 (5) | 6.53 |
+| Rust | 3.10 (2) | 2.54 (6) | 1.03 (2) | 6.67 |
+| Go | 3.43 (7) | 2.41 (5) | 1.20 (4) | 7.04 |
+| Julia | 3.09 (1) | 2.39 (4) | 1.58 (6) | 7.05 |
+| Java | 3.39 (6) | 2.64 (7) | 2.25 (8) | 8.28 |
+| tock | 5.28 (11) | 3.63 (8) | 1.90 (7) | 10.82 |
+| JavaScript on Bun | 3.89 (8) | 4.10 (9) | 3.15 (9) | 11.14 |
+| JavaScript on Node | 4.99 (10) | 4.84 (10) | 3.46 (10) | 13.29 |
+| LuaJIT | 7.86 (12) | 7.46 (11) | 18.34 (11) | 33.65 |
+| OCaml | 4.19 (9) | none | none | none |
 
 Against the others, tock is here:
 
-- **nqueen**: place 12 of 12, 2.66 times the time of C with gcc and 2.95 times that of Rust. No language here takes longer.
-- **sudoku**: place 10 of 11, 2.63 times the time of C with gcc and 1.78 times that of Rust. It takes less time than LuaJIT.
-- **bedcov**: place 7 of 11, 2.60 times the time of C with gcc and 2.47 times that of Rust. It takes less time than JavaScript on Node, Java, JavaScript on Bun and LuaJIT.
+- **nqueen**: place 11 of 12, 1.64 times the time of C with gcc and 1.70 times that of Rust. It takes less time than LuaJIT.
+- **sudoku**: place 8 of 11, 1.98 times the time of C with gcc and 1.43 times that of Rust. It takes less time than JavaScript on Bun, JavaScript on Node and LuaJIT.
+- **bedcov**: place 7 of 11, 2.12 times the time of C with gcc and 1.85 times that of Rust. It takes less time than Java, JavaScript on Bun, JavaScript on Node and LuaJIT.
 
 Every program prints what the suite's C prints, except Rust on bedcov and Nim on sudoku.
 
@@ -43,34 +43,34 @@ Every program prints what the suite's C prints, except Rust on bedcov and Nim on
 
 | Language | nqueen | sudoku | bedcov |
 | --- | --- | --- | --- |
-| Nim | 4.97 to 5.45 | 2.73 to 2.97 | 1.82 to 2.16 |
-| Swift | 5.24 to 5.76 | 2.83 to 3.54 | 2.02 to 2.60 |
-| C, gcc | 5.09 to 5.95 | 2.88 to 3.46 | 1.53 to 1.86 |
-| Go | 5.69 to 6.11 | 3.66 to 3.92 | 1.99 to 2.45 |
-| Rust | 4.61 to 5.63 | 4.11 to 5.07 | 1.64 to 1.94 |
-| Julia | 5.16 to 5.64 | 3.60 to 4.01 | 2.78 to 3.16 |
-| Java | 5.00 to 5.95 | 4.44 to 6.10 | 5.41 to 7.18 |
-| JavaScript on Bun | 5.77 to 7.12 | 6.31 to 7.42 | 6.21 to 7.51 |
-| JavaScript on Node | 7.46 to 8.02 | 6.66 to 7.97 | 5.39 to 6.78 |
-| tock | 15.42 to 17.78 | 8.00 to 9.01 | 4.17 to 5.13 |
-| LuaJIT | 12.54 to 14.27 | 12.25 to 15.11 | 29.74 to 34.84 |
-| OCaml | 6.04 to 7.07 | none | none |
+| C, gcc | 3.23 to 3.23 | 1.83 to 1.84 | 0.88 to 0.90 |
+| Nim | 3.34 to 3.35 | 1.72 to 1.73 | 1.02 to 1.04 |
+| Swift | 3.37 to 3.38 | 1.93 to 1.94 | 1.21 to 1.24 |
+| Rust | 3.10 to 3.11 | 2.53 to 2.55 | 1.00 to 1.08 |
+| Go | 3.42 to 3.45 | 2.40 to 2.48 | 1.17 to 1.22 |
+| Julia | 3.09 to 3.10 | 2.38 to 2.40 | 1.57 to 1.60 |
+| Java | 3.20 to 3.43 | 2.61 to 2.65 | 2.19 to 2.39 |
+| tock | 5.28 to 5.29 | 3.63 to 3.64 | 1.72 to 1.94 |
+| JavaScript on Bun | 3.89 to 3.91 | 4.09 to 4.11 | 3.05 to 3.27 |
+| JavaScript on Node | 4.99 to 5.01 | 4.82 to 4.84 | 3.38 to 3.61 |
+| LuaJIT | 7.83 to 7.88 | 7.42 to 7.48 | 18.02 to 19.63 |
+| OCaml | 4.18 to 4.20 | none | none |
 
 ### Peak memory, MiB, the most of any run
 
 | Language | nqueen | sudoku | bedcov |
 | --- | --- | --- | --- |
+| C, gcc | 2 | 2 | 62 |
 | Nim | 2 | 2 | 158 |
 | Swift | 9 | 9 | 84 |
-| C, gcc | 2 | 2 | 62 |
-| Go | 2 | 3 | 64 |
 | Rust | 2 | 2 | 78 |
-| Julia | 199 | 264 | 356 |
-| Java | 40 | 51 | 494 |
-| JavaScript on Bun | 23 | 30 | 352 |
-| JavaScript on Node | 42 | 50 | 316 |
-| tock | 3 | 47 | 81 |
-| LuaJIT | 3 | 3 | 577 |
+| Go | 2 | 2 | 64 |
+| Julia | 200 | 264 | 352 |
+| Java | 41 | 52 | 1181 |
+| tock | 3 | 47 | 159 |
+| JavaScript on Bun | 22 | 30 | 366 |
+| JavaScript on Node | 42 | 51 | 313 |
+| LuaJIT | 3 | 4 | 577 |
 | OCaml | 3 | none | none |
 
 ### What ran
@@ -90,7 +90,7 @@ Intel(R) Xeon(R) Processor @ 2.30GHz, 4 processors, 16 GiB, kernel 6.18.44-fc-v5
 | JavaScript on Node | v22.24.0 | not built before |
 | JavaScript on Bun | 1.5.0 | not built before |
 | LuaJIT | LuaJIT 2.1.1795877850 -- Copyright (C) 2005-2026 Mike Pall. https://luajit.org/ | not built before |
-| tock | g1b, compiler 92bdc8196421, through rustc 1.100.1 (20ddd0171 2026-11-25) | `rustc --edition=2024 -O -Awarnings -o PROGRAM main.rs` |
+| tock | g1b, compiler f2f6c61f33ba, through rustc 1.100.1 (20ddd0171 2026-11-25) | `rustc --edition=2024 -O -Awarnings -o PROGRAM main.rs` |
 
 Not built here: C, clang (nqueen, sudoku and bedcov), Zig (nqueen), Mojo (nqueen). The reasons are in `results.json`.
 
@@ -125,18 +125,18 @@ implicit tree and stack. The language has no bit operations, which changes how s
 - **bedcov** reads an xor from a table of bytes, and shifts by multiplying and dividing.
 
 `main.rs` runs the generated program once and prints its answer. The language stops a run after 3,000,000 steps. These programs need billions, so `main.rs` passes a larger
-limit. The steps are still counted. The time is that of the whole process, as the suite measures it.
+limit, and the compiler is told, since what it proves about the size of numbers depends on it. The steps are still counted. The time is that of the whole process, as the suite measures it.
 
 No compiler is told to use newer instructions, tock's included. Java, Julia, JavaScript and LuaJIT compile while they run, for the processor they find.
 
-## Why tock is slower, and what would close it
+## Why tock is slower
 
-Each line was tried by editing the generated Rust or the runtime by hand in a scratch folder, on smaller sizes, 2026-12-29. The compiler here has none of it. Seconds of
-processor time, the lowest of a few runs, on a busy machine.
+The suite was run twice on 2026-12-29. Before the second run, which is the one in the tables above, each line below was tried by editing the generated Rust or the runtime by hand in a
+scratch folder, on smaller sizes. Seconds of processor time, the lowest of a few runs, on a busy machine: read them as sizes, not as results.
 
 | Taken out or changed | nqueen, 13 queens | sudoku, 40 rounds | bedcov, 300,000 |
 |---|---|---|---|
-| tock as it is | 0.261 | 1.079 | 0.465 |
+| tock as it was then | 0.261 | 1.079 | 0.465 |
 | divide whole numbers as whole numbers | 0.175 | 1.035 | 0.321 |
 | no counting of steps | 0.279 | 0.945 | 0.446 |
 | no check that a place is inside its list | 0.263 | 0.950 | 0.431 |
@@ -144,8 +144,9 @@ processor time, the lowest of a few runs, on a busy machine.
 | all four | 0.128 | 0.819 | 0.232 |
 | C, gcc | 0.085 | 0.410 | 0.144 |
 
-The first is worth doing: it changes no answer. The other three are promises of the language, so the way there is to prove more of them needless, not to drop them.
-In sudoku most of the gap stays after all four. Its tables take 8 bytes an item where the C uses 1 or 2, which is the likely reason. That was not tested.
+The first is in the compiler now: it changes no answer. The other three are promises of the language, so none was dropped. The compiler proves more of the checks needless instead,
+with the rules in [`lean/Ranges.lean`](../../../lean/Ranges.lean), and leaves those out. Steps are still counted everywhere, and a place it cannot prove is still checked.
+In sudoku most of the gap stayed after all four. Its tables take 8 bytes an item where the C uses 1 or 2, which is the likely reason. That was not tested.
 
 ## Limits
 

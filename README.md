@@ -82,25 +82,25 @@ The experimental tock, the one that draws the logo, compiled. It is not the one 
 
 | The fastest ten | Microseconds per input, geometric mean |
 |---|---|
-| C | 0.077 |
-| Zig | 0.079 |
-| **tock** | **0.097** |
-| Blood | 0.103 |
-| C++ | 0.111 |
-| Rust | 0.120 |
-| Kotlin | 0.141 |
-| Java | 0.146 |
-| Julia | 0.151 |
+| C | 0.078 |
+| Zig | 0.080 |
+| **tock** | **0.095** |
+| Blood | 0.105 |
+| C++ | 0.113 |
+| Rust | 0.121 |
+| Java | 0.147 |
+| Julia | 0.154 |
+| Kotlin | 0.156 |
 | C# | 0.168 |
 
 | Measure | tock's place | First |
 |---|---|---|
 | Speed | 3 of 23 | C |
-| Start-up | 6 of 23 | Zig |
-| Memory | 8 of 23 | Zig |
-| Build time | 10 of 16 | Go |
-| Program size | 19 of 23 | Ruby |
-| Size with its runtime | 7 of 23 | C |
+| Start-up | 1 of 23 | tock |
+| Memory | 1 of 23 | tock |
+| Build time | 4 of 16 | C |
+| Program size | 14 of 23 | Ruby |
+| Size with its runtime | 2 of 23 | C |
 | Tokens to write it | 3 of 23 | Python |
 | Lines to write it | 14 of 23 | Python |
 

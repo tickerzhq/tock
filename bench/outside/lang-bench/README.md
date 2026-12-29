@@ -153,24 +153,25 @@ what the suite's Rust mains do: read the file, parse a number or split off a hea
 main works out the percentages, outside the clock, as the other mains do. Three things are different, and here they are:
 
 - **Bytes go in as a text and come out as a text**, one letter a byte. Nothing is copied on the way in: the text points at the bytes of the file.
-- **The step limit is raised.** The language stops a run after 3,000,000 steps. These programs need billions, so the mains pass a larger limit. The steps are
-  still counted, inside the clock.
-- **Memory is not given back.** A tock program frees nothing until it ends, and stops at 3 GB. That is how the language runs everywhere, not a setting for this.
+- **The step limit is raised.** The language stops a run after 3,000,000 steps. These programs need billions, so the mains pass a larger limit, and the compiler is told.
+  The steps are still counted, inside the clock.
+- **Memory comes back only at some places.** What a call made is given back when the call answers a number, true, false or null and nothing it made can still be reached. All else stays until the
+  program ends, and a program stops at 3 GB. That is how the language runs everywhere, not a setting for this.
 
 The programs are written to be read, as the suite asks. They use the same algorithm as the others, with these differences:
 
-- **sieve** marks `true` in a list, like the others. An item of a list takes 8 bytes, against 1 in theirs.
+- **sieve** marks `true` in a list, like the others. The compiler keeps such a list at a byte an item, as theirs are.
 - **base64** looks letters up in a table of 256, like the others, and joins its output from pieces of three letters.
 - **chacha20** has no bit operations to use. The xor of two bytes is read from a table of 65,536, which is made inside the clock. A word of 32 bits is
-  held as two halves of 16, because the compiler divides numbers of 2,147,483,648 and up slowly. A plain version with whole words took about twice as long.
+  held as two halves of 16, because the compiler divided numbers of 2,147,483,648 and up slowly when this was written. A plain version with whole words took about twice as long then.
 
 All languages may use the instructions of x86-64-v3, as the suite sets it. tock gets the same: that is the one change to its compiler's usual flags.
 
-## Why tock loses, and what would close it
+## What was slow, and what changed
 
-Each change below was made by hand to the Rust that the compiler wrote, or to the runtime under it, in a scratch folder. **The compiler here has none
-of them**, and the tables above were made without them. The times are the lowest of a few runs, 2026-12-29, on a busy machine: read them as sizes, not as
-results. "Rust" is the suite's Rust program in the same minutes.
+The suite was first run with the compiler as it was, on 2026-12-29. Each change below was then made by hand to the Rust that the compiler wrote, or to the runtime under it, in a
+scratch folder, to see what it would give. **All but the xor and the single search of the map are in the compiler now**, and in the tables above. The times here are from those trials, the lowest of a few
+runs on a busy machine: read them as sizes, not as results. "Rust" is the suite's Rust program in the same minutes.
 
 | Change | Task | Before | After | Rust |
 |---|---|---|---|---|
@@ -184,8 +185,8 @@ results. "Rust" is the suite's Rust program in the same minutes.
 | the same, and the division above | base64 M | 152 ms | 92 ms | 11 ms |
 | `m[k] = (m[k] ?? 0) + 1` with one search of the map instead of two | k-nucleotide M | 513 ms | 436 ms | 380 ms |
 
-The first two would turn binary-trees around and close most of the gap on sieve. The division gives the same answers for every pair of numbers the language can hold.
-What is left on base64 and chacha20 after all of it is that the others work on arrays of bytes and 32-bit words, several at a time, and this
+The division gives the same answers for every pair of numbers the language can hold.
+What is left on base64 and chacha20 is that the others work on arrays of bytes and 32-bit words, several at a time, and this
 language has no such thing.
 
 ## Limits

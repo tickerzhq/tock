@@ -17,7 +17,7 @@ const bytes = (v: number) => (v < 1024 * 1024 ? `${whole(v / 1024)} KB` : `${v <
 const MEASURES: Record<Measure, { name: string; unit: string; show: (v: number) => string; than: (times: string) => string }> = {
   time: { name: "Speed", unit: "microseconds per input", show: micro, than: (n) => `tock takes ${n} as long` },
   start: { name: "Start-up", unit: "milliseconds to start, answer once and end", show: (v) => v.toFixed(1), than: (n) => `tock takes ${n} as long` },
-  memory: { name: "Memory", unit: "at its peak, for one answer", show: (v) => (v < 10240 ? `${(v / 1024).toFixed(1)} MB` : `${whole(v / 1024)} MB`), than: (n) => `tock needs ${n} as much` },
+  memory: { name: "Memory", unit: "at its peak, for one answer", show: (v) => (v < 1024 ? `${whole(v)} KB` : v < 10240 ? `${(v / 1024).toFixed(1)} MB` : `${whole(v / 1024)} MB`), than: (n) => `tock needs ${n} as much` },
   build: { name: "Build time", unit: "milliseconds from clean. Languages that run their source are not here", show: whole, than: (n) => `tock takes ${n} as long` },
   program: { name: "Program size", unit: "without a runtime it needs", show: bytes, than: (n) => `tock is ${n} the size` },
   shipped: { name: "Size with its runtime", unit: "all it needs on a plain Linux", show: bytes, than: (n) => `tock is ${n} the size` },
