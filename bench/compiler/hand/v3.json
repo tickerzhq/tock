@@ -1,6 +1,6 @@
 {
  "date": "2026-12-29",
- "started": "2026-12-29T03:33:56.112Z",
+ "started": "2026-12-29T06:59:00.930Z",
  "what": "One algorithm for each task, written by hand by one author (an AI) in every language. tock is the experimental language of bench/, compiled through Rust, not the .shi language.",
  "machine": {
   "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
@@ -11,23 +11,23 @@
  },
  "load": [
   {
-   "before": 0.98,
-   "after": 1.06,
-   "seconds": 34
-  },
-  {
-   "before": 0.97,
-   "after": 1.06,
+   "before": 0.82,
+   "after": 1.03,
    "seconds": 33
   },
   {
-   "before": 0.97,
-   "after": 0.99,
-   "seconds": 34
+   "before": 0.95,
+   "after": 0.84,
+   "seconds": 33
+  },
+  {
+   "before": 0.84,
+   "after": 0.91,
+   "seconds": 33
   }
  ],
  "versions": {
-  "tock": "sha256 of compile.mjs, types.mjs, rt.rs: 348876ff0d50",
+  "tock": "sha256 of compile.mjs, types.mjs, rt.rs: 24149b6aac88",
   "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
   "blood": "blood 0.0.26 (#9278c48e, store vintage #33f2e756)",
   "go": "go version go1.27.5 linux/amd64",
@@ -50,86 +50,86 @@
  },
  "languages": {
   "tock": {
-   "geomean_us": 0.1249,
+   "geomean_us": 0.098,
    "geomean_us_each_run": [
-    0.1249,
-    0.1251,
-    0.1237
+    0.0964,
+    0.0985,
+    0.0982
    ],
    "times_tock": 1,
    "fastest_on": [
+    "parking",
     "auction",
+    "bowling",
+    "knight",
+    "chat",
     "relay",
     "budget",
     "loan"
    ],
    "slower_than_tock_on": 0,
-   "build_ms": 1532,
-   "binary_bytes": 4805592,
-   "stripped_bytes": 591800
+   "build_ms": 1706,
+   "binary_bytes": 4820736,
+   "stripped_bytes": 609552
   },
   "rust": {
-   "geomean_us": 0.1138,
+   "geomean_us": 0.1146,
    "geomean_us_each_run": [
-    0.1141,
-    0.1144,
-    0.1121
+    0.1131,
+    0.1147,
+    0.1153
    ],
-   "times_tock": 0.9111,
+   "times_tock": 1.1693,
    "fastest_on": [
-    "parking",
     "seats",
     "mastermind"
    ],
-   "slower_than_tock_on": 6,
-   "build_ms": 365,
+   "slower_than_tock_on": 9,
+   "build_ms": 362,
    "binary_bytes": 4655376,
    "stripped_bytes": 460056
   },
   "blood": {
-   "geomean_us": 0.1011,
+   "geomean_us": 0.102,
    "geomean_us_each_run": [
-    0.1012,
-    0.1015,
-    0.1
+    0.1003,
+    0.1021,
+    0.1026
    ],
-   "times_tock": 0.8096,
+   "times_tock": 1.0414,
    "fastest_on": [
-    "bowling",
     "batches",
     "triage",
-    "knight",
-    "chat",
     "deck",
     "coins"
    ],
-   "slower_than_tock_on": 4,
-   "build_ms": 485,
+   "slower_than_tock_on": 8,
+   "build_ms": 509,
    "binary_bytes": 274512,
    "stripped_bytes": 274504
   },
   "go": {
-   "geomean_us": 0.1936,
+   "geomean_us": 0.2021,
    "geomean_us_each_run": [
-    0.1946,
-    0.193,
-    0.1914
+    0.1983,
+    0.2032,
+    0.2018
    ],
-   "times_tock": 1.5504,
+   "times_tock": 2.0628,
    "fastest_on": [],
-   "slower_than_tock_on": 13,
-   "build_ms": 154,
+   "slower_than_tock_on": 14,
+   "build_ms": 157,
    "binary_bytes": 3929656,
    "stripped_bytes": 2583544
   },
   "typescript": {
-   "geomean_us": 0.2625,
+   "geomean_us": 0.2656,
    "geomean_us_each_run": [
-    0.262,
-    0.2638,
-    0.2611
+    0.2625,
+    0.2665,
+    0.266
    ],
-   "times_tock": 2.1019,
+   "times_tock": 2.7106,
    "fastest_on": [],
    "slower_than_tock_on": 14,
    "build_ms": null,
@@ -140,380 +140,380 @@
  "tasks": {
   "parking": {
    "tock": {
-    "us": 0.0703,
-    "low": 0.0703,
-    "high": 0.0728
+    "us": 0.0451,
+    "low": 0.0442,
+    "high": 0.0452
    },
    "rust": {
-    "us": 0.047,
-    "low": 0.0463,
-    "high": 0.0477
+    "us": 0.0457,
+    "low": 0.0455,
+    "high": 0.0475
    },
    "blood": {
-    "us": 0.0634,
-    "low": 0.0634,
-    "high": 0.0636
+    "us": 0.065,
+    "low": 0.0639,
+    "high": 0.0651
    },
    "go": {
-    "us": 0.1252,
-    "low": 0.1195,
-    "high": 0.1266
+    "us": 0.1323,
+    "low": 0.1307,
+    "high": 0.1331
    },
    "typescript": {
-    "us": 0.1765,
-    "low": 0.1717,
-    "high": 0.1774
+    "us": 0.1839,
+    "low": 0.1785,
+    "high": 0.1852
    }
   },
   "auction": {
    "tock": {
-    "us": 0.0738,
-    "low": 0.0734,
-    "high": 0.0744
+    "us": 0.0694,
+    "low": 0.0688,
+    "high": 0.0695
    },
    "rust": {
-    "us": 0.1696,
-    "low": 0.1629,
-    "high": 0.1717
+    "us": 0.1718,
+    "low": 0.169,
+    "high": 0.1733
    },
    "blood": {
-    "us": 0.1286,
-    "low": 0.1265,
-    "high": 0.1322
+    "us": 0.1325,
+    "low": 0.1299,
+    "high": 0.1334
    },
    "go": {
-    "us": 0.1114,
-    "low": 0.1085,
-    "high": 0.1131
+    "us": 0.1132,
+    "low": 0.1127,
+    "high": 0.1134
    },
    "typescript": {
-    "us": 0.1098,
-    "low": 0.1077,
-    "high": 0.1125
+    "us": 0.1092,
+    "low": 0.1085,
+    "high": 0.11
    }
   },
   "bowling": {
    "tock": {
-    "us": 0.0432,
-    "low": 0.0424,
-    "high": 0.0433
+    "us": 0.0361,
+    "low": 0.0355,
+    "high": 0.0369
    },
    "rust": {
-    "us": 0.0653,
-    "low": 0.0638,
-    "high": 0.0659
+    "us": 0.0652,
+    "low": 0.0643,
+    "high": 0.0655
    },
    "blood": {
-    "us": 0.0403,
-    "low": 0.0395,
-    "high": 0.0406
+    "us": 0.0401,
+    "low": 0.0399,
+    "high": 0.0403
    },
    "go": {
-    "us": 0.1003,
-    "low": 0.0991,
-    "high": 0.1026
+    "us": 0.1043,
+    "low": 0.0987,
+    "high": 0.1049
    },
    "typescript": {
     "us": 0.064,
-    "low": 0.0635,
-    "high": 0.0644
+    "low": 0.0633,
+    "high": 0.0645
    }
   },
   "batches": {
    "tock": {
-    "us": 0.0563,
-    "low": 0.0553,
-    "high": 0.0569
+    "us": 0.0399,
+    "low": 0.0394,
+    "high": 0.0403
    },
    "rust": {
-    "us": 0.0362,
-    "low": 0.0351,
-    "high": 0.0367
+    "us": 0.0365,
+    "low": 0.0357,
+    "high": 0.0366
    },
    "blood": {
     "us": 0.0344,
-    "low": 0.0333,
-    "high": 0.0345
+    "low": 0.033,
+    "high": 0.0346
    },
    "go": {
-    "us": 0.063,
-    "low": 0.0596,
-    "high": 0.0633
+    "us": 0.0663,
+    "low": 0.0663,
+    "high": 0.0675
    },
    "typescript": {
-    "us": 0.0736,
-    "low": 0.0735,
-    "high": 0.0748
+    "us": 0.0756,
+    "low": 0.0733,
+    "high": 0.0764
    }
   },
   "seats": {
    "tock": {
-    "us": 0.1121,
-    "low": 0.1098,
-    "high": 0.1144
+    "us": 0.0817,
+    "low": 0.0793,
+    "high": 0.0826
    },
    "rust": {
-    "us": 0.0637,
-    "low": 0.0634,
-    "high": 0.0643
+    "us": 0.0647,
+    "low": 0.0633,
+    "high": 0.0654
    },
    "blood": {
-    "us": 0.0733,
-    "low": 0.0724,
-    "high": 0.0735
+    "us": 0.0753,
+    "low": 0.0734,
+    "high": 0.0754
    },
    "go": {
-    "us": 0.2894,
-    "low": 0.2785,
-    "high": 0.2912
+    "us": 0.3045,
+    "low": 0.2965,
+    "high": 0.3077
    },
    "typescript": {
-    "us": 0.2681,
-    "low": 0.2657,
-    "high": 0.2697
+    "us": 0.2656,
+    "low": 0.2614,
+    "high": 0.2688
    }
   },
   "triage": {
    "tock": {
-    "us": 0.0916,
-    "low": 0.0905,
-    "high": 0.0926
+    "us": 0.0751,
+    "low": 0.0739,
+    "high": 0.0774
    },
    "rust": {
-    "us": 0.0806,
-    "low": 0.0783,
-    "high": 0.0808
+    "us": 0.0812,
+    "low": 0.0795,
+    "high": 0.0813
    },
    "blood": {
-    "us": 0.057,
-    "low": 0.0549,
-    "high": 0.0572
+    "us": 0.0573,
+    "low": 0.0558,
+    "high": 0.0573
    },
    "go": {
-    "us": 0.1443,
-    "low": 0.1432,
-    "high": 0.1486
+    "us": 0.1574,
+    "low": 0.1527,
+    "high": 0.1589
    },
    "typescript": {
-    "us": 0.1977,
-    "low": 0.1945,
-    "high": 0.1984
+    "us": 0.2004,
+    "low": 0.1962,
+    "high": 0.2027
    }
   },
   "mastermind": {
    "tock": {
-    "us": 1.3178,
-    "low": 1.3092,
-    "high": 1.3257
+    "us": 0.6367,
+    "low": 0.6196,
+    "high": 0.6445
    },
    "rust": {
-    "us": 0.2498,
-    "low": 0.2445,
-    "high": 0.2529
+    "us": 0.2469,
+    "low": 0.2423,
+    "high": 0.2507
    },
    "blood": {
-    "us": 0.2697,
-    "low": 0.2617,
-    "high": 0.2737
+    "us": 0.2639,
+    "low": 0.2637,
+    "high": 0.2725
    },
    "go": {
-    "us": 0.7614,
-    "low": 0.7528,
-    "high": 0.7706
+    "us": 0.7646,
+    "low": 0.7333,
+    "high": 0.7656
    },
    "typescript": {
-    "us": 3.5641,
-    "low": 3.5217,
-    "high": 3.6103
+    "us": 3.5787,
+    "low": 3.5781,
+    "high": 3.6527
    }
   },
   "knight": {
    "tock": {
-    "us": 0.1804,
-    "low": 0.1749,
-    "high": 0.1813
+    "us": 0.1511,
+    "low": 0.1507,
+    "high": 0.152
    },
    "rust": {
-    "us": 0.1775,
-    "low": 0.1737,
-    "high": 0.1785
+    "us": 0.1778,
+    "low": 0.1771,
+    "high": 0.178
    },
    "blood": {
-    "us": 0.1551,
-    "low": 0.1549,
-    "high": 0.1558
+    "us": 0.1559,
+    "low": 0.1554,
+    "high": 0.1597
    },
    "go": {
-    "us": 0.2775,
-    "low": 0.2765,
-    "high": 0.2801
+    "us": 0.2869,
+    "low": 0.2781,
+    "high": 0.2891
    },
    "typescript": {
-    "us": 0.8827,
-    "low": 0.8798,
-    "high": 0.8953
+    "us": 0.904,
+    "low": 0.8961,
+    "high": 0.909
    }
   },
   "chat": {
    "tock": {
-    "us": 0.1107,
-    "low": 0.1063,
-    "high": 0.1108
+    "us": 0.0849,
+    "low": 0.0834,
+    "high": 0.0866
    },
    "rust": {
-    "us": 0.1221,
-    "low": 0.1212,
-    "high": 0.1234
+    "us": 0.123,
+    "low": 0.1224,
+    "high": 0.1242
    },
    "blood": {
-    "us": 0.1025,
-    "low": 0.1019,
-    "high": 0.104
+    "us": 0.1043,
+    "low": 0.1025,
+    "high": 0.1058
    },
    "go": {
-    "us": 0.2649,
-    "low": 0.2532,
-    "high": 0.2699
+    "us": 0.2868,
+    "low": 0.2856,
+    "high": 0.2918
    },
    "typescript": {
-    "us": 0.1616,
-    "low": 0.1606,
-    "high": 0.1657
+    "us": 0.1652,
+    "low": 0.1599,
+    "high": 0.1663
    }
   },
   "deck": {
    "tock": {
-    "us": 0.1122,
-    "low": 0.1104,
-    "high": 0.1129
+    "us": 0.0918,
+    "low": 0.091,
+    "high": 0.0924
    },
    "rust": {
-    "us": 0.0894,
-    "low": 0.0879,
-    "high": 0.0906
+    "us": 0.091,
+    "low": 0.0906,
+    "high": 0.0923
    },
    "blood": {
-    "us": 0.0869,
-    "low": 0.0858,
-    "high": 0.0874
+    "us": 0.0874,
+    "low": 0.0874,
+    "high": 0.088
    },
    "go": {
-    "us": 0.1526,
-    "low": 0.1508,
-    "high": 0.1528
+    "us": 0.1624,
+    "low": 0.1613,
+    "high": 0.1643
    },
    "typescript": {
-    "us": 0.2118,
-    "low": 0.2111,
-    "high": 0.2131
+    "us": 0.2127,
+    "low": 0.2116,
+    "high": 0.214
    }
   },
   "relay": {
    "tock": {
-    "us": 0.4025,
-    "low": 0.3925,
-    "high": 0.4043
+    "us": 0.4051,
+    "low": 0.401,
+    "high": 0.4058
    },
    "rust": {
-    "us": 0.5815,
-    "low": 0.578,
-    "high": 0.5853
+    "us": 0.5822,
+    "low": 0.574,
+    "high": 0.5833
    },
    "blood": {
-    "us": 0.4652,
-    "low": 0.4632,
-    "high": 0.4702
+    "us": 0.4743,
+    "low": 0.4625,
+    "high": 0.4748
    },
    "go": {
-    "us": 0.585,
-    "low": 0.5788,
-    "high": 0.5861
+    "us": 0.598,
+    "low": 0.5659,
+    "high": 0.5984
    },
    "typescript": {
-    "us": 0.5909,
-    "low": 0.5789,
-    "high": 0.605
+    "us": 0.605,
+    "low": 0.5826,
+    "high": 0.6076
    }
   },
   "budget": {
    "tock": {
-    "us": 0.1831,
-    "low": 0.1819,
-    "high": 0.1849
+    "us": 0.1433,
+    "low": 0.142,
+    "high": 0.1436
    },
    "rust": {
-    "us": 0.3435,
-    "low": 0.3371,
-    "high": 0.3461
+    "us": 0.3481,
+    "low": 0.3363,
+    "high": 0.3489
    },
    "blood": {
-    "us": 0.2845,
-    "low": 0.2797,
-    "high": 0.285
+    "us": 0.2901,
+    "low": 0.2775,
+    "high": 0.2906
    },
    "go": {
-    "us": 0.3219,
-    "low": 0.321,
-    "high": 0.3222
+    "us": 0.3401,
+    "low": 0.3235,
+    "high": 0.3474
    },
    "typescript": {
-    "us": 0.3259,
-    "low": 0.3243,
-    "high": 0.3316
+    "us": 0.3334,
+    "low": 0.3329,
+    "high": 0.335
    }
   },
   "coins": {
    "tock": {
-    "us": 0.1315,
-    "low": 0.1291,
-    "high": 0.1339
+    "us": 0.1073,
+    "low": 0.1029,
+    "high": 0.108
    },
    "rust": {
-    "us": 0.0861,
-    "low": 0.0858,
-    "high": 0.0875
+    "us": 0.0883,
+    "low": 0.0862,
+    "high": 0.0889
    },
    "blood": {
-    "us": 0.0816,
-    "low": 0.08,
-    "high": 0.0834
+    "us": 0.0824,
+    "low": 0.0791,
+    "high": 0.0832
    },
    "go": {
-    "us": 0.182,
-    "low": 0.1803,
-    "high": 0.1839
+    "us": 0.1821,
+    "low": 0.1819,
+    "high": 0.1835
    },
    "typescript": {
-    "us": 0.4034,
-    "low": 0.3901,
-    "high": 0.4096
+    "us": 0.4085,
+    "low": 0.4031,
+    "high": 0.4092
    }
   },
   "loan": {
    "tock": {
-    "us": 0.0604,
-    "low": 0.0588,
-    "high": 0.0609
+    "us": 0.0582,
+    "low": 0.0564,
+    "high": 0.0584
    },
    "rust": {
-    "us": 0.0755,
-    "low": 0.0752,
-    "high": 0.0769
+    "us": 0.0778,
+    "low": 0.0776,
+    "high": 0.0779
    },
    "blood": {
-    "us": 0.0612,
-    "low": 0.0604,
-    "high": 0.0626
+    "us": 0.0609,
+    "low": 0.0607,
+    "high": 0.062
    },
    "go": {
-    "us": 0.0964,
-    "low": 0.093,
-    "high": 0.101
+    "us": 0.1011,
+    "low": 0.0978,
+    "high": 0.1033
    },
    "typescript": {
-    "us": 0.1818,
-    "low": 0.1754,
-    "high": 0.1828
+    "us": 0.1794,
+    "low": 0.1787,
+    "high": 0.1833
    }
   }
  }

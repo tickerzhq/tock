@@ -29,7 +29,7 @@ What this does and does not say:
 - One machine, a shared one with 4 cores. Programs took turns over five rounds and the best round of each counts.
 
 This table is from before the compiler was changed on 2026-12-28 and 2026-12-29 and has not been timed again since. Programs written by hand, with Blood among the languages, are
-in [hand/](hand/README.md): there, before the last change to the compiler, Blood took 18% less time than tock and Rust 8% less.
+in [hand/](hand/README.md): there tock takes 4% less time than Blood and tock takes 14% less time than Rust.
 
 `node bench/compiler/time.mjs 0 1` measures it again and `time.mjs table` prints it from `runs/`.
 
@@ -45,8 +45,7 @@ runtime. Linking was 45 to 122 milliseconds of a quick build. The rest is Rust c
 A compiled program must give the interpreter's answer, and must stop where the interpreter stops: by an error, by too many steps (about 3 million)
 or by calls too deep (400).
 
-- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same. That is
-  the compiler before its last change. With the last one only the first 2,240 programs have been run so far, also the same.
+- 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same.
 - 844 programs written to be hard, 24,918 results: the same. Every input is run from each compiled copy of its program (below), because one wrong guess would else hide
   the copy that guesses from all the inputs after it.
 - Random programs, 200 at a time on six inputs each, found nothing more in the last version. They are not in this folder.
