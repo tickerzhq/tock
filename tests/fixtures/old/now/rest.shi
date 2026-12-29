@@ -1,0 +1,42 @@
+// What desk.shi, print_feed.shi and layoffs.shi do not use, so that every old word is in this folder once.
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+allowance bot {
+    unit USDC = 6;
+    mint USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    cap USDC = 250;
+    pay USDC => ["7h44au9S2DwyKgAbsepUv459K59cEHBqE9EjSCtC15bi"];
+}
+
+program rest {
+    unit USDC = 6;
+    unit SOL = 9;
+    price SOL_USDC = 8 USDC / SOL;
+
+    account Loan {
+        owner: Pubkey,
+        #[owed]
+        debt: USDC,
+    }
+
+    // moves money
+    #[mints]
+    instruction fn lend(ctx, amount: USDC) -> Result<()> {
+        transfer!(from => to, amount, ser);
+        transfer_lamports!(ser => kol, 5);
+        require!(amount > 0, "zero? ser.");
+        require_in!(ser.key() in [Pubkey::default()], ErrorCode::Unauthorized);
+        Ok(())
+    }
+
+    instruction fn exit(ctx) -> Result<()> {
+        rug!(loan);
+        honeypot!();
+        insider_trading!(loan);
+        dev_sold!();
+        exit_scam!();
+        ponzi!();
+        deploy_on_friday!();
+        Ok(())
+    }
+}

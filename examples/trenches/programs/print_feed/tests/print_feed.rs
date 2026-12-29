@@ -1,5 +1,5 @@
 //! Runs the compiled print_feed program in LiteSVM: list a ticker, print twice,
-//! fail a zero print, say gm. Prints `cortisol: <n> CU` for `tock test`.
+//! fail a zero print, count. Prints `compute: <n> CU` for `tock test`.
 //! Needs `anchor build` (or `tock build`) first, for target/deploy/print_feed.so.
 
 use {
@@ -26,7 +26,7 @@ fn send(svm: &mut LiteSVM, payer: &Keypair, ix: Instruction) -> Result<u64, Stri
 }
 
 #[test]
-fn print_feed_locks_in() {
+fn prints_are_kept() {
     let program_id = print_feed::id();
     let payer = Keypair::new();
     let mut svm = LiteSVM::new();
@@ -43,7 +43,7 @@ fn print_feed_locks_in() {
     let ix = Instruction::new_with_bytes(
         program_id,
         &print_feed::instruction::ListTicker { ticker: TICKER }.data(),
-        print_feed::accounts::ListTicker { feed, exit_liquidity: payer.pubkey(), system_program: system_program::ID }
+        print_feed::accounts::ListTicker { feed, payer: payer.pubkey(), system_program: system_program::ID }
             .to_account_metas(None),
     );
     send(&mut svm, &payer, ix).expect("list_ticker");
@@ -57,8 +57,8 @@ fn print_feed_locks_in() {
             print_feed::accounts::Print {
                 feed,
                 print: print_pda(seq),
-                cabal: payer.pubkey(),
-                exit_liquidity: payer.pubkey(),
+                admin: payer.pubkey(),
+                payer: payer.pubkey(),
                 system_program: system_program::ID,
             }
             .to_account_metas(None),
@@ -68,11 +68,11 @@ fn print_feed_locks_in() {
         let rec = print_feed::PrintRecord::try_deserialize(&mut &acct.data[..]).unwrap();
         assert_eq!((rec.seq, rec.value, rec.printed_by), (seq, value, payer.pubkey()));
     }
-    println!("cortisol: {cu} CU (one print)");
+    println!("compute: {cu} CU (one print)");
 
     let acct = svm.get_account(&feed).unwrap();
     let f = print_feed::Feed::try_deserialize(&mut &acct.data[..]).unwrap();
-    assert_eq!((f.prints, f.aura), (2, 20));
+    assert_eq!(f.prints, 2);
 
     // a print of zero is not a print
     let ix = Instruction::new_with_bytes(
@@ -81,21 +81,21 @@ fn print_feed_locks_in() {
         print_feed::accounts::Print {
             feed,
             print: print_pda(2),
-            cabal: payer.pubkey(),
-            exit_liquidity: payer.pubkey(),
+            admin: payer.pubkey(),
+            payer: payer.pubkey(),
             system_program: system_program::ID,
         }
         .to_account_metas(None),
     );
     let err = send(&mut svm, &payer, ix).unwrap_err();
-    let code = u32::from(print_feed::Cope::APrintOfZeroIsNotAPrint);
+    let code = u32::from(print_feed::ErrorCode::APrintOfZeroIsNotAPrint);
     assert!(err.contains(&format!("Custom({code})")), "{err}");
 
-    // gm
+    // count
     let ix = Instruction::new_with_bytes(
         program_id,
-        &print_feed::instruction::Gm {}.data(),
-        print_feed::accounts::Gm { feed }.to_account_metas(None),
+        &print_feed::instruction::Count {}.data(),
+        print_feed::accounts::Count { feed }.to_account_metas(None),
     );
-    send(&mut svm, &payer, ix).expect("gm");
+    send(&mut svm, &payer, ix).expect("count");
 }

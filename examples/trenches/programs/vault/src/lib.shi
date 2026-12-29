@@ -1,35 +1,35 @@
 // vault.shi: a USDC vault with a fee, written in tock.
-// every amount has a unit, and every instruction's money adds up (SHI006).
+// Every amount has a unit, and every instruction's money adds up (SHI006).
 
-gm!("BeT1qRvekfsCJfhv4Hg6dftzqm95UabkdhnDXvpbVx7m");
+declare_id!("BeT1qRvekfsCJfhv4Hg6dftzqm95UabkdhnDXvpbVx7m");
 
-stealth_launch vault {
-    ticker USDC = 6;
+program vault {
+    unit USDC = 6;
 
-    /// the vault's books: who runs it, which mint it holds, its fee and the fees it has earned.
-    frame Treasury {
-        cabal: Pubkey,
+    /// The vault's books: who runs it, which mint it holds, its fee and the fees it has earned.
+    account Treasury {
+        admin: Pubkey,
         mint: Pubkey,
         fee_bps: u64,
         fees: USDC,
     }
 
-    /// one depositor's balance.
-    frame Position {
+    /// One depositor's balance.
+    account Position {
         owner: Pubkey,
         usdc: USDC,
     }
 
-    cap_table Launch {
-        #[account(rent_free, payer = cabal, space = 8 + Treasury::INIT_SPACE, seeds = [b"treasury"], bump)]
+    accounts Launch {
+        #[account(init, payer = admin, space = 8 + Treasury::INIT_SPACE, seeds = [b"treasury"], bump)]
         treasury: Account<Treasury>,
         #[account(mut)]
-        cabal: Signer,
+        admin: Signer,
         system_program,
     }
 
-    cap_table Open {
-        #[account(rent_free, payer = owner, space = 8 + Position::INIT_SPACE,
+    accounts Open {
+        #[account(init, payer = owner, space = 8 + Position::INIT_SPACE,
                   seeds = [b"position", owner.key().as_ref()], bump)]
         position: Account<Position>,
         #[account(mut)]
@@ -37,7 +37,7 @@ stealth_launch vault {
         system_program,
     }
 
-    cap_table Deposit {
+    accounts Deposit {
         #[account(mut, has_one = owner, seeds = [b"position", owner.key().as_ref()], bump)]
         position: Account<Position>,
         #[account(mut, public, seeds = [b"treasury"], bump)]
@@ -53,7 +53,7 @@ stealth_launch vault {
         token_program,
     }
 
-    cap_table Withdraw {
+    accounts Withdraw {
         #[account(mut, has_one = owner, seeds = [b"position", owner.key().as_ref()], bump)]
         position: Account<Position>,
         #[account(seeds = [b"treasury"], bump)]
@@ -69,8 +69,8 @@ stealth_launch vault {
         token_program,
     }
 
-    cap_table CollectFees {
-        #[account(mut, has_one = cabal, seeds = [b"treasury"], bump)]
+    accounts CollectFees {
+        #[account(mut, has_one = admin, seeds = [b"treasury"], bump)]
         treasury: Account<Treasury>,
         #[account(mut)]
         to: Account<anchor_spl::token::TokenAccount>,
@@ -79,55 +79,55 @@ stealth_launch vault {
         /// CHECK: the vault's signer, a PDA that holds no data
         #[account(seeds = [b"vault"], bump)]
         vault: UncheckedAccount,
-        cabal,
+        admin,
         token_program,
     }
 
-    /// set up the books once: the mint, and a fee of at most 1%.
-    lock_in fn launch(ctx, mint: Pubkey, fee_bps: u64) -> W {
-        trust_me_bro!(fee_bps <= 100, "a fee over 1% is a rug with extra steps");
-        mark_to_market!(treasury.cabal = per_my_last_email!(cabal).key());
-        mark_to_market!(treasury.mint = mint);
-        mark_to_market!(treasury.fee_bps = fee_bps);
-        mark_to_market!(treasury.fees = 0);
-        were_so_back!()
+    /// Set up the books once: the mint, and a fee of at most 1%.
+    instruction fn launch(ctx, mint: Pubkey, fee_bps: u64) -> Result<()> {
+        require!(fee_bps <= 100, "the fee may be at most 1%");
+        set!(treasury.admin = get!(admin).key());
+        set!(treasury.mint = mint);
+        set!(treasury.fee_bps = fee_bps);
+        set!(treasury.fees = 0);
+        Ok(())
     }
 
-    lock_in fn open(ctx) -> W {
-        mark_to_market!(position.owner = per_my_last_email!(owner).key());
-        mark_to_market!(position.usdc = 0);
-        were_so_back!()
+    instruction fn open(ctx) -> Result<()> {
+        set!(position.owner = get!(owner).key());
+        set!(position.usdc = 0);
+        Ok(())
     }
 
-    /// the fee goes to the treasury and the rest to the depositor: together, exactly what came in.
-    // not financial advice
-    lock_in fn deposit(ctx, amount: USDC) -> W {
-        trust_me_bro!(amount mogs 0, "depositing nothing is not a strategy");
-        let fee: USDC = bps!(amount, per_my_last_email!(treasury.fee_bps));
-        send_it!(from => vault_tokens, amount, owner);
-        bull fee mogs 0 {
-            number_go_up!(position.usdc, amount - fee);
-            number_go_up!(treasury.fees, fee);
-        } bear {
-            number_go_up!(position.usdc, amount);
+    /// The fee goes to the treasury and the rest to the depositor: together, exactly what came in.
+    // moves money
+    instruction fn deposit(ctx, amount: USDC) -> Result<()> {
+        require!(amount > 0, "a deposit of nothing");
+        let fee: USDC = bps!(amount, get!(treasury.fee_bps));
+        transfer!(from => vault_tokens, amount, owner);
+        if fee > 0 {
+            add!(position.usdc, amount - fee);
+            add!(treasury.fees, fee);
+        } else {
+            add!(position.usdc, amount);
         }
-        were_so_back!()
+        Ok(())
     }
 
-    // not financial advice
-    lock_in fn withdraw(ctx, amount: USDC) -> W {
-        trust_me_bro!(amount <= per_my_last_email!(position.usdc), "you can't withdraw what you don't have");
-        mark_to_market!(position.usdc = per_my_last_email!(position.usdc) - amount);
-        send_it!(vault_tokens => to, amount, vault);
-        were_so_back!()
+    // moves money
+    instruction fn withdraw(ctx, amount: USDC) -> Result<()> {
+        require!(amount <= get!(position.usdc), "you can't withdraw what you don't have");
+        set!(position.usdc = get!(position.usdc) - amount);
+        transfer!(vault_tokens => to, amount, vault);
+        Ok(())
     }
 
-    /// the cabal takes the fees, and only the fees.
-    // not financial advice
-    lock_in fn collect_fees(ctx) -> W {
-        let fees: USDC = per_my_last_email!(treasury.fees);
-        mark_to_market!(treasury.fees = per_my_last_email!(treasury.fees) - fees);
-        send_it!(vault_tokens => to, fees, vault);
-        were_so_back!()
+    /// The admin takes the fees, and only the fees.
+    // moves money
+    instruction fn collect_fees(ctx) -> Result<()> {
+        let fees: USDC = get!(treasury.fees);
+        set!(treasury.fees = get!(treasury.fees) - fees);
+        transfer!(vault_tokens => to, fees, vault);
+        Ok(())
     }
 }

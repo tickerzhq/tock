@@ -75,15 +75,15 @@
       "patterns": [
         {
           "name": "keyword.other.attribute.tock",
-          "match": "\\b(on_god|tokenmaxx|vc_backed|printer_go_brrr|iou|mints|owed|immutable)\\b"
+          "match": "\\b(mints|owed|immutable|no_logs)\\b"
         },
         {
           "name": "keyword.other.constraint.tock",
-          "match": "\\b(rent_free|golden_parachute|graduate|public)\\b"
+          "match": "\\b(init|close|resize|public)\\b"
         },
         {
           "name": "variable.language.tock",
-          "match": "\\b(ser|exit_liquidity|cabal|anon|kol)\\b"
+          "match": "\\b(caller|payer|admin|signer|recipient)\\b"
         },
         {
           "include": "#strings"
@@ -135,16 +135,8 @@
     "macros": {
       "patterns": [
         {
-          "name": "invalid.illegal.banned-move.tock",
-          "match": "\\b(deploy_on_friday|insider_trading|exit_scam|honeypot|dev_sold|ponzi|rug)!"
-        },
-        {
-          "name": "support.function.macro.confession.tock",
-          "match": "\\b(sell_the_bottom|trust_the_dev|buy_the_top|vc_unlock|kol_promo|airdrop|bullish|audit)!"
-        },
-        {
           "name": "support.function.macro.tock",
-          "match": "\\b(transfer_lamports|not_before|declare_id|not_after|lamports|transfer|require|forbid|mint|burn|fail|get|set|add|log|per_my_last_email|probably_nothing|hostile_takeover|printer_go_brrr|funds_are_safu|mark_to_market|freeze_revoked|bonding_curve|this_is_fine|were_so_back|trust_me_bro|number_go_up|mint_revoked|its_so_over|margin_call|touch_grass|liquidated|aura_farm|looksmaxx|full_send|lp_burned|send_it|bundled|layoffs|seethe|ascend|fired|rekt|hodl|fren|bags|wen|bps|mew|gm)!"
+          "match": "\\b(transfer_lamports|revoke_freeze|bonding_curve|panic_handler|revoke_mint|not_before|declare_id|require_in|not_after|lamports|transfer|require|or_fail|compact|forbid|close|mint|burn|fail|get|set|add|log|err|bps)!"
         },
         {
           "name": "entity.name.function.macro.tock",
@@ -155,7 +147,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(stealth_launch|program)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(program)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.program.tock"
@@ -166,7 +158,7 @@
           }
         },
         {
-          "match": "\\b(no_cap|rule)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
+          "match": "\\b(rule)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.rule.tock"
@@ -219,7 +211,7 @@
           }
         },
         {
-          "match": "\\b(pocket_money|allowance)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(allowance)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.allowance.tock"
@@ -230,7 +222,7 @@
           }
         },
         {
-          "match": "\\b(frame|term_sheet|cap_table|alpha_leak|accounts|account|event)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(accounts|account|event)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.struct.tock"
@@ -241,7 +233,7 @@
           }
         },
         {
-          "match": "\\b(type_shi|deadass|ticker|unit|price)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(unit|price)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "keyword.declaration.tock"
@@ -252,7 +244,7 @@
           }
         },
         {
-          "match": "\\b(lock_in|ape|few_understand|instruction|entry|internal)\\s+(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "match": "\\b(instruction|entry|internal)\\s+(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "storage.modifier.tock"
@@ -289,7 +281,7 @@
         },
         {
           "name": "keyword.declaration.tock",
-          "match": "\\b(cope|errors)\\b(?=\\s*\\{)"
+          "match": "\\b(errors)\\b(?=\\s*\\{)"
         }
       ]
     },
@@ -297,31 +289,23 @@
       "patterns": [
         {
           "name": "keyword.control.tock",
-          "match": "\\b(bull|bear|if|else|match|for|while|loop|return|break|continue|in|await)\\b"
+          "match": "\\b(if|else|match|for|while|loop|return|break|continue|in|await)\\b"
         },
         {
           "name": "keyword.operator.word.tock",
-          "match": "\\b(mogs|as)\\b"
-        },
-        {
-          "name": "keyword.other.tock",
-          "match": "\\bcuz\\b"
+          "match": "\\b(as)\\b"
         },
         {
           "name": "constant.language.boolean.tock",
-          "match": "\\b(diamond_hands|paper_hands|true|false)\\b"
+          "match": "\\b(true|false)\\b"
         },
         {
           "name": "support.type.result.tock",
-          "match": "\\b(W|ebitda|Bps)\\b"
-        },
-        {
-          "name": "support.function.tock",
-          "match": "\\b(L|wen_moon)(?=\\s*\\()"
+          "match": "\\b(Result|Bps)\\b"
         },
         {
           "name": "variable.language.tock",
-          "match": "\\b(ctx|ser|exit_liquidity|cabal|anon|kol|self|Self|super|crate)\\b"
+          "match": "\\b(ctx|caller|payer|admin|signer|recipient|self|Self|super|crate)\\b"
         },
         {
           "name": "storage.modifier.tock",

@@ -1,11 +1,11 @@
-//! `pocket_money`: what an AI agent may spend, written once and compiled to the policy formats of
+//! `allowance`: what an AI agent may spend, written once and compiled to the policy formats of
 //! the wallets agents hold keys in: Coinbase CDP, Turnkey and Privy. SHI008 refuses a blank check
 //! before it reaches any of them: a token with no cap or no recipients, an address that isn't a
 //! Solana address, a cap finer than the token's smallest unit.
 //!
 //! ```text
-//! pocket_money trader {
-//!     ticker USDC = 6;
+//! allowance trader {
+//!     unit USDC = 6;
 //!     mint USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 //!     cap USDC = 250;                 // whole USDC per transfer; tock writes 250000000
 //!     pay USDC => ["..."];            // the token accounts it may pay
@@ -21,7 +21,7 @@
 //! `TransferChecked.destination`.
 
 use crate::diag::Diag;
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Span, TokenTree};
 
 const SYSTEM: &str = "11111111111111111111111111111111";
 const TOKEN: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -127,27 +127,27 @@ fn raw_amount(text: &str, decimals: u8) -> Result<u128, String> {
         .ok_or_else(|| format!("`{text}` is too big"))
 }
 
-/// Check one `pocket_money name { ... }` item (its tokens, starting at the keyword).
+/// Check one `allowance name { ... }` item (its tokens, starting at the keyword).
 pub fn check_item(b: &[TokenTree]) -> (Option<Allowance>, Vec<Diag>) {
     let mut diags = vec![];
     let kw_span = b.first().map(|t| t.span()).unwrap_or_else(Span::call_site);
     let (Some(name), Some(TokenTree::Group(g))) = (ident_of(b.get(1)), b.get(2)) else {
         diags.push(err(
             kw_span,
-            12,
-            "pocket_money needs a name and a body.",
-            "write `pocket_money my_agent { ... }`",
-            "what the agent may spend goes in the braces: ticker, mint, cap, pay",
+            9,
+            "an allowance needs a name and a body.",
+            "write `allowance my_agent { ... }`",
+            "what the agent may spend goes in the braces: unit, mint, cap, pay",
         ));
         return (None, diags);
     };
     if g.delimiter() != Delimiter::Brace {
         diags.push(err(
             kw_span,
-            12,
-            "pocket_money needs a `{ ... }` body.",
+            9,
+            "an allowance needs a `{ ... }` body.",
             "here",
-            "no body, no money",
+            "what the agent may spend goes in the braces",
         ));
         return (None, diags);
     }
@@ -163,7 +163,7 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Allowance>, Vec<Diag>) {
         }
     }
 
-    // what each ticker has, in the order first seen
+    // what each unit has, in the order first seen
     struct Seen {
         ticker: String,
         span: Span,
@@ -195,7 +195,7 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Allowance>, Vec<Diag>) {
         let word = ident_of(s.first()).unwrap_or_default();
         let at = s[0].span();
         match word.as_str() {
-            "ticker" => match (ident_of(s.get(1)), is_punct(s.get(2), '='), s.get(3), s.len()) {
+            "unit" => match (ident_of(s.get(1)), is_punct(s.get(2), '='), s.get(3), s.len()) {
                 (Some(t), true, Some(TokenTree::Literal(l)), 4) => match l.to_string().parse::<u8>() {
                     Ok(d) if d <= 18 => {
                         let i = entry(&mut seen, &t, s[1].span());
@@ -204,15 +204,15 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Allowance>, Vec<Diag>) {
                     _ => diags.push(err(
                         l.span(),
                         l.to_string().len(),
-                        "a ticker's decimals are 0 to 18.",
+                        "a unit's decimals are 0 to 18.",
                         "here",
                         "USDC is 6",
                     )),
                 },
                 _ => diags.push(err(
                     at,
-                    6,
-                    "in pocket_money a ticker is an amount: `ticker USDC = 6;`.",
+                    4,
+                    "in an allowance a unit is an amount: `unit USDC = 6;`.",
                     "here",
                     "an agent spends amounts, not prices",
                 )),
@@ -319,7 +319,7 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Allowance>, Vec<Diag>) {
             _ => diags.push(err(
                 at,
                 word.len().max(1),
-                "pocket_money holds `ticker`, `mint`, `cap`, `pay` and `signer`.",
+                "an allowance holds `unit`, `mint`, `cap`, `pay` and `signer`.",
                 "this isn't one of them",
                 "say what the agent may spend, and nothing else",
             )),
@@ -334,7 +334,7 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Allowance>, Vec<Diag>) {
                 s.ticker.len(),
                 format!("`{}` has no decimals.", s.ticker),
                 "declare it",
-                &format!("add `ticker {} = 6;` (USDC has 6)", s.ticker),
+                &format!("add `unit {} = 6;` (USDC has 6)", s.ticker),
             ));
             continue;
         };
@@ -422,35 +422,32 @@ pub fn check_item(b: &[TokenTree]) -> (Option<Allowance>, Vec<Diag>) {
     if seen.is_empty() {
         diags.push(err(
             kw_span,
-            12,
+            9,
             format!("`{name}` allows nothing."),
             "empty",
-            "say what the agent may spend: ticker, mint, cap and pay",
+            "say what the agent may spend: unit, mint, cap and pay",
         ));
     }
     let ok = !diags.iter().any(|d| d.is_error());
     (ok.then_some(Allowance { name, signer, assets }), diags)
 }
 
-/// Every `pocket_money` block in a file, at the top or inside a `stealth_launch`.
+/// Every `allowance` block in a file, at the top or inside a `program`.
 pub fn from_source(src: &str) -> Result<Vec<Allowance>, Vec<Diag>> {
-    let toks: Vec<TokenTree> = match src.parse::<TokenStream>() {
-        Ok(t) => crate::dialect::read(t).0.into_iter().collect(),
-        Err(e) => return Err(vec![Diag::error(format!("this doesn't tokenize: {e}"), 0, 0, 1, "")]),
-    };
+    let toks = crate::dialect::read(src)?;
     let mut found = vec![];
     let mut diags = vec![];
     fn walk(t: &[TokenTree], found: &mut Vec<Allowance>, diags: &mut Vec<Diag>) {
         let mut i = 0;
         while i < t.len() {
-            if ident_of(t.get(i)).as_deref() == Some("pocket_money") {
+            if ident_of(t.get(i)).as_deref() == Some("allowance") {
                 let (a, d) = check_item(&t[i..(i + 3).min(t.len())]);
                 found.extend(a);
                 diags.extend(d);
                 i += 3;
                 continue;
             }
-            if ident_of(t.get(i)).as_deref() == Some("stealth_launch") {
+            if ident_of(t.get(i)).as_deref() == Some("program") {
                 if let Some(TokenTree::Group(g)) = t.get(i + 2) {
                     walk(&g.stream().into_iter().collect::<Vec<_>>(), found, diags);
                     i += 3;
@@ -466,11 +463,11 @@ pub fn from_source(src: &str) -> Result<Vec<Allowance>, Vec<Diag>> {
     }
     if found.is_empty() {
         return Err(vec![Diag::error(
-            "no pocket_money here.",
+            "no allowance here.",
             0,
             0,
             1,
-            "write `pocket_money my_agent { ... }`",
+            "write `allowance my_agent { ... }`",
         )]);
     }
     Ok(found)
@@ -527,7 +524,7 @@ pub fn cdp(al: &Allowance) -> String {
     }
     format!(
         "{{\n  \"description\": {},\n  \"scope\": \"account\",\n  \"rules\": [\n{}\n  ]\n}}\n",
-        js(&format!("tock pocket_money {}", al.name)),
+        js(&format!("tock allowance {}", al.name)),
         rules.join(",\n")
     )
 }
@@ -582,7 +579,7 @@ pub fn turnkey(al: &Allowance) -> String {
     let notes = al.assets.iter().map(what).collect::<Vec<_>>().join("; ");
     format!(
         "{{\n  \"policyName\": {},\n  \"effect\": \"EFFECT_ALLOW\",\n{consensus}  \"condition\": {},\n  \"notes\": {}\n}}\n",
-        js(&format!("tock pocket_money {}", al.name)),
+        js(&format!("tock allowance {}", al.name)),
         js(&condition),
         js(&format!("written by tock: {notes}"))
     )
@@ -638,7 +635,7 @@ pub fn privy(al: &Allowance) -> String {
     }
     format!(
         "{{\n  \"version\": \"1.0\",\n  \"name\": {},\n  \"chain_type\": \"solana\",\n  \"rules\": [\n{}\n  ]\n}}\n",
-        js(&format!("tock pocket_money {}", al.name)),
+        js(&format!("tock allowance {}", al.name)),
         rules.join(",\n")
     )
 }

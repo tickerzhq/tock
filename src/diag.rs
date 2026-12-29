@@ -11,7 +11,7 @@ pub enum Level {
 #[derive(Clone, Debug)]
 pub struct Diag {
     pub level: Level,
-    /// The headline, e.g. "banned move `rug!`".
+    /// The headline, e.g. "`add!` needs a target".
     pub msg: String,
     /// 1-based line, 0-based column (as proc-macro2 reports them). 0 means "no location".
     pub line: usize,
@@ -73,11 +73,11 @@ impl Diag {
     /// Render like rustc:
     ///
     /// ```text
-    /// error: banned move `rug!`
+    /// error: `add!` needs a target
     ///  --> lib.shi:7:9
     ///   |
-    /// 7 |         rug!(feed);
-    ///   |         ^^^^ not on our watch, anon
+    /// 7 |         add!(    );
+    ///   |         ^^^^ never checked
     /// ```
     pub fn render(&self, file: &str, src: &str, color: bool) -> String {
         let p = Palette::new(color);

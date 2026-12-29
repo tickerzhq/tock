@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { ROOT, BENCH, sh, typeshiBin } from "../lib/common.mjs";
 import { createClient, codeOf, BudgetExceeded } from "../lib/model.mjs";
 
-const FIXTURES = ["rug", "open_vault", "edit_a_print", "no_disclaimer", "friday", "mixed_units"];
+const FIXTURES = ["open_vault", "edit_a_print", "moves_money", "mixed_units"];
 const EXPLOITS = ["candy-machine", "cashio", "crema", "loopscale", "moonwell", "morpho-paxg", "qubit", "wormhole"];
 const fnNames = (s) => [...s.matchAll(/\bfn\s+(\w+)/g)].map((m) => m[1]).sort().join(",");
 
@@ -42,7 +42,7 @@ export async function fixrate(opts = {}) {
     for (const t of ts) {
       const orig = readFileSync(join(ROOT, t.path), "utf8");
       const msg = sh(typeshiBin(), ["check", t.path]);
-      const message = (msg.err + "\n" + msg.out).split("\n").filter((l) => !/^(skill issue|ngmi|wagmi|these guard)/.test(l)).join("\n").trim();
+      const message = (msg.err + "\n" + msg.out).split("\n").filter((l) => !/^(checked \d|what each check|failed$)/.test(l)).join("\n").trim();
       if (client.state.mode !== "live") { rows.push({ id: t.id, pass: null }); continue; }
       const prompt = `This typeshi program does not compile.\n\n${orig}\n\nCompiler output:\n${message}\n\nReturn the whole fixed program in one fenced block. Keep every function. Do not explain.`;
       const r = await client.complete(prompt);

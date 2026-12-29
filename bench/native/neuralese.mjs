@@ -11,7 +11,7 @@
 //   (a) the compiler's side conditions hold (`table_check`): every word a Rust identifier, not a
 //       keyword, not a name the compiler already uses, unique, and no word an identifier anywhere
 //       in any program of the corpus; and
-//   (b) the real compiler (the committed wasm) emits byte-identical Rust for every program it
+//   (b) the real compiler (bench/old/tock.wasm, the last build that read the slang) emits byte-identical Rust for every program it
 //       accepted in the slang, and the same SHI codes for every program it refused.
 //
 // Coordinate descent, seeded and deterministic: each generation visits the keys in a seeded order
@@ -22,17 +22,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { encode } from "../../site/node_modules/gpt-tokenizer/esm/encoding/o200k_base.js";
-import { initSync, plain, rewrite_with, table_check, transpile, transpile_with } from "../../site/src/wasm/tock_wasm.js";
+import { initSync, plain, rewrite_with, table_check, transpile, transpile_with } from "../old/tock_wasm.js";
 import { CORPUS, NEGATIVES, codeView, renderCode } from "./tree.mjs";
 
-initSync({ module: readFileSync(new URL("../../site/public/tock.wasm", import.meta.url)) });
+initSync({ module: readFileSync(new URL("../old/tock.wasm", import.meta.url)) });
 const ROOT = new URL("../../", import.meta.url);
 
 export const SEED = 20261214;
 export const OPT_IN = "#![dialect(neuralese)]\n";
 export const EXAMPLES = ["degen_desk", "lend", "print_feed", "vault"];
 
-// The keys, as in src/dialect.rs. WORDS lists `ticker` twice (`unit`, `price`): one key here.
+// The keys, as in src/dialect.rs at that build. WORDS lists `ticker` twice (`unit`, `price`): one key here.
 export const WORDS = [
   ["program", "stealth_launch", "Block"], ["account", "frame", "Block"], ["accounts", "cap_table", "Block"],
   ["event", "alpha_leak", "Block"], ["rule", "no_cap", "Block"], ["allowance", "pocket_money", "Block"],
@@ -94,7 +94,7 @@ export function corpus() {
     ...NEGATIVES.map(n => ({ name: n.tree.name, kind: "fixture", expect: n.expect, slang: renderCode(n.tree, view) })),
     ...EXAMPLES.map(e => ({
       name: e, kind: "example", expect: null,
-      slang: readFileSync(new URL(`examples/trenches/programs/${e}/src/lib.shi`, ROOT), "utf8"),
+      slang: readFileSync(new URL(`bench/old/examples/${e}.shi`, ROOT), "utf8"),
     })),
   ];
   for (const p of programs) {
@@ -303,7 +303,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const result = search();
   if (process.argv.includes("--write")) {
     if (!result.beatsPlain) throw Error("neuralese does not beat plain: nothing written");
-    writeFileSync(new URL("src/neuralese.json", ROOT), tableJson(result.table));
+    writeFileSync(new URL("bench/native/neuralese.json", ROOT), tableJson(result.table));
   }
   process.stdout.write(JSON.stringify(result, null, 2) + "\n");
 }

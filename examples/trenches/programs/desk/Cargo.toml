@@ -1,14 +1,14 @@
 [package]
-name = "degen_desk"
+name = "desk"
 version = "0.1.0"
-description = "Written in tock. lock in fn."
+description = "Written in tock."
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [lib]
 crate-type = ["cdylib", "lib"]
-name = "degen_desk"
+name = "desk"
 
 [features]
 default = []
