@@ -15,6 +15,23 @@ pub const HOME: Page = Page::new(
             "Say something. Use no words.",
             "Set the lights. One small AI invents a signal for them and its partner reads it. A stranger can’t, until you show it four examples.",
         ),
+        Block::Evolve(
+            "It began with no words.",
+            "Five experiments, from a signal to a compiler.",
+            &[
+                Step::new("practice", "Two small networks", "Two AIs agree on a signal.",
+                    "Nobody gave them one. They were only told how wrong the listener was. Red is a light it got wrong."),
+                Step::new("short", "December 24, 2026", "Then AIs wrote programs.",
+                    "One mark, one step. Other AIs saw only examples, no words. They solved {shortSolved} new problems."),
+                Step::new("versions", "The same day", "An AI rewrote tock.",
+                    "Three times. Programs went from {firstTokens} tokens on average to {lastTokens}. New AIs read a short guide and got every one right."),
+                Step::new("long", "December 25", "Then came a grammar.",
+                    "Now a mark can hold other marks: if, or else, done. AIs that were told nothing solved {longSolved}."),
+                Step::new("speed", "The same day", "Then it was compiled.",
+                    "The same programs, {quicker} times as fast as they were."),
+            ],
+            Link::new("https://github.com/tickerzhq/tock/tree/main/bench", "Every run, with its limits"),
+        ),
         Block::Loop(
             "A loop keeps finding shorter programs.",
             "About every two minutes it looks for a shorter way to write a small yes-or-no function. The shorter one stays only if it answers all 256 inputs as the old one did.",

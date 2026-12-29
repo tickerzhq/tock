@@ -1,0 +1,8 @@
+# Dec 29 2026: the mark talks, and how the language came to be
+
+- **The mark talks.** On the home page the logo says the signal, one knock a sign, and a stranger that has learned it says it back.
+  `site/run/voice.tock` draws both speakers and makes the knocks in the reader's browser, with the launch film's kit in front of it.
+  `npm run voice` compiles it to WebAssembly; `scripts/voice.test.mjs` fails when the committed file is not that program.
+- **How it came to be.** `Block::Evolve` in `site/web/home.shi`: five steps from a signal to a compiler. `scripts/run.mjs` reads every
+  figure and program from the kept runs into `src/generated/evolution.json`.
+- **Budget.** The home page may now be 9.25 screens tall on a desktop and 10.75 on a phone. It was 7.5 on both.

@@ -45,6 +45,13 @@ and `src/app/objects.css` are the whole system.
 The menu is the collection itself. The home's ball turns when dragged: sixty photographs a degree and a half apart, fetched
 after the page has settled, skipped with data saver, still with reduced motion.
 
+**The mark talks.** Its two pieces part, light comes out, and it knocks, one knock for each sign: high for a sign that stands, low for
+one turned over. On the home page the pictures and the knocks are made in the reader's browser by a tock program,
+[`run/voice.tock`](run/voice.tock), with the launch film's own kit ([`film/launch/kit.tock`](../film/launch/kit.tock)) in front of it.
+`npm run voice` compiles it. The first speaker is bone and clay, a stranger is dark stone. Sound plays only when someone presses for
+it, and the mouths stay shut with reduced motion. `Evolution` shows how the language came to be: each step is the thing itself, from the
+kept runs, never a drawing of it.
+
 Signals in the demos are `Tablet`s: the eight lights a network sees are eight pits, what it sends is one mark. Bone is the
 first of two peoples and what works; clay is the second and what is sent; black stone is a stranger or a failure. Red is still an error and a loss.
 

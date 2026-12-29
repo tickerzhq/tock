@@ -9,6 +9,7 @@
     "brand:check": "node scripts/brand-kit.mjs --tokens ../brand/brand.tokens.json --check",
     "web": "node scripts/web.mjs",
     "loop": "node scripts/loop.mjs",
+    "voice": "node scripts/voice.mjs",
     "sync": "node scripts/sync.mjs && node scripts/web.mjs",
     "predev": "node scripts/tokens.mjs && npm run icons && npm run sync",
     "dev": "next dev",

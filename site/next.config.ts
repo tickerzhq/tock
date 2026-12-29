@@ -33,6 +33,15 @@ const config: NextConfig = {
         source, headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
       })),
       {
+        // The talking mark, /voice.wasm?v=<content hash> (src/generated/voice.json, written by scripts/voice.mjs).
+        source: "/voice.wasm",
+        has: [{ type: "query", key: "v" }],
+        headers: [
+          { key: "Content-Type", value: "application/wasm" },
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      {
         // The site loads the compiler as /tock.wasm?v=<content hash> (src/generated/wasm.ts, written by
         // scripts/sync.mjs). A new build is a new URL, so that one is cached for good.
         source: "/tock.wasm",

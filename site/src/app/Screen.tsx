@@ -16,6 +16,7 @@ import RuleDiagram from "@/components/RuleDiagrams";
 import TickerzRecount from "@/components/TickerzRecount";
 import { Carving, Drawer, Plate, Scene } from "@/components/Plate";
 import RaceChart from "@/components/Race";
+import Evolution, { type Step } from "@/components/Evolution";
 import Rounds from "@/components/Loop";
 import Reveal from "@/components/Reveal";
 import Runner from "@/components/Runner";
@@ -151,6 +152,16 @@ export function Teach({ title, description }: { title: string; description: stri
     <Scene id="teach" title={title}>
       <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
       <Teaching />
+    </Scene>
+  );
+}
+
+/** How the language came to be, from two networks with no words to the compiler. */
+export function Evolve({ title, description, steps, source }: { title: string; description: string; steps: Step[]; source: Action }) {
+  return (
+    <Scene id="evolve" title={title}>
+      <p className="-mt-3 mb-6 max-w-[48ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <Evolution steps={steps} source={source} />
     </Scene>
   );
 }

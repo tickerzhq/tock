@@ -81,6 +81,14 @@ function bindings(paths, values) {
     check(new Set(indexes.map(i => i.ticker)).size === allowed.length && indexes.length === allowed.length, "incomplete or repeated indexes");
     return indexes;
   }
+  const steps = (nodes) => {
+    const found = list(nodes, (node) => {
+      const [id, when, title, line] = ctor(node, "Step::new", 4);
+      return { id, when: text(when), title: text(title), line: text(line) };
+    });
+    check(found.map((s) => s.id).join(" ") === "practice short versions long speed", "the steps of Evolve are practice, short, versions, long and speed, in this order");
+    return found;
+  };
   const section = { title: text, href };
   const more = { ...section, description: text, more: link };
   const heading = { title: text, description: text };
@@ -88,6 +96,7 @@ function bindings(paths, values) {
     HOME: {
       Hero: { title: text, accent: text, description: text, world: link, primary: link, secondary: link },
       Teach: heading,
+      Evolve: { ...heading, steps, source: link },
       Run: heading,
       Race: { ...heading, source: link },
       Loop: { ...heading, source: link },
@@ -180,7 +189,10 @@ export function compileSite(files) {
   }
   const { A, B } = JSON.parse(read("src/app/scoreboard/pilot.json")).outputs;
   check(A.total === B.total && A.correct === B.correct && JSON.stringify(A.misses) === JSON.stringify(B.misses) && A.tokens > B.tokens, "refresh the homepage pilot comparison");
+  const grown = JSON.parse(read("src/generated/evolution.json"));
   const { text, navigation, block } = bindings(paths, {
+    shortSolved: `${grown.short.solved[0]} of ${grown.short.solved[1]}`, longSolved: `${grown.long.solved[0]} of ${grown.long.solved[1]}`,
+    firstTokens: grown.versions[0].tokens, lastTokens: grown.versions.at(-1).tokens, quicker: grown.speed.times,
     correct: B.correct, tasks: B.total, saved: ((1 - B.tokens / A.tokens) * 100).toFixed(1),
     lessonCount: content.tour.length, chapterCount: new Set(content.tour.map((l) => l.chapter)).size,
     exploitCount: content.exploits.length, keywords: content.keywords.length,

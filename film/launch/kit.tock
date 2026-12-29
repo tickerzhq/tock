@@ -709,6 +709,8 @@ fn camera(t) {
     if wide < 1200 and t >= start + wide / 8 and t < start + wide * 7 / 8 { looks = 16 }
     if t >= start { last = start }
   }
+  # so near that clay fills the page, fewer looks are enough
+  if z > 9000 and looks > 8 { looks = 8 }
   # it is never quite still: it leans in a little on every part
   let lean = (t - last) * 14 / 1000
   z += z * (lean > 60 ? 60 : lean) / ONE

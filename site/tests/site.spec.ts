@@ -222,11 +222,12 @@ test("the exploit and opinion pages show the compiler’s own output", async ({ 
   await expect(term(page)).toContainText(`error[${code}]`, { timeout: 15_000 });
 });
 
-test("the home stays short: the docs live on their own pages", async ({ page }) => {
+test("the home stays short: the docs live on their own pages", async ({ page, isMobile }) => {
   await page.goto("/");
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);
-  // Objects first, everything else closed (Dec 25 2026). A program to run and the race joined them (Dec 28 2026), then the loop (Dec 29 2026).
-  expect(tall).toBeLessThanOrEqual(7.5 * page.viewportSize()!.height);
+  // Objects first, everything else closed (Dec 25 2026). A program to run and the race joined them (Dec 28 2026), then the loop (Dec 29 2026),
+  // then how the language came to be (Dec 29 2026), which is two to three screens of the total.
+  expect(tall).toBeLessThanOrEqual((isMobile ? 10.75 : 9.25) * page.viewportSize()!.height);
   await page.goto("about:blank");
   await page.goto("/#history");
   await page.getByRole("link", { name: "Open history" }).click();
