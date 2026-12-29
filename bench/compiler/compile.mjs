@@ -1,6 +1,10 @@
 // Compiles a tock program to Rust. The parser is the interpreter's own, so both read a program the same way.
 //   rust(interpreterSource, program) gives the Rust source of a program on rt.rs. It throws when the program does not parse.
+// Every value in the generated code is of one of three forms: a boxed `V`, or an `i64` or a `bool` where types.mjs proves that it is always one.
+// The input's kinds cannot be known here. Where the program does arithmetic on a value of the input, the code guesses that it is a number, looks once, and goes on
+// with the bare number. A wrong guess drops the run and starts it again in a second copy of the program that guesses nothing.
 // Steps are counted as the interpreter counts them, but added up beforehand for each stretch of code that always runs whole.
+import { BOO, DSC, FUN, LST, MAP, MISS, NUL, NUM, OPEN, TOP, TXT, Types, inside, number, open, small, type } from "./types.mjs";
 const parsers = new Map();
 /** The parser inside an interpreter's source, run in a context of its own. */
 export function parserOf(source, vm) {
@@ -14,21 +18,32 @@ const nativeOf = (n) => { const m = Object.hasOwn(ALIAS, n) ? ALIAS[n] : n; retu
 const BIN = { "+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem" }, TEST = { "<": "lt", "<=": "le", ">": "gt", ">=": "ge" };
 const CHANGES = new Set(["remove", "pop", "shift", "insert", "sort", "reverse"]);
 /** Built-ins that call a function they are given. */
-const CALLS = new Set(["sort", "map", "filter", "reduce", "any", "all", "find", "count", "min", "max", "sum", "group"]);
+const CALLS = new Set(["map", "filter", "sort", "reduce", "any", "all", "sum", "min", "max", "group", "count", "find"]);
 const names = (p) => (p.xs ? p.xs.flatMap(names) : [p.n]), isNeg = (e) => e.k === "neg" && e.a.k === "lit" && typeof e.a.v === "number";
 
-export function rust(ast) {
-  let id = 0; const fresh = (s = "t") => `${s}${++id}`, out = [];
-  ast.mains.forEach((fns, m) => out.push(oneMain(fns, ast.globals, m)));
-  const s = (x) => JSON.stringify(JSON.stringify(x)).replace(/[\u007f-\uffff]/g, (c) => c).replace(/\\u([0-9a-f]{4})/g, "\\u{$1}").replace(/\\b/g, "\\u{8}").replace(/\\f/g, "\\u{c}");
-  return `use crate::rt::*;\n${out.join("\n")}\npub static PROGRAM: Program = Program { mains: &[${ast.mains.map((_, m) => `main${m}`).join(", ")}], examples: &[${ast.mains.length > 1 ? ast.examples.map((x) => `(${s(x.given)}, ${s(x.answer)})`).join(", ") : ""}] };\n`;
+/** What the last program compiled came to: how many names and places were proven, guessed or left boxed. For the README, not for the program. */
+export const report = { names: 0, numbers: 0, bools: 0, lists: 0, boxed: 0, guesses: 0 };
 
-  function oneMain(fns, globals, m) {
-    const code = [], has = (n) => Object.hasOwn(fns, n), fnName = (n) => `f${m}_${n}`;
+export function rust(ast, { guess = true } = {}) {
+  let id = 0, loops = 0; const fresh = (s = "t") => `${s}${++id}`, out = [];
+  const mains = ast.mains.map((fns, m) => { const fast = guess && oneMain(fns, ast.globals, `${m}`, true), slow = fast && !fast.guesses ? null : oneMain(fns, ast.globals, `${m}b`, false); const a = fast || slow; out.push(a.code); if (fast && slow) out.push(slow.code); out.push(`static M${m}: One = One { fast: ${a.name}, slow: ${(slow ?? a).name}, wrong: Flag::new(false), plain: (${a.plain}, ${(slow ?? a).plain}) };`); return `&M${m}`; });
+  const s = (x) => JSON.stringify(JSON.stringify(x)).replace(/[\u007f-\uffff]/g, (c) => c).replace(/\\u([0-9a-f]{4})/g, "\\u{$1}").replace(/\\b/g, "\\u{8}").replace(/\\f/g, "\\u{c}");
+  return `use crate::rt::*;\n${out.join("\n")}\npub static PROGRAM: Program = Program { mains: &[${mains.join(", ")}], examples: &[${ast.mains.length > 1 ? ast.examples.map((x) => `(${s(x.given)}, ${s(x.answer)})`).join(", ") : ""}] };\n`;
+
+  function oneMain(fns, globals, m, GUESS) {
+    const has = (n) => Object.hasOwn(fns, n), fnName = (n) => `f${m}_${n}`;
     // ---- where names live. A frame is a function, one pass of a loop, or the top. `cell` names are shared with a function inside.
-    const captured = new Set();
-    let emit; // the first pass only finds what is captured
-    const frame = (kind, up, ns, key) => ({ kind, up, key, vars: new Map(ns.map((n) => [n, { n, key: `${key}/${n}`, id: `v${++id}_${n}` }])) });
+    const captured = new Set(), late = new Set(); // `late`: names that may be read before they have a value, which only a V can say
+    const share = (key) => { if (!captured.has(key)) { captured.add(key); T.changed = true; } };
+    let emit, T, guesses = 0;
+    // What is asked of names and expressions, learned in one round and used in the next: a number (n), a number in some branch only (w), something to look into (c), or a list (l). `p` are expressions put
+    // where the program later wants a number. `wary` names are held against null.
+    let asked = { n: new Set(), w: new Set(), c: new Set(), l: new Set(), p: new Set() }, wary = new Set(); const learned = { n: new Set(), w: new Set(), c: new Set(), l: new Set(), p: new Set(), wary: new Set() };
+    // How many branches deep a name gets its value and an expression stands: a use in a branch says nothing of the other ways through, where the input may well hold null.
+    const defined = new Map(), define = (v, c) => { const d = c?.deep ?? 0; if (!(defined.get(v.key) <= d)) defined.set(v.key, d); }, deeper = (c, f) => { c.deep = (c.deep ?? 0) + 1; const x = f(); c.deep--; return x; };
+    const certain = (h, c) => h.f.writer === c.w && (c.deep ?? 0) <= (defined.get(h.v.key) ?? 0) || h.f.kind === "top";
+    let flows = []; // what is put into the lists the program makes: [expression, its place in the program, region, place in the list]
+    const frame = (kind, up, ns, key) => ({ kind, up, key, vars: new Map(ns.map((n) => [n, { n, top: kind === "top", key: `${key}/${n}`, id: `v${++id}_${n}` }])) });
     /** Names a function body may give a value to in the function itself. */
     function declared(body, loops = []) {
       const ns = new Set(), go = (b, inner) => { for (const x of b) {
@@ -44,19 +59,29 @@ export function rust(ast) {
     /** Every name that is ever a variable: a call through one of these may be of any function. */
     const variables = new Set(), walk = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(walk); if (o.p) names(o.p).forEach((n) => variables.add(n)); if (o.k === "for" && o.at) variables.add(o.at); if (o.k === "set") { const t = (e) => { if (e.k === "var") variables.add(e.n); else if (e.k === "list") e.xs.forEach(t); }; t(o.to); } if (o.args && Array.isArray(o.args)) o.args.flatMap(names).forEach((n) => variables.add(n)); Object.values(o).forEach(walk); };
     walk(globals); walk(Object.values(fns));
-    // Every function the program holds as a value: written in place, or a name used without calling it. An input holds none, so
-    // whatever a variable, a parameter or a list item gives to a built-in is one of these. `held` asks it of one of them: what a
-    // function it is given does is asked of that function.
-    const values = [], gather = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(gather); if (o.k === "lam") values.push(Object.values(o)); if (o.k === "var") values.push(has(o.n) ? fns[o.n].body : { k: "call", f: o.n, xs: [] }); Object.values(o).forEach(gather); };
-    let loud = null; const anyLoud = () => { if (loud === null) { gather(globals); gather(Object.values(fns)); loud = values.some((b) => !quiet(b, new Set(), true)); } return loud; };
-    /** Whether anything under a statement list, or in a function it calls, could change a list in place. */
-    function quiet(b, seen = new Set(), held = false) {
+    // Every function the program holds as a value: written in place, or a name used without calling it. An input holds none, so whatever a name, a parameter or a list item gives to a built-in is one of these.
+    const values = [], gather = (o) => { if (!o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(gather); if (o.k === "lam") values.push(Object.values(o)); if (o.k === "var" && (has(o.n) || CHANGES.has(nativeOf(o.n)))) values.push(has(o.n) ? fns[o.n].body : null); Object.values(o).forEach(gather); };
+    gather(globals); gather(Object.values(fns));
+    /** Whether nothing under a statement list, or in a function it calls, could change what a loop goes over. `held` asks it of a function kept as a value: what that calls by a name, or gives to a built-in, is itself such a function
+     * and is asked by itself. */
+    function quiet(b, over, seen = new Set(), held = false) {
+      // A change is known by the region it was seen to reach. If the loop goes over another one, it goes on undisturbed.
+      const reach = (t) => [t.l && T.find(t.l), t.m && T.find(t.m), ...(t.k & OPEN ? [T.anyList, T.anyMap] : [])].filter(Boolean), apart = (o) => { const t = T.cell(o), mine = reach(over); return over.k !== 0 && !reach(t).some((r) => mine.includes(r)); }; // a place never seen to be written reaches nothing
       let ok = true; const go = (o) => {
         if (!ok || !o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach(go);
-        if (o.k === "set") { const t = (e) => { if (e.k === "at") ok = false; else if (e.k === "list") e.xs.forEach(t); }; t(o.to); }
+        if (o.k === "set") { const t = (e) => { if (e.k === "at") { if (!apart(e)) ok = false; for (let a = e.a; a.k === "at"; a = a.a) if (!apart(a)) ok = false; } else if (e.k === "list") e.xs.forEach(t); }; t(o.to); }
         if (held && o.k === "lam") return;
-        if (!held && (o.k === "lam" || (o.k === "var" && has(o.n)))) ok = false; // A function given to a built-in is called from there.
-        if (o.k === "call") { const n = nativeOf(o.f); if (!held && variables.has(o.f)) ok = false; else if (has(o.f)) { if (!seen.has(o.f)) { seen.add(o.f); if (!quiet(fns[o.f].body, seen, held)) ok = false; } } else if (!n ? !held : CHANGES.has(n) || (n === "push" && (!o.xs.length || o.xs[0].k === "at"))) ok = false; else if (!held && CALLS.has(n) && o.xs.length > 1 && anyLoud()) ok = false; }
+        if (!held && o.k === "var" && has(o.n)) ok = false; // A function given to a built-in is called from there. One written in place is looked into here.
+        if (o.k === "call") {
+          const n = nativeOf(o.f);
+          if (!held && variables.has(o.f)) ok = false;
+          else if (has(o.f)) { if (!seen.has(o.f)) { seen.add(o.f); if (!quiet(fns[o.f].body, over, seen, held)) ok = false; } }
+          else if (!n) { if (!held) ok = false; }
+          else if (CHANGES.has(n) && !apart(o)) ok = false;
+          else if (n === "push") { for (let a = o.xs[0]; a?.k === "at"; a = a.a) if (!apart(a)) ok = false; }
+          // A function that is not written in this call may be any the program holds. A built-in among them reaches only what is given away, and that is among the values of any kind.
+          else if (!held && T.handed.has(o)) { const all = new Set(), away = reach(over).some((r) => r.any); if (values.some((v) => (v ? !quiet(v, over, all, true) : away))) ok = false; }
+        }
         for (const v of Object.values(o)) if (typeof v === "object") go(v);
       }; go(b); return ok;
     }
@@ -68,141 +93,320 @@ export function rust(ast) {
       w.place = (v, fr) => {
         if (fr.kind === "top") return `G${m}_${v.n}`;
         if (fr.writer === w) return captured.has(v.key) ? `*${v.id}` : v.id;
-        captured.add(v.key); return `*${w.outer(v, fr)}`;
+        share(v.key); return `*${w.outer(v, fr)}`;
       };
       /** Rust for the pointer to a variable of a function further out. */
-      w.outer = (v, fr) => { if (fr.writer === w) { captured.add(v.key); return v.id; } if (!w.env.has(v.key)) w.env.set(v.key, { i: w.env.size, v, fr }); return `(*env.add(${w.env.get(v.key).i}))`; };
+      w.outer = (v, fr) => { if (fr.writer === w) { share(v.key); return v.id; } if (!w.env.has(v.key)) w.env.set(v.key, { i: w.env.size, v, fr }); return `(*env.add(${w.env.get(v.key).i}))`; };
       return w;
     }
     const seg = (w, f) => { const was = w.cost; w.cost = 0; const s = f(), c = w.cost; w.cost = was; return [s, c]; };
     const paid = (w, f) => { const [s, c] = seg(w, f); return c ? `{ w += ${c}; ${s} }` : s; };
+
+    // ---- values: `s` is Rust, `r` its form ("v" a V, "n" an i64, "b" a bool), `t` its type
+    const val = (s, t, r = "v") => ({ s, t, r }), num = (s, t) => val(s, t, "n"), bool = (s) => val(s, type(BOO), "b");
+    const V = (x) => (x.r === "n" ? `V::Num(${x.s})` : x.r === "b" ? `V::Bool(${x.s})` : x.s);
+    /** As a bare number. Only for what is surely a number, or null where null counts as 0: a null holds 0. */
+    const N = (x) => (x.r === "n" ? x.s : `(${V(x)}).n()`), B = (x) => (x.r === "b" ? x.s : `(${V(x)}).b()`);
+    const isNum = (x) => x.t.k === NUM || x.t.k === 0, asZero = (x) => (x.t.k & ~(NUM | NUL | MISS)) === 0, mayBe = (x) => GUESS && x.t.k !== 0 && (x.t.k & ~(NUM | MISS | OPEN)) === 0;
+    /** As a number, proven or guessed, or null if it is neither. */
+    const wants = (x) => x.from?.forEach((q) => { q.want = true; });
+    const guessed = (x) => { if (isNum(x)) return x; if (!mayBe(x)) return null; guesses++; wants(x); return num(x.sure ?? `a_number(${V(x)})`, number(TOP, true, false)); };
+    const asNumber = (x) => (asZero(x) ? num(N(x), { ...x.t, k: NUM, l: null, m: null }) : guessed(x));
+    const shape = (t) => (t.k === NUM ? "n" : t.k === BOO ? "b" : "v"), put = (x, r) => (r === "n" ? N(x) : r === "b" ? B(x) : V(x)), RUST = { n: "i64", b: "bool", v: "V" };
+    const cellOf = (v) => T.cell(v.key), shapeOf = (v) => (v.top || captured.has(v.key) || late.has(v.key) ? "v" : shape(cellOf(v)));
+    /** As a list, if it is some value of the input. */
+    const listed = (x) => { if (!GUESS || !(x.t.k & OPEN) || x.t.k & ~(OPEN | MISS)) return x; guesses++; return val(`a_list(${V(x)})`, type(LST, { l: T.anyList })); };
+    /** The Rust for a value given to a name, whose type then covers it. */
+    function give(v, x) {
+      const k = x.t.k; if (asked.n.has(v.key)) wants(x);
+      if (asked.n.has(v.key) && !wary.has(v.key) && k !== NUM && mayBe(x)) x = guessed(x);
+      else if (GUESS && asked.w.has(v.key) && k & OPEN && mayBe(x)) { guesses++; x = val(`number_or_null(${V(x)})`, type(NUM | MISS | NUL, { mag: TOP, neg: true })); }
+      else if (GUESS && asked.c.has(v.key) && !wary.has(v.key) && k & MISS && (k & ~(LST | MAP | MISS)) === 0 && k & (LST | MAP)) { guesses++; x = val(`there(${V(x)})`, { ...x.t, k: k & ~MISS }); }
+      else if (asked.l.has(v.key) && !wary.has(v.key)) x = listed(x);
+      T.join(cellOf(v), x.t); return put(x, shapeOf(v));
+    }
+    const slowly = (v) => { if (!late.has(v.key)) { late.add(v.key); T.changed = true; } };
+    /** Learns that an expression is used as a number (n) or looked into (c), so that the next round can guess it where it is made. */
+    function ask(e, c, what = "n") {
+      learned[what].add(e);
+      if (e.k === "var") for (const h of homes(e.n, c.fr, c.sure)) { if (certain(h, c)) learned[what].add(h.v.key); else if (what === "n") learned.w.add(h.v.key); }
+      else if (what === "n" && e.k === "bin" && e.op === "+") { ask(e.a, c); ask(e.b, c); } else if (what === "n" && e.k === "cond") { ask(e.a, c); ask(e.b, c); } else if (what === "n" && e.k === "bin" && e.op === "??") { learned.n.add(e.a); ask(e.b, c); }
+      else if (what === "n" && e.k === "call" && !has(e.f) && ["min", "max"].includes(nativeOf(e.f)) && e.xs.length === 2) e.xs.forEach((y) => ask(y, c));
+    }
+    const beware = (e, c) => { if (e.k === "var") for (const h of homes(e.n, c.fr, c.sure)) learned.wary.add(h.v.key); };
+
     /** The frames a name may be found in, from inside out, up to the first where it surely has a value. */
     function homes(n, fr, sure) { const xs = []; for (let f = fr; f; f = f.up) { const v = f.vars.get(n); if (!v) continue; const set = f.kind === "for" || v.arg || sure.has(v.key); xs.push({ v, f, set }); if (set) break; } return xs; }
-    function read(n, c) {
-      const hs = homes(n, c.fr, c.sure), last = hs.at(-1)?.set ? null : named(n);
-      return hs.reduceRight((rest, h) => (h.set ? c.w.place(h.v, h.f) : `match ${c.w.place(h.v, h.f)} { V::Unset => ${rest}, v => v }`), last);
+    /** A name's value from the places it may be in, or `last` when none of them has one. */
+    function found(hs, c, last) {
+      if (hs[0]?.set) return val(c.w.place(hs[0].v, hs[0].f), T.read(cellOf(hs[0].v)), shapeOf(hs[0].v));
+      if (hs.length > 1 || !hs[0]?.v.top) hs.forEach((h) => { if (!h.set) slowly(h.v); });
+      const at = (h) => put(val(c.w.place(h.v, h.f), null, shapeOf(h.v)), "v"), s = hs.reduceRight((rest, h) => (h.set ? at(h) : `match ${at(h)} { V::Unset => ${rest}, v => v }`), last && V(last));
+      return val(hs.length ? `(${s})` : s, T.either(...hs.map((h) => T.read(cellOf(h.v))), ...(last && !hs.at(-1)?.set ? [last.t] : [])));
     }
-    function named(n) { if (has(n)) return `V::Fun(&F${m}_${n})`; const k = nativeOf(n); return k ? `native(${NAT.indexOf(k)})` : `stop("no such name")`; }
-    /** A write to a variable that may not have a value yet: the nearest that has one, or else the function's own. */
+    const read = (n, c) => { const hs = homes(n, c.fr, c.sure); return found(hs, c, hs.at(-1)?.set ? null : named(n)); };
+    const loose = new Set(); // functions used as values: who calls them, and with what, is not known
+    function named(n) { if (has(n)) { if (!loose.has(n)) { loose.add(n); T.changed = true; } return val(`V::Fun(&F${m}_${n})`, type(FUN)); } const k = nativeOf(n); return k ? val(`native(${NAT.indexOf(k)})`, type(FUN)) : val(`never("no such name")`, type(0)); }
+    /** A write to a name. If it may not have a value yet: the nearest that has one, or else the function's own. `op` makes the new value from the old. */
     function write(n, c, value, op) {
       const hs = homes(n, c.fr, c.sure); let own = c.fr; while (own.kind === "for") own = own.up;
       const mine = own.vars.get(n); if (!hs.at(-1)?.set && !hs.some((h) => h.f === own) && mine) hs.push({ v: mine, f: own });
-      const to = (h) => { const p = c.w.place(h.v, h.f); return op ? value(p, h) : `${p} = ${value()};`; };
-      if (hs.length === 1 || hs[0].set) { const h = hs[0]; if (h.f === own || h.set) return to(h); }
+      if (hs.length === 1 || hs[0].set) { const h = hs[0]; if (h.f === own || h.set) {
+        const p = c.w.place(h.v, h.f); if (!op) return `${p} = ${give(h.v, value())};`;
+        if (!h.set) slowly(h.v); const r = shapeOf(h.v), t = T.read(cellOf(h.v));
+        return `{ let n = ${give(h.v, op(h.set ? val(p, t, r) : val(`(match ${put(val(p, t, r), "v")} { V::Unset => V::Null, v => v })`, T.either(t, type(NUL)))))}; ${p} = n; }`; } }
       // several places: which one is decided first, as the interpreter does
-      const v = fresh(), p = fresh("p"), home = `&raw mut ${c.w.place(mine ?? hs.at(-1).v, mine ? own : hs.at(-1).f)}`;
+      hs.forEach((h) => slowly(h.v)); const homeV = mine ?? hs.at(-1).v; slowly(homeV);
+      const v = fresh(), p = fresh("p"), home = `&raw mut ${c.w.place(homeV, mine ? own : hs.at(-1).f)}`;
       const pick = hs.reduceRight((rest, h) => { const q = c.w.place(h.v, h.f); return h.set ? `&raw mut ${q}` : `if !matches!(${q}, V::Unset) { &raw mut ${q} } else { ${rest} }`; }, home);
-      return `{ let ${p}: *mut V = ${pick}; let ${v} = ${op ? op(`(match *${p} { V::Unset => V::Null, v => v })`) : value()}; *${p} = ${v}; }`;
+      const x = op ? op(val(`(match *${p} { V::Unset => V::Null, v => v })`, T.either(type(NUL), ...hs.map((h) => T.read(cellOf(h.v)))))) : value();
+      for (const h of [...hs, { v: homeV }]) T.join(cellOf(h.v), x.t);
+      return `{ let ${p}: *mut V = ${pick}; let ${v} = ${V(x)}; *${p} = ${v}; }`;
     }
     const declareAt = (n, c) => { let f = c.fr; while (f.kind === "for" && !f.vars.has(n)) f = f.up; return f; };
-    const declare = (n, c, value) => { const f = declareAt(n, c), v = f.vars.get(n), s = `${c.w.place(v, f)} = ${value};`; c.sure.add(v.key); return s; };
+    const declare = (n, c, x) => { const f = declareAt(n, c), v = f.vars.get(n), s = `${c.w.place(v, f)} = ${(define(v, c), give(v, x))};`; c.sure.add(v.key); return s; };
 
-    const text = (s) => { const u = [...Array(s.length)].map((_, i) => s.charCodeAt(i)); if (u.some((x) => x > 255)) return `from_units(&[${u.join(", ")}])`; return `lit(&[${u.join(", ")}])`; };
-    const literal = (v) => (v === null ? "V::Null" : typeof v === "boolean" ? `V::Bool(${v})` : typeof v === "string" ? text(v) : typeof v === "object" ? big(v.big) : `V::Num(${v})`);
-    function big(s) { const n = BigInt(Number(s)); if (n >= 2n ** 62n) throw new Error("a number this large is not compiled"); return `V::Num(${n})`; }
+    const text = (s) => { const u = [...Array(s.length)].map((_, i) => s.charCodeAt(i)); if (u.some((x) => x > 255)) return `from_units(&[${u.join(", ")}])`; return u.length === 1 ? `one(${u[0]})` : `lit(&[${u.join(", ")}])`; };
+    const narrow = (e) => e.k === "lit" && typeof e.v === "string" && e.v.length <= 16 && /^[\0-\xff]*$/.test(e.v);
+    function literal(v) {
+      if (v === null) return val("V::Null", type(NUL)); if (typeof v === "boolean") return bool(`${v}`); if (typeof v === "string") return val(text(v), type(TXT));
+      if (typeof v === "number") return num(`${v}i64`, number(Math.abs(v), v < 0));
+      const n = BigInt(Number(v.big)); if (n >= 2n ** 62n) throw new Error("a number this large is not compiled"); return num(`${n}i64`, type(NUM, { mag: Infinity, neg: n < 0n, hard: true }));
+    }
+    const fixed = (e) => (e.k === "lit" && (typeof e.v === "number" || typeof e.v === "string") ? e.v : null);
+
+    // ---- looking into lists, maps and texts
+    /** Where the types of a list's items are kept: of one place, or of all. */
+    const cells = (l, i) => (i !== null && l.tuple ? (l.f.has(i) ? [l.f.get(i)] : []) : [...l.f.values(), l.r]);
+    /** What is at an index. `i` is the index as a value, `k` the number or text when it is written out. */
+    function look(a, i, k) {
+      const t = T.at(a.t, k, i.t), only = a.t.k, l = only === LST && T.find(a.t.l), from = l && !l.any ? cells(l, typeof k === "number" && l.tuple ? k : null) : undefined;
+      if (l && isNum(i)) {
+        if (typeof k === "number" ? l.tuple && k < l.min : inside(i.t, l)) return { ...val(`item(${V(a)}, ${N(i)})`, t), from };
+        const x = { ...val(`list_at(${V(a)}, ${N(i)})`, t), from, listed: true }; if (T.all(l).k === NUM) x.sure = `number_at(${V(a)}, ${N(i)})`; return x;
+      }
+      if (typeof k === "string") { const j = T.slot(a.t, k); if (j >= 0) return val(`slot(${V(a)}, ${j})`, t); if (k !== "length" && k.length <= 16 && k.length > 0 && /^[\0-\xff]*$/.test(k)) return val(`{ static mut H: u32 = 0; at_key(${V(a)}, ${V(i)}, &raw mut H) }`, t); }
+      return val(`at(${V(a)}, ${V(i)})`, t);
+    }
+    const count = (x) => (x.t.k === LST ? num(`list_len(${V(x)})`, number(2 ** 32, false)) : num(`len(${V(x)}).n()`, number(2 ** 32, false)));
     /** An index: a negative number written out counts from the end, and then costs nothing. */
-    const index = (e, a, c) => (isNeg(e) ? `from_end(${a}, ${e.a.v})` : ex(e, c));
+    const index = (e, a, c) => (!isNeg(e) ? ex(e, c) : a.t.k === LST ? num(`(${count(a).s} - ${e.a.v})`, number(2 ** 32)) : val(`from_end(${V(a)}, ${e.a.v})`, number()));
+
+    // ---- arithmetic
+    const LIMIT = { "+": (a, b) => a + b, "-": (a, b) => a + b, "*": (a, b) => a * b };
+    function arith(op, a, b, e, c) {
+      let x, y;
+      if (op !== "+") { if (e) { ask(e.a, c); ask(e.b, c); } x = asNumber(a); y = asNumber(b); }
+      else {
+        const both = e && asked.n.has(e);
+        if (a.t.k === NUM && asZero(b) || b.t.k === NUM && asZero(a)) { x = asNumber(a); y = asNumber(b); }
+        else if (both || (a.t.k === NUM && a.t.hard) || (b.t.k === NUM && b.t.hard)) { if (mayBe(a) && (isNum(b) || mayBe(b)) || isNum(a) && mayBe(b)) { x = guessed(a); y = guessed(b); if (e) { ask(e.a, c); ask(e.b, c); } } }
+        else if (isNum(a) && isNum(b)) { x = a; y = b; }
+      }
+      if (x && y) {
+        const p = x.t, q = y.t, hard = true;
+        if (op === "/") return num(`${p.mag < TOP ? "floor_div" : "div_n"}(${N(x)}, ${N(y)})`, number(p.mag, p.neg || q.neg, hard));
+        if (op === "%") return num(`rem_n(${N(x)}, ${N(y)})`, number(q.mag, q.neg, hard));
+        const mag = LIMIT[op](p.mag, q.mag), neg = op === "-" || p.neg || q.neg; if (mag < TOP) return num(`(${N(x)} ${op} ${N(y)})`, number(mag, neg, hard));
+        return num(`${BIN[op]}_n(${N(x)}, ${N(y)})`, number(TOP, neg, hard));
+      }
+      const s = `${BIN[op]}(${V(a)}, ${V(b)})`; if (op !== "+") return num(`${s}.n()`, number());
+      if (a.t.k === TXT || b.t.k === TXT) return val(a.t.k === b.t.k ? `concat(${V(a)}, ${V(b)})` : s, type(TXT));
+      const k = a.t.k | b.t.k; if (k & OPEN || !a.t.k || !b.t.k) { if (!a.t.k || !b.t.k) return val(s, type(0)); T.escape(a.t); T.escape(b.t); return val(s, open()); }
+      const none = NUL | MISS, ts = [type(k & ~(LST | none), { m: k & MAP ? T.either(a.t, b.t).m : null, mag: TOP, neg: true })]; if (k & (NUM | BOO)) ts.push(number()); if (a.t.k & none && b.t.k & none) ts.push(type(NUL)); if (k & TXT) ts.push(type(TXT));
+      if (k & LST) ts.push(T.list(e ?? c, null, T.either(...[a.t, b.t].filter((t) => t.l).map((t) => T.all(t.l))), "sum")); return val(s, T.either(...ts));
+    }
 
     // ---- expressions: `ex` gives a value, `is` gives whether it holds
+    /** Two ways to a value, brought to one form. */
+    function merge(a, b, want) { if (want && !(isNum(a) && isNum(b)) && (isNum(a) || mayBe(a)) && (isNum(b) || mayBe(b))) { a = guessed(a); b = guessed(b); } const t = T.either(a.t, b.t), r = shape(t); return [put(a, r), put(b, r), t, r]; }
+    /** Code for a branch, with the steps it costs. */
+    const branch = (c, f) => { const was = c.w.cost; c.w.cost = 0; const x = deeper(c, f), k = c.w.cost; c.w.cost = was; return [x, (s) => (k ? `{ w += ${k}; ${s} }` : `{ ${s} }`)]; };
     function ex(e, c) {
       c.w.cost++;
       switch (e.k) {
         case "lit": return literal(e.v);
         case "var": return read(e.n, c);
-        case "list": return `list(&[${e.xs.map((x) => ex(x, c)).join(", ")}])`;
+        case "list": { const xs = e.xs.map((x) => placed(x, ex(x, c))), t = T.list(e, xs.map((x) => x.t)); e.xs.forEach((x, j) => flows.push([x, c, t.l, j])); return val(`list(&[${xs.map(V).join(", ")}])`, t); }
         case "map": {
-          if (e.xs.length > 0 && e.xs.length <= 8 && e.xs.every(([k]) => k.k === "lit" && typeof k.v === "string") && new Set(e.xs.map(([k]) => k.v)).size === e.xs.length) return `map_of([${e.xs.map(([k, x]) => `(${ex(k, c)}, ${ex(x, c)})`).join(", ")}])`;
-          const t = fresh("m"); return `{ let ${t} = map_new(${e.xs.length}); ${e.xs.map(([k, x]) => { const q = fresh("k"); return `let ${q} = real_key(${ex(k, c)}); map_set(${t}, ${q}, ${ex(x, c)});`; }).join(" ")} V::Map(${t}) }`; }
+          if (e.xs.length > 0 && e.xs.length <= 8 && e.xs.every(([k]) => k.k === "lit" && typeof k.v === "string") && new Set(e.xs.map(([k]) => k.v)).size === e.xs.length) { const xs = e.xs.map(([k, x]) => [k.v, V(ex(k, c)), ex(x, c)]); return val(`map_of([${xs.map(([, k, x]) => `(${k}, ${V(x)})`).join(", ")}])`, T.map(e, xs.map(([k, , x]) => [k, x.t]))); }
+          const t = fresh("m"), all = [], s = e.xs.map(([k, x]) => { const q = fresh("k"), kx = ex(k, c), vx = ex(x, c); all.push([typeof fixed(k) === "string" ? k.v : null, vx.t]); if (kx.t.k & LST) T.mix(); return `let ${q} = real_key(${V(kx)}); map_set(${t}, ${q}, ${V(vx)});`; }).join(" ");
+          return val(`{ let ${t} = map_new(${e.xs.length}); ${s} V::Map(${t}) }`, T.map(e, all)); }
         case "lam": return lambda(e, c);
-        case "neg": return `neg(${ex(e.a, c)})`;
-        case "cond": return `if ${is(e.c, c)} { ${paid(c.w, () => ex(e.a, c))} } else { ${paid(c.w, () => ex(e.b, c))} }`.replace(/^/, "(").concat(")");
-        case "at": { if (!isNeg(e.i)) return `at(${ex(e.a, c)}, ${ex(e.i, c)})`; const a = fresh(); return `{ let ${a} = ${ex(e.a, c)}; at(${a}, ${index(e.i, a, c)}) }`; }
-        case "cut": { const a = fresh(); return `{ let ${a} = ${ex(e.a, c)}; slice(&[${a}, ${e.xs.map((x) => index(x, a, c)).join(", ")}]) }`; }
+        case "neg": { const a = ex(e.a, c), n = asNumber(a); if (n) return num(n.t.mag < TOP ? `(-${N(n)})` : `whole_n(-${N(n)})`, number(n.t.mag, true)); if (a.t.k & OPEN) T.mix(); T.escape(a.t); return val(`neg(${V(a)})`, a.t.k === TXT ? type(DSC) : type(OPEN, { mag: TOP, neg: true })); }
+        case "cond": { const q = is(e.c, c), [a, pa] = branch(c, () => ex(e.a, c)), [b, pb] = branch(c, () => ex(e.b, c)), [x, y, t, r] = merge(a, b, asked.n.has(e)); return val(`(if ${q} ${pa(x)} else ${pb(y)})`, t, r); }
+        case "at": { let a = ex(e.a, c); ask(e.a, c, "c"); if (e.a.k !== "var" && asked.l.has(e.a)) a = listed(a); if (!isNeg(e.i)) { const i = ex(e.i, c), x = look(a, i, fixed(e.i)); if (asked.n.has(e)) wants(x); if (a.t.k & OPEN && i.t.k === NUM && (asked.n.has(e) || asked.c.has(e))) ask(e.a, c, "l"); return x; } const q = fresh(), x = look({ ...a, s: q }, index(e.i, { ...a, s: q }, c), null); return { ...x, s: `{ let ${q} = ${a.s}; ${x.s} }`, sure: x.sure && `{ let ${q} = ${a.s}; ${x.sure} }` }; }
+        case "cut": { const a = fresh(), x = ex(e.a, c); return val(`{ let ${a} = ${V(x)}; slice(&[${a}, ${e.xs.map((y) => V(index(y, val(a, x.t), c))).join(", ")}]) }`, sliced(e, x.t)); }
         case "call": return call(e, c);
-        case "not": case "chain": c.w.cost--; return `V::Bool(${is(e, c)})`;
+        case "not": case "chain": c.w.cost--; return bool(is(e, c));
       }
-      if (e.op === "&&") { c.w.cost--; return `V::Bool(${is(e, c)})`; }
-      if (e.op === "||") { const a = fresh(); return `{ let ${a} = ${ex(e.a, c)}; if truth(${a}) { ${a} } else { ${paid(c.w, () => ex(e.b, c))} } }`; }
-      if (e.op === "??") return `match ${ex(e.a, c)} { V::Null => ${paid(c.w, () => ex(e.b, c))}, v => v }`.replace(/^/, "(").concat(")");
-      return `${BIN[e.op]}(${ex(e.a, c)}, ${ex(e.b, c)})`;
+      if (e.op === "&&") { c.w.cost--; return bool(is(e, c)); }
+      if (e.op === "||") { const q = fresh(), a = ex(e.a, c), [b, pb] = branch(c, () => ex(e.b, c)), [x, y, t, r] = merge({ ...a, s: q }, b); beware(e.a, c); return val(`{ let ${q} = ${a.s}; if ${truth({ ...a, s: q })} { ${x} } else ${pb(y)} }`, t, r); }
+      if (e.op === "??") {
+        const q = fresh(), a = ex(e.a, c), [b, pb] = branch(c, () => ex(e.b, c)); beware(e.a, c); if (a.r !== "v") return val(`{ let ${q} = ${a.s}; if false ${pb(put(b, shape(T.either(a.t, b.t))))} else { ${put({ ...a, s: q }, shape(T.either(a.t, b.t)))} } }`, T.either(a.t, b.t), shape(T.either(a.t, b.t)));
+        const [x, y, t, r] = merge(val(q, { ...a.t, k: a.t.k & ~(NUL | MISS) }), b, asked.n.has(e)); return val(`{ let ${q} = ${a.s}; if ${q}.is_null() ${pb(y)} else { ${x} } }`, t, r);
+      }
+      const a = ex(e.a, c); return arith(e.op, a, ex(e.b, c), e, c);
     }
-    const test = (op, a, b) => (op === "==" ? `same(${a}, ${b})` : op === "!=" ? `!same(${a}, ${b})` : op === "in" ? `has(${b}, ${a})` : op === "!in" ? `!has(${b}, ${a})` : `${TEST[op]}(${a}, ${b})`);
+    /** What is put into a list, as a number if the program wants one from that place. */
+    const placed = (e, x) => (asked.p.has(e) && !(e.k === "var" && homesWary(e)) ? guessed(x) ?? x : x), homesWary = (e) => [...wary].some((k) => k.endsWith(`/${e.n}`));
+    const sliced = (e, t) => (t.k & OPEN ? open() : T.either(...(t.k & TXT ? [type(TXT)] : []), ...(t.k & LST ? [T.list(e, null, T.all(t.l), "cut")] : [])));
+    /** One comparison, of two values that have names already. */
+    function test(op, a, b, ea, eb, c) {
+      if (op === "in" || op === "!in") return `${op === "in" ? "" : "!"}has(${V(b)}, ${V(a)})`;
+      if (op === "==" || op === "!=") {
+        const no = op === "==" ? "" : "!"; for (const [x, y, e] of [[a, eb, ea], [b, ea, eb]]) { if (y.k === "lit" && y.v === null) { beware(e, c); return x.r === "v" ? `${no}${x.s}.is_null()` : no ? "true" : "false"; } }
+        if (a.t.k === NUM && b.t.k === NUM) return `${N(a)} ${op} ${N(b)}`; if (a.r === "b" && b.r === "b") return `${a.s} ${op} ${b.s}`;
+        for (const [x, y, e] of [[a, b, eb], [b, a, ea]]) { if (y.t.k === NUM) return `${no}is_num(${V(x)}, ${N(y)})`; if (narrow(e)) return `${no}is_text(${V(x)}, &[${[...e.v].map((q) => q.charCodeAt(0)).join(", ")}])`; }
+        return `${no}same(${V(a)}, ${V(b)})`;
+      }
+      let x = isNum(a) && a.t.k ? a : null, y = isNum(b) && b.t.k ? b : null;
+      if (x?.t.hard && !y) { y = guessed(b); ask(eb, c); } else if (y?.t.hard && !x) { x = guessed(a); ask(ea, c); } if (x && !x.t.hard && y?.t.hard) ask(ea, c); if (y && !y.t.hard && x?.t.hard) ask(eb, c);
+      return x && y ? `${N(x)} ${op} ${N(y)}` : `${TEST[op]}(${V(a)}, ${V(b)})`;
+    }
+    const truth = (x) => (x.t.k === BOO ? B(x) : x.t.k === NUM ? `(${N(x)} != 0)` : `truth(${V(x)})`);
     function is(e, c) {
       if (e.k === "not") { c.w.cost++; return `!${is(e.a, c)}`; }
-      if (e.k === "bin" && e.op === "&&") { c.w.cost++; return `(${is(e.a, c)} && ${paid(c.w, () => is(e.b, c))})`; }
-      if (e.k === "bin" && e.op === "||") { c.w.cost++; return `(${is(e.a, c)} || ${paid(c.w, () => is(e.b, c))})`; }
+      if (e.k === "bin" && e.op === "&&") { c.w.cost++; return `(${is(e.a, c)} && ${paid(c.w, () => deeper(c, () => is(e.b, c)))})`; }
+      if (e.k === "bin" && e.op === "||") { c.w.cost++; return `(${is(e.a, c)} || ${paid(c.w, () => deeper(c, () => is(e.b, c)))})`; }
       if (e.k === "chain") {
-        c.w.cost++; let a = fresh("a"); let s = `{ let ${a} = ${ex(e.a, c)}; `, end = "";
-        e.rest.forEach(([op, n], j) => { const b = fresh("b"), last = j === e.rest.length - 1, step = () => `let ${b} = ${ex(n, c)}; ${last ? test(op, a, b) : `if !${wrap(test(op, a, b))} { false } else `}`; if (j === 0) s += step(); else { s += `{ ${"\u0001"}`; const [t, k] = seg(c.w, step); s = s.replace("\u0001", k ? `w += ${k}; ` : "") + t; end += " }"; } a = b; });
+        c.w.cost++; let a = fresh("a"), x = ex(e.a, c), ea = e.a; let s = `{ let ${a} = ${x.s}; `, end = ""; x = { ...x, s: a, sure: undefined };
+        e.rest.forEach(([op, n], j) => { const b = fresh("b"), last = j === e.rest.length - 1; let y; const step = () => { y = ex(n, c); const code = y.s; y = { ...y, s: b, sure: undefined }; const t = test(op, x, y, ea, n, c); return `let ${b} = ${code}; ${last ? t : `if !(${t}) { false } else `}`; }; if (j === 0) s += step(); else { const [t, k] = seg(c.w, step); s += `{ ${k ? `w += ${k}; ` : ""}${t}`; end += " }"; } a = b; x = y; ea = n; });
         return s + end + " }";
       }
-      return `truth(${ex(e, c)})`;
+      beware(e, c); return truth(ex(e, c));
     }
-    const wrap = (s) => `(${s})`;
     function call(e, c) {
       const hs = homes(e.f, c.fr, c.sure), nat = has(e.f) ? null : nativeOf(e.f);
       if (hs.length) { // the name may hold a function. If not, the function or built-in of that name is meant
-        const f = fresh("f"), look = read0(hs, c), special = !!e.xs.length;
-        const [a, k1] = seg(c.w, () => `apply_named(${f}, &[${e.xs.map((x) => ex(x, c)).join(", ")}], ${special})`), [b, k2] = seg(c.w, () => plainCall(e, c, nat));
-        return `{ let ${f} = ${look}; if ${f}.is_fun() { w += ${k1}; ${a} } else { w += ${k2}; ${b} } }`;
+        const f = fresh("f"), look = found(hs, c, val("V::Null", type(NUL))), special = !!e.xs.length;
+        const [a, k1] = seg(c.w, () => `apply_named(${f}, &[${e.xs.map((x) => { const y = ex(x, c); T.escape(y.t); return V(y); }).join(", ")}], ${special})`), [b, k2] = seg(c.w, () => plainCall(e, c, nat));
+        if (!(look.t.k & (FUN | OPEN)) && look.t.k) return val(`{ w += ${k2}; ${b.s} }`, b.t, b.r);
+        T.escape(b.t); return val(`{ let ${f} = ${V(look)}; if ${f}.is_fun() { w += ${k1}; ${a} } else { w += ${k2}; ${V(b)} } }`, open());
       }
       return plainCall(e, c, nat);
     }
-    const read0 = (hs, c) => hs.reduceRight((rest, h) => (h.set ? c.w.place(h.v, h.f) : `match ${c.w.place(h.v, h.f)} { V::Unset => ${rest}, v => v }`), "V::Null");
+    const back = (n) => T.cell(`${fnName(n)} gives`);
     function plainCall(e, c, nat) {
       if (has(e.f)) {
-        const f = fns[e.f], ts = e.xs.map(() => fresh()), args = f.args.map((_, j) => ts[j] ?? "V::Null");
-        if (e.xs.length <= f.args.length) return `${fnName(e.f)}(${f.args.map((_, j) => (j < e.xs.length ? ex(e.xs[j], c) : "V::Null")).join(", ")})`;
-        return `{ ${e.xs.map((x, j) => `let ${ts[j]} = ${ex(x, c)};`).join(" ")} ${fnName(e.f)}(${args.join(", ")}) }`;
+        const f = fns[e.f], ps = heads.get(e.f), ts = e.xs.map(() => fresh()), arg = (j, x) => (ps[j].v ? give(ps[j].v, x) : (T.join(T.cell(ps[j].key), x.t), V(x))), nothing = val("V::Null", type(NUL)), t = T.read(back(e.f));
+        if (e.xs.length <= f.args.length) return val(`${fnName(e.f)}(${f.args.map((_, j) => arg(j, j < e.xs.length ? ex(e.xs[j], c) : nothing)).join(", ")})`, t, shape(t));
+        const xs = e.xs.map((x) => ex(x, c)); return val(`{ ${xs.map((x, j) => `let ${ts[j]} = ${x.s};`).join(" ")} ${fnName(e.f)}(${f.args.map((_, j) => arg(j, { ...xs[j], s: ts[j], sure: undefined })).join(", ")}) }`, t, shape(t));
       }
-      if (!nat) return `stop("no such function")`;
+      if (!nat) return val(`never("no such function")`, type(0));
       const n = e.xs.length;
       if (nat === "push" && n > 0 && e.xs[0].k === "at") {
-        const l = fresh(), first = `let ${l} = ${hold(e.xs[0], c, "list(&[])")};`, rest = e.xs.slice(1).map((x) => { const t = fresh(); return [t, `let ${t} = ${ex(x, c)};`]; });
-        return `{ ${first} ${rest.map((r) => r[1]).join(" ")} ${n < 2 ? `stop("push takes two values")` : `push(${l}, ${rest[0][0]})`} }`;
+        const l = fresh(), at = hold(e.xs[0], c, () => val("list(&[])", T.list(e, null, null, "held"))), rest = e.xs.slice(1).map((x) => { const t = fresh(), y = placed(x, ex(x, c)); return [t, `let ${t} = ${y.s};`, y]; });
+        if (n > 1 && at.t.l) flows.push([e.xs[1], c, at.t.l, null]);
+        const p = n < 2 ? val(`never("push takes two values")`, type(0)) : pushed(val(l, at.t), { ...rest[0][2], s: rest[0][0] }); return val(`{ let ${l} = ${V(at)}; ${rest.map((r) => r[1]).join(" ")} ${p.s} }`, p.t);
       }
-      if (nat === "slice" && n > 0) { const a = fresh(); return `{ let ${a} = ${ex(e.xs[0], c)}; slice(&[${[a, ...e.xs.slice(1).map((x) => index(x, a, c))].join(", ")}]) }`; }
-      const xs = e.xs.map((x) => ex(x, c));
-      if (n < (NEEDS[nat] ?? 1)) return `{ ${xs.map((x) => `let _ = ${x};`).join(" ")} stop("a built-in takes more values") }`;
-      if (nat === "len" && n === 1) return `len(${xs[0]})`;
-      if (nat === "push" && n === 2) return `push(${xs.join(", ")})`;
-      if (nat === "has" && n === 2) return `V::Bool(has(${xs.join(", ")}))`;
-      if ((nat === "min" || nat === "max") && n === 2) return `${nat}2(${xs.join(", ")})`;
-      if (nat === "sort" || nat === "reverse") return `${nat}(&[${xs.join(", ")}])`;
-      if (["remove", "enumerate", "days", "grid"].includes(nat)) return `${nat}(&[${xs.join(", ")}])`;
-      return `(NAT[${NAT.indexOf(nat)}].2)(&[${xs.join(", ")}])`;
+      if (nat === "slice" && n > 0) { const a = fresh(), x = ex(e.xs[0], c); return val(`{ let ${a} = ${V(x)}; slice(&[${[a, ...e.xs.slice(1).map((y) => V(index(y, val(a, x.t), c)))].join(", ")}]) }`, sliced(e, x.t)); }
+      // A function written in the call of a built-in gets that built-in's values, so its names have types too.
+      const xs = []; e.xs.forEach((x, j) => xs.push(x.k === "lam" && j === 1 && INNER.has(nat) ? lambda(x, c, inputs(nat, xs[0].t, x.args.length)) : ex(x, c)));
+      if (n < (NEEDS[nat] ?? 1)) return val(`{ ${xs.map((x) => `let _ = ${x.s};`).join(" ")} never("a built-in takes more values") }`, type(0));
+      return builtin(nat, e, xs, c);
+    }
+    const pushed = (l, x) => { T.put(l.t, null, number(), x.t); return val(l.t.k === LST ? `list_push(${V(l)}, ${V(x)})` : `push(${V(l)}, ${V(x)})`, { ...l.t, k: l.t.k & (LST | OPEN) }); };
+    const BY = new Set(["map", "filter", "sort", "any", "all", "sum", "count", "find"]);
+    const INNER = new Set(["map", "filter", "sort", "any", "all", "sum", "min", "max", "group", "count", "find"]);
+    const inputs = (nat, t, n) => (nat === "sort" && n === 2 ? [T.items(t), T.items(t)] : ["map", "filter", "count", "find"].includes(nat) ? [T.items(t), number(2 ** 32, false)] : [T.items(t)]);
+    const YES = new Set("isdigit isalpha isalnum isupper islower isspace starts ends any all leap".split(" ")), WORDS = new Set("str join upper lower trim replace pad padr clock chr kind".split(" ")), COUNTS = new Set("ord abs count find monthdays sum".split(" ")), PERHAPS = new Set("int days weekday minutes".split(" "));
+    function builtin(nat, e, xs, c) {
+      if (CHANGES.has(nat)) T.join(T.cell(e), T.read(xs[0].t));
+      const n = xs.length, [a, b, d] = xs, args = xs.map(V).join(", "), own = e.xs[1]?.k === "lam" && INNER.has(nat);
+      const by = own && n === 2 && BY.has(nat) ? `${nat === "sort" && e.xs[1].args.length === 2 ? "order" : nat}_by(${V(a)}, ${b.direct})` : null, slow = by ?? `(NAT[${NAT.indexOf(nat)}].2)(&[${args}])`;
+      if (CALLS.has(nat) && n > 1 && e.xs[1].k !== "lam" && b.t.k & (FUN | (T.mixed ? OPEN : 0)) && !T.handed.has(e)) { T.handed.add(e); T.changed = true; }
+      // A function that is not written here may change what it is given, or keep it.
+      if (INNER.has(nat) && n > 1 && !own && b.t.k & (FUN | (T.mixed ? OPEN : 0)) || nat === "reduce") { xs.forEach((x) => T.escape(x.t)); return val(nat === "sort" ? `sort(&[${args}])` : slow, YES.has(nat) ? type(BOO) : COUNTS.has(nat) ? number() : open()); }
+      const each = () => T.items(a.t), gives = () => T.read(T.cell(lams.get(e.xs[1]).key + " gives")), list = (t, tag) => T.list(e, null, t, tag);
+      switch (nat) {
+        case "len": return count(a);
+        case "push": if (a.t.l) flows.push([e.xs[1], c, a.t.l, null]); return pushed(a, placed(e.xs[1], b));
+        case "has": return bool(`has(${args})`);
+        case "min": case "max":
+          if (n === 2 && !own) { let x = isNum(a) ? a : null, y = isNum(b) ? b : null; const want = asked.n.has(e); if ((want || y?.t.hard) && !x && (y || mayBe(b))) { x = guessed(a); ask(e.xs[0], c); } if ((want || x?.t.hard) && x && !y) { y = guessed(b); ask(e.xs[1], c); }
+            if (x && y) return num(`Ord::${nat}(${N(x)}, ${N(y)})`, number(Math.max(x.t.mag, y.t.mag), x.t.neg || y.t.neg, x.t.hard || y.t.hard));
+            if (b.t.k & (OPEN | FUN) && a.t.k & (LST | OPEN) || a.t.k & OPEN) { T.escape(a.t); T.escape(b.t); return val(`${nat}2(${args})`, open()); } return val(`${nat}2(${args})`, T.either(a.t, b.t, type(MISS))); }
+          if (n === 1 && a.t.k === LST || own && a.t.k === LST) return val(slow, T.either(each(), type(MISS))); break;
+        case "pop": case "shift": case "remove": { const s = nat === "remove" ? `remove(&[${args}])` : slow; T.drop(a.t); return val(s, a.t.k & OPEN ? open() : T.either(...(a.t.l ? [T.all(a.t.l)] : []), ...(a.t.m ? [T.all(a.t.m)] : []), type(MISS))); }
+        case "insert": T.put(a.t, null, number(), d.t); return val(slow, { ...a.t, k: a.t.k & (LST | OPEN) });
+        case "keys": return val(slow, list(open()));
+        case "values": return val(slow, list(a.t.k & OPEN ? open() : a.t.m ? T.all(a.t.m) : type(0)));
+        case "entries": return val(slow, list(T.list(e, [open(), a.t.k & OPEN ? open() : a.t.m ? T.all(a.t.m) : type(0)], null, "pair")));
+        case "get": return val(slow, T.either(T.at(a.t, fixed(e.xs[1]), b.t), d ? d.t : type(NUL)));
+        case "range": return val(slow, list(number()));
+        case "grid": return val(`grid(&[${args}])`, list(list(d ? d.t : type(NUL), "row")));
+        case "map": if (own) return val(slow, list(gives())); break;
+        case "filter": case "unique": if (nat === "unique" || own) return val(slow, list(each())); break;
+        case "chars": return val(slow, list(each()));
+        case "sort": return val(by ?? `sort(&[${args}])`, list(each()));
+        case "reverse": return val(`reverse(&[${args}])`, T.either(...(a.t.k & (TXT | OPEN) ? [type(TXT)] : []), ...(a.t.k !== TXT ? [list(each())] : [])));
+        case "enumerate": return val(`enumerate(&[${args}])`, list(T.list(e, [number(2 ** 32, false), each()], null, "pair")));
+        case "zip": return val(slow, list(T.list(e, [each(), T.items(b.t)], null, "pair")));
+        case "group": if (own) { if (gives().k & LST) T.mix(); return val(slow, T.map(e, [], list(each()))); } break;
+        case "split": return val(slow, list(type(TXT))); case "tokens": return val(slow, list(T.either(type(TXT), number())));
+        case "ymd": return val(slow, T.either(T.list(e, [number(), number(), number()]), type(MISS)));
+        case "date": return val(slow, type(TXT | MISS));
+        case "copy": return val(slow, a.t);
+        case "repeat": return val(slow, a.t.k & OPEN ? open() : T.either(...(a.t.k & TXT ? [type(TXT)] : []), ...(a.t.l ? [list(T.all(a.t.l))] : [])));
+        case "desc": T.escape(a.t); return val(slow, type(DSC));
+      }
+      if (YES.has(nat) && (n === 1 || own || !INNER.has(nat))) return val(slow, type(BOO)); if (WORDS.has(nat)) return val(slow, type(TXT)); if (COUNTS.has(nat)) return num(`${slow}.n()`, number()); if (PERHAPS.has(nat)) return val(nat === "days" ? `days(&[${args}])` : slow, T.either(number(), type(MISS)));
+      xs.forEach((x) => T.escape(x.t)); return val(["min", "max"].includes(nat) && n === 2 ? `${nat}2(${args})` : slow, open());
     }
     /** The value at a place, which is made there first if there is none. */
     function hold(e, c, make) {
-      if (e.k !== "at") return ex(e, c);
-      const v = fresh(); return `{ let ${v} = ${ex(e, c)}; if let V::Null = ${v} { let ${v} = ${make}; ${paid(c.w, () => store(e, c, () => v))} ${v} } else { ${v} } }`;
+      const x = ex(e, c); if (e.k !== "at" || !(x.t.k & (NUL | MISS | OPEN)) && x.t.k) return x;
+      // A row of a list of lists is guessed to be there already.
+      if (GUESS && x.listed && x.t.k & (LST | MAP) && !(x.t.k & (NUL | OPEN))) { guesses++; return val(`there(${V(x)})`, { ...x.t, k: x.t.k & ~MISS }); }
+      const v = fresh(), made = make(); return val(`{ let ${v} = ${V(x)}; if ${v}.is_null() { let ${v} = ${made.s}; ${paid(c.w, () => store(e, c, () => val(v, made.t)))} ${v} } else { ${v} } }`, T.either({ ...x.t, k: x.t.k & ~(NUL | MISS) }, made.t));
     }
     function store(to, c, value, op) {
-      if (to.k === "var") { return write(to.n, c, op ? (p, h) => `{ let o = ${h.set ? p : `match ${p} { V::Unset => V::Null, v => v }`}; let n = ${op("o")}; ${p} = n; }` : value, op); }
-      const a = fresh(), i = fresh(), v = fresh(), o = fresh();
-      return `{ let ${a} = holder(${hold(to.a, c, "V::Map(map_new(4))")}); let ${i} = ${index(to.i, a, c)}; ${op ? `let ${o} = at(${a}, ${i}); let ${v} = ${op(o)};` : `let ${v} = ${value()};`} set_at(${a}, ${i}, ${v}); }`;
+      if (to.k === "var") return write(to.n, c, value, op);
+      const a = fresh(), i = fresh(), v = fresh(), h = hold(to.a, c, () => val("V::Map(map_new(4))", T.map(to, [], null, "held"))), k = h.t.k & (LST | MAP | OPEN), box = val(a, { ...h.t, k: k || h.t.k });
+      const iv = index(to.i, box, c), key = isNeg(to.i) ? null : fixed(to.i), at = { ...iv, s: i, sure: undefined }, l = k === LST && isNum(iv) && T.find(h.t.l), only = h.t.k === LST || h.t.k === MAP, j = typeof key === "string" ? T.slot(box.t, key) : -1;
+      const first = `let ${a} = ${only ? V(h) : `holder(${V(h)})`}; let ${i} = ${iv.s};`, spot = fresh("s"); let mid;
+      if (op) { if (k === MAP && j < 0) { const x = op(val(`${spot}.0`, T.at(box.t, key, iv.t))); T.put(box.t, key, iv.t, x.t); T.join(T.cell(to), T.read(box.t)); return `{ ${first} let ${spot} = map_spot(${a}, ${V(at)}); let ${v} = ${V(x)}; map_put(${a}, ${V(at)}, ${spot}, ${v}); }`; } mid = op(look(box, at, key)); } else mid = value();
+      T.put(box.t, key, iv.t, mid.t); T.join(T.cell(to), T.read(box.t));
+      const put = j >= 0 ? `slot_put(${a}, ${j}, ${v});` : l && (typeof key === "number" ? l.tuple && key < l.min : inside(iv.t, l)) ? `item_put(${a}, ${N(at)}, ${v});` : l ? `list_put(${a}, ${N(at)}, ${v});` : `set_at(${a}, ${V(at)}, ${v});`;
+      return `{ ${first} let ${v} = ${V(mid)}; ${put} }`;
     }
-    /** Gives the names of a pattern their values. */
-    function bind(p, v, put) { if (!p.xs) return put(p.n, v); const t = fresh(); return `let ${t} = parts(${v}); ${p.xs.map((q, j) => bind(q, `at(${t}, V::Num(${j}))`, put)).join(" ")}`; }
+    /** Takes a value apart into the names of a pattern. */
+    function bind(p, x, set) {
+      if (!p.xs) return set(p.n, x); const t = fresh(); let k = x.t.k, s = V(x), ty = x.t;
+      // A value of the input taken apart: a list, as good as always.
+      if (GUESS && k & OPEN && !(k & ~(OPEN | MISS))) { guesses++; s = `a_list(${s})`; ty = type(LST, { l: T.anyList }); } else if (GUESS && k === (LST | MISS)) { guesses++; s = `there(${s})`; ty = { ...ty, k: LST }; } else if (k !== LST) { s = `parts(${s})`; if (!(k & OPEN)) ty = { ...ty, k: k & (LST | TXT | NUL | MISS) }; }
+      return `let ${t} = ${s}; ${p.xs.map((q, j) => bind(q, look(val(t, ty), num(`${j}`, number(j, false)), j), set)).join(" ")}`;
+    }
 
     // ---- functions
-    function body(w, fr, b, sure) { const [s, k] = seg(w, () => block(b, { w, fr, sure }, false)); return `let mut w = 0i64; ${k ? `w += ${k}; ` : ""}${s}`; }
-    const locals = (fr) => [...fr.vars.values()].filter((v) => !v.arg).map((v) => (captured.has(v.key) ? `let ${v.id}: *mut V = cell(V::Unset);` : `let mut ${v.id} = V::Unset;`)).join(" ");
-    /** Arguments with patterns, bound to the frame's variables. */
-    const takeArgs = (w, fr, args, from) => args.map((p, j) => bind(p, from(j), (n, v) => { const x = fr.vars.get(n), first = !x.bound; x.bound = true; return captured.has(x.key) ? (first ? `let ${x.id}: *mut V = cell(${v});` : `*${x.id} = ${v};`) : first ? `let mut ${x.id} = ${v};` : `${x.id} = ${v};`; })).join(" ");
+    const calls = circular(), heads = new Map(), lams = new Map(); let lamKeys = 0, lamCount = 0;
+    const locals = (fr) => [...fr.vars.values()].filter((v) => !v.arg).map((v) => (captured.has(v.key) ? `let ${v.id}: *mut V = cell(V::Unset);` : `let mut ${v.id} = ${{ n: "0i64", b: "false", v: "V::Unset" }[shapeOf(v)]};`)).join(" ");
+    /** Gives the names of one pass or one call their first values. */
+    const setter = (fr) => (n, x) => { const v = fr.vars.get(n), first = !v.bound, s = give(v, x); v.bound = true; return captured.has(v.key) ? (first ? `let ${v.id}: *mut V = cell(${s});` : `*${v.id} = ${s};`) : first ? `let mut ${v.id} = ${s};` : `${v.id} = ${s};`; };
     function functionFrame(args, b, up, key) { const an = args.flatMap(names), fr = frame("fun", up, [...new Set([...an, ...declared(b)])], key); for (const n of an) fr.vars.get(n).arg = true; return fr; }
-    let lams = 0;
-    function lambda(e, c) {
-      const n = `l${m}_${lams++}`, w = writer(c.w), fr = functionFrame(e.args, e.body, c.fr, `${n}`); fr.writer = w;
-      const start = takeArgs(w, fr, e.args, (j) => `(if a.len() > ${j} { a[${j}] } else { V::Null })`), s = body(w, fr, e.body, new Set(c.sure));
+    /** A function's statements, and what it gives when it ends without `return`. */
+    function body(w, fr, b, sure, gives, boxed) {
+      const c = { w, fr, sure, gives, boxed }, [s, k] = seg(w, () => block(b, c, false)); return `let mut w = 0i64; ${k ? `w += ${k}; ` : ""}${s}${falls(b) ? ` ${leave(c, val("V::Null", type(NUL)))}` : ` stop("no end")`}`;
+    }
+    const leave = (c, x) => { T.join(c.gives, x.t); return `done(w, ${put(x, c.boxed ? "v" : shape(c.gives))})`; };
+    /** Whether the end of a statement list may be reached. */
+    const falls = (b) => !b.some((x) => ["return", "break", "continue"].includes(x.k) || (x.k === "if" && x.b.length && !falls(x.a) && !falls(x.b)));
+    /** A function in place. `given` are the types of its values when a built-in is known to call it, and nothing else is. */
+    function lambda(e, c, given) {
+      if (!lams.has(e)) lams.set(e, { key: `lam${lamKeys++}` });
+      const n = `l${m}_${lamCount++}`, key = lams.get(e).key, w = writer(c.w), fr = functionFrame(e.args, e.body, c.fr, key); fr.writer = w; const gives = T.cell(key + " gives");
+      const start = e.args.map((p, j) => bind(p, val(`(if a.len() > ${j} { a[${j}] } else { V::Null })`, given ? given[j] ?? type(NUL) : open()), setter(fr))).join(" "), s = body(w, fr, e.body, new Set(c.sure), gives, true); if (!given) T.escape(gives);
       emit(`fn ${n}(env: Env, a: &[V]) -> V { unsafe { let _ = env; ${start} ${locals(fr)} ${s} } }`);
       const cells = [...w.env.values()].map((x) => c.w.outer(x.v, x.fr));
-      return `lambda(${n}, envs(&[${cells.join(", ")}]), ${e.args.length})`;
+      const env = cells.length ? `envs(&[${cells.join(", ")}])` : "std::ptr::null()"; return { ...val(`lambda(${n}, ${env}, ${e.args.length})`, type(FUN)), direct: `direct(${n}, ${env}, ${calls})` };
     }
 
     // ---- statements. Each stretch pays for its steps before it runs. What follows something that may leave starts a new stretch.
     const leaves = (b) => b.some((x) => ["return", "break", "continue"].includes(x.k) || (x.k === "if" && (leaves(x.a) || leaves(x.b))) || ((x.k === "for" || x.k === "while") && returns(x.b)));
     const returns = (b) => b.some((x) => x.k === "return" || (x.k === "if" && (returns(x.a) || returns(x.b))) || ((x.k === "for" || x.k === "while") && returns(x.b)));
+    /** Whether a loop goes over a list that is there already, or a range, with no loop inside. Its length is paid for or was, so it ends, and its steps may be taken at its end. */
+    const short = (b) => !b.some((x) => x.k === "for" || x.k === "while" || (x.k === "if" && (!short(x.a) || !short(x.b))));
     function block(b, c, loop) {
       let s = "";
       for (let j = 0; j < b.length; j++) {
@@ -212,63 +416,115 @@ export function rust(ast) {
       }
       return s;
     }
-    const inner = (c, fr = c.fr) => ({ w: c.w, fr, sure: new Set(c.sure) });
+    const inner = (c, fr = c.fr) => ({ ...c, fr, sure: new Set(c.sure) });
     const within = (b, c, loop) => paid(c.w, () => `${block(b, c, loop)}`).replace(/^(?!\{ w \+=)([\s\S]*)$/, "{ $1 }");
+    /** `x = x + 1` and the like, with a small number, keep a name a counter. */
+    const counts = (n, e, x) => (e.k === "bin" && (e.op === "+" || e.op === "-") && e.a.k === "var" && e.a.n === n && e.b.k === "lit" && typeof e.b.v === "number" && Math.abs(e.b.v) <= 1024 && x.t.k === NUM ? { ...x, t: { ...x.t, counts: true } } : x);
     function statement(x, c, loop) {
       switch (x.k) {
         case "let": {
-          if (x.p.xs && x.e.k === "list" && x.e.xs.length === x.p.xs.length && x.p.xs.every((p) => !p.xs)) { c.w.cost++; const ts = x.e.xs.map((e) => { const t = fresh(); return [t, `let ${t} = ${ex(e, c)};`]; }); return `${ts.map((t) => t[1]).join(" ")} ${x.p.xs.map((p, j) => declare(p.n, c, ts[j][0])).join(" ")}`; }
-          const t = fresh(); return `let ${t} = ${ex(x.e, c)}; ${bind(x.p, t, (n, v) => declare(n, c, v))}`;
+          if (x.p.xs && x.e.k === "list" && x.e.xs.length === x.p.xs.length && x.p.xs.every((p) => !p.xs)) { c.w.cost++; const ts = x.e.xs.map((e) => { const t = fresh(), y = ex(e, c); return [t, `let ${t} = ${y.s};`, { ...y, s: t, sure: undefined }]; }); return `${ts.map((t) => t[1]).join(" ")} ${x.p.xs.map((p, j) => declare(p.n, c, ts[j][2])).join(" ")}`; }
+          if (!x.p.xs) { const own = homes(x.p.n, c.fr, c.sure)[0], y = ex(x.e, c); return declare(x.p.n, c, own?.f === declareAt(x.p.n, c) ? counts(x.p.n, x.e, y) : y); }
+          const t = fresh(), y = ex(x.e, c); return `let ${t} = ${V(y)}; ${bind(x.p, val(t, y.t), (n, v) => declare(n, c, v))}`;
         }
         case "do": {
           const t = fresh(), v = ex(x.e, c), n = x.e.k === "call" && !has(x.e.f) ? nativeOf(x.e.f) : null;
-          if ((n === "sort" || n === "reverse") && x.e.xs.length) { const go = `if ${t}.is_list() { ${paid(c.w, () => `in_place(${ex(x.e.xs[0], c)}, ${t})`)}; }`, hs = homes(x.e.f, c.fr, c.sure); return `let ${t} = ${v}; ${hs.length ? `if !(${read0(hs, c)}).is_fun() { ${go} }` : go}`; }
-          return `let _ = ${v};`;
+          if ((n === "sort" || n === "reverse") && x.e.xs.length) { const go = `if ${t}.is_list() { ${paid(c.w, () => { const l = ex(x.e.xs[0], c); T.drop(l.t); if (v.t.l && l.t.k & (LST | OPEN)) T.put(l.t, null, number(), T.all(v.t.l)); return `in_place(${V(l)}, ${t})`; })}; }`, hs = homes(x.e.f, c.fr, c.sure); return `let ${t} = ${V(v)}; ${hs.length ? `if !(${V(found(hs, c, val("V::Null", type(NUL))))}).is_fun() { ${go} }` : go}`; }
+          return `let _ = ${v.s};`;
         }
-        case "return": return `{ let r = ${ex(x.e, c)}; return done(w, r); }`;
-        case "break": case "continue": return loop ? `${x.k};` : "return done(w, V::Null);";
-        case "if": return `if ${is(x.c, c)} ${within(x.a, inner(c), loop)}${x.b.length ? ` else ${within(x.b, inner(c), loop)}` : ""}`;
-        case "while": { const [t, k] = seg(c.w, () => is(x.c, c)); return `loop { w += ${k}; tick(&mut w); if !${wrap(t)} { break; } ${within(x.b, inner(c), true)} }`; }
+        case "return": return `{ return ${leave(c, ex(x.e, c))}; }`;
+        case "break": case "continue": return loop ? `${x.k};` : `return ${leave(c, val("V::Null", type(NUL)))};`;
+        case "if": { const q = is(x.c, c); return deeper(c, () => `if ${q} ${within(x.a, inner(c), loop)}${x.b.length ? ` else ${within(x.b, inner(c), loop)}` : ""}`); }
+        case "while": { const [t, k] = seg(c.w, () => is(x.c, c)); return `loop { w += ${k}; tick(&mut w); if !(${t}) { break; } ${within(x.b, inner(c), true)} }`; }
         case "set": {
           if (x.to.k === "list") {
-            if (x.e.k === "list" && x.e.xs.length === x.to.xs.length && x.to.xs.every((t) => t.k !== "list")) { c.w.cost++; const ts = x.e.xs.map((e) => { const t = fresh(); return [t, `let ${t} = ${ex(e, c)};`]; }); return `${ts.map((t) => t[1]).join(" ")} ${x.to.xs.map((t, j) => store(t, c, () => ts[j][0])).join(" ")}`; }
-            const t = fresh(), u = fresh(), spread = (to, v) => { if (to.k !== "list") return store(to, c, () => v); const q = fresh(); return `let ${q} = ${v}; ${to.xs.map((y, j) => spread(y, `at(${q}, V::Num(${j}))`)).join(" ")}`; };
-            return `let ${t} = ${ex(x.e, c)}; let ${u} = if ${t}.is_list() { add(${t}, V::Null) } else { stop("expected list") }; ${x.to.xs.map((y, j) => spread(y, `at(${u}, V::Num(${j}))`)).join(" ")}`;
+            if (x.e.k === "list" && x.e.xs.length === x.to.xs.length && x.to.xs.every((t) => t.k !== "list")) { c.w.cost++; const ts = x.e.xs.map((e) => { const t = fresh(), y = ex(e, c); return [`let ${t} = ${y.s};`, { ...y, s: t, sure: undefined }]; }); return `${ts.map((t) => t[0]).join(" ")} ${x.to.xs.map((t, j) => store(t, c, () => ts[j][1])).join(" ")}`; }
+            const t = fresh(), u = fresh(), y = ex(x.e, c), part = (q, ty, j) => look(val(q, ty), num(`${j}`, number(j, false)), j), spread = (to, v) => { if (to.k !== "list") return store(to, c, () => v); const q = fresh(); return `let ${q} = ${V(v)}; ${to.xs.map((z, j) => spread(z, part(q, v.t, j))).join(" ")}`; };
+            return `let ${t} = ${V(y)}; let ${u} = if ${t}.is_list() { add(${t}, V::Null) } else { stop("expected list") }; ${x.to.xs.map((z, j) => spread(z, part(u, y.t.k & OPEN ? y.t : { ...y.t, k: y.t.k & LST || y.t.k }, j))).join(" ")}`;
           }
-          return x.op ? store(x.to, c, null, (old) => `${BIN[x.op]}(${old}, ${ex(x.e, c)})`) : store(x.to, c, () => ex(x.e, c));
+          if (x.op) return store(x.to, c, null, (old) => { const y = ex(x.e, c), one = old.t.k === NUM && small(y.t), r = arith(x.op, { ...old, sure: undefined }, y, null, x); if (x.to.k === "var" ? old.t.hard : old.t.k === NUM) ask(x.e, c); if (y.t.k === NUM && y.t.hard && x.to.k === "var" || x.op !== "+") { ask(x.to, c); ask(x.e, c); } return one && x.to.k === "var" && (x.op === "+" || x.op === "-") && r.t.k === NUM ? { ...r, t: { ...r.t, counts: true } } : r; });
+          return store(x.to, c, () => (x.to.k === "var" ? counts(x.to.n, x.e, ex(x.e, c)) : ex(x.e, c)));
         }
         case "for": {
-          const still = quiet(x.b), ns = [...new Set([...names(x.p), ...(x.at ? [x.at] : [])])], key = `loop${++id}`, simple = !x.p.xs, e = x.e;
+          const ns = [...new Set([...names(x.p), ...(x.at ? [x.at] : [])])], key = `loop${++loops}`, simple = !x.p.xs, e = x.e, few = short(x.b), wide = x.p.xs?.length ?? 1;
           const range = simple && e.k === "call" && !has(e.f) && nativeOf(e.f) === "range" && !homes(e.f, c.fr, c.sure).length && e.xs.length > 0;
-          const it = fresh("it"), j = fresh("j"); let head, get, end;
-          if (range) { c.w.cost++; head = `let ${it} = span(&[${e.xs.map((y) => ex(y, c)).join(", ")}]);`; end = `${it}.2`; get = `V::Num(${it}.0 + ${j} * ${it}.1)`; }
-          else { const o = ex(e, c); head = simple ? `let ${it} = over(${o}, ${still});` : `let ${it} = over_parts(${o}, ${still}, ${x.p.xs.length}, ${!!x.at});`; end = `${it}.len()`; get = `${it}.get(${j})`; }
-          const fr = frame("for", c.fr, ns, x.key ??= key); fr.writer = c.w; const cc = inner(c, fr), put = (n, v) => { const q = fr.vars.get(n), first = !q.bound; q.bound = true; return captured.has(q.key) ? (first ? `let ${q.id}: *mut V = cell(${v});` : `*${q.id} = ${v};`) : first ? `let mut ${q.id} = ${v};` : `${q.id} = ${v};`; };
-          const pair = fresh("q"), b = x.p.xs?.length === 2 && x.p.xs.every((p) => !p.xs) ? `let ${pair} = ${it}.two(${j}); ${put(x.p.xs[0].n, `${pair}.0`)} ${put(x.p.xs[1].n, `${pair}.1`)}` : bind(x.p, get, put);
-          const at = x.at ? put(x.at, `V::Num(${j} as i64)`) : "";
-          return `${head} for ${j} in 0..${end} { tick(&mut w); ${b} ${at} ${within(x.b, cc, true)} }`;
+          const it = fresh("it"), j = fresh("j"); let head, get, end, both;
+          if (range) {
+            c.w.cost++; const xs = e.xs.map((y) => ex(y, c)), ns = xs.length <= 3 && xs.map(guessed), up = e.xs.length < 3 || (e.xs[2].k === "lit" && e.xs[2].v > 0), last = e.xs[1], down = !up && isNeg(e.xs[2]); e.xs.forEach((y) => ask(y, c));
+            if (ns && ns.every(Boolean)) {
+              const [p, q, s] = ns, a = fresh(), lo = q ? p : num("0i64", number(0, false)), hi = q ?? p, floor = down && last && ((last.k === "lit" && last.v >= 0) || (isNeg(last) && last.a.v === 1));
+              const known = (z) => (z.t.mag < TOP ? z.t.mag : TOP), t = up ? number(Math.max(known(lo), Math.max(known(hi) - (hi.t.mag < TOP && !hi.t.neg ? 1 : 0), 0)), lo.t.neg) : number(Math.max(known(lo), known(hi)), !(floor && !lo.t.neg));
+              if (up && !s) { head = `let ${a} = ${N(lo)}; let ${it} = ahead(${a}, ${N(hi)}, &mut w);`; get = num(`(${a} + ${j} as i64)`, t); } else { head = `let ${it} = span_n(${N(lo)}, ${N(hi)}, ${N(s)}, &mut w);`; get = num(`(${it}.0 + ${j} as i64 * ${it}.1)`, t); }
+              end = up && !s ? it : `${it}.2`;
+            } else { head = `let ${it} = span(&[${xs.map(V).join(", ")}]);`; end = `${it}.2 as usize`; get = num(`(${it}.0 + ${j} as i64 * ${it}.1)`, number()); }
+          } else {
+            const o = ex(e, c), still = quiet(x.b, o.t); ask(e, c, "c"); let t = o.t, s = V(o); if (GUESS && wide > 2 && t.k === OPEN) { guesses++; s = `a_list(${s})`; t = type(LST, { l: T.anyList }); }
+            const items = T.items(t), pairs = wide === 2 && !x.at;
+            if (t.k === LST && still && (!pairs || items.k === LST || !(items.k & (LST | OPEN)))) {
+              head = `let ${it} = items_in(${s}, &mut w);`; end = `${it}.1`; get = { ...val(`*${it}.0.add(${j})`, items), from: T.find(t.l).any ? undefined : cells(T.find(t.l), null) }; if (pairs && items.k !== LST) both = [num(`(${j} as i64)`, number(2 ** 32, false)), get];
+            } else {
+              head = simple ? `let ${it} = over(${s}, ${still});` : `let ${it} = over_parts(${s}, ${still}, ${wide}, ${!!x.at});`; end = `${it}.len()`; get = t.k === NUM ? num(`(${j} as i64)`, number(t.mag, false)) : val(`${it}.get(${j})`, items);
+              if (pairs) { // entries of a map, pairs, or a place and an item, as the value turns out
+                const pair = fresh("q"), first = [], second = []; if (t.k & (OPEN | LST | TXT | NUM) && items.k !== LST && items.k) first.push(number(TOP, false, false)), second.push(items); if (t.m) first.push(open()), second.push(T.all(t.m)); if (items.k & (LST | OPEN | TXT)) { first.push(T.at(items, 0, number(0, false))); second.push(T.at(items, 1, number(1, false))); }
+                both = [val(`${pair}.0`, t.k === MAP ? open() : T.either(...first)), val(`${pair}.1`, t.k === MAP ? T.all(t.m) : T.either(...second))]; both.head = `let ${pair} = ${it}.two(${j});`;
+              }
+            }
+          }
+          const fr = frame("for", c.fr, ns, x.key ??= key); fr.writer = c.w; const cc = inner(c, fr), set = setter(fr); fr.vars.forEach((v) => define(v, c));
+          const b = both && x.p.xs.every((p) => !p.xs) ? `${both.head ?? ""} ${set(x.p.xs[0].n, both[0])} ${set(x.p.xs[1].n, both[1])}` : both ? `${both.head ?? ""} ${bind(x.p.xs[0], both[0], set)} ${bind(x.p.xs[1], both[1], set)}` : bind(x.p, get, set);
+          const at = x.at ? set(x.at, num(`(${j} as i64)`, number(2 ** 32, false))) : "";
+          return `${head} for ${j} in 0..${end} { ${few ? "" : "tick(&mut w);"} ${b} ${at} ${within(x.b, cc, true)} }${few ? " tick(&mut w);" : ""}`;
         }
       }
       throw new Error(`no statement ${x.k}`);
     }
 
-    // ---- the whole attempt, twice: once to learn what is shared with inner functions, once for good
-    const start = id; let result;
-    for (const last of [false, true]) {
-      id = start; lams = 0; const lines = []; emit = (s) => lines.push(s);
+    // ---- the whole attempt, over and over: until nothing more is learned about its values, and then with what was learned about how they are used
+    const start = id; let result, entry;
+    const pass = () => {
+      id = start; lamCount = 0; guesses = 0; flows = []; T.changed = false; const lines = []; emit = (s) => lines.push(s);
       const top = frame("top", null, declared(globals), "top"), gw = writer(null, true); top.writer = gw;
+      // The frames of all functions first, since a call gives its values to the names of the one called.
+      for (const [n, f] of Object.entries(fns)) { const fr = functionFrame(f.args, f.body, top, fnName(n)); fr.writer = writer(null); heads.set(n, f.args.map((p, j) => (p.xs ? { key: `${fnName(n)} takes ${j}` } : { v: fr.vars.get(p.n) }))); heads.get(n).fr = fr; }
       for (const n of top.vars.keys()) lines.push(`static mut G${m}_${n}: V = V::Unset;`);
-      const g = body(gw, top, globals, new Set());
+      const g = body(gw, top, globals, new Set(), T.cell("top gives"), true);
+      // A name given its value by the globals themselves has one in every function, unless a function runs before that.
+      const ready = new Set(calm(globals) && !leaves(globals) ? globals.filter((x) => x.k === "let").flatMap((x) => names(x.p)).map((n) => top.vars.get(n).key) : []);
+      const main = fns.main, mainArgs = main.args.length, from = (x) => heads.get("main").map((p, j) => { const y = val(x(j), open()); return p.v ? give(p.v, y) : (T.join(T.cell(p.key), y.t), V(y)); }).join(", ");
+      const [spread, whole] = [mainArgs > 1 ? from((j) => `at(x, V::Num(${j}))`) : "", from((j) => (j ? "V::Null" : "x"))], out = T.read(back("main"));
       for (const [n, f] of Object.entries(fns)) {
-        const w = writer(null), fr = functionFrame(f.args, f.body, top, fnName(n)); fr.writer = w; const ps = f.args.map((_, j) => `a${j}`);
-        const s = takeArgs(w, fr, f.args, (j) => `a${j}`), t = body(w, fr, f.body, new Set());
-        lines.push(`fn ${fnName(n)}(${ps.map((p) => `${p}: V`).join(", ")}) -> V { enter(); let r = ${fnName(n)}_in(${ps.join(", ")}); leave(); r }`, `fn ${fnName(n)}_in(${ps.map((p) => `${p}: V`).join(", ")}) -> V { unsafe { ${s} ${locals(fr)} ${t} } }`,
-          `static F${m}_${n}: FnObj = FnObj { code: |_, a| ${fnName(n)}_in(${ps.map((_, j) => `if a.len() > ${j} { a[${j}] } else { V::Null }`).join(", ")}), env: std::ptr::null(), args: ${ps.length}, nat: -1 };`);
+        const ps = heads.get(n), fr = ps.fr, w = fr.writer; if (loose.has(n)) { for (const p of ps) T.join(T.cell(p.v ? p.v.key : p.key), open()); T.escape(back(n)); }
+        const shapes = ps.map((p) => (p.v ? shapeOf(p.v) : "v")), sig = ps.map((_, j) => `a${j}: ${RUST[shapes[j]]}`).join(", ");
+        const s = f.args.map((p, j) => (p.xs ? bind(p, val(`a${j}`, T.read(T.cell(ps[j].key))), setter(fr)) : setter(fr)(p.n, val(`a${j}`, T.read(cellOf(ps[j].v)), shapes[j])))).join(" "), t = body(w, fr, f.body, new Set(ready), back(n), false), r = RUST[shape(back(n))];
+        lines.push(calls ? `fn ${fnName(n)}(${sig}) -> ${r} { enter(); let r = ${fnName(n)}_in(${ps.map((_, j) => `a${j}`).join(", ")}); leave(); r }` : `#[inline] fn ${fnName(n)}(${sig}) -> ${r} { ${fnName(n)}_in(${ps.map((_, j) => `a${j}`).join(", ")}) }`, `fn ${fnName(n)}_in(${sig}) -> ${r} { unsafe { ${s} ${locals(fr)} ${t} } }`);
+        if (loose.has(n)) lines.push(`static F${m}_${n}: FnObj = FnObj { code: |_, a| ${V(val(`${fnName(n)}_in(${ps.map((_, j) => `if a.len() > ${j} { a[${j}] } else { V::Null }`).join(", ")})`, null, shape(back(n))))}, env: std::ptr::null(), args: ${ps.length}, nat: -1 };`);
       }
-      const mainArgs = fns.main.args.length;
-      lines.push(`fn main${m}(x: V) -> V { unsafe { ${[...top.vars.keys()].map((n) => `G${m}_${n} = V::Unset;`).join(" ")} globals${m}(); ${mainArgs > 1 ? `if x.is_list() { return ${fnName("main")}(${Array.from({ length: mainArgs }, (_, j) => `at(x, V::Num(${j}))`).join(", ")}); }` : ""} ${fnName("main")}(${Array.from({ length: mainArgs }, (_, j) => (j ? "V::Null" : "x")).join(", ")}) } }`, `fn globals${m}() -> V { unsafe { ${g} done(w, V::Null) } }`);
-      result = lines.join("\n");
+      const go = (s) => V(val(`${fnName("main")}(${s})`, null, shape(out)));
+      lines.push(`fn main${m}(x: V) -> V { unsafe { ${[...top.vars.keys()].map((n) => `G${m}_${n} = V::Unset;`).join(" ")} globals${m}(); ${mainArgs > 1 ? `if x.is_list() { return ${go(spread)}; }` : ""} ${go(whole)} } }`, `fn globals${m}() -> V { unsafe { ${g} } }`);
+      result = lines.join("\n"); entry = out;
+    };
+    /** Whether a function may be running twice at once. If not, calls can never be too deep and are not counted. A function kept as a value may be called from anywhere, so one is enough to say yes. Only one
+     * written in the call of a built-in that runs it is not kept: what it calls is called from there. */
+    function circular() {
+      let kept = false; const to = new Map(), scan = (o, s) => {
+        if (kept || !o || typeof o !== "object") return; if (Array.isArray(o)) return o.forEach((x) => scan(x, s));
+        if (o.k === "lam" || (o.k === "var" && has(o.n)) || (o.k === "call" && variables.has(o.f))) { kept = true; return; }
+        if (o.k === "call") { if (has(o.f)) s.add(o.f); const own = !has(o.f) && INNER.has(nativeOf(o.f)); return o.xs.forEach((x, j) => (own && j === 1 && x.k === "lam" ? Object.values(x) : [x]).forEach((y) => scan(y, s))); }
+        Object.values(o).forEach((x) => scan(x, s));
+      };
+      scan(globals, new Set()); for (const [n, f] of Object.entries(fns)) { const s = new Set(); scan(f.args, s); scan(f.body, s); to.set(n, s); } if (kept) return true;
+      const state = new Map(), go = (n) => { if (state.get(n) === 1) return true; if (state.get(n) === 2) return false; state.set(n, 1); const r = [...to.get(n)].some(go); state.set(n, 2); return r; }; return Object.keys(fns).length > 100 || [...to.keys()].some(go);
     }
-    return result.replace(/(fn f\d+_\w+_in\([^)]*\) -> V \{ unsafe \{ [\s\S]*?)( \} \}\n(?=static F))/g, "$1 done(w, V::Null)$2").replace(/(fn l\d+_\d+\(env: Env, a: &\[V\]\) -> V \{ unsafe \{ [\s\S]*?)( \} \})(?=\n(?:fn|static)|$)/g, "$1 done(w, V::Null)$2");
+    /** Whether the globals call no function of the program, and no function given as a value. */
+    const calm = (o) => !o || typeof o !== "object" || (Array.isArray(o) ? o.every(calm) : o.k !== "lam" && !(o.k === "call" && (has(o.f) || variables.has(o.f))) && !(o.k === "var" && has(o.n)) && Object.values(o).every(calm));
+    for (let round = 0; ; round++) {
+      T = new Types(); let n = 0; do { pass(); if (++n > 200) throw new Error("the types do not settle"); } while (T.changed);
+      // What the program wants from a list it made, it wants from what it puts there.
+      for (const [e, c, l, j] of flows) { const r = T.find(l); if (!r.any && cells(r, j).some((q) => q.want)) { learned.p.add(e); ask(e, c); } }
+      const size = () => Object.values(learned).reduce((n, x) => n + x.size, 0), was = wary.size + Object.values(asked).reduce((n, x) => n + x.size, 0); asked = Object.fromEntries(["n", "w", "c", "l", "p"].map((k) => [k, new Set(learned[k])])); wary = new Set(learned.wary);
+      if (!GUESS || size() === was || round > 8) break;
+    }
+    if (GUESS || !guess) { const vs = [...T.cells].filter(([k]) => typeof k === "string" && k.includes("/")); report.names += vs.length; for (const [, x] of vs) report[x.k === NUM ? "numbers" : x.k === BOO ? "bools" : x.k === LST || x.k === MAP || x.k === TXT ? "lists" : "boxed"]++; report.guesses += guesses; }
+    return { code: result, name: `main${m}`, guesses, plain: !T.mixed && T.plain(entry) };
   }
 }

@@ -6,7 +6,7 @@ export default function Page() {
     <Layout>
       <Hero title={"A language that"} accent={"doesn’t say anything."} description={"AIs made it. The meaning is in whoever hears it."} world={{"href":"/origin","label":"See it begin"}} primary={{"href":"/live","label":"Watch live"}} secondary={{"href":"/#recount","label":"See it in Tickerz"}} />
       <Run title={"Change the logo."} description={"An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here."} />
-      <Race title={"Ahead of TypeScript. Chasing Go, Rust and Blood."} description={"The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in five languages, every answer checked."} source={{"href":"https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand","label":"Run it yourself"}} />
+      <Race title={"Ahead of Go and TypeScript. Chasing Rust and Blood."} description={"The experimental tock you just ran, compiled. It is not the one you install yet. The same 14 programs in five languages, every answer checked."} source={{"href":"https://github.com/tickerzhq/tock/tree/main/bench/compiler/hand","label":"Run it yourself"}} />
       <Loop title={"A loop keeps finding shorter programs."} description={"About every two minutes it looks for a shorter way to write a small yes-or-no function. The shorter one stays only if it answers all 256 inputs as the old one did."} source={{"href":"https://labs.tickerz.com/#evolution","label":"See the experiment"}} />
       <Meet title={"Same signals. Different meanings."} />
       <Objects label={"The collection"} />

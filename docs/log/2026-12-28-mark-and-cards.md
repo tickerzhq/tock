@@ -10,7 +10,7 @@ The home page now runs programs. "Change the logo." opens on `brand/mark.tock`: 
 
 Labs shared one picture for every page: a screenshot of the site before its redesign, with tock's old name on it. Each of its five pages now has its own card, a manifest and Tickerz's blue icon, which tickerz.com took on Dec 25 and Labs had missed.
 
-Under it the home page races five languages: tock, Blood, Rust, Go and TypeScript on the same 14 programs, one task or all of them. `bench/compiler/hand/results.json` is the only source, `site/scripts/run.mjs` copies it into the page, and a test fails when the headline stops being true of the newest timing. tock beats TypeScript and is behind Go, Rust and Blood. The compiler took less than half its earlier time on these tasks the same day; `bench/compiler/README.md` says how.
+Under it the home page races five languages: tock, Blood, Rust, Go and TypeScript on the same 14 programs, one task or all of them. `bench/compiler/hand/results.json` is the only source, `site/scripts/run.mjs` copies it into the page, and a test fails when the headline stops being true of the newest timing. On Dec 28 tock beat TypeScript and was behind Go, Rust and Blood. On Dec 29 it passed Go: 0.129 microseconds an input against 0.191, with Rust at 0.112 and Blood at 0.100. The compiler got 2.1 times as fast on these tasks on the first day and 1.6 times on the second; `bench/compiler/README.md` says how.
 
 Under the race the page shows the loop at labs.tickerz.com, live (Dec 29): its biggest saving so far, 102 characters down to 55 on that day, one disk for each of its last 32 rounds, and the counts. The server reads the feed at most every two minutes, and shows a dated copy when the feed does not answer.
 

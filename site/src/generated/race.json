@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-28",
+  "date": "2026-12-29",
   "machine": "Intel Xeon Processor @ 2.30GHz",
   "languages": [
     {
@@ -29,151 +29,151 @@
     }
   ],
   "all": {
-    "tock": 0.1988,
-    "blood": 0.0979,
-    "rust": 0.1103,
-    "go": 0.1867,
-    "typescript": 0.2536
+    "tock": 0.1285,
+    "blood": 0.0999,
+    "rust": 0.1122,
+    "go": 0.1914,
+    "typescript": 0.2585
   },
   "tasks": [
     {
       "id": "parking",
       "us": {
-        "tock": 0.116,
-        "blood": 0.0618,
+        "tock": 0.0703,
+        "blood": 0.0623,
         "rust": 0.0443,
-        "go": 0.1191,
-        "typescript": 0.1642
+        "go": 0.1245,
+        "typescript": 0.1731
       }
     },
     {
       "id": "auction",
       "us": {
-        "tock": 0.0875,
-        "blood": 0.1262,
-        "rust": 0.158,
-        "go": 0.1034,
-        "typescript": 0.1031
+        "tock": 0.0719,
+        "blood": 0.1265,
+        "rust": 0.1616,
+        "go": 0.1069,
+        "typescript": 0.1082
       }
     },
     {
       "id": "bowling",
       "us": {
-        "tock": 0.0638,
-        "blood": 0.0382,
-        "rust": 0.0623,
-        "go": 0.0967,
-        "typescript": 0.0632
+        "tock": 0.0425,
+        "blood": 0.0394,
+        "rust": 0.0638,
+        "go": 0.0974,
+        "typescript": 0.063
       }
     },
     {
       "id": "batches",
       "us": {
-        "tock": 0.079,
-        "blood": 0.033,
-        "rust": 0.0364,
-        "go": 0.0592,
-        "typescript": 0.0731
+        "tock": 0.0536,
+        "blood": 0.0338,
+        "rust": 0.0365,
+        "go": 0.0615,
+        "typescript": 0.0717
       }
     },
     {
       "id": "seats",
       "us": {
-        "tock": 0.2005,
-        "blood": 0.0716,
-        "rust": 0.0616,
-        "go": 0.2723,
-        "typescript": 0.2549
+        "tock": 0.1073,
+        "blood": 0.0729,
+        "rust": 0.064,
+        "go": 0.2834,
+        "typescript": 0.2587
       }
     },
     {
       "id": "triage",
       "us": {
-        "tock": 0.1739,
-        "blood": 0.0544,
+        "tock": 0.0982,
+        "blood": 0.0558,
         "rust": 0.0726,
-        "go": 0.1365,
-        "typescript": 0.1918
+        "go": 0.1398,
+        "typescript": 0.1943
       }
     },
     {
       "id": "mastermind",
       "us": {
-        "tock": 3.1379,
-        "blood": 0.2605,
-        "rust": 0.2675,
-        "go": 0.8112,
-        "typescript": 3.4842
+        "tock": 2.3835,
+        "blood": 0.2649,
+        "rust": 0.2676,
+        "go": 0.8255,
+        "typescript": 3.49
       }
     },
     {
       "id": "knight",
       "us": {
-        "tock": 0.3654,
-        "blood": 0.1513,
-        "rust": 0.1707,
-        "go": 0.2617,
-        "typescript": 0.8502
+        "tock": 0.1735,
+        "blood": 0.1524,
+        "rust": 0.1745,
+        "go": 0.2764,
+        "typescript": 0.8798
       }
     },
     {
       "id": "chat",
       "us": {
-        "tock": 0.1739,
-        "blood": 0.0992,
-        "rust": 0.1175,
-        "go": 0.2559,
-        "typescript": 0.158
+        "tock": 0.1098,
+        "blood": 0.1032,
+        "rust": 0.1214,
+        "go": 0.2667,
+        "typescript": 0.1639
       }
     },
     {
       "id": "deck",
       "us": {
-        "tock": 0.1698,
-        "blood": 0.0853,
-        "rust": 0.0884,
-        "go": 0.151,
-        "typescript": 0.2055
+        "tock": 0.1105,
+        "blood": 0.0875,
+        "rust": 0.0907,
+        "go": 0.1516,
+        "typescript": 0.2103
       }
     },
     {
       "id": "relay",
       "us": {
-        "tock": 0.4505,
-        "blood": 0.452,
-        "rust": 0.5533,
-        "go": 0.5729,
-        "typescript": 0.567
+        "tock": 0.3854,
+        "blood": 0.4652,
+        "rust": 0.5689,
+        "go": 0.5836,
+        "typescript": 0.5788
       }
     },
     {
       "id": "budget",
       "us": {
-        "tock": 0.3235,
-        "blood": 0.2771,
-        "rust": 0.3315,
-        "go": 0.3101,
-        "typescript": 0.3208
+        "tock": 0.1801,
+        "blood": 0.2791,
+        "rust": 0.3383,
+        "go": 0.3116,
+        "typescript": 0.3234
       }
     },
     {
       "id": "coins",
       "us": {
-        "tock": 0.1906,
-        "blood": 0.0786,
-        "rust": 0.0863,
-        "go": 0.1775,
-        "typescript": 0.3899
+        "tock": 0.1291,
+        "blood": 0.0797,
+        "rust": 0.0866,
+        "go": 0.1783,
+        "typescript": 0.3976
       }
     },
     {
       "id": "loan",
       "us": {
-        "tock": 0.0896,
-        "blood": 0.0593,
-        "rust": 0.074,
-        "go": 0.092,
-        "typescript": 0.1745
+        "tock": 0.0612,
+        "blood": 0.0609,
+        "rust": 0.0758,
+        "go": 0.0937,
+        "typescript": 0.1772
       }
     }
   ]

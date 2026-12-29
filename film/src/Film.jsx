@@ -1,6 +1,6 @@
 import { AbsoluteFill, continueRender, delayRender, Easing, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import data from "./data.json";
-import { lanes, scenes, steps } from "./timing";
+import { lanes, scenes, steps, slowest } from "./timing";
 
 // The site's own colors (site/src/app/tokens.css), and its three faces.
 const C = { ground: "oklch(15.56% 0.0132 205.11)", line: "oklch(26.53% 0.0179 202.07)", strong: "oklch(36.14% 0.022 205.18)", mute: "oklch(66.07% 0.0228 196.61)", text2: "oklch(77.02% 0.0177 196.79)", text: "oklch(95.48% 0.0086 188.11)", bone: "oklch(90% 0.035 82)", clay: "oklch(74% 0.105 50)", bar: "oklch(50% 0.02 200)" };
@@ -85,7 +85,7 @@ function Race({ t }) {
           return (
             <div key={l.id} style={{ position: "absolute", top: y * 104, left: 0, right: 0, zIndex: mine ? 1 : 0, background: mine ? C.ground : "none", display: "flex", alignItems: "center", height: 100, fontFamily: SANS, fontSize: 56, letterSpacing: "-0.02em", color: mine ? C.text : C.text2, opacity: on(t, 0.1, 0.3) }}>
               <div style={{ width: 350, fontWeight: mine ? 600 : 400 }}>{l.name}</div>
-              <div style={{ width: Math.max(4, ((full * us) / before) * p), height: 44, borderRadius: "0 8px 8px 0", background: mine ? C.clay : C.bar }} />
+              <div style={{ width: Math.max(4, ((full * us) / slowest) * p), height: 44, borderRadius: "0 8px 8px 0", background: mine ? C.clay : C.bar }} />
               <div style={{ marginLeft: 30, fontFamily: MONO, fontSize: 48, opacity: p >= 1 ? 1 : 0 }}>{us.toFixed(3)}</div>
             </div>
           );

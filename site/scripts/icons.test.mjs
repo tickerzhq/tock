@@ -139,8 +139,8 @@ test("the runner reads a value as brand/tablet.tock does", () => {
 test("the race's headline is still true of the newest timing", () => {
   const { all, tasks, languages } = JSON.parse(files()["src/generated/race.json"]);
   const title = readFileSync(join(site, "web/home.shi"), "utf8").match(/Block::Race\(\s*"([^"]+)"/)[1];
-  assert.equal(title, "Ahead of TypeScript. Chasing Go, Rust and Blood.");
-  assert.deepEqual(Object.keys(all).sort((a, b) => all[a] - all[b]), ["blood", "rust", "go", "tock", "typescript"], "a new order needs a new headline");
+  assert.equal(title, "Ahead of Go and TypeScript. Chasing Rust and Blood.");
+  assert.deepEqual(Object.keys(all).sort((a, b) => all[a] - all[b]), ["blood", "rust", "tock", "go", "typescript"], "a new order needs a new headline");
   assert.equal(tasks.length, 14, "every task is shown, the ones tock loses too");
   for (const t of tasks) assert.deepEqual(Object.keys(t.us).sort(), languages.map((l) => l.id).sort(), t.id);
 });

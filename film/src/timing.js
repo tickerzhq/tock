@@ -10,7 +10,7 @@ export const steps = data.steps.map((s, i) => ({ ...s, at: i === 0 ? 0 : OPEN + 
 
 /** Bars of the race: each language fills its lane in time with its own number, the slowest in `LANE` seconds. */
 export const LANE = 3.4;
-const slowest = data.before.geomean_us;
+export const slowest = Math.max(data.before.geomean_us, ...Object.values(data.race.all));
 export const lanes = data.race.languages.map(({ id, name }) => {
   const us = id === "tock" ? data.before.geomean_us : data.race.all[id];
   return { id, name, us, finish: scenes.race.at + scenes.race.go + (LANE * us) / slowest };
