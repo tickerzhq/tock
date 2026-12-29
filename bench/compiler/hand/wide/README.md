@@ -8,6 +8,171 @@ tock here is the experimental language of `bench/`, compiled through Rust. It is
 Its numbers here are not to be mixed with those of the five language run: that one has its own harness and its own timing.
 
 <!-- made by wide.mjs readme: do not edit -->
+
+## The numbers, 2026-12-29
+
+23 languages, 14 tasks, 322 programs, 20585 answers checked. In brackets is the place in the column, where 1 is the best. Smaller is better everywhere.
+
+| Language | Run, microseconds | Start, ms | Memory, MB | Build, ms | Program | With its runtime | Tokens | Lines |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| C | 0.077 (1) | 1.2 (2) | 1.7 (2) | 202 (2) | 15 KB (11) | 15 KB (1) | 8197 (23) | 672 (22) |
+| Zig | 0.079 (2) | 0.6 (1) | 0.7 (1) | 12800 (16) | 536 KB (18) | 536 KB (4) | 6080 (22) | 494 (16) |
+| tock | 0.097 (3) | 1.4 (6) | 2.5 (8) | 1667 (10) | 583 KB (19) | 583 KB (7) | 3502 (3) | 436 (14) |
+| Blood | 0.103 (4) | 1.8 (10) | 2.0 (4) | 467 (4) | 217 KB (16) | 217 KB (3) | 5192 (21) | 648 (21) |
+| C++ | 0.111 (5) | 1.7 (9) | 3.6 (10) | 1269 (8) | 23 KB (12) | 2.7 MB (11) | 4770 (17) | 464 (15) |
+| Rust | 0.120 (6) | 1.3 (5) | 2.1 (6) | 600 (5) | 359 KB (17) | 538 KB (5) | 4982 (19) | 643 (20) |
+| Kotlin | 0.141 (7) | 51.5 (21) | 44.2 (20) | 5410 (15) | 9 KB (9) | 54 MB (16) | 4248 (9) | 414 (9) |
+| Java | 0.146 (8) | 32.9 (20) | 39.8 (19) | 953 (7) | 6 KB (8) | 52 MB (15) | 4869 (18) | 504 (17) |
+| Julia | 0.151 (9) | 371.3 (23) | 233.7 (23) | none | 2 KB (5) | 1003 MB (23) | 3942 (4) | 555 (19) |
+| C# | 0.168 (10) | 19.4 (17) | 23.6 (18) | 2464 (12) | 44 KB (13) | 80 MB (19) | 4383 (12) | 431 (12) |
+| Nim | 0.190 (11) | 1.2 (3) | 2.0 (5) | 3363 (13) | 95 KB (15) | 95 KB (2) | 4079 (7) | 429 (10) |
+| Go | 0.204 (12) | 1.2 (4) | 1.9 (3) | 114 (1) | 1.4 MB (21) | 1.4 MB (8) | 4670 (15) | 733 (23) |
+| Mojo | 0.209 (13) | 7.8 (15) | 11.1 (14) | 4882 (14) | 66 KB (14) | 8.5 MB (12) | 4733 (16) | 551 (18) |
+| OCaml | 0.231 (14) | 1.6 (8) | 3.5 (9) | 217 (3) | 1.5 MB (22) | 1.5 MB (9) | 4387 (13) | 373 (5) |
+| TypeScript on Node | 0.334 (15) | 23.5 (18) | 48.8 (21) | none | 2 KB (3) | 147 MB (21) | 4073 (5) | 402 (6) |
+| Swift | 0.356 (16) | 2.0 (12) | 7.1 (12) | 1442 (9) | 6.8 MB (23) | 9.2 MB (13) | 4219 (8) | 412 (8) |
+| Haskell | 0.424 (17) | 1.8 (11) | 4.0 (11) | 838 (6) | 1.2 MB (20) | 1.7 MB (10) | 4556 (14) | 360 (3) |
+| Lua on LuaJIT | 0.491 (18) | 1.6 (7) | 2.5 (7) | none | 3 KB (7) | 581 KB (6) | 4282 (10) | 433 (13) |
+| PHP | 0.505 (19) | 6.3 (14) | 13.8 (15) | none | 3 KB (6) | 47 MB (14) | 4352 (11) | 429 (10) |
+| Elixir | 0.540 (20) | 124.7 (22) | 52.3 (22) | 1768 (11) | 10 KB (10) | 75 MB (17) | 5010 (20) | 323 (2) |
+| JavaScript on Bun | 0.586 (21) | 5.1 (13) | 17.0 (17) | none | 2 KB (3) | 152 MB (22) | 4073 (5) | 402 (6) |
+| Ruby | 1.538 (22) | 23.8 (19) | 13.8 (15) | none | 2 KB (1) | 102 MB (20) | 3046 (2) | 368 (4) |
+| Python | 1.813 (23) | 10.5 (16) | 9.9 (13) | none | 2 KB (2) | 77 MB (18) | 2731 (1) | 306 (1) |
+
+### Where tock stands
+
+- **Run time: 3 of 23.** Ahead of it: C and Zig. No language beats it on 1 of the 14 tasks: parking. On parking the lead is within the spread of the timings. None of these leads is clear.
+- **Start: 6 of 23.** Ahead of it: Zig, C, Nim, Go and Rust. On every task some language beats it.
+- **Memory: 8 of 23.** Ahead of it: Zig, C, Go, Blood, Nim, Rust and Lua on LuaJIT. On every task some language beats it.
+- **Build time: 10 of 16.** Ahead of it: Go, C, OCaml, Blood, Rust, Haskell, Java, C++ and Swift. On every task some language beats it.
+- **Size of the program: 19 of 23.** Ahead of it: Ruby, Python, TypeScript on Node, JavaScript on Bun, Julia, PHP, Lua on LuaJIT, Java, Kotlin, Elixir, C, C++, C#, Mojo, Nim, Blood, Rust and Zig. On every task some language beats it.
+- **Size with the runtime it needs: 7 of 23.** Ahead of it: C, Nim, Blood, Zig, Rust and Lua on LuaJIT. On every task some language beats it.
+- **Length in tokens: 3 of 23.** Ahead of it: Python and Ruby. On every task some language beats it.
+- **Length in lines: 14 of 23.** Ahead of it: Python, Elixir, Haskell, Ruby, OCaml, TypeScript on Node, JavaScript on Bun, Swift, Kotlin, Nim, PHP, C# and Lua on LuaJIT. On every task some language beats it.
+
+Its worst tasks by run time: mastermind (place 10, 2.5 times the time of C++), knight (place 4, 1.8 times the time of C) and bowling (place 3, 1.7 times the time of C).
+
+### Run time of each task, microseconds an input
+
+| Language | parking | auction | bowling | batches | seats | triage | mastermind | knight | chat | deck | relay | budget | coins | loan |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| C | 0.052 | 0.066 | 0.020 | 0.045 | 0.063 | 0.051 | 0.293 | 0.084 | 0.108 | 0.058 | 0.259 | 0.150 | 0.080 | 0.052 |
+| Zig | 0.066 | 0.073 | 0.021 | 0.041 | 0.065 | 0.047 | 0.288 | 0.111 | 0.059 | 0.082 | 0.273 | 0.159 | 0.101 | 0.042 |
+| tock | 0.046 | 0.073 | 0.035 | 0.041 | 0.080 | 0.076 | 0.624 | 0.150 | 0.085 | 0.094 | 0.337 | 0.150 | 0.105 | 0.058 |
+| Blood | 0.070 | 0.133 | 0.042 | 0.033 | 0.076 | 0.062 | 0.267 | 0.156 | 0.109 | 0.087 | 0.427 | 0.295 | 0.084 | 0.062 |
+| C++ | 0.074 | 0.114 | 0.072 | 0.049 | 0.087 | 0.087 | 0.245 | 0.182 | 0.099 | 0.094 | 0.351 | 0.246 | 0.100 | 0.053 |
+| Rust | 0.049 | 0.172 | 0.053 | 0.037 | 0.086 | 0.089 | 0.280 | 0.178 | 0.124 | 0.090 | 0.608 | 0.366 | 0.103 | 0.077 |
+| Kotlin | 0.109 | 0.104 | 0.044 | 0.134 | 0.112 | 0.087 | 0.576 | 0.338 | 0.107 | 0.195 | 0.314 | 0.252 | 0.102 | 0.059 |
+| Java | 0.122 | 0.083 | 0.046 | 0.130 | 0.118 | 0.080 | 0.579 | 0.383 | 0.233 | 0.081 | 0.426 | 0.368 | 0.103 | 0.054 |
+| Julia | 0.124 | 0.123 | 0.058 | 0.086 | 0.116 | 0.096 | 0.650 | 0.138 | 0.144 | 0.136 | 0.579 | 0.403 | 0.149 | 0.062 |
+| C# | 0.221 | 0.112 | 0.081 | 0.091 | 0.126 | 0.114 | 1.397 | 0.195 | 0.175 | 0.153 | 0.356 | 0.313 | 0.108 | 0.061 |
+| Nim | 0.100 | 0.218 | 0.060 | 0.049 | 0.272 | 0.252 | 0.445 | 0.174 | 0.220 | 0.168 | 0.563 | 0.537 | 0.209 | 0.098 |
+| Go | 0.145 | 0.131 | 0.097 | 0.055 | 0.298 | 0.144 | 0.745 | 0.320 | 0.301 | 0.147 | 0.684 | 0.357 | 0.191 | 0.102 |
+| Mojo | 0.149 | 0.187 | 0.119 | 0.092 | 0.166 | 0.155 | 0.350 | 0.334 | 0.196 | 0.233 | 0.621 | 0.423 | 0.260 | 0.106 |
+| OCaml | 0.153 | 0.238 | 0.048 | 0.108 | 0.114 | 0.127 | 2.198 | 0.293 | 0.120 | 0.185 | 1.221 | 0.897 | 0.166 | 0.176 |
+| TypeScript on Node | 0.169 | 0.279 | 0.072 | 0.107 | 0.307 | 0.171 | 3.457 | 0.740 | 0.177 | 0.441 | 1.117 | 0.639 | 0.389 | 0.201 |
+| Swift | 0.188 | 0.424 | 0.127 | 0.115 | 0.219 | 0.222 | 1.492 | 0.548 | 0.461 | 0.836 | 1.255 | 0.934 | 0.225 | 0.113 |
+| Haskell | 0.267 | 0.184 | 0.075 | 0.167 | 0.513 | 0.307 | 2.713 | 0.418 | 0.175 | 1.612 | 0.874 | 0.430 | 1.256 | 0.419 |
+| Lua on LuaJIT | 0.260 | 0.175 | 0.267 | 0.200 | 0.559 | 0.464 | 7.152 | 1.314 | 0.438 | 0.674 | 0.744 | 0.489 | 0.608 | 0.123 |
+| PHP | 0.511 | 0.211 | 0.116 | 0.293 | 0.881 | 0.429 | 5.435 | 0.850 | 0.425 | 0.494 | 1.218 | 0.485 | 0.581 | 0.154 |
+| Elixir | 0.455 | 0.354 | 0.054 | 0.261 | 0.543 | 0.258 | 7.451 | 1.895 | 1.001 | 0.288 | 1.577 | 1.015 | 0.374 | 0.229 |
+| JavaScript on Bun | 0.824 | 0.354 | 0.122 | 0.264 | 0.377 | 0.354 | 6.039 | 1.226 | 0.441 | 0.805 | 1.041 | 0.561 | 0.744 | 0.393 |
+| Ruby | 1.153 | 1.211 | 0.497 | 0.572 | 1.726 | 1.728 | 14.118 | 3.670 | 1.756 | 0.798 | 3.020 | 2.500 | 1.238 | 0.515 |
+| Python | 2.147 | 0.636 | 1.271 | 0.708 | 1.927 | 1.865 | 23.235 | 3.159 | 1.167 | 0.835 | 2.691 | 1.722 | 2.821 | 1.006 |
+
+Load of the machine before and after: time 0.93 and 1.1, time 0.93 and 1.04, time 0.96 and 1.42, start and memory 0.93 and 1.81. The machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5796, shared with other work. The low and high of every number are in `wide.json`.
+
+### Versions and flags
+
+| Language | Version | Flags | How it runs | What it needs besides Linux |
+| --- | --- | --- | --- | --- |
+| C | gcc (conda-forge gcc 16.2.0-10) 16.2.0 | `gcc -std=c23 -O3` | machine code made before | nothing |
+| Zig | zig 0.17.1 | `zig build-exe -O ReleaseFast` | machine code made before | nothing |
+| tock | compile.mjs, types.mjs and rt.rs with sha256 c8811c02aea7 | `--edition=2024 -O -Awarnings on the Rust it writes` | machine code made before | nothing |
+| Blood | blood 0.0.26 (#9278c48e, store vintage #33f2e756) | `blood build` | machine code made before | nothing |
+| C++ | g++ (conda-forge gcc 16.2.0-10) 16.2.0 | `g++ -std=c++23 -O3` | machine code made before | libstdc++.so.6, 2.7 MB |
+| Rust | rustc 1.100.1 (20ddd0171 2026-11-25) | `--edition=2024 -O -Awarnings` | machine code made before | libgcc_s.so.1, 179 KB |
+| Kotlin | Kotlin 2.5.0 | `none` | machine code made while it runs | a Java of java.base only, made with jlink and kotlin-stdlib, 54 MB |
+| Java | openjdk version "27.0.1.1" 2026-11-17 | `none` | machine code made while it runs | a Java of java.base only, made with jlink, 52 MB |
+| Julia | julia version 1.13.6 | `--startup-file=no` | machine code made while it runs | Julia, 1004 MB |
+| C# | .NET 11.0.101 | `dotnet publish -c Release` | machine code made while it runs | the .NET runtime, 80 MB |
+| Nim | Nim Compiler Version 2.4.4 [Linux: amd64] | `nim c -d:release` | machine code made before | nothing |
+| Go | go version go1.27.5 linux/amd64 | `go build` | machine code made before | nothing |
+| Mojo | Mojo 1.3.0 (421b1046) | `mojo build` | machine code made before | libKGENCompilerRTShared.so, libstdc++.so.6, libAsyncRTRuntimeGlobals.so, libMSupportGlobals.so and libLLVMSupport.so, 8.4 MB |
+| OCaml | OCaml 5.5.2 | `ocamlopt -O3` | machine code made before | nothing |
+| TypeScript on Node | node v26.15.1, types stripped | `none` | machine code made while it runs | Node, 147 MB |
+| Swift | Swift version 6.4.4 (swift-6.4.4-RELEASE) | `swiftc -O -wmo -static-stdlib` | machine code made before | libstdc++.so.6, 2.5 MB |
+| Haskell | The Glorious Glasgow Haskell Compilation System, version 9.14.2 | `ghc -O2` | machine code made before | libgmp.so.10, 522 KB |
+| Lua on LuaJIT | LuaJIT 2.1.1795877850 -- Copyright (C) 2005-2026 Mike Pall. https://luajit.org/ | `none` | machine code made while it runs | LuaJIT, 578 KB |
+| PHP | PHP 8.6.1 (cli) (built: Dec 29 2026 03:59:33) (NTS) | `OPcache with its tracing JIT` | machine code made while it runs | PHP, 47 MB |
+| Elixir | Elixir 1.20.5 on Erlang/OTP 29 | `elixirc` | machine code made while it runs | the Erlang runtime with kernel, stdlib and compiler, and Elixir's own library, 75 MB |
+| JavaScript on Bun | bun 1.5.0, types stripped | `none` | machine code made while it runs | Bun, 152 MB |
+| Ruby | ruby 4.1.0 (2026-12-25 revision 149c31e378) +PRISM [x86_64-linux] | `--yjit` | machine code made while it runs | Ruby and its standard library, no gems, 102 MB |
+| Python | Python 3.15.3 | `none` | read by an interpreter | Python and its standard library, 77 MB |
+
+C has no map, so its programs share one of their own, `programs/table.h`, and it counts in the length of each program that uses it. Without it C is at 6545 tokens.
+
+### Is the warm-up long enough, 2026-12-29
+
+Microseconds an input, geometric mean of the tasks, best of three, after so many untimed passes over all inputs:
+
+| Language | 200 | 1,000 | 2,000 | 5,000 | 20,000 |
+| --- | --- | --- | --- | --- | --- |
+| Java | 0.306 | 0.189 | 0.155 | 0.161 | 0.129 |
+| Kotlin | 0.356 | 0.230 | 0.183 | 0.154 | 0.142 |
+| C# | 0.811 | 0.784 | 0.801 | 0.224 | 0.162 |
+| Julia | 0.153 | 0.153 | 0.152 | 0.151 | 0.149 |
+| TypeScript on Node | 0.352 | 0.331 | 0.317 | 0.318 | 0.305 |
+| JavaScript on Bun | 0.413 | 0.415 | 0.458 | 0.469 | 0.423 |
+| Lua on LuaJIT | 0.484 | 0.479 | 0.486 | 0.479 | 0.471 |
+| PHP | 0.535 | 0.512 | 0.515 | 0.525 | not run |
+| Ruby | 1.495 | 1.502 | 1.497 | 1.492 | not run |
+| Python | 1.984 | 1.875 | 1.856 | 1.879 | not run |
+| Elixir | 0.698 | 0.602 | 0.565 | 0.572 | not run |
+
+### Safety, as facts, 2026-12-29
+
+Each answer links to the page of the maker it rests on. The words taken from that page are in `safety.json`. The loop was started here in every language.
+
+| Language | Memory safe by default | A whole number too large | An endless loop | Checked before it runs |
+| --- | --- | --- | --- | --- |
+| tock | yes | stops above 9,007,199,254,740,991 | stopped after about 3 million steps | the form only |
+| C | [no](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf) | [undefined](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf) | runs on | [names and types](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n3220.pdf) |
+| C++ | [no](https://eel.is/c++draft/expr.add) | [undefined](https://eel.is/c++draft/expr.pre) | runs on | [names and types](https://eel.is/c++draft/intro.compliance.general) |
+| Zig | [no in the mode used here: its checks are off](https://ziglang.org/documentation/0.17.1/) | [undefined in the mode used here, stops in the safe one](https://ziglang.org/documentation/0.17.1/) | runs on | [names and types, only in code that is used](https://ziglang.org/documentation/0.17.1/) |
+| Rust | [yes, outside unsafe](https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html) | [starts again from the smallest, stops in a debug build](https://doc.rust-lang.org/book/ch03-02-data-types.html) | runs on | [names, types and who owns what](https://doc.rust-lang.org/book/ch03-02-data-types.html) |
+| Blood | [yes](https://blood-lang.org/) | stops (`blood guide perf`) | runs on | [names, types and what a function may touch](https://blood-lang.org/) |
+| Go | [yes, without data races or unsafe](https://go.dev/doc/faq) | [starts again from the smallest](https://go.dev/ref/spec) | runs on | [names and types](https://go.dev/doc/faq) |
+| Swift | [yes, outside unsafe types](https://raw.githubusercontent.com/swiftlang/swift-book/main/TSPL.docc/LanguageGuide/MemorySafety.md) | [stops](https://raw.githubusercontent.com/swiftlang/swift-book/main/TSPL.docc/LanguageGuide/AdvancedOperators.md) | runs on | [names and types](https://raw.githubusercontent.com/swiftlang/swift-book/main/TSPL.docc/LanguageGuide/TheBasics.md) |
+| Nim | [yes, without pointers](https://nim-lang.org/faq.html) | [stops, unless -d:danger](https://nim-lang.org/faq.html) | runs on | [names and types](https://nim-lang.org/faq.html) |
+| OCaml | [yes, without -unsafe](https://ocaml.org/manual/5.5/native.html) | [starts again from the smallest](https://ocaml.org/manual/5.5/api/Int.html) | runs on | [names and types](https://ocaml.org/about) |
+| Haskell | [yes, outside functions named unsafe](https://downloads.haskell.org/ghc/latest/docs/users_guide/exts/safe_haskell.html) | [starts again from the smallest for Int, grows for Integer](https://hackage.haskell.org/package/base/docs/Data-Int.html) | runs on | [names and types](https://www.haskell.org/) |
+| Mojo | [yes, outside unsafe](https://mojolang.org/docs/manual/values/ownership/) | [starts again from the smallest](https://mojolang.org/docs/manual/types/) | runs on | [names, types and who owns what](https://mojolang.org/docs/manual/basics/) |
+| Java | [yes](https://docs.oracle.com/javase/specs/jls/se25/html/jls-1.html) | [starts again from the smallest](https://docs.oracle.com/javase/specs/jls/se25/html/jls-4.html) | runs on | [names and types](https://docs.oracle.com/javase/specs/jls/se25/html/jls-1.html) |
+| Kotlin | [yes](https://kotlinlang.org/docs/arrays.html) | [starts again from the smallest](https://kotlinlang.org/docs/numbers.html) | runs on | [names, types and null](https://kotlinlang.org/docs/faq.html) |
+| C# | [yes, outside unsafe](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/unsafe-code) | [starts again from the smallest, unless checked](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/checked-and-unchecked) | runs on | [names and types](https://learn.microsoft.com/en-us/dotnet/csharp/fundamentals/types/) |
+| Julia | [yes, outside @inbounds](https://docs.julialang.org/en/v1/manual/performance-tips/) | [starts again from the smallest](https://docs.julialang.org/en/v1/manual/integers-and-floating-point-numbers/) | runs on | [the form only](https://docs.julialang.org/en/v1/manual/types/) |
+| TypeScript on Node | [yes](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management) | [loses the last digits above 9,007,199,254,740,991](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER) | runs on | [the form only: Node takes the types out unread, a separate tool checks them](https://nodejs.org/api/typescript.html) |
+| JavaScript on Bun | [yes](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Memory_management) | [loses the last digits above 9,007,199,254,740,991](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER) | runs on | [the form only: Bun takes the types out unread, a separate tool checks them](https://bun.com/docs/runtime) |
+| Lua on LuaJIT | [yes, without the ffi library](https://www.lua.org/about.html) | [loses the last digits above 9,007,199,254,740,992](https://www.lua.org/manual/5.1/manual.html) | runs on | [the form only](https://www.lua.org/about.html) |
+| PHP | [yes](https://www.php.net/manual/en/language.types.array.php) | [becomes a number with a decimal point and loses the last digits](https://www.php.net/manual/en/language.types.integer.php) | runs on | [the form only](https://www.php.net/manual/en/language.types.declarations.php) |
+| Ruby | [yes](https://www.ruby-lang.org/en/about/) | [cannot happen: the number grows](https://docs.ruby-lang.org/en/master/syntax/literals_rdoc.html) | runs on | [the form only](https://www.ruby-lang.org/en/documentation/ruby-from-other-languages/to-ruby-from-python/) |
+| Python | [yes](https://docs.python.org/3/library/exceptions.html) | [cannot happen: the number grows](https://docs.python.org/3/library/stdtypes.html) | runs on | [the form only](https://docs.python.org/3/library/typing.html) |
+| Elixir | [yes](https://hexdocs.pm/elixir/lists-and-tuples.html) | [cannot happen: the number grows](https://www.erlang.org/doc/system/memory.html) | runs on | [names, and types where they are sure to clash](https://hexdocs.pm/elixir/gradual-set-theoretic-types.html) |
+
+What tock does, shown by the programs in `safety/tock`:
+
+- `outside.tock` given `[1,2,3]`: answers `null`. Reading past the end of a list gives null. Nothing in the language names a place in memory. Its runtime is Rust with unsafe parts, so this is a claim about programs, not a proof about the runtime.
+- `overflow.tock` given `9007199254740990`: answers `9007199254740991`. The largest whole number is still exact.
+- `overflow.tock` given `9007199254740991`: stopped. One more stops the program.
+- `forever.tock` given `1`: stopped. An endless loop is stopped after about 3 million steps. An honest program that needs more is stopped too.
+- `deep.tock` given `1`: stopped. So is a function that calls itself for ever, after 400 calls.
+- `broken.tock` given `1`: refused. A program with a bracket missing is refused.
+- `unknown.tock` given `1`: answers `1`. A name that does not exist is not found before the run: this program answers, and stops only for an input that reaches the name.
+- `unknown.tock` given `101`: stopped. Here is that input.
+- `kinds.tock` given `1`: answers `1`. The same for a number added to a list.
+- `kinds.tock` given `101`: stopped. Here is that input.
+
 <!-- end -->
 
 ## What each column is

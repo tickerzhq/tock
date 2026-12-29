@@ -28,6 +28,8 @@ const versions = {};
 /** Waits for a quiet machine, WAIT seconds at most, and says how quiet it was. */
 async function quiet() { for (let w = 0; loadavg()[0] >= 1 && w < WAIT; w += 5) await sleep(5000); return n4(loadavg()[0]); }
 
+/** How long a program is to write: counted from the source every time, never kept with the build. */
+function length(p) { const id = p.task, ext = LANGUAGES[p.lang].ext; const src = code(id, ext), more = /"table\.h"/.test(src) ? code("table", "h") : ""; p.tokens = tokens(src + more); p.lines = (src + more).split("\n").filter((l) => l.trim()).length; if (more) p.without = tokens(src); return p; }
 /** Builds one program unless the same one is there, and holds it to every hidden input. */
 async function make(t, lang) {
   const L = LANGUAGES[lang], d = join(WORK, "build", `${t.id}-${lang}`), was = join(d, "made.json"), tmp = `${d}.new`, h = hidden(t);
@@ -35,7 +37,7 @@ async function make(t, lang) {
   rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
   const ms = (await L.put(t.id, tmp)) ?? 0, made = execFileSync("sh", ["-c", "find . -type f | sort | xargs cat"], { cwd: tmp, encoding: "utf8" }).replace(/^\/\/ \/.* \d+$/m, "");
   const key = sha(versions[lang], made, JSON.stringify([L.build ?? null, L.run]), JSON.stringify(h)), old = load(was);
-  if (old?.key === key) { rmSync(tmp, { recursive: true, force: true }); return old; }
+  if (old?.key === key) { rmSync(tmp, { recursive: true, force: true }); return length(old); }
   rmSync(d, { recursive: true, force: true }); execFileSync("mv", [tmp, d]);
   const p = { key, task: t.id, lang, inputs: h.length };
   if (L.build) { const s = performance.now(); for (const [c, ...a] of L.build) { const r = spawnSync(c, a, { cwd: d, encoding: "utf8", env: env(L) }); if (r.status !== 0) throw new Error(`${t.id} in ${L.name} does not build (${d}): ${r.error?.message ?? ""} ${r.stdout}${r.stderr}`.slice(0, 6000)); } p.build_ms = Math.round(ms + performance.now() - s); }
@@ -43,7 +45,7 @@ async function make(t, lang) {
   writeFileSync(join(d, "in.txt"), input(h.map((x) => x[0]))); writeFileSync(join(d, "one.txt"), input([h[0][0]]));
   const { rows } = once(p, "in.txt", 1, 1), wrong = rows.length === h.length ? h.findIndex(([, want], i) => !same(rows[i], want)) : 0;
   if (wrong >= 0) throw new Error(`${t.id} in ${L.name} is wrong on ${JSON.stringify(h[wrong][0])}: ${JSON.stringify(rows[wrong])}, not ${JSON.stringify(h[wrong][1])}`);
-  Object.assign(p, L.ship(d, WORK)); const src = code(t.id, L.ext), more = /"table\.h"/.test(src) ? code("table", "h") : ""; p.tokens = tokens(src + more); p.lines = (src + more).split("\n").filter((l) => l.trim()).length; if (more) p.without = tokens(src);
+  Object.assign(p, L.ship(d, WORK)); length(p);
   save(was, p); return p;
 }
 /** Runs a program on a file of inputs: the nanoseconds it counted, and the answers when they are asked for. */
