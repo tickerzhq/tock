@@ -1,0 +1,37 @@
+fn main(input) {
+  let rows = input["rows"]
+  let h = len(rows)
+  let w = len(rows[0])
+  let now = grid(h, w, 0)
+  for y in range(0, h) {
+    for x in range(0, w) {
+      if rows[y][x] == "#" { now[y][x] = 1 }
+    }
+  }
+  let changes = 0
+  for step in range(0, input["steps"]) {
+    let next = grid(h, w, 0)
+    for y in range(0, h) {
+      for x in range(0, w) {
+        let near = 0
+        for dy in range(-1, 2) {
+          for dx in range(-1, 2) {
+            if dy == 0 and dx == 0 { continue }
+            let r = y + dy
+            let c = x + dx
+            if r >= 0 and r < h and c >= 0 and c < w { near += now[r][c] }
+          }
+        }
+        let alive = near == 3 or (near == 2 and now[y][x] == 1) ? 1 : 0
+        if alive != now[y][x] { changes += 1 }
+        next[y][x] = alive
+      }
+    }
+    now = next
+  }
+  let alive = 0
+  for row in now {
+    for cell in row { alive += cell }
+  }
+  return {"alive": alive, "changes": changes}
+}

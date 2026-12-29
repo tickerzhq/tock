@@ -87,7 +87,8 @@ and a separate loop for each kind of text.
 The first change of 2026-12-29 works out before the run which values can only be numbers, lists and so on. In these programs, 87 of 222 names and answers of functions were proven to be numbers, 5 a yes or no and
 45 a list, a map or a text. 85 stayed open. The programs guess the kind of their input in 54 places, and no guess is wrong here.
 
-The changes are general, and none knows about a task. But these are the tasks that were profiled, so expect less on other programs. How the changes work is in [the compiler's README](../README.md#how-it-works).
+The changes are general, and none knows about a task. But these are the tasks that were profiled, so expect less on other programs. [`fresh/`](fresh/) has ten programs of other kinds with C twins, written before anyone looked at what
+the compiler makes of them, and `fresh/time.mjs` times two versions of the compiler and C in turns on both sets. The tables on this page are from before the third change of 2026-12-29 and have not been timed again since. How the changes work is in [the compiler's README](../README.md#how-it-works).
 
 ## How it was made
 
@@ -98,7 +99,8 @@ The changes are general, and none knows about a task. But these are the tasks th
   every language. No unsafe code, no threads, no packages in the timed part.
 - **Every answer is checked.** 14 tasks, 5 languages, each on every hidden input, before every timing. The run stops if one is wrong.
 - **What goes in.** Rust, Go and Blood get typed records, as people write them, and making those is not timed. tock and TypeScript have no such step and read the decoded JSON as it is.
-  Making the input, decoding and encoding are not timed. tock checks the kinds of the input while it runs, so its checks are inside the clock. If it guessed a kind wrong,
+  Making the input, decoding and encoding are not timed. tock checks the kinds of the input while it runs, so its checks are inside the clock. One is not since the third change of 2026-12-29: whether a number
+  of the input is further than 2^26 from 0 is noted while the input is decoded. If it guessed a kind wrong,
   reading the input again from its text and starting again would be inside the clock too. On these tasks no guess is wrong.
 - **Memory.** Each language manages memory its own way inside the clock: Rust and Blood free, Go and TypeScript collect, tock throws its one block away.
 - **What is timed.** Each program runs alone, a fifth of the repeats untimed first, then 1,000 passes over all inputs. The languages take turns

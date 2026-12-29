@@ -33,7 +33,7 @@ function length(p) { const id = p.task, ext = LANGUAGES[p.lang].ext; const src =
 /** Builds one program unless the same one is there, and holds it to every hidden input. */
 async function make(t, lang) {
   const L = LANGUAGES[lang], d = join(WORK, "build", `${t.id}-${lang}`), was = join(d, "made.json"), tmp = `${d}.new`, h = hidden(t);
-  versions[lang] ??= L.version() ?? `compile.mjs, types.mjs and rt.rs with sha256 ${sha(...["compile.mjs", "types.mjs", "rt.rs"].map((f) => readFileSync(join(HERE, "../..", f), "utf8"))).slice(0, 12)}`;
+  versions[lang] ??= L.version() ?? `compile.mjs, types.mjs, rt.rs, bare.rs and bare.ld with sha256 ${sha(...["compile.mjs", "types.mjs", "rt.rs", "bare.rs", "bare.ld"].map((f) => readFileSync(join(HERE, "../..", f), "utf8"))).slice(0, 12)}`;
   rmSync(tmp, { recursive: true, force: true }); mkdirSync(tmp, { recursive: true });
   const ms = (await L.put(t.id, tmp)) ?? 0, made = execFileSync("sh", ["-c", "find . -type f | sort | xargs cat"], { cwd: tmp, encoding: "utf8" }).replace(/^\/\/ \/.* \d+$/m, "");
   const key = sha(versions[lang], made, JSON.stringify([L.build ?? null, L.run]), JSON.stringify(h)), old = load(was);
