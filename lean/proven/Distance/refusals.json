@@ -1,0 +1,41 @@
+{
+ "lean": "4.33.1",
+ "recorded": "December 29, 2026",
+ "breaks": [
+  {
+   "name": "control",
+   "what": "Nothing is changed.",
+   "accepted": true,
+   "exit": 0,
+   "said": "'program_checks' depends on axioms: [propext, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "program",
+   "what": "One bit of the checker is flipped, in the middle of its 40,209 bytes.",
+   "accepted": false,
+   "exit": 1,
+   "said": "Checker.lean:849:70: error: (kernel) application type mismatch\n[265,263 characters cut here, most of them the program’s bytes]\n            checker.fast =\n          true) =\n      true\n'program_checks' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "half",
+   "what": "The theorem now claims distinct syndromes up to one more than the half distance.",
+   "accepted": false,
+   "exit": 1,
+   "said": "Checker.lean:857:2: error: Type mismatch\n  file_verdict program made input\nhas type\n  AnswersWhenRun program input (toString (checker.run input) ++ toString \"\\n\") ∧\n    (checker.run input = 1 →\n      DistinctUpTo (rowsOf input) (halfOf input) ∧ NoQuietPauli (rowsOf input) (2 * halfOf input))\nbut is expected to have type\n  AnswersWhenRun program input (toString (checker.run input) ++ toString \"\\n\") ∧\n    (checker.run input = 1 →\n      DistinctUpTo (rowsOf input) (halfOf input + 1) ∧ NoQuietPauli (rowsOf input) (2 * halfOf input))\n'program_checks' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "distance",
+   "what": "The theorem now claims no quiet Pauli up to weight 2t + 1, a distance of 2t + 2.",
+   "accepted": false,
+   "exit": 1,
+   "said": "Checker.lean:857:2: error: Type mismatch\n  file_verdict program made input\nhas type\n  AnswersWhenRun program input (toString (checker.run input) ++ toString \"\\n\") ∧\n    (checker.run input = 1 →\n      DistinctUpTo (rowsOf input) (halfOf input) ∧ NoQuietPauli (rowsOf input) (2 * halfOf input))\nbut is expected to have type\n  AnswersWhenRun program input (toString (checker.run input) ++ toString \"\\n\") ∧\n    (checker.run input = 1 →\n      DistinctUpTo (rowsOf input) (halfOf input) ∧ NoQuietPauli (rowsOf input) (2 * halfOf input + 1))\n'program_checks' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "hole",
+   "what": "The proof that the checker compiles to these bytes is replaced by a promise.",
+   "accepted": false,
+   "exit": 0,
+   "said": "Checker.lean:849:8: warning: declaration uses `sorry`\n'program_checks' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  }
+ ]
+}
