@@ -6,6 +6,8 @@ The two tables answer different questions and their numbers do not mix.
 
 ## Speed, 2026-12-29
 
+These tables are from before the last change to tock (values of one word). It has not been timed on a quiet machine yet.
+
 | Language | Microseconds an input, geometric mean | Three separate timings | Time against tock | Fastest on | Build, ms | Binary, KB | Stripped, KB |
 |---|---|---|---|---|---|---|---|
 | tock | 0.129 | 0.128 to 0.129 | 1.00 | 3 | 1557 | 4680 | 565 |
