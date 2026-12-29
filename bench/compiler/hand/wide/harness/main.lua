@@ -55,6 +55,7 @@ save("rows.txt")
 local ns = 0
 for k = 1, reps + warm do
   local xs = all()
+  collectgarbage() -- what making the inputs left behind is not the program's to clean up
   local t = now()
   for i = 1, #xs do solve(xs[i]) end
   if k > warm then ns = ns + now() - t end

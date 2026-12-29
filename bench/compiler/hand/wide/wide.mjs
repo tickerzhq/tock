@@ -17,8 +17,8 @@ import { given, plain, PLAIN, TYPED, value } from "./schema.mjs";
 import { code, LANGUAGES } from "./langs.mjs";
 import { ranks } from "./ranks.mjs";
 import { filled, report } from "./tables.mjs";
-const HERE = new URL("./", import.meta.url).pathname, WORK = resolve(process.env.WIDE ?? join(HERE, "../../../../target/wide")), ROUNDS = +(process.env.ROUNDS ?? 3), RUNS = +(process.env.RUNS ?? 3), WAIT = +(process.env.WAIT ?? 120), STARTS = +(process.env.STARTS ?? 10);
-const REPS = 1000, WARM = 200, JIT_MS = +(process.env.JIT_MS ?? 500);
+const HERE = new URL("./", import.meta.url).pathname, WORK = resolve(process.env.WIDE ?? join(HERE, "../../../../target/wide")), ROUNDS = +(process.env.ROUNDS ?? 1), RUNS = +(process.env.RUNS ?? 3), WAIT = +(process.env.WAIT ?? 120), STARTS = +(process.env.STARTS ?? 10);
+const REPS = 1000, WARM = 200, JIT_WARM = +(process.env.JIT_WARM ?? 20000);
 const [cmd = "", ...only] = process.argv.slice(2), IDS = TASKS.map((t) => t.id), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const LANGS = Object.keys(LANGUAGES).filter((l) => !only.length || only.includes(l)), sha = (...xs) => createHash("sha256").update(xs.join("\0")).digest("hex").slice(0, 16);
 const load = (f, or) => (existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : or), save = (f, v) => writeFileSync(f, JSON.stringify(v, null, 1) + "\n");
@@ -61,17 +61,17 @@ async function makeAll() {
   for (const lang of LANGS) for (const t of TASKS) { try { all.push(await make(t, lang)); } catch (e) { if (cmd !== "check") throw e; bad.push(e.message); console.log(`\n${e.message}`); } }
   console.log(`${all.length} programs, ${all.reduce((n, p) => n + p.inputs, 0)} answers, all right${bad.length ? `, and ${bad.length} programs that are not` : ""}`); return all;
 }
-const reps = (p) => LANGUAGES[p.lang].reps ?? REPS, jit = (p) => LANGUAGES[p.lang].kind === "jit";
-/** Untimed passes. A language that makes machine code while it runs gets JIT_MS milliseconds of them, by the best time known for it, and never fewer than the others: some wait for a clock before they make their best code. */
-const warm = (p, best) => Math.max(reps(p) / 5, jit(p) ? Math.ceil((JIT_MS * 1000) / (best * p.inputs)) : 0);
+const reps = (p) => LANGUAGES[p.lang].reps ?? REPS, warms = (p) => LANGUAGES[p.lang].kind !== "native";
+/** Untimed passes. A language that makes machine code while it runs, or that tunes its interpreter as Python does, gets JIT_WARM of them, or a tenth of that if it is one of the slow ones: `warm` shows what each number of them gives. The others get a fifth of the timed ones. */
+const warm = (p) => (warms(p) ? JIT_WARM / (reps(p) < REPS ? 10 : 1) : reps(p) / 5);
 const micros = (p, w) => once(p, "in.txt", reps(p), w, false).ns / 1000 / reps(p) / p.inputs;
 
 async function measure(all) {
-  const file = join(WORK, "state.json"), key = sha(...all.map((p) => p.key), ROUNDS, RUNS, STARTS, JIT_MS), before = load(file), s = before?.key === key ? before : { key, started: new Date().toISOString(), times: [], load: [], process: null };
-  const T = (p) => `${p.task} ${p.lang}`, known = {}; for (const us of s.times) for (const k in us) known[k] = Math.min(known[k] ?? Infinity, us[k]);
+  const file = join(WORK, "state.json"), key = sha(...all.map((p) => p.key), ROUNDS, RUNS, STARTS, JIT_WARM), before = load(file), s = before?.key === key ? before : { key, started: new Date().toISOString(), times: [], load: [], process: null };
+  const T = (p) => `${p.task} ${p.lang}`;
   while (s.times.length < RUNS) {
     const l = await quiet(), begin = performance.now(), us = {};
-    for (let r = 0; r < ROUNDS; r++) for (const id of IDS) for (const p of all.filter((p) => p.task === id)) { known[T(p)] ??= micros(p, reps(p) / 5); us[T(p)] = Math.min(us[T(p)] ?? Infinity, micros(p, warm(p, known[T(p)]))); known[T(p)] = Math.min(known[T(p)], us[T(p)]); }
+    for (let r = 0; r < ROUNDS; r++) for (const id of IDS) for (const p of all.filter((p) => p.task === id)) us[T(p)] = Math.min(us[T(p)] ?? Infinity, micros(p, warm(p)));
     s.times.push(us); s.load.push({ what: "time", before: l, after: n4(loadavg()[0]), seconds: Math.round((performance.now() - begin) / 1000) }); save(file, s); console.log(JSON.stringify(s.load.at(-1)));
   }
   if (!s.process) {
@@ -86,13 +86,13 @@ async function measure(all) {
   const v = (c, ...a) => execFileSync(c, a, { encoding: "utf8" }).trim();
   const r = { date: s.started.slice(0, 10), started: s.started, what: "One algorithm for each of 14 tasks, written by hand by one author (an AI) in every language. tock is the experimental language of bench/, compiled through Rust, not the .shi language.",
     machine: { cpu: cpus()[0].model, cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30), os: v("uname", "-sr"), shared: true }, load: s.load,
-    method: { inputs: Object.fromEntries(TASKS.map((t) => [t.id, hidden(t).length])), repeats: REPS, untimed_repeats: WARM, untimed_ms_jit: JIT_MS, repeats_of_slow_languages: Object.fromEntries(LANGS.filter((l) => LANGUAGES[l].reps).map((l) => [l, LANGUAGES[l].reps])), rounds: ROUNDS, runs: RUNS, starts: STARTS, kept: "time: best round of each run, median of the runs, low and high are the runs. start and memory: median of the starts. build: one build each, median of the tasks" },
+    method: { inputs: Object.fromEntries(TASKS.map((t) => [t.id, hidden(t).length])), repeats: REPS, untimed_repeats: WARM, untimed_repeats_jit: JIT_WARM, untimed_repeats_jit_slow: JIT_WARM / 10, repeats_of_slow_languages: Object.fromEntries(LANGS.filter((l) => LANGUAGES[l].reps).map((l) => [l, LANGUAGES[l].reps])), rounds: ROUNDS, runs: RUNS, starts: STARTS, kept: "time: best round of each run, median of the runs, low and high are the runs. start and memory: median of the starts. build: one build each, median of the tasks" },
     languages: Object.fromEntries(LANGS.map((l) => { const L = LANGUAGES[l], ps = all.filter((p) => p.lang === l); return [l, { name: L.name, version: versions[l], flags: L.flags, kind: L.kind, runtime_bytes: Math.round(mid(ps.map((p) => p.runtime ?? 0))), needs: ps[0].needs ?? [], ...(ps.some((p) => p.without) ? { tokens_without_table: ps.reduce((n, p) => n + (p.without ?? p.tokens), 0) } : {}) }]; })), tasks };
   r.ranks = ranks(r); save(join(HERE, "wide.json"), r); readme();
 }
-/** More and more untimed repeats, best of three each: does the number still fall? */
+/** More and more untimed repeats, best of three each: does the number still fall? Languages not asked for keep what they had. */
 async function study(all) {
-  const steps = [200, 1000, 2000, 5000, 20000], out = { date: new Date().toISOString().slice(0, 10), what: "Microseconds an input, geometric mean of the 14 tasks, best of three, after so many untimed passes over all inputs", load: await quiet(), passes: steps, languages: {} };
+  const steps = [200, 1000, 2000, 5000, 20000], out = { date: new Date().toISOString().slice(0, 10), what: "Microseconds an input, geometric mean of the 14 tasks, best of three, after so many untimed passes over all inputs", load: await quiet(), passes: steps, languages: { ...load(join(HERE, "warm.json"))?.languages } };
   for (const l of LANGS.filter((l) => ["jit", "bytecode"].includes(LANGUAGES[l].kind))) { const ps = all.filter((p) => p.lang === l); out.languages[l] = steps.map((w) => (reps(ps[0]) < REPS && w > 5000 ? null : n4(Math.exp(ps.reduce((s, p) => s + Math.log(Math.min(...[1, 2, 3].map(() => micros(p, w)))), 0) / ps.length)))); console.log(l, out.languages[l].join(" ")); save(join(WORK, "warm.json"), out); }
   save(join(HERE, "warm.json"), out);
 }

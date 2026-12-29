@@ -11,6 +11,7 @@ import qualified Data.Text.IO as T
 import GHC.Clock (getMonotonicTimeNSec)
 import Prog
 import System.Environment (getArgs)
+import System.Mem (performMinorGC)
 
 type Lines = IORef [T.Text]
 
@@ -58,6 +59,7 @@ main = do
   T.writeFile "rows.txt" (T.unlines (putList putOut (map solve raw)))
   let pass !ns k = do
         xs <- allInputs
+        performMinorGC -- what making the inputs left behind is not the program's to clean up
         t <- getMonotonicTimeNSec
         mapM_ (\x -> evaluate (doneOut (solve x))) xs
         end <- getMonotonicTimeNSec

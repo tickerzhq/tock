@@ -32,6 +32,7 @@ let () =
   let ns = ref 0. in
   for k = 0 to reps + warm - 1 do
     let xs = all () in
+    Gc.minor (); (* what making the inputs left behind is not the program's to clean up *)
     let t = Unix.gettimeofday () in
     Array.iter (fun x -> ignore (Sys.opaque_identity (solve x))) xs;
     if k >= warm then ns := !ns +. (Unix.gettimeofday () -. t)

@@ -22,6 +22,7 @@ File.write("rows.txt", $out)
 ns = 0
 (reps + warm).times do |k|
   xs = all
+  GC.start(full_mark: false) # what making the inputs left behind is not the program's to clean up
   t = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
   xs.each { |x| solve(x) }
   ns += Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond) - t if k >= warm

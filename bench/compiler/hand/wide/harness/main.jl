@@ -13,6 +13,7 @@ opt(one, r) = num(r) == 1 ? one(r) : nothing
 put(io, x::Union{Int,AbstractString}) = println(io, x)
 #GLUE
 function pass(xs, sink)
+    GC.gc(false) # what making the inputs left behind is not the program's to clean up
     t = time_ns()
     for x in xs
         sink[] = solve(x)
