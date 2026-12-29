@@ -30,7 +30,8 @@ export const report = { names: 0, numbers: 0, bools: 0, lists: 0, boxed: 0, gues
 export function rust(ast, { guess = true } = {}) {
   let id = 0, loops = 0; const fresh = (s = "t") => `${s}${++id}`, out = [];
   const mains = ast.mains.map((fns, m) => { const ways = []; for (const [level, tag] of guess ? [[2, ""], [1, "a"], [0, "b"]] : [[0, "b"]]) { const w = oneMain(fns, ast.globals, `${m}${tag}`, level); if (level === 2 && !w.words) continue; ways.push(w); if (!w.guesses) break; }
-    out.push(...ways.map((w) => w.code), `static M${m}: One = One { ways: &[${ways.map((w) => `(${w.name}, ${w.plain})`).join(", ")}], at: Count::new(0) };`); return `&M${m}`; });
+    // Each way is a module of its own, so that rustc can make them into machine code side by side.
+    out.push(...ways.map((w) => `mod ${w.name} { use super::*;\n${w.code}\npub const MAIN: fn(V) -> V = ${w.name}; }`), `static M${m}: One = One { ways: &[${ways.map((w) => `(${w.name}::MAIN, ${w.plain})`).join(", ")}], at: Count::new(0) };`); return `&M${m}`; });
   const s = (x) => JSON.stringify(JSON.stringify(x)).replace(/[\u007f-\uffff]/g, (c) => c).replace(/\\u([0-9a-f]{4})/g, "\\u{$1}").replace(/\\b/g, "\\u{8}").replace(/\\f/g, "\\u{c}");
   return `use crate::rt::*;\n${out.join("\n")}\npub static PROGRAM: Program = Program { mains: &[${mains.join(", ")}], examples: &[${ast.mains.length > 1 ? ast.examples.map((x) => `(${s(x.given)}, ${s(x.answer)})`).join(", ") : ""}] };\n`;
 
@@ -154,7 +155,7 @@ export function rust(ast, { guess = true } = {}) {
     }
     const read = (n, c) => { const hs = homes(n, c.fr, c.sure); return found(hs, c, hs.at(-1)?.set ? null : named(n)); };
     const loose = new Set(); // functions used as values: who calls them, and with what, is not known
-    function named(n) { if (has(n)) { if (!loose.has(n)) { loose.add(n); T.changed = true; } return val(`V::Fun(&F${m}_${n})`, type(FUN)); } const k = nativeOf(n); if (k === "desc") T.mix(); /* what it gives may then be anywhere */ return k ? val(`native(${NAT.indexOf(k)})`, type(FUN)) : val(`never("no such name")`, type(0)); }
+    function named(n) { if (has(n)) { if (!loose.has(n)) { loose.add(n); T.changed = true; } return val(`V::Fun(&F${m}_${n})`, type(FUN)); } const k = nativeOf(n); if (k === "desc") T.mix(); /* what it gives may then be anywhere */ return k ? val(`native::<${NAT.indexOf(k)}>()`, type(FUN)) : val(`never("no such name")`, type(0)); }
     /** A write to a name. If it may not have a value yet: the nearest that has one, or else the function's own. `op` makes the new value from the old. */
     function write(n, c, value, op) {
       const hs = homes(n, c.fr, c.sure); for (const h of hs) nests.set(h.v.key, Math.max(nests.get(h.v.key) ?? 0, c.nest ?? 0)); let own = c.fr; while (own.kind === "for") own = own.up;
@@ -333,7 +334,7 @@ export function rust(ast, { guess = true } = {}) {
     function builtin(nat, e, xs, c) {
       if (CHANGES.has(nat)) T.join(T.cell(e), T.read(xs[0].t));
       const n = xs.length, [a, b, d] = xs, args = xs.map(V).join(", "), own = e.xs[1]?.k === "lam" && INNER.has(nat);
-      const by = own && n === 2 && BY.has(nat) ? `${nat === "sort" && e.xs[1].args.length === 2 ? "order" : nat}_by(${V(a)}, ${b.direct})` : null, slow = by ?? (n === 1 && nat === "int" ? `int(${args})` : n === 2 && ["starts", "ends"].includes(nat) ? `V::Bool(${nat}(${args}))` : `(NAT[${NAT.indexOf(nat)}].2)(&[${args}])`);
+      const by = own && n === 2 && BY.has(nat) ? `${nat === "sort" && e.xs[1].args.length === 2 ? "order" : nat}_by(${V(a)}, ${b.direct})` : null, slow = by ?? (n === 1 && nat === "int" ? `int(${args})` : n === 2 && ["starts", "ends"].includes(nat) ? `V::Bool(${nat}(${args}))` : `(const { NAT[${NAT.indexOf(nat)}].2 })(&[${args}])`);
       if (CALLS.has(nat) && xs.some((x, j) => j > 0 && (j === 1 || nat === "reduce") && e.xs[j].k !== "lam" && x.t.k & (FUN | (T.mixed ? OPEN : 0))) && !T.handed.has(e)) { T.handed.add(e); T.changed = true; }
       // A function that is not written here may change what it is given, or keep it.
       if (INNER.has(nat) && n > 1 && !own && b.t.k & (FUN | (T.mixed ? OPEN : 0)) || nat === "reduce") { xs.forEach((x) => T.escape(x.t)); return val(nat === "sort" ? `sort(&[${args}])` : slow, YES.has(nat) ? type(BOO) : COUNTS.has(nat) ? number() : open()); }
