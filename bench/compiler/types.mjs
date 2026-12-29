@@ -23,6 +23,8 @@ export class Types {
   changed = false; cells = new Map(); sites = new Map();
   /** Set once something the program made, or a function, may be among OPEN values: then an answer is searched for functions and for lists inside themselves. */
   mixed = false;
+  /** Calls of built-ins that may be given a function that is not written there. */
+  handed = new Set();
   anyList = { any: true, f: new Map(), r: open(), tuple: false, min: 0 };
   anyMap = { any: true, f: new Map(), r: open(), need: new Set(), order: null };
   cell(key) { let c = this.cells.get(key); if (!c) this.cells.set(key, c = type(0)); return c; }

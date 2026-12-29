@@ -46,8 +46,8 @@ A compiled program must give the interpreter's answer, and must stop where the i
 or by calls too deep (400).
 
 - 3,370 programs that models wrote, on every hidden input: 217,427 results, 31,822 of them stops. The same.
-- 234 programs written to be hard, 17,046 results: the same. One of them found a wrong answer in the first compiler: a function that changes a list, given by name to a
-  built-in inside a loop over that list. It is fixed.
+- 270 programs written to be hard, 17,088 results: the same. Some of them found wrong answers: a function that changes a list, given to a
+  built-in inside a loop over that list, first by its own name and then, in the compiler of 2026-12-28, through a variable, a parameter or a list. Both are fixed.
 
 - Miri, Rust's checker of memory use, found no fault in 244 of these programs (`node bench/compiler/miri.mjs`). `rt.rs` manages its memory by hand, so this is checked apart.
 
@@ -56,8 +56,6 @@ or by calls too deep (400).
 - A map inside a key, or `push`, `slice`, `sort` or `reverse` called under another name, is reported as not compiled. So are inputs with numbers that are not whole.
 - `sort` with a comparing function may compare in another order. That shows only if the function contradicts itself, or if the step limit falls inside the sort.
 - A run may use 3 GB of memory, then it stops.
-- Not fixed yet: a loop may see a change to its own list too early, when the change is made by a function that is kept in a name and given to a built-in
-  (`for x in A { map([1], f) }`, where `f` changes `A`). The interpreter goes over the list as it was.
 
 ## How it works
 
