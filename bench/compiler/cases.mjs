@@ -267,6 +267,9 @@ export default [
   // Lists that grow with nothing made in between, and with something.
   ...["push(o, i)", "push(o, i)\npush(p, i)", "push(o, [i])", "push(o, i)\nif i % 5 == 0 { p = copy(o) }", "push(o, i)\nif i % 7 == 6 { o = o[1:] }", "push(o, i)\nif i % 9 == 8 { pop(o)\nshift(o)\ninsert(o, 1, i) }", "o[len(o)] = i", "push(o, i)\np = o"]
     .map((b) => [`lists that grow: ${b.split("\n").join("; ")}`, `fn main(x) { let o = []\nlet p = [0]\nfor i in x { ${b} }\nreturn [o, p] }`, [0, 1, 3, 4, 5, 8, 9, 16, 17, 33, 100, 1000]]),
+  // The number of a letter, and the letter of a number.
+  ...["ord(x)", "chr(x)", "chr(ord(x))", "ord(chr(x))", "map(chars(x), c => ord(c) * 2)", "ord(x[1])", "ord(x + \"a\")", "sum(map(x, c => ord(c) % 7))"]
+    .map((e) => [`letters and numbers: ${e}`, `fn main(x) { return ${e} }`, ["", "a", "ab", "\u00e9", "\u00e9t\u00e9", "\u4e2d\u6587", "\ud83d\ude00", "abcdefgh", "ABCDEFGHIJKLMNOP", 0, 65, 255, 256, 65535, 65536, -1, 9007199254740991, null, true, ["a", "b"], ["ab"], {}]]),
   // Large numbers divided by one that is not written out.
   ...["x / d", "x % d", "x / d * d + x % d == x", "(x + 1) / d", "(x % d) / 3", "x / d / d", "x / (d - 3)", "x % (0 - d)"]
     .map((e) => [`large ones divided: ${e}`, `fn main(y) { let o = []\nlet x, ds = y\nfor d in ds { push(o, d == 3 and x == 0 ? null : ${e}) }\nreturn o }`, [2147483647, 2147483648, -2147483648, -2147483649, 4503599627370495, 4503599627370497, -4503599627370495, -4503599627370496, -4503599627370497, 9007199254740989, -9007199254740989, 9007199254740991, -9007199254740991, 4294967295, 67108864]

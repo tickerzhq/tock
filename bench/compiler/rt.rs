@@ -236,7 +236,11 @@ pub fn from_str(s: &str) -> V { if s.is_ascii() { bytes(s.as_bytes()) } else { f
 #[inline(always)]
 pub const fn one(u: u8) -> V { short(1, u as u64) }
 #[inline(always)]
-fn chr1(u: u16) -> V { if u < 256 { one(u as u8) } else { from_units(&[u]) } }
+/// The number of the first letter. A short text has it in its word.
+#[inline(always)] pub fn ord(v: V) -> V { if v.is_short() && v.short_len() > 0 { V::Num((v.0 >> 8 & 255) as i64) } else { ord_long(v) } }
+#[inline(never)] fn ord_long(v: V) -> V { text(v); if let Text(w, n, p) = v.k() { if n == 0 { stop("ord of empty text") } V::Num(unsafe { unit(w, p, 0) } as i64) } else { V::Null } }
+#[inline(always)] pub fn chr(v: V) -> V { chr1(number(v) as u16) }
+#[inline] fn chr1(u: u16) -> V { if u < 256 { one(u as u8) } else { from_units(&[u]) } }
 /// Units a to b of a text. No copy: texts never change. A part of a wide text that fits in bytes becomes one of bytes.
 #[inline]
 fn part(v: V, a: usize, b: usize) -> V {
@@ -948,7 +952,7 @@ pub static NAT: &[Nat] = &[
     ("entries", 1, |a| entries(a[0])), ("has", 2, |a| V::Bool(has(a[0], a[1]))), ("get", 2, |a| match at(a[0], a[1]) { V::Null => arg(a, 2, V::Null), v => v }),
     ("str", 1, |a| str(a[0])), ("int", 1, |a| int(a[0])), ("kind", 1, |a| unsafe { let s = kind_of(a[0]); seen(s.len(), s.as_ptr()) }),
     ("isdigit", 1, |a| fits(a[0], is_d)), ("isalpha", 1, |a| fits(a[0], is_a)), ("isalnum", 1, |a| fits(a[0], |u| is_d(u) || is_a(u))), ("isupper", 1, |a| fits(a[0], |u| (65..91).contains(&u))), ("islower", 1, |a| fits(a[0], |u| (97..123).contains(&u))), ("isspace", 1, |a| fits(a[0], space)),
-    ("ord", 1, |a| if let Text(w, n, p) = { text(a[0]); a[0].k() } { if n == 0 { stop("ord of empty text") } V::Num(unsafe { unit(w, p, 0) } as i64) } else { V::Null }), ("chr", 1, |a| chr1(number(a[0]) as u16)),
+    ("ord", 1, |a| ord(a[0])), ("chr", 1, |a| chr(a[0])),
     ("split", 1, |a| if let Null = arg(a, 1, V::Null).k() { cut_words(a[0]) } else { V::List(split_by(a[0], a[1])) }), ("tokens", 1, |a| tokens(a[0])), ("join", 1, |a| joined(items(a[0]), arg(a, 1, tiny(b"")))), ("chars", 1, |a| list(items_of(items(a[0])))),
     ("slice", 1, slice), ("replace", 3, |a| { let l = split_by(a[0], a[1]); joined(l, str(a[2])) }), ("upper", 1, |a| cased(a[0], true)), ("lower", 1, |a| cased(a[0], false)), ("trim", 1, |a| trim(a[0])),
     ("starts", 2, |a| V::Bool(starts(a[0], a[1]))),
