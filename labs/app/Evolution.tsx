@@ -2,6 +2,7 @@
 import Glyph from "./Glyph";
 import { Drawer } from "./Plate";
 import { useState } from "react";
+import { plain } from "./plain";
 
 type Change = { mask: number; code: string; from: number; to: number };
 type Design = {
@@ -53,7 +54,11 @@ const optimize = (mask: number) => origin + "optimize?mask=" + mask.toString(16)
 export default function Evolution({ research, failed }: { research?: Research; failed: boolean }) {
   const [pinned, pin] = useState<Trial>();
   const trial = pinned ?? research?.recent[0];
-  const example = research?.example;
+  const example = research?.example && {
+    ...research.example,
+    source: plain(research.example.source),
+    previous: plain(research.example.previous),
+  };
   const replay = trial
     ? origin +
       "evolve?" +
@@ -181,7 +186,7 @@ export default function Evolution({ research, failed }: { research?: Research; f
           {example && (
             <div>
               <h3 className="chart-label">
-                A shorter program · {example.from} → {example.to} bytes
+                A shorter program · {example.previous.length} → {example.source.length} bytes
               </h3>
               <pre className="learned-code">
                 <code>{example.source.trim()}</code>

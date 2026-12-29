@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
-import { initSync, lean_replay, transpile } from "../wasm/tock_wasm.js";
+import { initSync, lean_replay, plain, transpile } from "../wasm/tock_wasm.js";
 import type { CompileResult, LeanReplayRequest, LeanReplayResult } from "./types";
 
 let ready = false;
@@ -17,6 +17,13 @@ function ensureReady() {
 export function compileOnServer(src: string): Omit<CompileResult, "ms"> {
   ensureReady();
   return JSON.parse(transpile(src, false));
+}
+
+/** A program in today's words, through the compiler's own rewrite. A program it cannot read stays as it is. */
+export function plainOnServer(src: string): string {
+  ensureReady();
+  const r = JSON.parse(plain(src));
+  return r.ok ? r.plain : src;
 }
 
 export function replayOnServer({ src, csv, since, today }: LeanReplayRequest): LeanReplayResult {

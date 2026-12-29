@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { draw, redraws } from "../site/scripts/mark.mjs";
+import { initSync, plain } from "../site/src/wasm/tock_wasm.js";
 
 const at = (f) => new URL(f, import.meta.url);
 const json = (f) => JSON.parse(readFileSync(at(f), "utf8"));
@@ -19,7 +20,16 @@ if (process.argv.includes("--live")) {
   const gaps = at48.slice(1).map((t, i) => (t - at48[i]) / 60000).sort((a, b) => a - b);
   writeFileSync(at("loop.json"), `${JSON.stringify({ read: new Date().toISOString(), rounds: d.research.count, kept: d.research.adoptions, minutes: Number(gaps[gaps.length >> 1].toFixed(2)), previous, next }, null, 2)}\n`);
 }
+// The loop's record keeps each program as it was written. The film shows them in the language's words, through the compiler's own rewrite.
+initSync({ module: readFileSync(at("../site/public/tock.wasm")) });
+const words = (src) => {
+  const r = JSON.parse(plain(src));
+  assert.ok(r.ok, r.error);
+  return r.plain;
+};
 const loop = json("loop.json");
+Object.assign(loop, { previous: words(loop.previous), next: words(loop.next) });
+writeFileSync(at("loop.json"), `${JSON.stringify(loop, null, 2)}\n`);
 assert.equal(Math.round(loop.minutes), 2, "the film says a round every two minutes");
 // The film says the short program gives the same answers. All 256 inputs say so too.
 const body = (src) => src.match(/\{([\s\S]*)\}/)[1].trim();

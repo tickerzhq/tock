@@ -1,4 +1,5 @@
 import copy from "@/data/loop.json";
+import { plainOnServer } from "./server-compile.ts";
 
 // The loop at labs.tickerz.com: a program that runs experiments in tock and keeps the shorter programs it finds.
 // Its rule for keeping one is `matches` in labs/worker/research.mjs: the same answer on all 256 inputs.
@@ -11,7 +12,7 @@ export type Loop = {
   at: string;
   /** The newest rounds first: whether each found a shorter program. */
   recent: boolean[];
-  /** The biggest saving so far. */
+  /** The biggest saving so far, in today's words: the record keeps the old spelling of early rounds. */
   best: { before: string; after: string };
 };
 
@@ -25,7 +26,8 @@ export function readLoop(feed: unknown): Loop | null {
   if (!r || !whole(r.count) || !whole(r.adoptions) || !Array.isArray(recent) || !recent.length) return null;
   if (!recent.every((x) => whole(x?.adopted)) || Number.isNaN(Date.parse(recent[0].at))) return null;
   if (!program(best?.previous) || !program(best?.source) || best.source.length >= best.previous.length) return null;
-  return { rounds: r.count, kept: r.adoptions, at: recent[0].at, recent: recent.map((x) => x.adopted > 0), best: { before: best.previous, after: best.source } };
+  const [before, after] = [best.previous, best.source].map(plainOnServer);
+  return { rounds: r.count, kept: r.adoptions, at: recent[0].at, recent: recent.map((x) => x.adopted > 0), best: { before, after } };
 }
 
 /** The loop now, or the copy in src/data/loop.json with its own date when the feed does not answer. */

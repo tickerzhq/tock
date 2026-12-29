@@ -45,14 +45,14 @@ export function synthesize(era: Era, learned: readonly string[] = []) {
   const { send, read } = culture;
   const original = (x: number) => read[8 * send[x >> 2] + (x & 7)];
   const outputs = inputs.map(original);
-  const source = (body: string) => `deadass MASK: u8 = 31;
+  const source = (body: string) => `pub const MASK: u8 = 31;
 pub fn predict(x: u8) -> u8 {
     let x = x & MASK;
     ${body}
 }
 `;
-  const direct = `deadass SEND: [usize; 8] = [${send.join(", ")}];
-deadass READ: [u8; ${read.length}] = [${read.join(", ")}];
+  const direct = `pub const SEND: [usize; 8] = [${send.join(", ")}];
+pub const READ: [u8; ${read.length}] = [${read.join(", ")}];
 ` + source("READ[8 * SEND[usize::from(x >> 2)] + usize::from(x & 7)]");
   // All emitted characters are ASCII, so source length is the UTF-8 byte cost.
   let best = { kind: "Two tables", source: direct, lean: "culture x" };
