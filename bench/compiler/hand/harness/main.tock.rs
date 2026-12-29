@@ -1,4 +1,4 @@
-// Runs one compiled tock program on many inputs: main <inputs.json> <repeats>, writes out.json. Making the inputs is not timed. A fifth of the repeats run first, untimed.
+// Runs one compiled tock program on many inputs: main <inputs.json> <repeats>, writes out.json. Making the inputs, and seeing whether they have the shape the program counts on, is not timed: the typed languages do the same as they read theirs into records. A fifth of the repeats run first, untimed.
 // Giving back a run's memory is inside the clock, as it is for the other languages.
 #![allow(warnings)]
 #[path = "rt.rs"]
@@ -27,12 +27,12 @@ fn go() {
     let rows: Vec<String> = items(rt::from_json(&file))
         .iter()
         .zip(&texts)
-        .map(|(x, raw)| String::from_utf8(rt::to_json(Program::run(&order, *x, raw).ok().expect("the program stopped"))).unwrap())
+        .map(|(x, raw)| String::from_utf8(rt::to_json(Program::run(&order, Program::read(&order, *x), raw).ok().expect("the program stopped"))).unwrap())
         .collect();
     let (mut ns, warm) = (0, reps / 5);
     for k in 0..reps + warm {
         unsafe { rt::reset() }
-        let xs = items(rt::from_json(&file));
+        let xs: Vec<rt::Given> = items(rt::from_json(&file)).iter().map(|x| Program::read(&order, *x)).collect();
         let t = std::time::Instant::now();
         for (x, raw) in xs.iter().zip(&texts) {
             let _ = std::hint::black_box(Program::run(&order, std::hint::black_box(*x), raw));

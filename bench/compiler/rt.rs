@@ -1101,8 +1101,20 @@ pub fn remove(a: &[V]) -> V { match arg(a, 0, V::Null).k() { Map(m) => { let v =
 // ---- a whole program: its attempts, ordered once by how many of its own examples each gets right
 pub type Main = &'static One;
 /// One attempt, compiled up to three times: the first guesses that some of its input are numbers or lists, and that some of what it compares lies in one word (`a_word`), the next no words, the last nothing at all.
+/// The first also counts on the shape of the input (types.mjs), which `fits` holds it against before the run: an input of another shape starts with the next.
 /// Those that would be the same as the one before are left out. `at` is the one to run: a wrong guess goes on to the next for good. Beside each stands whether its answers surely hold no function and nothing inside itself.
-pub struct One { pub ways: &'static [(fn(V) -> V, bool)], pub at: Count, pub near: bool }
+pub struct One { pub ways: &'static [(fn(V) -> V, bool)], pub at: Count, pub near: bool, pub fits: fn(V) -> bool }
+pub fn any_input(_: V) -> bool { true }
+#[inline(always)] pub fn in_word(v: V) -> bool { !v.is_kept() }
+/// Whether every item of a list is so, or every value of a map. Only for what an input holds.
+#[inline(always)] pub fn every(v: V, f: impl Fn(V) -> bool) -> bool { v.is_list() && items_of(v.list()).iter().all(|&x| f(x)) }
+#[inline(always)] pub fn every_value(v: V, f: impl Fn(V) -> bool) -> bool { v.is_map() && ents(v.map()).iter().all(|e| matches!(e.k.k(), Unset) || f(e.v)) }
+/// An input that was read, and whether it has the shape that the first attempt counts on: what a program with types finds out while it reads its input into records.
+#[derive(Clone, Copy)] pub struct Given { v: V, fits: bool }
+/// An input for a run: one that was looked at as it was read, or a value, which is looked at then.
+pub trait Input { fn given(self, main: Main) -> Given; }
+impl Input for Given { #[inline(always)] fn given(self, _: Main) -> Given { self } }
+impl Input for V { #[inline(always)] fn given(self, main: Main) -> Given { main.read(self) } }
 pub struct Program { pub mains: &'static [Main], pub examples: &'static [(&'static str, &'static str)] }
 #[inline(always)]
 fn attempt_once((main, plain): (fn(V) -> V, bool), input: V, fuel: i64) -> Result<V, Halt> {
@@ -1114,15 +1126,16 @@ fn attempt_once((main, plain): (fn(V) -> V, bool), input: V, fuel: i64) -> Resul
 fn one_run(main: fn(V) -> V, plain: bool, input: V) -> V { let v = main(input); if plain && unsafe { !DEEP } { v } else { answer(v) } }
 /// One attempt with its own fuel, or why it stopped. After a wrong guess the input is made again from `raw`, since the run may have changed it.
 #[inline(always)]
-pub fn attempt(main: Main, input: V, raw: &[u8], fuel: i64) -> Result<V, Option<&'static str>> {
-    let mut at = main.at.load(Relaxed); if at == 0 && main.near && unsafe { FAR } { at = 1 }
-    let Some(&way) = main.ways.get(at) else { return Err(None) }; match attempt_once(way, input, fuel) { Ok(v) => Ok(v), Err(e) => again(main, raw, fuel, e) }
+pub fn attempt(main: Main, input: impl Input, raw: &[u8], fuel: i64) -> Result<V, Option<&'static str>> {
+    let input = input.given(main); let mut at = main.at.load(Relaxed); if at == 0 && (!input.fits || main.near && unsafe { FAR }) { at = 1 }
+    let Some(&way) = main.ways.get(at) else { return Err(None) }; match attempt_once(way, input.v, fuel) { Ok(v) => Ok(v), Err(e) => again(main, raw, fuel, at, e) }
 }
 #[cold] #[inline(never)]
-fn again(main: Main, raw: &[u8], fuel: i64, mut e: Halt) -> Result<V, Option<&'static str>> {
-    while let Halt::Wrong = e { let n = main.at.load(Relaxed).max((main.near && unsafe { FAR }) as usize) + 1; let Some(&way) = main.ways.get(n) else { return Err(None) }; main.at.store(n, Relaxed); match attempt_once(way, from_json(raw), fuel) { Ok(v) => return Ok(v), Err(x) => e = x } }
+fn again(main: Main, raw: &[u8], fuel: i64, mut at: usize, mut e: Halt) -> Result<V, Option<&'static str>> {
+    while let Halt::Wrong = e { let n = at + 1; let Some(&way) = main.ways.get(n) else { return Err(None) }; at = n; main.at.store(n, Relaxed); match attempt_once(way, from_json(raw), fuel) { Ok(v) => return Ok(v), Err(x) => e = x } }
     Err(if let Halt::Unsupported(why) = e { Some(why) } else { None })
 }
+impl One { pub fn read(&self, v: V) -> Given { Given { v, fits: (self.fits)(v) } } }
 impl Program {
     /// The attempts, the one that gets most of the program's own examples right first, and of two as good the later one.
     pub fn order(&self) -> Result<Vec<Main>, &'static str> { if self.mains.len() == 1 { Ok(self.mains.iter().copied().collect()) } else { self.ordered() } }
@@ -1135,9 +1148,11 @@ impl Program {
         }
         Ok(all)
     }
+    /// An input as the first attempt wants it. Reading an input ends with this.
+    pub fn read(order: &[Main], input: V) -> Given { match order { [m, ..] => m.read(input), _ => Given { v: input, fits: false } } }
     /// The answer of the first attempt that does not stop. `input` was made from `raw`, and is made again if an attempt stops half way.
     #[inline]
-    pub fn run(order: &[Main], input: V, raw: &[u8]) -> Result<V, Option<&'static str>> {
+    pub fn run(order: &[Main], input: impl Input, raw: &[u8]) -> Result<V, Option<&'static str>> {
         let [first, others @ ..] = order else { return Err(None) }; match attempt(first, input, raw, 3_000_000) { Err(None) => { for m in others { match attempt(*m, from_json(raw), raw, 3_000_000) { Err(None) => {} r => return r } } Err(None) } r => r }
     }
 }

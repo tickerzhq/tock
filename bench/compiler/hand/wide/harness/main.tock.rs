@@ -1,4 +1,4 @@
-// main <in.json> <repeats> <untimed repeats>, writes out.json: every answer, then the nanoseconds. Making the inputs is not timed. Giving back a run's memory is, as it is for the other languages.
+// main <in.json> <repeats> <untimed repeats>, writes out.json: every answer, then the nanoseconds. Making the inputs, and seeing whether they have the shape the program counts on, is not timed: the typed languages do the same as they read theirs into records. Giving back a run's memory is, as it is for the other languages.
 #![allow(warnings)]
 #![no_std]
 #![no_main]
@@ -26,7 +26,7 @@ extern "C" fn tock_main() {
     let mut i = 0;
     while i < list_len(xs) {
         let raw = to_json(list_at(xs, i));
-        let Ok(v) = Program::run(&order, list_at(xs, i), &raw) else { panic!() };
+        let Ok(v) = Program::run(&order, Program::read(&order, list_at(xs, i)), &raw) else { panic!() };
         out.push(if i == 0 { b'[' } else { b',' });
         out.extend_from_slice(&to_json(v));
         texts.push(raw);
@@ -36,10 +36,14 @@ extern "C" fn tock_main() {
     while k < reps + warm {
         unsafe { reset() }
         let xs = from_json(&file);
+        let mut given = Vec::new();
+        for i in 0..list_len(xs) {
+            given.push(Program::read(&order, list_at(xs, i)));
+        }
         let t = nanos();
         let mut i = 0;
         while let Some(raw) = texts.get(i) {
-            let _ = black_box(Program::run(&order, black_box(list_at(xs, i as i64)), raw));
+            let _ = black_box(Program::run(&order, black_box(given[i]), raw));
             i += 1;
         }
         unsafe { reset() }

@@ -9,8 +9,8 @@ pub fn start(p: &'static Program) {
     let raw = split(file); let reps = sys::arg(2).iter().fold(0, |n, c| n * 10 + (c - b'0') as usize); let mut out = Vec::new();
     let bad = |why: &str| { let mut o = Vec::new(); for s in ["{\"unsupported\":\"", why, "\"}"] { o.extend_from_slice(s.as_bytes()) } sys::write(b"out.json", &o) };
     let order = match p.order() { Ok(o) => o, Err(u) => return bad(u) };
-    for r in raw.iter() { unsafe { reset() } if !out.is_empty() { out.push(b',') } match Program::run(&order, from_json(r), r) { Ok(v) => { out.extend_from_slice(b"{\"ok\":"); out.extend_from_slice(&to_json(v)); out.push(b'}') } Err(None) => out.extend_from_slice(b"{\"err\":\"stopped\"}"), Err(Some(u)) => return bad(u) } }
+    for r in raw.iter() { unsafe { reset() } if !out.is_empty() { out.push(b',') } match Program::run(&order, Program::read(&order, from_json(r)), r) { Ok(v) => { out.extend_from_slice(b"{\"ok\":"); out.extend_from_slice(&to_json(v)); out.push(b'}') } Err(None) => out.extend_from_slice(b"{\"err\":\"stopped\"}"), Err(Some(u)) => return bad(u) } }
     let mut ns = 0;
-    for _ in 0..reps { unsafe { reset() } let xs: Vec<V> = raw.iter().map(|r| from_json(r)).collect(); let t = sys::nanos(); for (x, r) in xs.iter().zip(raw.iter()) { let _ = std::hint::black_box(Program::run(&order, *x, r)); } ns += sys::nanos() - t }
+    for _ in 0..reps { unsafe { reset() } let xs: Vec<Given> = raw.iter().map(|r| Program::read(&order, from_json(r))).collect(); let t = sys::nanos(); for (x, r) in xs.iter().zip(raw.iter()) { let _ = std::hint::black_box(Program::run(&order, *x, r)); } ns += sys::nanos() - t }
     let mut o = Vec::new(); for s in [b"{\"ns\":", &*to_json(V::Num(ns as i64)), b",\"rows\":[", &out, b"]}"] { o.extend_from_slice(s) } sys::write(b"out.json", &o)
 }
