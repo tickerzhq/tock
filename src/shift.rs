@@ -11,25 +11,85 @@ use crate::body::{
 };
 use crate::diag::Diag;
 use proc_macro2::Span;
+use quote::ToTokens;
 use std::cell::Cell;
 use std::collections::HashMap;
+use syn::parse::Parse;
 use syn::spanned::Spanned;
 use syn::{BinOp, Block, Expr, Item, Lit, Member, Pat, Stmt, Type, UnOp};
 
 /// What the program declares, as far as the size of a number goes.
 pub struct World<'a> {
-    /// account or struct -> field -> its type
-    pub fields: HashMap<String, HashMap<String, Type>>,
+    pub declared: Declared,
     /// `unit USDC = 6;`: each is a `u64`
     pub units: &'a HashMap<String, u8>,
-    pub aliases: HashMap<String, Type>,
-    pub consts: HashMap<String, (Type, Expr)>,
     /// `accounts` name -> account name -> its type
     pub tables: HashMap<String, HashMap<String, Type>>,
     /// fn name -> each function called that: where it is written, and what it returns
     pub returns: HashMap<String, Vec<(&'a Home, Option<&'a Type>)>>,
     /// How many names deep a constant or an alias has been followed: one written in a circle stops.
     pub depth: Cell<u32>,
+}
+
+/// The types and constants a program declares, by name, those in its modules too. Two of one name can be
+/// told apart only by where they are used, which this doesn't follow: where they differ, it is `None`, unknown.
+#[derive(Default)]
+pub struct Declared {
+    /// account or struct -> field -> its type
+    fields: HashMap<String, HashMap<String, Option<Type>>>,
+    aliases: HashMap<String, Option<Type>>,
+    consts: HashMap<String, Option<(Type, Expr)>>,
+}
+
+/// Keep `new` under `name`, or nothing when something else already has it.
+fn keep<T>(all: &mut HashMap<String, Option<T>>, name: &str, new: T, text: impl Fn(&T) -> String) {
+    match all.get_mut(name) {
+        Some(old) => *old = old.take().filter(|o| text(o) == text(&new)),
+        None => {
+            all.insert(name.to_string(), Some(new));
+        }
+    }
+}
+
+fn text(t: &impl ToTokens) -> String {
+    t.to_token_stream().to_string()
+}
+
+/// `t` once more: `syn` is built without `Clone`.
+fn again<T: Parse + ToTokens>(t: &T) -> T {
+    syn::parse2(t.to_token_stream()).expect("it was parsed before")
+}
+
+impl Declared {
+    pub fn field(&mut self, data: &str, name: &str, ty: Type) {
+        keep(self.fields.entry(data.to_string()).or_default(), name, ty, text);
+    }
+
+    pub fn alias(&mut self, name: &str, ty: Type) {
+        keep(&mut self.aliases, name, ty, text);
+    }
+
+    /// A plain Rust item, and what a module has in it.
+    pub fn item(&mut self, item: &Item) {
+        match item {
+            Item::Const(c) => {
+                let new = (again(&*c.ty), again(&*c.expr));
+                keep(&mut self.consts, &c.ident.to_string(), new, |(t, e)| text(t) + &text(e));
+            }
+            Item::Struct(s) => {
+                let data = s.ident.to_string();
+                self.fields.entry(data.clone()).or_default();
+                for f in &s.fields {
+                    if let Some(name) = &f.ident {
+                        self.field(&data, &name.to_string(), again(&f.ty));
+                    }
+                }
+            }
+            Item::Type(t) => self.alias(&t.ident.to_string(), again(&*t.ty)),
+            Item::Mod(m) => m.content.iter().flat_map(|c| &c.1).for_each(|i| self.item(i)),
+            _ => {}
+        }
+    }
 }
 
 /// More names than this between a constant and its value, and the value is unknown.
@@ -348,13 +408,13 @@ impl Walk<'_> {
         if name == "Bps" || self.world.units.contains_key(name) {
             return Int::named("u64").map(Known::of);
         }
-        if self.world.fields.contains_key(name) {
+        if self.world.declared.fields.contains_key(name) {
             return Some(Known {
                 data: Some(name.to_string()),
                 ..Known::default()
             });
         }
-        let alias = self.world.aliases.get(name)?;
+        let alias = self.world.declared.aliases.get(name)?.as_ref()?;
         self.deeper(|| self.typed(alias))
     }
 
@@ -377,8 +437,8 @@ impl Walk<'_> {
     fn field(&self, base: &Known, name: &str) -> Known {
         base.data
             .as_ref()
-            .and_then(|d| self.world.fields.get(d))
-            .and_then(|f| f.get(name))
+            .and_then(|d| self.world.declared.fields.get(d))
+            .and_then(|f| f.get(name)?.as_ref())
             .map(|ty| self.typed(ty))
             .unwrap_or_default()
     }
@@ -579,7 +639,9 @@ impl Walk<'_> {
                 let arg = || c.args.first().map(|a| self.known(a)).unwrap_or_default();
                 match segs.as_slice() {
                     ["Some" | "Ok"] => arg(),
-                    [ty, "get"] if self.world.fields.contains_key(*ty) => self.named_type(ty).unwrap_or_default(),
+                    [ty, "get"] if self.world.declared.fields.contains_key(*ty) => {
+                        self.named_type(ty).unwrap_or_default()
+                    }
                     [ty, "from" | "try_from"] => match self.named_type(ty).and_then(|k| k.int) {
                         Some(to) => self.converted(arg(), to),
                         // a function of that name in a module or on a type of the program's own
@@ -655,7 +717,7 @@ impl Walk<'_> {
         if let Some(d) = last.strip_suffix("_DECIMALS").and_then(|u| self.world.units.get(u)) {
             return Known::exactly((*d).into(), Int::named("u8"));
         }
-        if let Some((ty, value)) = self.world.consts.get(last) {
+        if let Some(Some((ty, value))) = self.world.declared.consts.get(last) {
             let int = self.typed(ty).int;
             // worked out with no locals in reach, as Rust does
             let alone = Walk {
@@ -730,6 +792,11 @@ impl Walk<'_> {
             ('/', Some(a), Some(_)) => Some(a / r.exact.unwrap_or(1).max(1)),
             ('|' | '^', Some(a), Some(b)) => Some(ones(a | b)),
             ('>', Some(a), _) => Some(a >> r.exact.unwrap_or(0).min(127)),
+            // a shift that loses nothing: `a << b` is the most it can be, and a smaller shift gives less
+            ('<', Some(a), Some(b)) => int.and_then(|i| {
+                let by = u32::try_from(b).ok().filter(|b| *b < i.width)?;
+                (a <= i.max() >> by).then(|| a << by)
+            }),
             _ => None,
         };
         Known {
@@ -912,6 +979,19 @@ impl Walk<'_> {
                 Stmt::Expr(e, _) => self.expr(e),
                 Stmt::Macro(m) => self.mac(&m.mac),
                 Stmt::Item(Item::Fn(f)) => self.inner_fn(f),
+                // its own constant, whatever one of the same name outside is
+                Stmt::Item(Item::Const(c)) => {
+                    let int = self.typed(&c.ty).int;
+                    let known = match self.known(&c.expr).exact {
+                        Some(v) => Known::exactly(v, int),
+                        None => int.map(Known::of).unwrap_or_default(),
+                    };
+                    let known = Known {
+                        constant: true,
+                        ..known
+                    };
+                    self.scopes.last_mut().unwrap().insert(c.ident.to_string(), known);
+                }
                 Stmt::Item(_) => {}
             }
         }

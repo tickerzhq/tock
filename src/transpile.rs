@@ -1144,12 +1144,15 @@ impl<'a> Cx<'a> {
 
     fn check_bodies(&mut self, items: &[RawItem]) {
         let mut funcs = vec![];
-        let mut consts = HashMap::new();
         let mut tables: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
-        let mut fields: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
+        let mut declared = shift::Declared::default();
         for (data, field, ty) in shift::BUILT_IN {
-            let ty = syn::parse_str(ty).expect("a type's name");
-            fields.entry(data.into()).or_default().insert(field.into(), ty);
+            declared.field(data, field, syn::parse_str(ty).expect("a type's name"));
+        }
+        for (n, t) in &self.aliases {
+            if let Ok(ty) = syn::parse2(t.iter().cloned().collect()) {
+                declared.alias(n, ty);
+            }
         }
         for it in items {
             let b = it.after_vis();
@@ -1158,13 +1161,15 @@ impl<'a> Cx<'a> {
                 "event" | "errors" | "unit" | "price" | "type" => {}
                 kw @ ("account" | "accounts") => {
                     if let (Some(n), Some(g)) = (ident_str(b.get(1)), group_of(b.get(2), Delimiter::Brace)) {
-                        let of = if kw == "account" { &mut fields } else { &mut tables };
-                        let of = of.entry(n).or_default();
                         for f in split_fields(&inner(g)) {
                             let rest = strip_vis(&take_attrs(&f).1);
                             if let (Some(name), true) = (ident_str(rest.first()), is_punct(rest.get(1), ':')) {
                                 if let Ok(ty) = syn::parse2(rest[2..].iter().cloned().collect()) {
-                                    of.insert(name, ty);
+                                    if kw == "account" {
+                                        declared.field(&n, &name, ty);
+                                    } else {
+                                        tables.entry(n.clone()).or_default().insert(name, ty);
+                                    }
                                 }
                             }
                         }
@@ -1172,26 +1177,14 @@ impl<'a> Cx<'a> {
                 }
                 kw => {
                     let from = if kw == "internal" { &b[1..] } else { b };
-                    match syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
-                        Ok(syn::Item::Const(c)) => {
-                            consts.insert(c.ident.to_string(), (*c.ty, *c.expr));
-                        }
-                        Ok(syn::Item::Struct(s)) => {
-                            let of = fields.entry(s.ident.to_string()).or_default();
-                            of.extend(s.fields.into_iter().filter_map(|f| Some((f.ident?.to_string(), f.ty))));
-                        }
-                        Ok(item) => body::functions(item, &[], &mut funcs),
-                        // rustc says what is wrong with it
-                        Err(_) => {}
+                    // rustc says what is wrong with one that doesn't parse
+                    if let Ok(item) = syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
+                        declared.item(&item);
+                        body::functions(item, &[], &mut funcs);
                     }
                 }
             }
         }
-        let aliases = self
-            .aliases
-            .iter()
-            .filter_map(|(n, t)| Some((n.clone(), syn::parse2(t.iter().cloned().collect()).ok()?)))
-            .collect();
         let mut returns: HashMap<String, Vec<_>> = HashMap::new();
         for f in &funcs {
             returns
@@ -1200,10 +1193,8 @@ impl<'a> Cx<'a> {
                 .push((&f.home, f.output.as_ref()));
         }
         let world = shift::World {
-            fields,
+            declared,
             units: &self.units,
-            aliases,
-            consts,
             tables,
             returns,
             depth: Default::default(),

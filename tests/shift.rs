@@ -342,3 +342,57 @@ fn from_is_a_conversion_only_on_a_number() {
     assert!(d.is_empty(), "{d:?}");
     assert!(!found(items, "let y = bytes::try_from(x) << 1;").is_empty());
 }
+
+#[test]
+fn a_shift_of_a_shift_keeps_its_bound() {
+    for body in [
+        "let y = ((x as u128) << 32) << 32;",
+        "let y = ((n as u64) << 16) << 16;",
+        "let y = ((1u64 << (n & 7)) << 8) << 48;",
+    ] {
+        let d = found("", body);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    for body in [
+        "let y = ((x as u128) << 32) << 33;",
+        "let y = ((n as u64) << 16) << 17;",
+        "let y = ((1u64 << (n & 7)) << 8) << 49;",
+    ] {
+        assert!(!found("", body).is_empty(), "{body}");
+    }
+}
+
+#[test]
+fn what_a_module_declares_is_read_there() {
+    let packet = "pub struct Packet { pub byte: u8, pub wide: u64 }";
+    let pack = |field: &str| format!("pub fn pack(x: Packet) -> u64 {{ (x.{field} as u64) << 56 }}");
+    let module = |inside: &str| format!("mod bytes {{ {inside} }}");
+    let fine = module(&format!("{packet} {}", pack("byte")));
+    assert!(found(&fine, "").is_empty(), "{:?}", found(&fine, ""));
+    assert!(!found(&module(&format!("{packet} {}", pack("wide"))), "").is_empty());
+    let named =
+        module("pub type Small = u8; pub const EIGHT: u32 = 8; pub fn up(x: Small) -> u64 { (x as u64) << EIGHT }");
+    assert!(found(&named, "").is_empty(), "{:?}", found(&named, ""));
+
+    // two of one name that differ could be either
+    let outer = "struct Packet { byte: u8 } struct Narrow { a: u8 } type Small = u8; pub const MASK: u64 = 1;";
+    for inside in [
+        "pub struct Packet { pub byte: u64 } pub fn pack(x: Packet) -> u64 { x.byte << 56 }",
+        "pub type Small = u64; pub fn up(x: Small) -> u64 { x << 56 }",
+        "pub const MASK: u64 = u64::MAX; pub fn up(x: u64) -> u64 { (x & MASK) << 56 }",
+    ] {
+        let items = format!("{outer} {}", module(inside));
+        assert!(!found(&items, "").is_empty(), "{inside}");
+    }
+    // and one inside a function is the one it uses
+    assert!(!found(
+        "pub const MASK: u64 = 1;",
+        "const MASK: u64 = u64::MAX; let y = (x & MASK) << 56;"
+    )
+    .is_empty());
+    assert!(found(
+        "pub const MASK: u64 = u64::MAX;",
+        "const MASK: u64 = 1; let y = (x & MASK) << 56;"
+    )
+    .is_empty());
+}
