@@ -6,7 +6,10 @@
 // and the order those keys were written in. Types only ever grow, so going over the program until nothing changes ends, and what is left is proven.
 //
 // Input is OPEN: any JSON value. So is all that the rules here do not follow. Whatever is put where OPEN values live is OPEN from then on (`escape`).
-export const NUL = 1, BOO = 2, NUM = 4, TXT = 8, LST = 16, MAP = 32, FUN = 64, DSC = 128;
+export const NUL = 1, BOO = 2, NUM = 4, LST = 16, MAP = 32, FUN = 64, DSC = 128;
+/** A text that lies in its word (see rt.rs), as every single letter does, and one that may not. Two values are the same exactly when their words are if one of them is surely no other text, no list and no map. */
+export const LET = 8, TXT = LET | 1024;
+export const isText = (t) => t.k !== 0 && !(t.k & ~TXT);
 /** null because there was nothing at that place, not because the program wrote null. */
 export const MISS = 256, OPEN = 512;
 export const TOP = 2 ** 53 - 1;
@@ -41,7 +44,7 @@ export class Types {
     if (t.counts) { if (!c.counts) { c.counts = true; grew(); } } else if (t.mag > c.mag) { c.grew = (c.grew ?? 0) + 1; c.mag = c.grew > 6 ? TOP : t.mag; grew(); }
     if (t.neg && !c.neg) { c.neg = true; grew(); }
     if (t.hard && !c.hard) { c.hard = true; grew(); }
-    if (t.want) c.want = true; // the program was seen to use this place as a number
+    if (t.word) c.word = true; if (t.want) c.want = true; // the program was seen to use this place as a number
     return c;
   }
   either(...ts) { const out = type(0); for (const t of ts) this.join(out, t, false); return this.read(out); }
@@ -50,18 +53,25 @@ export class Types {
     b.up = a; this.changed = true; if (a.any) this.mix();
     if (what === "list") {
       const min = a.any ? 0 : Math.min(a.min, b.min), f = [...b.f];
-      if (a.tuple && b.tuple) { a.min = min; for (const [i, c] of f) this.join(this.field(a, i), c); } else { this.spread(a); for (const [, c] of f) this.join(this.find(a).r, c); }
+      if (a.tuple && b.tuple) { a.min = min; for (const [i, c] of f) this.join(this.field(a, i), this.whole(c)); } else { this.spread(a); for (const [, c] of f) this.join(this.find(a).r, this.whole(c)); }
     } else {
       a.need = new Set([...a.need].filter((k) => b.need.has(k))); if (a.order !== b.order) a.order = null;
-      for (const [i, c] of [...b.f]) this.join(a.any ? a.r : this.field(a, i), c);
+      for (const [i, c] of [...b.f]) this.join(a.any ? a.r : this.field(a, i), this.whole(c));
     }
-    this.join(this.find(a).r, b.r);
+    this.join(this.find(a).r, this.whole(b.r));
   }
   field(r, i) { let c = r.f.get(i); if (!c) r.f.set(i, c = type(0)); return c; }
   /** Items of this region may move, or its lists get shorter: every item may be at every place. */
-  spread(l) { l = this.find(l); if (!l.tuple && !l.f.size && !l.min) return; l.tuple = false; l.min = 0; this.changed = true; const f = [...l.f.values()]; l.f = new Map(); for (const c of f) this.join(this.find(l).r, c); }
+  spread(l) { l = this.find(l); if (!l.tuple && !l.f.size && !l.min) return; l.tuple = false; l.min = 0; this.changed = true; const f = [...l.f.values()]; l.f = new Map(); for (const c of f) this.join(this.find(l).r, this.whole(c)); }
   /** What this holds may now be reached, and changed, by code that is not followed. */
   escape(t) { if (t.k & (FUN | DSC)) this.mix(); if (t.l) this.unify(t.l, this.anyList, "list"); if (t.m) this.unify(t.m, this.anyMap, "map"); }
+  /** A kept type as it is, to go into another: what it was seen to be used as goes along, and a counter's reach goes in with the rest. */
+  whole(c) { return { ...this.read(c), want: c.want, word: c.word }; }
+  /** Whether everything that `at` finds at this index is in the one place that `put` writes to. A number there that only ever grows by a little from what it was is then a counter, as a name would be. */
+  alone(t, i) {
+    if (t.k === LST) { const l = this.find(t.l); return !l.any && (l.tuple ? typeof i === "number" && i >= 0 && i < l.min && l.r.k === 0 : l.f.size === 0); }
+    if (t.k === MAP) { const m = this.find(t.m); return !m.any && (typeof i === "string" ? m.r.k === 0 : m.f.size === 0); } return false;
+  }
   // ---- regions, one for each place in the program that makes a list or a map
   site(node, tag, make) { let s = this.sites.get(node); if (!s) this.sites.set(node, s = {}); return this.find(s[tag] ??= make()); }
   /** A new list: `items` as they are written, or `item` for a list of any length. */
@@ -86,14 +96,14 @@ export class Types {
       if (!(known ? i >= 0 && i < l.min : inside(it, l))) out.push(type(MISS)); if (typeof i !== "number" && it?.k !== NUM) out.push(number());
     }
     if (t.k & MAP) { const m = this.find(t.m); if (typeof i === "string" && !m.any) { if (m.f.has(i)) out.push(this.read(m.f.get(i))); out.push(this.read(m.r)); if (!m.need.has(i)) out.push(type(MISS)); } else out.push(this.all(m), type(MISS)); }
-    if (t.k & TXT) { out.push(type(TXT | MISS)); if (typeof i !== "number" && it?.k !== NUM) out.push(number()); }
+    if (t.k & TXT) { out.push(type(LET | MISS)); if (typeof i !== "number" && it?.k !== NUM) out.push(number()); }
     if (t.k & ~(LST | MAP | TXT)) out.push(type(MISS));
     return this.either(...out);
   }
   /** What a loop over a value gives. */
   items(t) {
     if (t.k & OPEN) return open(); const out = [];
-    if (t.k & LST) out.push(this.all(t.l)); if (t.k & TXT) out.push(type(TXT)); if (t.k & MAP) out.push(open()); if (t.k & NUM) out.push(number(t.mag, false)); return this.either(...out);
+    if (t.k & LST) out.push(this.all(t.l)); if (t.k & TXT) out.push(type(LET)); if (t.k & MAP) out.push(open()); if (t.k & NUM) out.push(number(t.mag, false)); return this.either(...out);
   }
   /** A value is written at an index. */
   put(t, i, it, v) {
