@@ -1,0 +1,17 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program hello {
+    account Counter {
+        count: u64,
+    }
+
+    accounts Peek {
+        counter: Account<Counter>,
+        signer,
+    }
+
+    entry fn peek(ctx) -> Result<()> {
+        log!("count: {}", get!(counter.count));
+        Ok(())
+    }
+}

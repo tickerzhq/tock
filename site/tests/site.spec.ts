@@ -12,7 +12,7 @@ async function showRust(page: Page) {
 
 test("the real compiler loads and compiles the starter program", async ({ page }) => {
   await page.goto("/history");
-  await expect(term(page)).toContainText("wagmi", { timeout: 15_000 });
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
   await showRust(page);
   // CodeMirror only renders the lines on screen, so check what's at the top.
   const rust = page.getByRole("textbox", { name: /generated Anchor Rust/ });
@@ -24,12 +24,12 @@ test("the real compiler loads and compiles the starter program", async ({ page }
 test("copies Rust for the current program", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/play");
-  await expect(term(page)).toContainText("wagmi", { timeout: 15_000 });
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
   await showRust(page);
   const copy = page.getByRole("button", { name: "copy generated Rust", exact: true });
   await copy.click();
   await expect(page.getByRole("button", { name: "copied generated Rust", exact: true })).toBeVisible();
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("pub mod gm_counter");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("pub mod counter");
 
   await page.getByLabel("example program").selectOption("print_feed");
   await expect(page.getByRole("textbox", { name: /generated Anchor Rust/ })).toContainText("pub struct Feed");
@@ -38,50 +38,54 @@ test("copies Rust for the current program", async ({ page, context }) => {
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("pub mod print_feed");
 
   await page.reload();
-  await expect(term(page)).toContainText("wagmi");
+  await expect(term(page)).toContainText(/\bok\b/);
   await showRust(page);
   await copy.click();
   await expect(page.getByRole("button", { name: "copied generated Rust", exact: true })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("pub mod print_feed");
 });
 
-test("a banned move refuses to compile, with the joke and the line", async ({ page }) => {
+test("a mistake is refused, with the reason and the line", async ({ page }) => {
   await page.goto("/history");
-  await expect(term(page)).toContainText("wagmi", { timeout: 15_000 });
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
   const editor = source(page);
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
-  // Put a rug inside gm, before its last two lines.
+  // Put a call to a macro that does not exist inside the last function, before its last two lines.
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("End");
-  await page.keyboard.type("\nrug!(counter);");
-  await expect(term(page)).toContainText("not on our watch, anon");
-  await expect(term(page)).toContainText("ngmi");
+  await page.keyboard.type("\nset!(counter.count);");
+  await expect(term(page)).toContainText("error: ");
+  await expect(term(page)).toContainText("--> lib.shi:");
+  await expect(term(page)).toContainText(/\bfailed\b/);
   await expect(page.locator(".cm-lintRange-error").first()).toBeVisible();
 });
 
-test("build escalates on repeat failures", async ({ page }) => {
+test("build says the same thing every time", async ({ page }) => {
   await page.goto("/history");
-  await expect(term(page)).toContainText("wagmi", { timeout: 15_000 });
-  await page.getByLabel("example program").selectOption("rug");
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
+  await page.getByLabel("example program").selectOption("open_vault");
   const build = page.getByRole("button", { name: /^build/ });
   await build.click();
   await expect(term(page)).toContainText("$ tock build");
-  await expect(term(page)).toContainText("skill issue.");
+  await expect(term(page)).toContainText("error[SHI001]");
+  const said = await term(page).innerText();
   await build.click();
-  await expect(term(page)).toContainText("have you tried turning your strategy off.");
+  await expect(term(page)).toContainText("$ tock build");
+  expect(await term(page).innerText()).toBe(said);
 });
 
 test("every example compiles exactly as the CLI says it does", async ({ page }) => {
   await page.goto("/play");
-  await expect(term(page)).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+  await expect(term(page)).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
   for (const [id, verdict] of [
-    ["degen_desk", "wagmi"],
-    ["print_feed", "wagmi"],
-    ["friday", "absolutely not."],
-    ["no_disclaimer", "ngmi"],
-    ["warnings", "you trusted the dev. classic."],
+    ["desk", /\bok\b/],
+    ["print_feed", /\bok\b/],
+    ["open_vault", "error[SHI001]"],
+    ["mixed_units", "error[SHI002]"],
+    ["edit_a_print", /\bfailed\b/],
+    ["moves_money", "// moves money"],
   ] as const) {
     await page.getByLabel("example program").selectOption(id);
     await expect(term(page)).toContainText(verdict);
@@ -91,8 +95,8 @@ test("every example compiles exactly as the CLI says it does", async ({ page }) 
 test("a share link carries the program", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/play");
-  await expect(term(page)).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
-  await page.getByLabel("example program").selectOption("friday");
+  await expect(term(page)).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
+  await page.getByLabel("example program").selectOption("open_vault");
   await page.getByRole("button", { name: "share" }).click();
   await expect(page.getByText("link copied")).toBeVisible();
   const url = await page.evaluate(() => navigator.clipboard.readText());
@@ -100,12 +104,12 @@ test("a share link carries the program", async ({ page, context }) => {
 
   const fresh = await context.newPage();
   await fresh.goto(url);
-  await expect(term(fresh)).toContainText("absolutely not.", { timeout: 15_000 });
+  await expect(term(fresh)).toContainText("error[SHI001]", { timeout: 15_000 });
 });
 
 test("the page has no accessibility violations", async ({ page }) => {
   await page.goto("/history");
-  await expect(term(page)).toContainText("wagmi", { timeout: 15_000 });
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
   const results = await new AxeBuilder({ page }).disableRules(["scrollable-region-focusable"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} (${v.help})`)).toEqual([]);
 });
@@ -116,7 +120,7 @@ test("no horizontal scroll and no console errors", async ({ page }) => {
   page.on("pageerror", (e) => errors.push(e.message));
   for (const path of ["/history", "/play"]) {
     await page.goto(path);
-    await expect(term(page)).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+    await expect(term(page)).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
   }
@@ -126,7 +130,7 @@ test("no horizontal scroll and no console errors", async ({ page }) => {
 test("the terminal is actually visible, not squeezed to nothing", async ({ page }) => {
   for (const path of ["/history", "/play"]) {
     await page.goto(path);
-    await expect(term(page)).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+    await expect(term(page)).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
     await term(page).scrollIntoViewIfNeeded();
     const box = await term(page).boundingBox();
     expect(box?.height ?? 0, `${path} terminal height`).toBeGreaterThan(80);
@@ -135,24 +139,26 @@ test("the terminal is actually visible, not squeezed to nothing", async ({ page 
 
 test("a broken example never shows another program's Rust", async ({ page }) => {
   await page.goto("/play");
-  await expect(term(page)).toContainText("wagmi", { timeout: 15_000 });
-  await page.getByLabel("example program").selectOption("rug");
-  await expect(term(page)).toContainText("ngmi");
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
+  await page.getByLabel("example program").selectOption("open_vault");
+  await expect(term(page)).toContainText(/\bfailed\b/);
   await showRust(page);
   const rust = page.getByRole("textbox", { name: /generated Anchor Rust/ });
   await expect(rust).toContainText("lib.shi doesn't compile");
-  await expect(rust).not.toContainText("gm_counter");
+  await expect(rust).not.toContainText("pub mod counter");
 });
 
-test("every banned move's try-it link opens a program the compiler refuses", async ({ page }) => {
+test("every check's try-it link opens a program the compiler refuses with that check", async ({ page }) => {
   await page.goto("/opinions");
-  const links = page.locator('a[href^="/play#code="]');
+  const links = page.locator("#checks-h").getByRole("link", { name: /^try it/i, includeHidden: true });
   const hrefs = await links.evaluateAll((as) => as.map((a) => a.getAttribute("href")!));
-  expect(hrefs.length).toBe(7);
-  for (const href of hrefs) {
-    await page.goto(href);
-    await expect(term(page)).toContainText("is a banned move", { timeout: 15_000 });
-    await expect(term(page)).toContainText("ngmi");
+  const programs = content.checks.filter((c) => c.tryCode);
+  expect(hrefs).toEqual(programs.map((c) => `/play#code=${c.tryCode}`));
+  for (const { code, tryCode } of programs) {
+    await page.goto("about:blank");
+    await page.goto(`/play#code=${tryCode}`);
+    await expect(term(page)).toContainText(`error[${code}]`, { timeout: 15_000 });
+    await expect(term(page)).toContainText(/\bfailed\b/);
   }
 });
 
@@ -208,17 +214,12 @@ test("the exploit and opinion pages show the compiler’s own output", async ({ 
   const top = content.exploits[0];
   await page.goto(`/exploits#${top.id}`);
   await expect(page.locator(`#${top.id} pre`)).toContainText(top.rendered.split("\n")[0]);
-  await page.goto("/opinions#escalate-h");
-  const escalation = page.locator("#escalate-h");
-  for (const line of content.escalation) await expect(escalation).toContainText(line);
-  await page.getByRole("heading", { name: "rug!" }).click();
-  await page.getByRole("link", { name: /try it\s*:\s*rug!/i }).click();
-  await expect(term(page)).toContainText("ngmi", { timeout: 15_000 });
-  const build = page.getByRole("button", { name: /^build/ });
-  await build.click();
-  await expect(term(page)).toContainText(content.escalation[0]);
-  await build.click();
-  await expect(term(page)).toContainText(content.escalation[1]);
+  await page.goto("/opinions");
+  const { code, says } = content.checks[0];
+  await page.getByRole("heading", { name: new RegExp(`^${code}`) }).click();
+  await expect(page.locator("#checks-h pre").first()).toHaveText(says);
+  await page.getByRole("link", { name: `Try it: ${code}` }).click();
+  await expect(term(page)).toContainText(`error[${code}]`, { timeout: 15_000 });
 });
 
 test("the home stays short: the docs live on their own pages", async ({ page }) => {

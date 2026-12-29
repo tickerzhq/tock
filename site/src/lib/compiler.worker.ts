@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 // The real tock compiler, off the main thread so typing never waits on it.
-import init, { transpile, escalation, lean_replay, plain, rule } from "../wasm/tock_wasm.js";
+import init, { transpile, lean_replay, plain, rule } from "../wasm/tock_wasm.js";
 import { WASM_URL } from "../generated/wasm";
 import type { LeanReplayRequest } from "./types";
 
@@ -11,8 +11,7 @@ type Req =
   | { id: number; kind: "compile"; src: string; strip: boolean }
   | { id: number; kind: "rule"; src: string; file: string }
   | { id: number; kind: "plain"; src: string }
-  | ({ id: number; kind: "leanReplay" } & LeanReplayRequest)
-  | { id: number; kind: "escalation"; streak: number };
+  | ({ id: number; kind: "leanReplay" } & LeanReplayRequest);
 
 self.onmessage = async (e: MessageEvent<Req>) => {
   const msg = e.data;
@@ -27,10 +26,8 @@ self.onmessage = async (e: MessageEvent<Req>) => {
       self.postMessage({ id: msg.id, result: JSON.parse(rule(msg.src, msg.file)) });
     } else if (msg.kind === "plain") {
       self.postMessage({ id: msg.id, result: JSON.parse(plain(msg.src)) });
-    } else if (msg.kind === "leanReplay") {
-      self.postMessage({ id: msg.id, result: JSON.parse(lean_replay(msg.src, msg.csv, msg.since, msg.today)) });
     } else {
-      self.postMessage({ id: msg.id, result: escalation(msg.streak) });
+      self.postMessage({ id: msg.id, result: JSON.parse(lean_replay(msg.src, msg.csv, msg.since, msg.today)) });
     }
   } catch (err) {
     self.postMessage({ id: msg.id, error: String(err) });

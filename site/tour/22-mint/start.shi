@@ -1,0 +1,23 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program token {
+    account Desk {
+        admin: Pubkey,
+    }
+
+    accounts Issue {
+        #[account(has_one = admin)]
+        desk: Account<Desk>,
+        #[account(mut)]
+        mint: Account<anchor_spl::token::Mint>,
+        #[account(mut)]
+        tokens: Account<anchor_spl::token::TokenAccount>,
+        admin,
+        token_program,
+    }
+
+    // moves money
+    instruction fn issue(ctx, amount: u64) -> Result<()> {
+        Ok(())
+    }
+}

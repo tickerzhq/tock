@@ -1,135 +1,82 @@
+import { readFileSync } from "node:fs";
+import { deflateRawSync } from "node:zlib";
 import { expect, type Page, test } from "@playwright/test";
 import content from "../src/generated/content.json" with { type: "json" };
+import { MOVED } from "../src/lib/tour-moved.mjs";
 
-// The slang/plain switch: the same program in either dialect, the same Rust out of the compiler.
+// There is one set of words. A link, a draft or a saved lesson from before December 2026 holds the old ones
+// (docs/old-words.md): the page opens it in today's words, through the compiler's own rewrite.
 const term = (page: Page) => page.getByRole("log", { name: "compiler output" });
 const source = (page: Page) => page.getByRole("textbox", { name: /tock source/ });
-const dialect = (page: Page) => page.getByRole("radiogroup", { name: "dialect" });
-const option = (page: Page, name: "slang" | "plain") => dialect(page).getByRole("radio", { name });
-const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1000) < 860;
-// /play keeps the whole program as a draft on every change; CodeMirror only renders the lines on screen.
 const draft = (page: Page) => page.evaluate(() => localStorage.getItem("tock:draft") ?? "");
-const vault = content.examples.find((e) => e.id === "vault")!.source;
+const fixture = (path: string) => readFileSync(`../tests/fixtures/old/${path}`, "utf8");
+const [old, now] = [fixture("print_feed.shi"), fixture("now/print_feed.shi")];
+const code = deflateRawSync(old).toString("base64url");
 
-async function generatedRust(page: Page) {
-  if (isPhone(page)) await page.getByRole("tab", { name: "lib.rs" }).click();
-  await page.getByRole("button", { name: "copy generated Rust", exact: true }).click();
-  await expect(page.getByRole("button", { name: "copied generated Rust", exact: true })).toBeVisible();
-  const rust = await page.evaluate(() => navigator.clipboard.readText());
-  if (isPhone(page)) await page.getByRole("tab", { name: "lib.shi" }).click();
-  return rust;
-}
-
-test("plain words show the same program, compile to the same Rust, and switch back to the exact slang", async ({
-  page,
-  context,
-}) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/play");
-  await expect(term(page)).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
-  await page.getByLabel("example program").selectOption("vault");
-  await expect.poll(() => draft(page)).toBe(vault);
-  await expect(option(page, "slang")).toHaveAttribute("aria-checked", "true");
-  await expect(option(page, "plain")).toHaveAttribute("aria-checked", "false");
-  const slangRust = await generatedRust(page);
-  expect(slangRust).toContain("pub mod vault");
-
-  await option(page, "plain").click();
-  await expect(option(page, "plain")).toHaveAttribute("aria-checked", "true");
-  await expect.poll(() => draft(page)).toContain("instruction fn withdraw");
-  const plain = await draft(page);
-  expect(plain).toContain("transfer!(vault_tokens => to, amount, vault);");
-  expect(plain).toContain("program vault {");
-  expect(plain).not.toContain("lock_in fn");
-  expect(plain).not.toContain("send_it!");
-  await expect(source(page)).toContainText("program vault {");
-  // The editor colors a plain keyword the way it colors the slang it stands for.
-  await expect(source(page).locator(".cm-shi-slang", { hasText: /^program$/ })).toBeVisible();
-  await expect(term(page)).toContainText("wagmi");
-  expect(await generatedRust(page)).toBe(slangRust);
-
-  // Arrow keys move and choose, as in a radio group. Back without an edit is the exact slang.
-  await option(page, "plain").focus();
-  await page.keyboard.press("ArrowLeft");
-  await expect(option(page, "slang")).toHaveAttribute("aria-checked", "true");
-  await expect(option(page, "slang")).toBeFocused();
-  await expect.poll(() => draft(page)).toBe(vault);
-  await expect(source(page)).toContainText("stealth_launch vault {");
-  await expect(term(page)).toContainText("wagmi");
-  expect(await generatedRust(page)).toBe(slangRust);
-
-  // The choice is remembered, and a plain draft still goes back to slang words.
-  await option(page, "slang").focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(option(page, "plain")).toHaveAttribute("aria-checked", "true");
-  await expect.poll(() => draft(page)).toBe(plain);
-  await page.reload();
-  await expect(option(page, "plain")).toHaveAttribute("aria-checked", "true");
-  await expect(source(page)).toContainText("program vault {");
-  await option(page, "slang").click();
-  await expect.poll(() => draft(page)).toContain("lock_in fn withdraw");
-  expect(await draft(page)).toContain("send_it!(vault_tokens => to, amount, vault);");
-  await expect(term(page)).toContainText("wagmi");
-  expect(await generatedRust(page)).toBe(slangRust);
+test("a program shared in the old words opens in today's words and compiles", async ({ page, request }) => {
+  for (const path of [`/p/${code}`, `/play#code=${code}`]) {
+    await page.goto("about:blank");
+    await page.goto(path);
+    await expect(term(page), path).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
+    await expect(source(page), path).toContainText("declare_id!(");
+    await expect(term(page), path).not.toContainText("SHI011");
+    await expect(page.getByText("compiles", { exact: true })).toBeVisible();
+  }
+  const html = await (await request.get(`/p/${code}`)).text();
+  expect(html).toContain("program print_feed {");
 });
 
-test("a program edited in plain words compiles, and switches to slang", async ({ page }) => {
+test("a draft saved in the old words comes back in today's words", async ({ page }) => {
+  await page.goto("/tokens");
+  await page.evaluate((doc) => localStorage.setItem("tock:draft", doc), old);
   await page.goto("/play");
-  await expect(term(page)).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
-  await option(page, "plain").click();
-  await expect(option(page, "plain")).toHaveAttribute("aria-checked", "true");
-  const program = [
-    'declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");',
-    "",
-    "program hello {",
-    "account Counter {",
-    "gms: u64,",
-    "}",
-    "",
-    "accounts Bump {",
-    "#[account(mut)]",
-    "counter: Account<Counter>,",
-    "}",
-    "",
-    "instruction fn bump(ctx) -> Result<()> {",
-    "add!(counter.gms, 1);",
-    "Ok(())",
-    "}",
-    "}",
-    "",
-  ].join("\n");
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
+  await expect(source(page)).toContainText("program print_feed {");
+  // Any edit saves the whole program, which is the rewrite and the edit.
+  await source(page).click();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.type(" ");
+  await expect.poll(() => draft(page)).toBe(` ${now}`);
+});
+
+test("an old word typed today is refused by name", async ({ page }) => {
+  await page.goto("/play");
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
   await source(page).click();
   await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.insertText(program);
-  await expect.poll(() => draft(page)).toContain("instruction fn bump");
-  await expect(term(page)).toContainText("wagmi");
-  await page.getByRole("button", { name: /^build/ }).click();
-  await expect(term(page)).toContainText("$ tock build");
-  await expect(term(page)).toContainText("program hello");
-  await expect(term(page)).toContainText("wagmi");
-
-  await option(page, "slang").click();
-  await expect.poll(() => draft(page)).toContain("lock_in fn bump");
-  const slang = await draft(page);
-  expect(slang).toContain("stealth_launch hello {");
-  expect(slang).toContain("number_go_up!(counter.gms, 1);");
-  expect(slang).toContain("cap_table Bump {");
-  // `account` inside an attribute is Anchor's, not the plain dialect's: it stays.
-  expect(slang).toContain("#[account(mut)]");
-  await expect(term(page)).toContainText("wagmi");
+  await page.keyboard.insertText(old);
+  await expect(term(page)).toContainText("error[SHI011]");
+  await expect(term(page)).toContainText("is an old word");
+  await expect(term(page)).toContainText(/\bfailed\b/);
 });
 
-test("a tour lesson reads in plain words too", async ({ page }) => {
-  await page.goto("/");
-  await page.evaluate(() => localStorage.setItem("tock:dialect", "plain"));
-  const lesson = content.tour[1];
-  await page.goto(`/tour/${lesson.slug}`);
-  await expect(option(page, "plain")).toHaveAttribute("aria-checked", "true");
-  await expect(source(page)).toContainText("program hello {");
-  await expect(source(page)).toContainText("account Counter {");
-  await expect(source(page)).toContainText("declare_id!(");
-  await option(page, "slang").click();
-  await expect(source(page)).toContainText("stealth_launch hello {");
-  await expect(source(page)).toContainText("frame Counter {");
-  expect(await page.evaluate(() => localStorage.getItem("tock:dialect"))).toBeNull();
+test("the editor colors a word only where the compiler reads it as one", async ({ page }) => {
+  await page.goto("/play");
+  await expect(term(page)).toContainText(/\bok\b/, { timeout: 15_000 });
+  await source(page).click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText("program hello {\naccount Counter {\nunit: u64,\n}\n}\n");
+  await expect(source(page).locator(".cm-shi-word", { hasText: /^program$/ })).toBeVisible();
+  await expect(source(page).locator(".cm-shi-word", { hasText: /^account$/ })).toBeVisible();
+  await expect(source(page).locator(".cm-shi-word", { hasText: /^unit$/ })).toHaveCount(0);
+});
+
+test("nothing offers a second set of words", async ({ page }) => {
+  for (const path of ["/play", "/history", `/tour/${content.tour[1].slug}`]) {
+    await page.goto(path);
+    await expect(term(page)).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
+    await expect(page.getByRole("radiogroup")).toHaveCount(0);
+  }
+});
+
+test("a lesson's old address goes to its new one, for good", async ({ request }) => {
+  const slugs = new Set(content.tour.map((l) => l.slug));
+  for (const [from, to] of Object.entries(MOVED)) {
+    expect(slugs.has(to), to).toBe(true);
+    for (const base of ["/tour", "/md/tour"]) {
+      const res = await request.get(`${base}/${from}`, { maxRedirects: 0 });
+      expect(res.status(), `${base}/${from}`).toBe(308);
+      expect(res.headers().location).toBe(`${base}/${to}`);
+    }
+  }
 });

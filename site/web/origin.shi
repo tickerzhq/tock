@@ -1,5 +1,5 @@
 // A language nobody gave them, on a wall of clay. Type into it, then read one an AI invented, its symbols swapped for random marks (bench/wordless).
-deadass ORIGIN: Page = Page::new(
+pub const ORIGIN: Page = Page::new(
     "/origin", 95, "Origin",
     "Type anything. Two AIs invent marks for it in your browser. One reads it back. A stranger hears nonsense.",
     &[

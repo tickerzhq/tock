@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import web from "./src/generated/web.json" with { type: "json" };
+import { MOVED } from "./src/lib/tour-moved.mjs";
 
 // Pages with a Markdown twin, as on tickerz.com and Labs: the same path with Accept: text/markdown gets
 // /md/<path>. beforeFiles, because static pages are served before ordinary rewrites are tried.
@@ -10,8 +11,10 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   // The language was called typeshi until December 2026. Its old address forwards for good, path and query kept.
+  // Lessons took plain names the same month; an old lesson address goes to the lesson that teaches it now.
   async redirects() {
-    return [{ source: "/:path*", has: [{ type: "host" as const, value: "typeshi\\.tickerz\\.com" }], destination: "https://tock.tickerz.com/:path*", permanent: true }];
+    return [...Object.entries(MOVED).flatMap(([from, to]) => ["/tour/", "/md/tour/"].map(base => ({ source: base + from, destination: base + to, permanent: true }))),
+      { source: "/:path*", has: [{ type: "host" as const, value: "typeshi\\.tickerz\\.com" }], destination: "https://tock.tickerz.com/:path*", permanent: true }];
   },
   async rewrites() {
     return { beforeFiles: twins.map(([source, destination]) => ({ source, destination, has: markdown })), afterFiles: [], fallback: [] };

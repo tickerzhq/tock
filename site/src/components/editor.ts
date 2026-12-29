@@ -20,7 +20,7 @@ import {
 } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import { v } from "@/lib/tokens";
-import type { DialectPlace, Diag, EditorWords } from "@/lib/types";
+import type { Diag, EditorWords, WordPlace } from "@/lib/types";
 
 const style = HighlightStyle.define([
   { tag: [t.keyword, t.modifier, t.controlKeyword, t.operatorKeyword], color: v("syntax-keyword") },
@@ -84,53 +84,32 @@ const theme = EditorView.theme({
     textUnderlineOffset: "4px",
     textDecorationSkipInk: "none",
   },
-  ".cm-shi-slang, .cm-shi-slang span": { color: v("syntax-slang") },
-  ".cm-shi-macro, .cm-shi-macro span": { color: v("syntax-slang") },
-  ".cm-shi-value, .cm-shi-value span": { color: v("syntax-number") },
+  ".cm-shi-word, .cm-shi-word span": { color: v("syntax-word") },
   ".cm-shi-account, .cm-shi-account span": { color: v("syntax-type"), fontStyle: "italic" },
-  ".cm-shi-confession, .cm-shi-confession span": {
-    color: v("state-warning"),
-    textDecoration: "underline dotted",
-    textUnderlineOffset: "4px",
-  },
-  ".cm-shi-banned, .cm-shi-banned span": { color: v("state-error"), fontWeight: v("weight-bold") },
 });
 
 /**
- * The plain dialect's keywords, colored as the slang they stand for, only where the compiler reads them
- * as keywords (`place_of` in src/dialect.rs): `program vault {`, `errors {`, `unit USDC =`,
- * `instruction fn`. A field called `unit` or a variable called `errors` stays a name. Its macros and
- * attributes are in the grammar's lists already; `type` and `const` are Rust's and Rust colors them.
+ * Highlights tock's own words on top of Rust highlighting, only where the compiler reads them as keywords
+ * (`place_of` in src/dialect.rs): `program vault {`, `errors {`, `unit USDC =`, `instruction fn`,
+ * `transfer!`, `#[mints]`. A field called `unit` or a variable called `errors` stays a name.
  */
-function plainWords(words: EditorWords): [string, string][] {
-  const at = (...places: DialectPlace[]) =>
-    words.dialect.filter(([plain, , p]) => places.includes(p) && plain !== "type" && plain !== "const").map(([w]) => w);
+function ownWords(words: EditorWords): Extension {
   const alt = (xs: string[]) => [...new Set(xs)].sort((a, b) => b.length - a.length).join("|");
-  return [
-    [`\\b(?:${alt(at("Block"))})\\b(?=\\s+[A-Za-z_][\\w.]*\\s*\\{)`, "cm-shi-slang"],
-    [`\\b(?:${alt(at("BareBlock"))})\\b(?=\\s*\\{)`, "cm-shi-slang"],
-    [`\\b(?:${alt(at("Alias"))})\\b(?=\\s+[A-Za-z_]\\w*\\s*=)`, "cm-shi-slang"],
-    [`\\b(?:${alt(at("Fn"))})\\b(?=\\s+fn\\b)`, "cm-shi-slang"],
-  ];
-}
-
-/** Highlights tock's own words on top of Rust highlighting, from the same lists the VS Code grammar uses. */
-function slang(words: EditorWords): Extension {
-  const alt = (xs: string[]) => [...xs].sort((a, b) => b.length - a.length).join("|");
+  const at = (place: WordPlace) => alt(words.places.filter(([, p]) => p === place).map(([w]) => w));
   const groups: [string, string][] = [
-    [`\\b(?:${alt(words.banned)})!`, "cm-shi-banned"],
-    [`\\b(?:${alt(words.confessions)})!`, "cm-shi-confession"],
-    [`\\b(?:${alt(words.macros)})!`, "cm-shi-macro"],
-    [`\\b(?:${alt(words.control)})\\b`, "cm-shi-slang"],
-    [`\\b(?:${alt(words.values)})\\b`, "cm-shi-value"],
+    [`\\b(?:${at("Block")})\\b(?=\\s+[A-Za-z_][\\w.]*\\s*\\{)`, "cm-shi-word"],
+    [`\\b(?:${at("BareBlock")})\\b(?=\\s*\\{)`, "cm-shi-word"],
+    [`\\b(?:${at("Alias")})\\b(?=\\s+[A-Za-z_]\\w*\\s*=)`, "cm-shi-word"],
+    [`\\b(?:${at("Fn")})\\b(?=\\s+fn\\b)`, "cm-shi-word"],
+    [`\\b(?:${alt(words.macros)})!`, "cm-shi-word"],
+    [`(?<=#\\[\\s*)(?:${at("Attr")})(?=\\s*\\])`, "cm-shi-word"],
     [`\\b(?:${alt([...words.accounts, ...words.attributes])})\\b`, "cm-shi-account"],
-    ...plainWords(words),
   ];
   const re = new RegExp(groups.map(([g]) => `(${g})`).join("|"), "g");
   const marks = groups.map(([, cls]) => Decoration.mark({ class: cls }));
   const decorator = new MatchDecorator({
     regexp: re,
-    decoration: (m) => marks[m.slice(1).findIndex((g) => g !== undefined)] ?? marks[3],
+    decoration: (m) => marks[m.slice(1).findIndex((g) => g !== undefined)] ?? marks[0],
   });
   return ViewPlugin.fromClass(
     class {
@@ -174,7 +153,7 @@ export function sourceEditor(opts: {
         history(),
         indentOnInput(),
         lintGutter(),
-        slang(opts.words),
+        ownWords(opts.words),
         keymap.of([
           { key: "Mod-Enter", run: () => (opts.onBuild(), true), preventDefault: true },
           ...defaultKeymap,

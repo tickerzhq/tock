@@ -14,7 +14,7 @@
     {"path": "labs/replay/Payroll.lean", "sha256": "6f07b74f5026eb3919e1ccc27942e7a554fcc17fd628e3fc5c8f48387a48feaf"},
     {"path": "labs/replay/Stability.lean", "sha256": "0c97ede26dc546cb3553ff49f097f10ab8c5af67d2679ebe7b319afadb156a07"},
     {"path": "lean/DailyRows.lean", "sha256": "8613a14015d68d5f39501e570fecaa6997cbe8e868042e128ee3516b0d196802"},
-    {"path": "lean/Dialect.lean", "sha256": "c157954283816356a549f8fe2ac77e24ff3aa689ef6aa697b489872caadc48ee"},
+    {"path": "lean/Dialect.lean", "sha256": "a1e893c30897254cd7513aef26a847dfaeeefc65d66e05ae9bd0d9a314ddc9dc"},
     {"path": "lean/MonthlySeries.lean", "sha256": "ef75ea8a51dde10d40bdbe27b03875cb6b840bca74f393fa5e4756d486b10299"},
     {"path": "lean/PaperTables.lean", "sha256": "f8af42ef6f791104a4475c0cbec67295f18360092834ca9a714ec34591f47616"},
     {"path": "lean/PeriodSums.lean", "sha256": "e451642cc268aeda5be59ec8010d114e24c7e9d9206ffab2c4a64dcc1e5a3793"},
@@ -30,6 +30,6 @@
     {"path": "replays/unemp.lean", "sha256": "11796234c52e9a978646573a8c9cc049c85a7eee57f19b8507ffd9d1a6627cb8"},
     {"path": "rules/hours70/Intent.lean", "sha256": "3bf08f399011f56ce9eba4bedc181ba65734b4acb4593f6490d952bcef9add62"},
     {"path": "site/public/recount/october.lean", "sha256": "7ef6f1403140c564fe9c1c86450f7a9c3d530ecead142d40c58e696dd81d6d23"},
-    {"path": "site/public/site.lean", "sha256": "aaf563adef3f958f74aea125b3f0565f0701405054cfa7968c97773765283d6d"}
+    {"path": "site/public/site.lean", "sha256": "003198934c71bb7f94c2dda6ec2d88f076e090a72748b652935bc80367d45338"}
   ]
 }

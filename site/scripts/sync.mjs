@@ -1,6 +1,6 @@
 // Pulls everything the site says about tock out of the repo itself, so the
-// site can't drift from the compiler: the examples, the banned moves, the fixed
-// error codes, the keyword table, the editor's keyword lists, and the real
+// site can't drift from the compiler: the examples, the checks, the fixed error
+// codes, the table of words, the editor's keyword lists, and the real
 // compiler output for every example (run through the same wasm the page loads).
 //
 // Writes src/generated/content.json. That file is committed, so a deploy of
@@ -11,6 +11,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { octoberProof } from "./recount-proof.mjs";
+import { treeNow, viewNow } from "./tree.mjs";
 
 const site = join(dirname(fileURLToPath(import.meta.url)), "..");
 const repo = join(site, "..");
@@ -53,7 +54,6 @@ const pairs = (name) => {
   if (!m) throw new Error(`sync: ${name} not found in src/transpile.rs`);
   return [...m[1].matchAll(/\("([^"]+)",\s*"((?:[^"\\]|\\.)*)"\)/g)].map((x) => [x[1], x[2].replace(/\\'/g, "'")]);
 };
-const banned = pairs("BANNED");
 const fixedErrors = pairs("FIXED_ERRORS");
 
 // --- the starter program from src/scaffold.rs --------------------------------
@@ -61,23 +61,20 @@ const scaffold = read("src/scaffold.rs");
 const starterRaw = scaffold.match(/const LIB_SHI: &str = r#"([\s\S]*?)"#;/)?.[1];
 if (!starterRaw) throw new Error("sync: LIB_SHI not found in src/scaffold.rs");
 const starter = starterRaw
-  .replaceAll("__NAME__", "gm_counter")
+  .replaceAll("__NAME__", "counter")
   .replaceAll("__ID__", "7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
 
 // --- examples --------------------------------------------------------------------
 const examples = [
-  { id: "gm_counter", title: "gm counter", blurb: "what `tock new` gives you. counts gms, farms aura.", source: starter },
-  { id: "print_feed", title: "print feed", blurb: "an append-only feed. prints are forever.", file: "examples/trenches/programs/print_feed/src/lib.shi" },
+  { id: "counter", title: "counter", blurb: "what `tock new` gives you.", source: starter },
+  { id: "print_feed", title: "print feed", blurb: "an append-only feed. a print is written once.", file: "examples/trenches/programs/print_feed/src/lib.shi" },
   { id: "vault", title: "vault", blurb: "a USDC vault with a fee. every instruction's money adds up (SHI006).", file: "examples/trenches/programs/vault/src/lib.shi" },
   { id: "lend", title: "lend", blurb: "borrow USDC against SOL: a price, a health check and debts, every conversion checked (SHI007).", file: "examples/trenches/programs/lend/src/lib.shi" },
-  { id: "degen_desk", title: "degen desk", blurb: "every keyword in one program. a toy. do not run a desk on it.", file: "examples/trenches/programs/degen_desk/src/lib.shi" },
+  { id: "desk", title: "every word", blurb: "every word of the language in one program.", file: "examples/trenches/programs/desk/src/lib.shi" },
   { id: "open_vault", title: "open vault", blurb: "anyone can drain it. tock refuses (SHI001).", file: "tests/fixtures/open_vault.shi" },
   { id: "mixed_units", title: "mixed units", blurb: "1 SOL credits 1,000 USDC. tock refuses (SHI002).", file: "tests/fixtures/mixed_units.shi" },
-  { id: "rug", title: "rug", blurb: "a banned move. it does not compile.", file: "tests/fixtures/rug.shi" },
-  { id: "edit_a_print", title: "edit a print", blurb: "#[on_god] means immutable. nobody can edit it.", file: "tests/fixtures/edit_a_print.shi" },
-  { id: "no_disclaimer", title: "no disclaimer", blurb: "moves money without saying `// not financial advice`.", file: "tests/fixtures/no_disclaimer.shi" },
-  { id: "friday", title: "friday deploy", blurb: "two banned moves at once.", file: "tests/fixtures/friday.shi" },
-  { id: "warnings", title: "trust the dev", blurb: "compiles, with a warning. that's the feature.", file: "tests/fixtures/warnings.shi" },
+  { id: "edit_a_print", title: "edit a print", blurb: "#[immutable] means nobody can edit it.", file: "tests/fixtures/edit_a_print.shi" },
+  { id: "moves_money", title: "moves money", blurb: "moves money without saying `// moves money`.", file: "tests/fixtures/moves_money.shi" },
 ].map((e) => {
   const source = e.source ?? read(e.file);
   const result = compile(source);
@@ -96,7 +93,7 @@ const examples = [
 // The committed .rs must equal what the browser produces, or the claim on the page is false.
 for (const [id, rs] of [
   ["print_feed", "examples/trenches/programs/print_feed/src/lib.rs"],
-  ["degen_desk", "examples/trenches/programs/degen_desk/src/lib.rs"],
+  ["desk", "examples/trenches/programs/desk/src/lib.rs"],
   ["vault", "examples/trenches/programs/vault/src/lib.rs"],
   ["lend", "examples/trenches/programs/lend/src/lib.rs"],
 ]) {
@@ -109,60 +106,40 @@ for (const [id, rs] of [
 
 // --- the phrasebook on the home -----------------------------------------------------
 // Lines of the starter program next to the lines the compiler writes for them. Each must be a whole
-// line of gm_counter and a whole line of its lib.rs, or the build fails: the home never shows Rust
+// line of the starter and a whole line of its lib.rs, or the build fails: the home never shows Rust
 // the compiler didn't write.
 const starterRust = compile(starter).rust;
 const wholeLines = (text) => text.split("\n").map((l) => l.trim());
 const phrasebook = [
-  ["frame Counter {", "pub struct Counter {"],
-  ["anon,", "pub anon: Signer<'info>,"],
-  [`probably_nothing!("gm. we're live.");`, `msg!("gm. we're live.");`],
-  ["were_so_back!()", "Ok(())"],
+  ["account Counter {", "pub struct Counter {"],
+  ["signer,", "pub signer: Signer<'info>,"],
+  ["set!(counter.admin = get!(payer).key());", "ctx.accounts.counter.admin = ctx.accounts.payer.key();"],
+  [`log!("counter created");`, `msg!("counter created");`],
 ];
-// The README header's roast: brand/preview.txt, which tests/brand.rs keeps equal to what `tock check` prints.
+// The README header's error: brand/preview.txt, which tests/brand.rs keeps equal to what `tock check` prints.
 const preview = read("brand/preview.txt").trimEnd().split("\n");
-if (!compile(read("tests/fixtures/rug.shi")).diags.some((d) => d.rendered.split("\n")[0] === preview[0]))
-  throw new Error("sync: brand/preview.txt no longer starts with what the wasm says about tests/fixtures/rug.shi. run npm run wasm");
+if (!compile(read("tests/fixtures/open_vault.shi")).diags.some((d) => d.rendered.split("\n")[0] === preview[0]))
+  throw new Error("sync: brand/preview.txt no longer starts with what the wasm says about tests/fixtures/open_vault.shi. run npm run wasm");
 // The keywords page's share card shows other words of the same program the same way.
 const keywordPairs = [
-  ["stealth_launch gm_counter {", "pub mod gm_counter {"],
-  ["cap_table Gm {", "pub struct Gm<'info> {"],
-  ["lock_in fn gm(ctx) -> W {", "pub fn gm(ctx: Context<Gm>) -> Result<()> {"],
+  ["program counter {", "pub mod counter {"],
+  ["accounts Increment {", "pub struct Increment<'info> {"],
+  ["instruction fn increment(ctx) -> Result<()> {", "pub fn increment(ctx: Context<Increment>) -> Result<()> {"],
 ];
 for (const [shi, rs] of [...phrasebook, ...keywordPairs]) {
   if (!wholeLines(starter).includes(shi)) throw new Error(`sync: phrasebook: "${shi}" is not a line of the starter program`);
   if (!wholeLines(starterRust).includes(rs)) throw new Error(`sync: phrasebook: the compiler no longer writes "${rs}" for the starter`);
 }
 
-// --- the keyword table from README.md ---------------------------------------------
-const readme = read("README.md");
-const kwSection = readme.split("## Keywords")[1]?.split("\n## ")[0];
-if (!kwSection) throw new Error("sync: '## Keywords' not found in README.md");
-const keywords = kwSection
-  .split("\n")
-  .filter((l) => l.startsWith("| ") && !l.startsWith("| tock") && !l.startsWith("|---"))
-  .map((l) => {
-    // Split on pipes that aren't inside backticks.
-    const cells = [];
-    let cur = "";
-    let tick = false;
-    for (const ch of l.slice(1, l.lastIndexOf("|"))) {
-      if (ch === "`") tick = !tick;
-      if (ch === "|" && !tick) {
-        cells.push(cur.trim());
-        cur = "";
-      } else cur += ch;
-    }
-    cells.push(cur.trim());
-    return { shi: cells[0], rust: cells[1] };
-  });
-const between = (start, end) => {
-  const s = readme.indexOf(start);
-  const e = readme.indexOf(end, s);
-  return readme.slice(s, e).trim();
-};
-const confessions = between("Confessions do exactly", "\n\nBanned moves");
-const cope = between("Every program gets `enum Cope`", "\n\nThe full tour");
+// --- the words, from docs/words.md, whose table `cargo test` keeps equal to `WORDS` in src/dialect.rs ----
+// Split on pipes that aren't inside backticks. A link to another page of the docs is for the docs' reader.
+const cells = (l) => l.slice(1, l.lastIndexOf("|")).split(/\|(?=(?:[^`]*`[^`]*`)*[^`]*$)/).map((c) => c.trim());
+const table = read("docs/words.md").split("\n## The table")[1]?.split("\n## ")[0];
+if (!table) throw new Error("sync: '## The table' not found in docs/words.md");
+const keywords = table.split("\n").filter((l) => l.startsWith("| `")).map((l) => {
+  const [shi, rust] = cells(l);
+  return { shi, rust: rust.replace(/ \(\[[^\]]+\]\([^)]+\)\)/g, "") };
+});
 
 // --- editor keyword lists from the VS Code grammar --------------------------------
 const grammar = JSON.parse(read("editors/vscode/syntaxes/tock.tmLanguage.json"));
@@ -178,38 +155,16 @@ const words = (scope) => {
   throw new Error(`sync: scope ${scope} not found in the grammar`);
 };
 const editor = {
-  banned: words("invalid.illegal.banned-move.tock"),
-  confessions: words("support.function.macro.confession.tock"),
   macros: words("support.function.macro.tock"),
-  attributes: [...words("keyword.other.attribute.tock"), ...words("keyword.other.constraint.tock")],
+  attributes: words("keyword.other.constraint.tock"),
   accounts: words("variable.language.tock"),
-  control: ["bull", "bear", "mogs", "cuz", "cope", "stealth_launch", "pocket_money", "frame", "term_sheet", "cap_table", "alpha_leak", "type_shi", "deadass", "ticker", "lock_in", "ape", "few_understand"],
-  values: ["diamond_hands", "paper_hands", "W", "ebitda", "L", "wen_moon"],
-  // The plain dialect's words, where each counts and the slang it stands for, from the compiler's own table.
-  dialect: [...read("src/dialect.rs").matchAll(/\("([a-z_]+)", "([a-z_]+)", Place::([A-Za-z]+)\)/g)].map(([, plain, slang, place]) => [
-    plain,
-    slang,
-    place,
-  ]),
+  // Every word and where it is a keyword, from the compiler's own table.
+  places: [...read("src/dialect.rs").matchAll(/^    \("([a-z_]+)", Place::([A-Za-z]+)\),$/gm)].map(([, word, place]) => [word, place]),
 };
-if (editor.dialect.length !== Number(read("src/dialect.rs").match(/pub const WORDS: \[(?:\(&str, &str, Place\)|Word<'static>); (\d+)\]/)?.[1])) {
-  throw new Error("sync: the plain dialect's WORDS in src/dialect.rs didn't parse");
+const wordCount = Number(read("src/dialect.rs").match(/pub const WORDS: \[\(&str, Place\); (\d+)\]/)?.[1]);
+if (editor.places.length !== wordCount || keywords.length !== wordCount) {
+  throw new Error(`sync: src/dialect.rs has ${wordCount} words, ${editor.places.length} parsed and docs/words.md has ${keywords.length}`);
 }
-// The grammar and the compiler must agree on what's banned.
-const bannedNames = banned.map(([n]) => n).sort().join(",");
-if (editor.banned.slice().sort().join(",") !== bannedNames) {
-  throw new Error(`sync: grammar banned moves (${editor.banned}) differ from BANNED (${bannedNames})`);
-}
-
-// --- what the CLI says, from src/banter.rs --------------------------------------
-const banterRs = read("src/banter.rs");
-const strList = (name) => {
-  const m = banterRs.match(new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([\\s\\S]*?)\\];`));
-  if (!m) throw new Error(`sync: ${name} not found in src/banter.rs`);
-  return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((x) => x[1].replace(/\\'/g, "'"));
-};
-const escalation = strList("ESCALATION");
-const fud = strList("FUD");
 
 // --- the tour, from site/tour/NN-slug/{lesson.md,start.shi,solution.shi} ----------
 // lesson.md starts with "key: value" lines (title, check: ok|error, rust: <text>, error: <text>), then ---, then the body.
@@ -274,21 +229,25 @@ const tour = readdirSync(tourDir)
   });
 
 // --- cross-links -----------------------------------------------------------------------
-// Each banned move gets a ready-to-run program (as a /play#code= link), proven to be refused.
+// Each check gets a program it refuses (as a /play#code= link), the first one on its page in docs/checks.
+// SHI011 refuses the words from before December 2026, which the site has no reason to show.
 // Each keyword row links to the first lesson that uses its word.
 const deflate = async (text) => {
   const body = new Blob([new TextEncoder().encode(text)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
   return Buffer.from(await new Response(body).arrayBuffer()).toString("base64url");
 };
-const rugFixture = read("tests/fixtures/rug.shi");
-const bannedTry = {};
-for (const [name] of banned) {
-  const src = rugFixture.replace("rug!(pool);", `${name}!(pool);`);
-  const r = compile(src);
-  if (r.ok || !r.diags.some((d) => d.message.length && d.label.includes(`\`${name}!\` is a banned move`))) {
-    throw new Error(`sync: the try-it program for ${name}! isn't refused as a banned move`);
-  }
-  bannedTry[name] = await deflate(src);
+const checks = [];
+for (const file of readdirSync(join(repo, "docs/checks")).filter((f) => /^SHI\d{3}\.md$/.test(f) && f !== "SHI011.md").sort()) {
+  const page = read(`docs/checks/${file}`), code = file.slice(0, 6);
+  const src = page.match(/^```shi,fail\n([\s\S]+?)\n```/m)?.[1];
+  if (!src) throw new Error(`sync: docs/checks/${file} shows no program it refuses`);
+  // A program goes through the compiler, a counting rule through the rule reader, as `tock check` does. The
+  // playground compiles programs, so only a program gets a link to it.
+  const find = (r) => (r.diags ?? []).find((d) => d.code === code);
+  const program = find(compile(src + "\n"));
+  const hit = program ?? find(JSON.parse(wasm.rule(src + "\n", "lib.shi")));
+  if (!hit) throw new Error(`sync: the wasm build doesn't refuse the program on docs/checks/${file} with ${code}. run npm run wasm`);
+  checks.push({ code, title: page.match(/^# SHI\d{3}: (.+)$/m)[1], says: hit.rendered.trimEnd(), tryCode: program ? await deflate(src + "\n") : null });
 }
 const firstWord = (cell) => (cell.match(/`([^`]+)`/)?.[1] ?? "").match(/^#?\[?[A-Za-z_]+!?/)?.[0] ?? "";
 for (const row of keywords) {
@@ -465,7 +424,7 @@ const rule = (() => {
   const block = [pick("read csv"), pick("one_row_per", readAt), pick("period", readAt), pick("value", readAt), pick("}", readAt), pick("sum over")];
   const counts = pick("counts");
   if (!counts.text.includes(SAID)) throw new Error(`sync: ${file}'s counts line no longer ends "${SAID}"`);
-  const head = [pick("no_cap"), pick("version")];
+  const head = [pick("rule "), pick("version")];
   const hero = [...head, { ...elide(counts, DRIFT), hit: DRIFT }, ...block];
   // The generated copies, each line checked to be in its file.
   const line = (f, text) => {
@@ -524,9 +483,24 @@ const allowance = (() => {
 })();
 
 // Show the homepage example in three views, using the benchmark's own renderers and parsers. The code view is
-// real tock: it must pass the same wasm compiler the playground loads.
+// real tock: it must pass the same wasm compiler the playground loads. The benchmark is a record in the words of
+// its time, so the site ships it with the code view in today's (scripts/tree.mjs), and the compiler's own rewrite
+// must agree on every program of the benchmark.
 const treeModule = join(repo, "bench/evolve/tree.mjs");
-const { BASE, DEMO, renderAny, parseAny, same } = await import(treeModule);
+const treeFile = join(dirname(out), "tree.mjs");
+mkdirSync(dirname(out), { recursive: true });
+writeFileSync(treeFile, treeNow(readFileSync(treeModule, "utf8")));
+const { BASE, CORPUS, DEMO, NEGATIVES, renderAny, parseAny, same } = await import(treeFile);
+{
+  const then = await import(treeModule);
+  const now = [...CORPUS, ...NEGATIVES.map((n) => n.tree), DEMO];
+  [...then.CORPUS, ...then.NEGATIVES.map((n) => n.tree), then.DEMO].forEach((tree, i) => {
+    const r = JSON.parse(wasm.plain(then.renderCode(tree, then.BASE.code)));
+    const want = r.ok && r.plain.replace(/\bcabal\b/g, "admin").replace(/\banon\b/g, "signer");
+    const text = renderAny(now[i], BASE.code);
+    if (text !== want || !same(parseAny(text, BASE.code), now[i])) throw new Error(`sync: the site's code view of ${tree.name} is not the compiler's rewrite of the benchmark's`);
+  });
+}
 const { lossless } = await import(join(repo, "bench/evolve/evolve.mjs"));
 const { wasmCheck } = await import(join(site, "experiments/compiler.mjs"));
 const views = {
@@ -546,7 +520,7 @@ for (const [name, text] of Object.entries(views)) {
 // reads every benchmark program back to the same tree, and the compiler passes every sound program and
 // refuses every broken one with the expected code. No model ran, so these are examples, not winners.
 const gated = (v) => lossless(v, wasmCheck).ok;
-const syntaxTrials = [["code/g1", 1], ["code/g10", 2], ["code/g12", 2]].map(([id, gen]) => {
+const recorded = [["code/g1", 1], ["code/g10", 2], ["code/g12", 2]].map(([id, gen]) => {
   const log = JSON.parse(read(`bench/generations/gen-00${gen}.json`));
   const trial = log.views.code.candidates.find((candidate) => candidate.id === id);
   if (!trial?.roundTrip || trial.template.id !== id || !gated(trial.template))
@@ -562,16 +536,20 @@ if (pilot.pilotPass && candidate.gate.ok && candidate.correct >= baseline.correc
     candidate.correct * baseline.tokens > baseline.correct * candidate.tokens) {
   if (candidate.view !== plan.views.B.id || !gated(plan.views.B))
     throw new Error("sync: pilot grammar and score disagree");
-  syntaxTrials.unshift(plan.views.B);
+  recorded.unshift(plan.views.B);
 }
+// Some of those grammars chose between two words that are one word now. A visitor sees the ones that still
+// write a program differently.
+const syntaxTrials = recorded.map(viewNow).filter((v, i, all) => {
+  const text = renderAny(DEMO, v);
+  return text !== views.code && all.findIndex((o) => renderAny(DEMO, o) === text) === i;
+});
+for (const v of syntaxTrials) if (!same(parseAny(renderAny(DEMO, v), v), DEMO)) throw new Error(`sync: ${v.id} changed the vault program`);
 
-mkdirSync(dirname(out), { recursive: true });
 writeFileSync(join(dirname(out), "rules.json"), JSON.stringify(examplesForAgents, null, 2) + "\n");
-// Ship the exact benchmark parsers to the editor, including on site-only deployments.
-copyFileSync(treeModule, join(dirname(out), "tree.mjs"));
 writeFileSync(
   out,
-  JSON.stringify({ version, stack, roadmap, banned, bannedTry, fixedErrors, escalation, fud, examples, phrasebook, keywordPairs, keywords, confessions, cope, editor, tour, exploits, exploitTotal, checkTitles, rule, layoffsReport, allowance, views, syntaxTrials, preview }, null, 1) + "\n",
+  JSON.stringify({ version, stack, roadmap, checks, fixedErrors, examples, phrasebook, keywordPairs, keywords, editor, tour, exploits, exploitTotal, checkTitles, rule, layoffsReport, allowance, views, syntaxTrials, preview }, null, 1) + "\n",
 );
 // --- the compiler's URL, content-addressed ------------------------------------------------------
 // A new build is a new URL, so browsers can keep the compiler forever and a deploy never runs an old
@@ -582,4 +560,4 @@ writeFileSync(
   `// @generated by scripts/sync.mjs from public/tock.wasm. do not edit.\nexport const WASM_URL = "/tock.wasm?v=${wasmHash}";\n`,
 );
 
-console.log(`sync: ${tour.length} tour lessons, ${examples.length} examples, ${exploits.length} exploits (about $${exploitTotal.usdM}M), ${banned.length} banned moves, ${keywords.length} keyword rows, v${version}`);
+console.log(`sync: ${tour.length} tour lessons, ${examples.length} examples, ${exploits.length} exploits (about $${exploitTotal.usdM}M), ${checks.length} checks, ${keywords.length} words, v${version}`);

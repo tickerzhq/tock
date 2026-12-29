@@ -1,0 +1,23 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program desk {
+    unit USDC = 6;
+    unit SOL = 9;
+
+    account Desk {
+        cap: USDC,
+        trades: u64,
+    }
+
+    accounts Trade {
+        #[account(mut)]
+        desk: Account<Desk>,
+        caller,
+    }
+
+    instruction fn trade(ctx, amount: USDC) -> Result<()> {
+        require!(amount <= get!(desk.cap), "over the cap");
+        add!(desk.trades);
+        Ok(())
+    }
+}

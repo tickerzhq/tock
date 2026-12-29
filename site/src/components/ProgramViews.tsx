@@ -5,6 +5,7 @@ import Glyph from "@/components/ui/Glyph";
 import { useEffect, useId, useState } from "react";
 import { BASE, DEMO, flip, parseAny, renderAny, renderMachine, same } from "@/generated/tree.mjs";
 import CopyButton from "./CopyButton";
+import { inPlainWords } from "@/lib/plain";
 import { useTabs } from "./Tabs";
 
 const VIEWS = ["english", "code", "machine"] as const;
@@ -82,14 +83,19 @@ export default function ProgramViews({ trials }: { trials: Syntax[] }) {
   const [sharing, setSharing] = useState("");
   useEffect(() => {
     // Links carry source text, never a trusted program object or executable code.
-    function restore() {
+    let latest = 0;
+    async function restore() {
       if (!location.hash.startsWith("#program=")) return;
       const params = new URLSearchParams(location.hash.slice(1));
-      const code = params.get("program") ?? "";
+      const turn = ++latest;
+      const given = params.get("program") ?? "";
+      // A link from before December 2026 holds the old words, and may name a syntax that is gone.
+      const code = given.length <= 8192 ? await inPlainWords(given) : "";
+      if (turn !== latest) return;
       const next = VIEWS.find((name) => name === params.get("view"));
       const variants = [BASE.code, ...trials];
-      const index = variants.findIndex((item) => item.id === params.get("syntax"));
-      const parsed = code && code.length <= 8192 && index >= 0 && next
+      const index = Math.max(0, variants.findIndex((item) => item.id === params.get("syntax")));
+      const parsed = code && next
         ? readProgram(code, "code", variants[index]) : null;
       if (parsed && typeof parsed !== "string" && next) {
         setTrial(index);
@@ -102,9 +108,10 @@ export default function ProgramViews({ trials }: { trials: Syntax[] }) {
       const editor = document.getElementById("views");
       if (editor && editor.getBoundingClientRect().bottom > innerHeight) editor.scrollIntoView({ block: "center" });
     }
-    restore();
-    window.addEventListener("hashchange", restore);
-    return () => window.removeEventListener("hashchange", restore);
+    const open = () => void restore();
+    open();
+    window.addEventListener("hashchange", open);
+    return () => { latest = -1; window.removeEventListener("hashchange", open); };
   }, [trials]);
   useEffect(() => {
     if (!sharing) return;
@@ -219,8 +226,8 @@ export default function ProgramViews({ trials }: { trials: Syntax[] }) {
           </div>
           <pre role="region" aria-label="Translated program" tabIndex={0}
             className={`mx-0 my-2 max-h-[4lh] overflow-auto sm:my-4 sm:max-h-[5lh] whitespace-pre-wrap px-3 py-0 leading-snug text-ink [overflow-wrap:anywhere] sm:px-5 sm:leading-relaxed ${preview === "code" ? "font-mono text-code" : "font-sans text-body"}`}>
-            {preview === "code" ? display(program, preview, syntax).split(/(\b(?:gm|stealth_launch|ticker|frame|term_sheet|cap_table|lock_in fn|W|ebitda|send_it|number_go_up|aura_farm|mark_to_market|per_my_last_email|trust_me_bro|printer_go_brrr|iou|were_so_back|cuz)\b)/g)
-              .map((part, i) => i % 2 ? <span key={i} className="text-slang">{part}</span> : part) : display(program, preview, syntax)}
+            {preview === "code" ? display(program, preview, syntax).split(/(\b(?:declare_id|program|unit|price|account|accounts|instruction fn|transfer|add|set|get|require|mints|owed)\b)/g)
+              .map((part, i) => i % 2 ? <span key={i} className="text-syntax-word">{part}</span> : part) : display(program, preview, syntax)}
           </pre>
         </div>
       </div>

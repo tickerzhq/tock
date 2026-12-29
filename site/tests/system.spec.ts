@@ -4,11 +4,11 @@ import content from "../src/generated/content.json" with { type: "json" };
 import { WASM_URL } from "../src/generated/wasm";
 import web from "../src/generated/web.json" with { type: "json" };
 
-const PAGES = ["/", "/genesis", "/world", "/history", "/play", "/tour", "/tour/cap-table", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
+const PAGES = ["/", "/genesis", "/world", "/history", "/play", "/tour", "/tour/accounts", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
 /** The pages that run the compiler; wait for its first verdict there. */
-const LIVE = new Set(["/history", "/play", "/tour/cap-table"]);
+const LIVE = new Set(["/history", "/play", "/tour/accounts"]);
 const ready = async (page: Page) => {
-  await expect(page.getByRole("log", { name: "compiler output" }).first()).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+  await expect(page.getByRole("log", { name: "compiler output" }).first()).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
   // The build button fades in as the first verdict lands. Colors are judged on the page at rest, not halfway there.
   await page.waitForFunction(() =>
     document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity),
@@ -90,7 +90,7 @@ test("/history, /play, /tour, /exploits, /opinions, /keywords, /built and the 40
 });
 
 test("tabs move with the arrow keys", async ({ page }) => {
-  await page.goto("/tour/cap-table");
+  await page.goto("/tour/accounts");
   await ready(page);
   const terminal = page.getByRole("tab", { name: /terminal/ });
   const rust = page.getByRole("tab", { name: "lib.rs" });
@@ -104,7 +104,7 @@ test("tabs move with the arrow keys", async ({ page }) => {
 });
 
 test("a lesson's terminal and lib.rs have room on every screen", async ({ page }) => {
-  await page.goto("/tour/cap-table");
+  await page.goto("/tour/accounts");
   await ready(page);
   const terminal = page.getByRole("tabpanel", { name: /terminal/ });
   await terminal.scrollIntoViewIfNeeded();
@@ -118,18 +118,18 @@ test("a lesson's terminal and lib.rs have room on every screen", async ({ page }
 test("the program is in the HTML, so it paints before the editor loads", async ({ request }) => {
   for (const path of ["/history", "/play"]) {
     const html = await (await request.get(path)).text();
-    expect(html, path).toContain("stealth_launch gm_counter {");
+    expect(html, path).toContain("program counter {");
   }
 });
 
 test("the tour slides between lessons and lands on the next one", async ({ page }) => {
-  await page.goto("/tour/gm");
+  await page.goto(`/tour/${content.tour[0].slug}`);
   await expect(page.getByRole("status")).toContainText("goal:", { timeout: 15_000 });
   await page.getByRole("link", { name: /next/ }).click();
-  await expect(page).toHaveURL(/\/tour\/frame$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("frame");
+  await expect(page).toHaveURL(new RegExp(`/tour/${content.tour[1].slug}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(content.tour[1].title);
   await page.getByRole("link", { name: /back/ }).click();
-  await expect(page).toHaveURL(/\/tour\/gm$/);
+  await expect(page).toHaveURL(new RegExp(`/tour/${content.tour[0].slug}$`));
 });
 
 // The compiler's URL carries a hash of its bytes, so a deploy is a new URL. Before, it was always
@@ -154,7 +154,7 @@ test("the playground loads the compiler by its content hash, and the bare URL is
 test("llms.txt and the design tokens are public", async ({ request }) => {
   const llms = await (await request.get("/llms.txt")).text();
   expect(llms).toMatch(/^# tock\n\n> tock is a language any AI can learn, change and teach to another AI\./);
-  for (const part of ["## Rules", "$LAYOFFS", "## Agent spending policies", "`pocket_money`", "## Keywords", "`rug!`", "0x1", "## The tour", "SHI009", WASM_URL, "/play/lean)", "/scoreboard)", "/roadmap)"]) expect(llms).toContain(part);
+  for (const part of ["## Rules", "$LAYOFFS", "## Agent spending policies", "`allowance`", "## Words", "`transfer!`", "0x1", "## The tour", "SHI009", WASM_URL, "/play/lean)", "/scoreboard)", "/roadmap)"]) expect(llms).toContain(part);
   const resolver = await (await request.get("/tokens/tock.resolver.json")).json();
   expect(Object.keys(resolver.modifiers)).toEqual(["theme", "contrast"]);
   const base = await (await request.get("/tokens/tokens.json")).json();

@@ -112,7 +112,7 @@ function bindings(paths, values) {
     SHARED: { Shared: {} },
     BUILT: { Source: {}, Flow: {}, Stack: {}, Design: {}, Checks: {}, Open: {} },
     EXPLOITS: { Ledger: {}, Limits: {} },
-    OPINIONS: { Banned: {}, Says: {}, Diagnostics: {}, Confessions: {} },
+    OPINIONS: { Refused: {}, Says: {}, Codes: {} },
     KEYWORDS: { Words: {}, How: {} },
     ROADMAP: { Vision: {}, Horizons: {} },
     SCOREBOARD: { Pilot: {}, Signals: {}, Repair: {}, Refusals: {}, Views: {}, Speed: {}, Targets: {}, Tools: {}, Models: {} },

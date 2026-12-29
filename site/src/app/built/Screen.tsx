@@ -80,7 +80,7 @@ const STACK: { title: string; rows: Row[] }[] = [
 
 const COLORS = [
   { token: "accent-fill", name: "bone", job: "primary actions and successful builds." },
-  { token: "state-error", name: "red", job: "ngmi. errors and banned moves." },
+  { token: "state-error", name: "red", job: "errors." },
   { token: "state-warning", name: "amber", job: "a warning." },
   { token: "syntax-keyword", name: "text", job: "keywords in the editor." },
 ] as const;
@@ -120,7 +120,7 @@ export function Source() {
   return (
     <Drawer id="source-h" title="This page, in tock">
       <p className={s.sub}>
-        In <a href="https://github.com/tickerzhq/tock/tree/main/site/web">site/web</a>, <code>deadass</code> declares
+        In <a href="https://github.com/tickerzhq/tock/tree/main/site/web">site/web</a>, <code>pub const</code> declares
         a constant. This one sets the URL, sitemap priority, title, description and section order for the page you’re reading.
       </p>
       <figure className="m-0 mb-6 overflow-hidden rounded-card border border-line-strong bg-raised">

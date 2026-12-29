@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 
 /**
- * An identifier that may break after its underscores: golden_parachute wraps as golden_ / parachute
+ * An identifier that may break after its underscores: invent_an_admin wraps as invent_an_ / admin
  * when it doesn't fit, not at whatever letter the edge falls on. <wbr> adds no characters, so a
  * copy or a screen reader gets the name as it is.
  */

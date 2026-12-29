@@ -20,15 +20,15 @@ const PAIRS = [
   ["text.primary", SURFACES, 75, "headings, code, terminal output"],
   ["text.secondary", SURFACES, 60, "body copy and labels"],
   ["text.tertiary", SURFACES, 30, "counts, paths, line numbers"],
-  ["accent.text", SURFACES, 45, "wagmi, chapter names"],
-  ["state.error", SURFACES, 45, "ngmi and compiler errors"],
-  ["state.warning", SURFACES, 45, "warnings and confessions"],
+  ["accent.text", SURFACES, 45, "ok, chapter names"],
+  ["state.error", SURFACES, 45, "failed, and compiler errors"],
+  ["state.warning", SURFACES, 45, "warnings"],
   ...["keyword", "string", "number", "type", "function", "macro"].map((k) => [`syntax.${k}`, ["surface.sunk", "surface.page"], 45, "code"]),
   // A button label is short non-body text at 16px medium: APCA in a Nutshell puts that at Lc 60 (75 is
   // for body text). tock's primary button, dark ink on teal, clears it.
   ["text.on-accent", ["accent.fill", "accent.fill-hover"], 60, "primary buttons"],
   ["text.on-accent-soft", ["accent.fill"], 45, "the small line on a ready button"],
-  ["text.on-state", ["state.warning"], 45, "a pressed --gigamaxx"],
+  ["text.on-state", ["state.warning"], 45, "a pressed no logs button"],
 ];
 
 const rows = [];

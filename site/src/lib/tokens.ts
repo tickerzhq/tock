@@ -92,7 +92,7 @@ export type TokenVar =
   | "syntax-type"
   | "syntax-function"
   | "syntax-macro"
-  | "syntax-slang"
+  | "syntax-word"
   | "syntax-comment"
   | "overlay-subtle"
   | "overlay-hover"
@@ -186,7 +186,7 @@ export const colors = {
     "syntax-type": "#98daea",
     "syntax-function": "#b5e3d9",
     "syntax-macro": "#97e4c2",
-    "syntax-slang": "#eadcc5",
+    "syntax-word": "#eadcc5",
     "syntax-comment": "#839797",
     "overlay-subtle": "#ffffff08",
     "overlay-hover": "#ffffff0d",
@@ -223,7 +223,7 @@ export const colors = {
     "syntax-type": "#046f87",
     "syntax-function": "#1b7269",
     "syntax-macro": "#117555",
-    "syntax-slang": "#804224",
+    "syntax-word": "#804224",
     "syntax-comment": "#596a6b",
     "overlay-subtle": "#00000006",
     "overlay-hover": "#0000000a",

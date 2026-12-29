@@ -26,8 +26,8 @@ export function How() {
         <li>
           <b>tokens, not regex.</b>
           <span>
-            tock reads <code>.shi</code> as Rust tokens with real line and column numbers, then rewrites the
-            slang into plain Anchor.
+            tock reads <code>.shi</code> as Rust tokens with real line and column numbers, then writes
+            plain Anchor.
           </span>
         </li>
         <li>
@@ -47,8 +47,7 @@ export function How() {
       </ol>
       <p className={s.prose}>
         For code that holds money on a public chain, that last part matters: the code that runs is the code you
-        can see. Read the generated Rust before you deploy anything. The confession macros really do what they
-        say.
+        can see. Read the generated Rust before you deploy anything.
       </p>
     </Drawer></Drawers>
   );
