@@ -1,5 +1,5 @@
 //! The words tock was written in until December 2026 stay out of everything a reader sees: programs,
-//! docs, the site, the tour, the Labs, the editor grammar, the live loop's feed and the film's copy of it.
+//! docs, the site, the tour, the Labs, the editor grammar, the live loop's feed and the film.
 //!
 //! The words come from src/old.rs, so a word added there is looked for here. A file may hold one only when
 //! it is about the old words or is a record of what was written then, and it is named below with why.
@@ -64,7 +64,7 @@ const READ: [&str; 12] = [
     "rules/layoffs.shi",
     "site/web/home.shi",
     "site/src/data/loop.json",
-    "film/loop.json",
+    "film/film.tock",
     "labs/app/Evolution.tsx",
 ];
 

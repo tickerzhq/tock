@@ -143,7 +143,6 @@ These use it:
 | `site/src/lib/server-compile.ts` | a shared program at `/p/<code>` and rounds of the live loop from before the change |
 | `site/src/components/Playground.tsx`, `TourLesson.tsx`, `ProgramViews.tsx` | a share link, a saved draft, a saved lesson or a program link from before the change, opened in today's words |
 | `site/scripts/sync.mjs` | the benchmark's programs, to prove the site's copy of its renderer against the compiler |
-| `film/data.mjs` | the rounds of the live loop the film shows |
 
 These do not. They run the compiler they were made with, so their results can be made again:
 
