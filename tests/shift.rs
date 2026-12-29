@@ -668,3 +668,26 @@ fn what_a_list_or_a_literal_holds_keeps_its_type() {
         assert_eq!(found(&format!("{more} {}", f(head, body)), "").len(), 1, "{body}");
     }
 }
+
+#[test]
+fn a_function_kept_in_a_static_or_a_const_is_read() {
+    for items in [
+        "static PACK: fn(u64) -> u64 = |x| x << 9;",
+        "const PACK: fn(u64) -> u64 = |x| x << 9;",
+        "static ALL: [fn(u64) -> u64; 1] = [|x| x << 9];",
+        "struct K; impl K { const PACK: fn(u64) -> u64 = |x| x << 9; }",
+        "trait K { const PACK: fn(u64) -> u64 = |x| x << 9; }",
+        "mod k { pub static PACK: fn(u64) -> u64 = |x| x << 9; }",
+        "fn f() { static PACK: fn(u64) -> u64 = |x| x << 9; }",
+        "fn f() { const PACK: fn(u64) -> u64 = |x| x << 9; }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+    for items in [
+        "static PACK: fn(u8) -> u64 = |x| (x as u64) << 9;",
+        "const LOW: u64 = 1; const MASK: u64 = LOW << 9; const TOP: u64 = u64::MAX << 9; static S: u64 = MASK << 2;",
+        "fn f() -> u64 { const LOW: u64 = 3; const MASK: u64 = LOW << 9; static S: u64 = MASK << 2; MASK }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}");
+    }
+}

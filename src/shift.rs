@@ -1199,6 +1199,9 @@ impl Walk<'_> {
                 Stmt::Expr(e, _) => self.expr(e),
                 Stmt::Macro(m) => self.mac(&m.mac),
                 Stmt::Item(Item::Fn(f)) => self.inner_fn(f),
+                // the constants it is set from are in this block
+                Stmt::Item(Item::Const(c)) => self.expr(&c.expr),
+                Stmt::Item(Item::Static(s)) => self.expr(&s.expr),
                 Stmt::Item(i) => self.inner_item(i),
             }
         }
@@ -1235,7 +1238,7 @@ impl Walk<'_> {
     fn inner_item(&mut self, item: &Item) {
         let (mut funcs, mut written) = (vec![], vec![]);
         macros(item, &self.home.module, &mut written);
-        if !matches!(item, Item::Const(_) | Item::Macro(_)) {
+        if !matches!(item, Item::Macro(_)) {
             body::functions(again(item), &self.home.module, &mut funcs);
         }
         let outer = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);

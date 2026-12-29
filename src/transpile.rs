@@ -516,6 +516,7 @@ fn instruction_body(b: &[TokenTree], kw: &str) -> Option<body::Func> {
         output: None,
         block: body::block(block)?,
         instruction: true,
+        kept: false,
     })
 }
 

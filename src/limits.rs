@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::mem::{replace, take};
 use std::rc::Rc;
 use syn::spanned::Spanned;
-use syn::{BinOp, Block, Expr, Item, Member, Pat, Stmt, Type, UnOp};
+use syn::{BinOp, Block, Expr, Member, Pat, Stmt, Type, UnOp};
 
 pub struct World<'a> {
     pub tables: &'a [Table],
@@ -83,6 +83,8 @@ struct Term {
     fields: BTreeMap<Field, Pull>,
     /// What else it was worked out from. `$amount` is a param: the caller picks it.
     names: BTreeSet<String>,
+    /// It is, or was worked out from, a number that can go below zero.
+    signed: bool,
 }
 
 /// Fields, each with when it was last read, on the clock that counts the moves.
@@ -103,6 +105,35 @@ struct Test {
     reads: Reads,
     /// For [`Kind::Either`]: what holds on each side.
     sides: Vec<Vec<Test>>,
+    /// Nobody wrote it as a check: it is why something else can fail, so which way it points matters.
+    aimed: bool,
+}
+
+impl Test {
+    /// It says nothing about any field.
+    fn nothing() -> Test {
+        Test {
+            kind: Kind::Opaque,
+            terms: vec![],
+            reads: Reads::new(),
+            sides: vec![],
+            aimed: false,
+        }
+    }
+
+    /// It never holds.
+    fn never() -> Test {
+        either(vec![])
+    }
+}
+
+/// These, as the reason something else can fail.
+fn aimed(mut tests: Vec<Test>) -> Vec<Test> {
+    for t in &mut tests {
+        t.aimed = true;
+        t.sides = take(&mut t.sides).into_iter().map(aimed).collect();
+    }
+    tests
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -204,6 +235,11 @@ struct Val {
     reads: Reads,
     /// The fields it can write: `&mut loan.collateral`, or anything holding that.
     lent: BTreeSet<Field>,
+    /// For an `Option` or a `Result`: what has to hold for it to be `Some` or `Ok`. No tests when it can't be
+    /// empty or nothing here says why it would be, and nothing at all when it isn't known to be one of the two.
+    full: Option<Vec<Test>>,
+    /// The call that gave it: a `Result` is only an error of ours when somebody passes it on.
+    call: Option<usize>,
 }
 
 impl Val {
@@ -233,6 +269,7 @@ impl Val {
         for v in all {
             for t in &v.terms {
                 term.names.extend(t.names.iter().cloned());
+                term.signed |= t.signed;
             }
             merge(&mut reads, &v.reads);
             lent.extend(v.lent.iter().cloned());
@@ -287,7 +324,32 @@ impl Val {
             terms: Val::blur([self]).terms,
             reads: self.reads.clone(),
             sides: vec![],
+            aimed: false,
         }
+    }
+
+    /// What was inside, taken out: no longer an `Option` or a `Result`.
+    fn opened(mut self) -> Val {
+        self.full = None;
+        self.call = None;
+        self
+    }
+
+    /// It is an `Option` or a `Result`, with a value in it only when all of `tests` hold.
+    fn when(mut self, tests: Vec<Test>) -> Val {
+        self.full = Some(tests);
+        self.call = None;
+        self
+    }
+
+    fn signed(&self) -> bool {
+        self.terms.iter().any(|t| t.signed)
+    }
+
+    /// Below zero is possible from here on, or not any more.
+    fn sign(mut self, signed: bool) -> Val {
+        self.terms.iter_mut().for_each(|t| t.signed = signed);
+        self
     }
 
     /// The caller has a say in it, or nothing here says who does: something unknown is in it, and no field of the program's.
@@ -312,7 +374,7 @@ fn sum(l: Val, r: Val) -> Val {
         terms: l.terms,
         tests: vec![],
         reads: l.reads,
-        lent: BTreeSet::new(),
+        ..Val::default()
     };
     out.terms.extend(r.terms);
     merge(&mut out.reads, &r.reads);
@@ -331,9 +393,10 @@ fn plain(v: &Val) -> bool {
 fn product(l: Val, r: Val, over: bool) -> Val {
     let scaled = |v: Val| Val {
         terms: v.terms.into_iter().map(|t| Term { pure: None, ..t }).collect(),
-        tests: vec![],
-        lent: BTreeSet::new(),
-        ..v
+        reads: v.reads,
+        thing: v.thing,
+        fixed: v.fixed,
+        ..Val::default()
     };
     if l.terms.is_empty() || plain(&r) {
         return scaled(l);
@@ -345,6 +408,7 @@ fn product(l: Val, r: Val, over: bool) -> Val {
     for (v, flip) in [(&l, false), (&r, over)] {
         for t in &v.terms {
             term.names.extend(t.names.iter().cloned());
+            term.signed |= t.signed;
             for (f, pull) in &t.fields {
                 let pull = if t.minus != flip { pull.turned() } else { *pull };
                 term.fields
@@ -380,6 +444,7 @@ fn compare(big: &Val, small: &Val, kind: Kind) -> Val {
             terms,
             reads: both.reads.clone(),
             sides: vec![],
+            aimed: false,
         }],
         ..both
     }
@@ -416,6 +481,65 @@ fn either(sides: Vec<Vec<Test>>) -> Test {
         terms: vec![],
         reads,
         sides,
+        aimed: false,
+    }
+}
+
+/// `matches!(value, pattern if guard)`
+struct Fits(Expr, Pat, Option<Expr>);
+
+impl syn::parse::Parse for Fits {
+    fn parse(from: syn::parse::ParseStream) -> syn::Result<Fits> {
+        let on = from.parse()?;
+        from.parse::<syn::Token![,]>()?;
+        let pat = Pat::parse_multi_with_leading_vert(from)?;
+        let guard = match from.parse::<Option<syn::Token![if]>>()? {
+            Some(_) => Some(from.parse()?),
+            None => None,
+        };
+        from.parse::<Option<syn::Token![,]>>()?;
+        Ok(Fits(on, pat, guard))
+    }
+}
+
+/// A type that can go below zero, anywhere in it: `i64`, `Option<i128>`.
+fn signed(t: &Type) -> bool {
+    let mut words = HashSet::new();
+    body::words(quote::ToTokens::to_token_stream(t), &mut words);
+    ["i8", "i16", "i32", "i64", "i128", "isize"]
+        .iter()
+        .any(|i| words.contains(*i))
+}
+
+/// What a pattern asks of an `Option`, a `Result` or anything else.
+#[derive(Clone, Copy, PartialEq)]
+enum Asks {
+    /// It takes whatever comes.
+    Nothing,
+    /// `Some(_)`, `Ok(_)`
+    Full,
+    /// `None`, `Err(_)`
+    Empty,
+    Else,
+}
+
+fn asks(p: &Pat) -> Asks {
+    let plain = |p: &Pat| asks(p) == Asks::Nothing;
+    let last = |p: &syn::Path| p.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
+    match p {
+        Pat::Wild(_) | Pat::Rest(_) => Asks::Nothing,
+        Pat::Ident(i) if i.subpat.is_none() && i.ident == "None" => Asks::Empty,
+        Pat::Ident(i) if i.subpat.is_none() && !i.ident.to_string().starts_with(char::is_uppercase) => Asks::Nothing,
+        Pat::Paren(x) => asks(&x.pat),
+        Pat::Reference(x) => asks(&x.pat),
+        Pat::Type(x) => asks(&x.pat),
+        Pat::Path(x) if last(&x.path) == "None" => Asks::Empty,
+        Pat::TupleStruct(x) if matches!(last(&x.path).as_str(), "Some" | "Ok") => Asks::Full,
+        Pat::TupleStruct(x) if last(&x.path) == "Err" => Asks::Empty,
+        Pat::Tuple(x) if x.elems.iter().all(plain) => Asks::Nothing,
+        Pat::Struct(x) if x.path.segments.len() == 1 && x.fields.iter().all(|f| plain(&f.pat)) => Asks::Nothing,
+        Pat::Or(x) if x.cases.iter().any(plain) => Asks::Nothing,
+        _ => Asks::Else,
     }
 }
 
@@ -484,6 +608,16 @@ struct Check {
     order: usize,
     tests: Vec<Test>,
     line: usize,
+    /// How it stops when they don't hold.
+    how: How,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum How {
+    /// With an error, which leaves the function it is in. A caller can drop it.
+    Error,
+    /// For good: a panic. Or it can't be otherwise on this way through.
+    Always,
 }
 
 /// What happens in an instruction, in order, with the ways it can go.
@@ -509,14 +643,40 @@ enum Step {
         /// `loop`: only a `break` ends it.
         endless: bool,
     },
-    /// A function's own steps, with a number to know this call by: a `return` in it ends it and no more.
-    Call(usize, Vec<Step>),
-    /// The call of this number, made again from inside itself.
-    Again(usize),
+    /// A function's own steps, with a number to know this call by: a `return` in it ends it and no more. Whether
+    /// its error is passed on, with `?` or as what the function around it gives back: `let _ = healthy(loan);`
+    /// checks nothing.
+    Call(usize, Vec<Step>, bool),
+    /// The call of this number, made again from inside itself, and whether its error is passed on.
+    Again(usize, bool),
     Return,
     Break,
-    /// The whole transaction fails.
+    /// It ends in an error, and with it the function it is in.
     Fail,
+    /// The whole transaction fails, whoever called.
+    Panic,
+}
+
+impl Step {
+    /// Nothing moves in it and nothing ends, so it makes no difference what comes before it and what after.
+    fn still(&self) -> bool {
+        match self {
+            Step::Check(_) | Step::Known(_) => true,
+            Step::Call(_, inside, _) => !moves(inside),
+            Step::Branch { ways, .. } => ways.iter().flatten().all(Step::still),
+            Step::Loop { body, .. } => body.iter().all(Step::still),
+            _ => false,
+        }
+    }
+}
+
+fn moves(steps: &[Step]) -> bool {
+    steps.iter().any(|s| match s {
+        Step::Move(_) | Step::Again(..) => true,
+        Step::Call(_, s, _) | Step::Loop { body: s, .. } => moves(s),
+        Step::Branch { ways, .. } => ways.iter().any(|w| moves(w)),
+        _ => false,
+    })
 }
 
 /// What one instruction does.
@@ -550,6 +710,8 @@ struct Reader<'w> {
     returned: Vec<Val>,
     /// The conditions it is inside of.
     under: Vec<Val>,
+    /// What holds in the rest of a block after `if .. { return None; }`, in the function being read.
+    since: Vec<Val>,
     order: usize,
     steps: usize,
     facts: Facts,
@@ -564,6 +726,14 @@ struct Reader<'w> {
     closures: Vec<Rc<syn::ExprClosure>>,
     /// How many closures it is inside of.
     open: usize,
+    /// What is read next is what the function gives back, or what a `?` is put on: an `Err` there ends the function.
+    tail: bool,
+}
+
+/// What a call comes to: a function to read, with what it is called on and with, or a value already.
+enum Meant {
+    Enter(usize, Option<Box<Val>>, Vec<Val>),
+    Done(Box<Val>),
 }
 
 /// name -> which function, for each block around it, the innermost last.
@@ -634,7 +804,10 @@ impl<'w> Reader<'w> {
                 let v = if i.mutability.is_some() { v.loose() } else { v };
                 self.scopes.last_mut().unwrap().insert(i.ident.to_string(), v);
             }
-            Pat::Type(t) => self.bind(&t.pat, v),
+            Pat::Type(t) => {
+                let below = v.signed() || signed(&t.ty);
+                self.bind(&t.pat, v.sign(below))
+            }
             Pat::Paren(x) => self.bind(&x.pat, v),
             Pat::Reference(r) => self.bind(&r.pat, v),
             _ => {
@@ -691,19 +864,19 @@ impl<'w> Reader<'w> {
         for s in &b.stmts {
             let Stmt::Item(item) = s else { continue };
             let at = item.span().start();
-            let bare = matches!(item, Item::Fn(_));
+            let bare = body::call_name(item);
             let mut found = vec![];
-            if let (Item::Fn(f), Some(i)) = (item, self.met.get(&(at.line, at.column))) {
-                names.insert(f.sig.ident.to_string(), *i);
+            if let (Some(name), Some(i)) = (&bare, self.met.get(&(at.line, at.column))) {
+                names.insert(name.clone(), *i);
                 continue;
             }
-            if !bare && !self.seen.insert((at.line, at.column)) {
+            if bare.is_none() && !self.seen.insert((at.line, at.column)) {
                 continue;
             }
             functions(again(item), &here.module, &mut found);
             for f in found {
                 let i = self.funcs.len() + self.inner.len();
-                if bare {
+                if bare.is_some() {
                     self.met.insert((at.line, at.column), i);
                     names.insert(f.name.clone(), i);
                 }
@@ -718,46 +891,22 @@ impl<'w> Reader<'w> {
     }
 
     fn block(&mut self, b: &Block) -> Val {
+        let tail = take(&mut self.tail);
+        let since = self.since.len();
         self.meet(b);
         self.scopes.push(HashMap::new());
         let mut last = Val::named(String::new());
         for s in &b.stmts {
             last = match s {
-                Stmt::Local(l) => {
-                    let v = match &l.init {
-                        Some(i) => {
-                            let v = match &*i.expr {
-                                Expr::Closure(c) => {
-                                    self.closures.push(Rc::new(again(c)));
-                                    Val::thing(Thing::Closure(self.closures.len() - 1))
-                                }
-                                e => self.eval(e),
-                            };
-                            if let Some((_, other)) = &i.diverge {
-                                // `let Some(left) = a.checked_sub(b) else { return .. }` stops when b is more than a
-                                let held = self.note(&Val::blur([&v]), i.expr.span());
-                                let (_, otherwise) = self.aside(|me| me.eval(other));
-                                self.branch(&v, vec![vec![Step::Check(held)], otherwise]);
-                            }
-                            v
-                        }
-                        None => Val::named(String::new()),
-                    };
-                    self.bind(&l.pat, v);
+                Stmt::Local(l) => self.bound_to(l),
+                Stmt::Expr(e, Some(_)) => {
+                    self.eval(e);
                     Val::named(String::new())
                 }
-                Stmt::Expr(e, semi) => {
-                    let v = self.eval(e);
-                    if semi.is_some() {
-                        Val::named(String::new())
-                    } else {
-                        self.ends(e);
-                        v
-                    }
-                }
+                Stmt::Expr(e, None) => self.given(e, tail),
                 Stmt::Macro(m) => {
                     let v = self.mac(&m.mac);
-                    if m.semi_token.is_none() && macro_name(&m.mac) == "err" {
+                    if tail && m.semi_token.is_none() && macro_name(&m.mac) == "err" {
                         self.facts.steps.push(Step::Fail);
                     }
                     v
@@ -765,9 +914,36 @@ impl<'w> Reader<'w> {
                 Stmt::Item(_) => Val::named(String::new()),
             };
         }
+        self.since.truncate(since);
         self.scopes.pop();
         self.names.pop();
         last
+    }
+
+    /// `let pattern = value;`
+    fn bound_to(&mut self, l: &syn::Local) -> Val {
+        let v = match &l.init {
+            Some(i) => {
+                let v = match &*i.expr {
+                    Expr::Closure(c) => {
+                        self.closures.push(Rc::new(again(c)));
+                        Val::thing(Thing::Closure(self.closures.len() - 1))
+                    }
+                    e => self.eval(e),
+                };
+                if let Some((_, other)) = &i.diverge {
+                    // `let Some(left) = a.checked_sub(b) else { return .. }` stops when b is more than a
+                    let some = self.matched(&l.pat, &v);
+                    let held = self.note(&some, i.expr.span(), How::Always);
+                    let (_, otherwise) = self.aside(|me| me.eval(other));
+                    self.branch(&v, vec![vec![Step::Check(held)], otherwise]);
+                }
+                v
+            }
+            None => Val::named(String::new()),
+        };
+        self.bind(&l.pat, v);
+        Val::named(String::new())
     }
 
     /// `a.b` with `a` an account of the instruction, as `get!`, `set!` and `add!` read it.
@@ -790,20 +966,134 @@ impl<'w> Reader<'w> {
         v
     }
 
-    fn check(&mut self, v: &Val, at: Span) {
-        let held = self.note(v, at);
+    fn check(&mut self, v: &Val, at: Span, how: How) {
+        let held = self.note(v, at, how);
         self.facts.steps.push(Step::Check(held));
     }
 
     /// Write down a condition the instruction stops on, for the caller to place among the steps.
-    fn note(&mut self, v: &Val, at: Span) -> usize {
+    fn note(&mut self, v: &Val, at: Span, how: How) -> usize {
         let order = self.next();
         self.facts.checks.push(Check {
             order,
             tests: v.holds(),
             line: at.start().line,
+            how,
         });
         self.facts.checks.len() - 1
+    }
+
+    /// It stops here, `how`, unless there is something in `v`: `v?`, `v.unwrap()`.
+    fn opens(&mut self, v: &Val, at: Span, how: How) -> Val {
+        let passed = self.passed(v);
+        let why = match &v.full {
+            Some(t) if passed => t.clone(),
+            None if passed => vec![],
+            _ => self.why(v),
+        };
+        if !why.is_empty() {
+            let tests = Val {
+                tests: why,
+                ..Val::blur([v])
+            };
+            self.check(&tests, at, how);
+        }
+        v.clone().opened()
+    }
+
+    /// The error of the call that gave `v` is passed on, so what that call checks is checked. Only the last one: what
+    /// moves between a call and its `?` is not what it looked at.
+    fn passed(&mut self, v: &Val) -> bool {
+        let Some(id) = v.call else { return false };
+        for s in self.facts.steps.iter_mut().rev() {
+            match s {
+                Step::Call(i, _, passed) | Step::Again(i, passed) if *i == id => {
+                    *passed = true;
+                    return true;
+                }
+                s if s.still() => {}
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    /// Everything that has to hold for there to be something in `v`, as far as that is known.
+    fn why(&self, v: &Val) -> Vec<Test> {
+        let mut all = v.full.clone().unwrap_or_default();
+        let made = self.facts.steps.iter().rev().find_map(|s| match s {
+            Step::Call(i, inside, _) if Some(*i) == v.call => Some(inside),
+            _ => None,
+        });
+        if let Some(inside) = made {
+            all.extend(self.held(inside).0.unwrap_or_else(|| vec![Test::never()]));
+        }
+        if size(&all) > LONG {
+            all.clear();
+        }
+        all
+    }
+
+    /// What holds once these steps have ended without an error, or nothing when they can't, and whether they always
+    /// run to the last one.
+    fn held(&self, steps: &[Step]) -> (Option<Vec<Test>>, bool) {
+        let mut all = vec![];
+        for s in steps {
+            match s {
+                Step::Check(i) => all.extend(self.facts.checks[*i].tests.iter().cloned()),
+                Step::Known(t) => all.extend(aimed(t.clone())),
+                Step::Call(_, inside, true) => match self.held(inside).0 {
+                    Some(t) => all.extend(t),
+                    None => return (None, false),
+                },
+                Step::Branch { ways, .. } => {
+                    let each: Vec<_> = ways.iter().map(|w| self.held(w)).collect();
+                    let sides: Vec<_> = each.iter().filter_map(|e| e.0.clone()).collect();
+                    if sides.is_empty() {
+                        return (None, false);
+                    }
+                    all.push(either(sides));
+                    if each.iter().any(|e| e.0.is_some() && !e.1) {
+                        return (Some(all), false);
+                    }
+                }
+                Step::Loop { body, .. } if !body.iter().all(Step::still) => return (Some(all), false),
+                Step::Loop { .. } | Step::Move(_) | Step::Again(..) | Step::Call(_, _, false) => {}
+                Step::Return | Step::Break => return (Some(all), false),
+                Step::Fail | Step::Panic => return (None, false),
+            }
+            if size(&all) > LONG {
+                all.clear();
+            }
+        }
+        (Some(all), true)
+    }
+
+    /// The condition that there is something in `v`: `v.is_some()`.
+    fn filled(&self, v: &Val) -> Val {
+        let mut tests = self.why(v);
+        if tests.is_empty() {
+            tests.push(Test::nothing());
+        }
+        // what a helper looked at to answer `Ok(())` isn't in the `()`
+        let mut out = Val::blur([v]);
+        tests.iter().for_each(|t| merge(&mut out.reads, &t.reads));
+        Val { tests, ..out }
+    }
+
+    /// The condition that `v` goes into this pattern.
+    fn matched(&self, p: &Pat, v: &Val) -> Val {
+        let says = |tests| Val {
+            tests,
+            ..Val::blur([v])
+        };
+        match asks(p) {
+            Asks::Nothing => says(vec![Test::nothing()]),
+            Asks::Full => self.filled(v),
+            Asks::Empty => not(&self.filled(v)),
+            Asks::Else if v.full.is_some() || v.call.is_some() => says(vec![Test::nothing()]),
+            Asks::Else => says(vec![]),
+        }
     }
 
     /// `f`, and the steps it took, which are not in the list yet.
@@ -821,11 +1111,26 @@ impl<'w> Reader<'w> {
         });
     }
 
-    /// `Err(..)` or `err!(..)` as what a block comes to.
-    fn ends(&mut self, e: &Expr) {
-        if is_err(e) {
-            self.facts.steps.push(Step::Fail);
+    /// What a block or an arm comes to. When that is what the function gives back, `tail`, an `Err(..)` there ends
+    /// it, and the error of a call is passed on.
+    fn given(&mut self, e: &Expr, tail: bool) -> Val {
+        self.tail = tail;
+        let mut v = self.eval(e);
+        self.tail = false;
+        if tail && !self.since.is_empty() {
+            let known: Vec<Test> = self.since.iter().flat_map(Val::holds).collect();
+            if v.fixed.is_none() {
+                v.tests = [v.holds(), known.clone()].concat();
+            }
+            v.full = v.full.map(|t| [t, aimed(known)].concat());
         }
+        if tail {
+            if is_err(e) {
+                self.facts.steps.push(Step::Fail);
+            }
+            self.passed(&v);
+        }
+        v
     }
 
     /// The field an expression is, if it is one.
@@ -990,6 +1295,23 @@ impl<'w> Reader<'w> {
         Val::blur(self.under.iter().chain([&v]))
     }
 
+    /// What a `return` in the middle gives back. `return true` holds what the conditions around it do, and after a
+    /// `return false` nobody who asked for true goes on.
+    fn left(&self, v: Val) -> Val {
+        let tests = match v.fixed {
+            Some(Fixed::Is(true)) => self.under.iter().flat_map(Val::holds).collect(),
+            Some(Fixed::Is(false)) => vec![Test::never()],
+            _ => return self.picked(v),
+        };
+        if self.under.is_empty() {
+            return v;
+        }
+        Val {
+            tests,
+            ..self.picked(v)
+        }
+    }
+
     /// Read `f` where it only runs when `on` says so.
     fn inside<T>(&mut self, on: &Val, f: impl FnOnce(&mut Self) -> T) -> (T, Vec<Step>) {
         self.under.push(on.clone());
@@ -1020,7 +1342,7 @@ impl<'w> Reader<'w> {
             let now = self.picked(now);
             if let Some(v) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) {
                 // in a branch the old value may be the one that counts, so what it was read from stays
-                *v = now.with_reads(&v.clone()).loose();
+                *v = now.with_reads(&v.clone()).loose().opened();
             }
         }
     }
@@ -1059,26 +1381,20 @@ impl<'w> Reader<'w> {
     }
 
     fn worth(&mut self, e: &Expr) -> Val {
+        let tail = take(&mut self.tail);
         self.steps += 1;
         if self.steps > MANY {
             self.facts.lost = true;
             return Val::named(String::new());
         }
         match e {
-            Expr::Lit(l) => {
-                let zero = matches!(&l.lit, syn::Lit::Int(i) if i.base10_parse::<u128>().is_ok_and(|v| v == 0));
-                Val {
-                    fixed: Fixed::of(&l.lit),
-                    terms: if zero { vec![] } else { vec![Term::default()] },
-                    ..Val::default()
-                }
-            }
-            Expr::Paren(p) => self.eval(&p.expr),
-            Expr::Group(g) => self.eval(&g.expr),
+            Expr::Lit(l) => self.literal(l),
+            Expr::Paren(p) => self.given(&p.expr, tail),
+            Expr::Group(g) => self.given(&g.expr, tail),
             Expr::Reference(r) if r.mutability.is_some() => self.lend(&r.expr),
             Expr::RawAddr(r) => self.lend(&r.expr),
             Expr::Reference(r) => self.eval(&r.expr),
-            Expr::Cast(c) => self.eval(&c.expr),
+            Expr::Cast(c) => self.eval(&c.expr).sign(signed(&c.ty)),
             Expr::Unary(u) => {
                 let v = self.eval(&u.expr);
                 match u.op {
@@ -1087,61 +1403,8 @@ impl<'w> Reader<'w> {
                     _ => v,
                 }
             }
-            Expr::Path(p) => {
-                if let Some(name) = name_of(e) {
-                    if let Some(v) = self.local(&name) {
-                        let v = v.clone();
-                        // handed on, so it can be called from anywhere
-                        if let Thing::Closure(i) = v.thing {
-                            let c = self.closures[i].clone();
-                            return self.closure(&c, None);
-                        }
-                        return v;
-                    }
-                }
-                let last = p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
-                // a constant is a plain number
-                if last.chars().any(|c| c.is_ascii_uppercase()) && !last.chars().any(|c| c.is_ascii_lowercase()) {
-                    return Val {
-                        terms: vec![Term::default()],
-                        ..Val::default()
-                    };
-                }
-                Val::named(last)
-            }
-            Expr::Field(f) => {
-                let base = self.eval(&f.base);
-                let name = match &f.member {
-                    Member::Named(m) => m.to_string(),
-                    Member::Unnamed(i) => i.index.to_string(),
-                };
-                match base.thing {
-                    Thing::Ctx if name == "accounts" => Val::thing(Thing::Accounts),
-                    Thing::Ctx => Val::named(format!("ctx.{name}")),
-                    Thing::Accounts => self.account(&name).unwrap_or_else(|| Val::named(name)),
-                    Thing::Account(account, data) => {
-                        let field = Field { account, data, name };
-                        let term = Term {
-                            pure: Some(field.clone()),
-                            fields: BTreeMap::from([(field.clone(), Pull::Up)]),
-                            ..Term::default()
-                        };
-                        Val {
-                            terms: vec![term],
-                            reads: Reads::from([(field, self.order)]),
-                            ..Val::default()
-                        }
-                    }
-                    Thing::Value | Thing::Closure(_) => {
-                        // args.amount is one thing the caller picks, args.price another
-                        let mut v = Val::blur([&base]);
-                        for t in &mut v.terms {
-                            t.names = t.names.iter().map(|n| format!("{n}.{name}")).collect();
-                        }
-                        v
-                    }
-                }
-            }
+            Expr::Path(p) => self.path(e, p),
+            Expr::Field(f) => self.field(f),
             Expr::Index(i) => {
                 let v = self.eval(&i.expr);
                 self.eval(&i.index);
@@ -1155,63 +1418,29 @@ impl<'w> Reader<'w> {
                 Val::named(String::new())
             }
             Expr::Try(t) => {
-                let v = self.eval(&t.expr);
                 // `a.checked_sub(b).ok_or(..)?` stops when b is more than a
-                if v.reads.len() > 1 {
-                    let seen = Val {
-                        reads: v.reads.clone(),
-                        ..Val::default()
-                    };
-                    self.check(&seen, t.span());
-                }
-                self.ends(&t.expr);
-                v
+                let v = self.given(&t.expr, true);
+                self.opens(&v, t.span(), How::Error)
             }
             Expr::Macro(m) => self.mac(&m.mac),
             Expr::MethodCall(m) => self.method(m),
             Expr::Call(c) => self.call(c),
-            Expr::If(i) => {
-                self.scopes.push(HashMap::new());
-                let cond = self.eval(&i.cond);
-                // only one side ever runs
-                if let Some(Fixed::Is(yes)) = cond.fixed {
-                    let v = if yes {
-                        self.block(&i.then_branch)
-                    } else {
-                        Val::default()
-                    };
-                    self.scopes.pop();
-                    return match &i.else_branch {
-                        Some((_, e)) if !yes => self.eval(e),
-                        _ => v,
-                    };
-                }
-                let holds = cond.holds();
-                let mut yes = vec![Step::Known(holds.clone())];
-                let mut no = vec![Step::Known(fails(&holds))];
-                if leaves(&i.then_branch) {
-                    no.push(Step::Check(self.note(&not(&cond), i.cond.span())));
-                }
-                if matches!(&i.else_branch, Some((_, e)) if matches!(&**e, Expr::Block(b) if leaves(&b.block))) {
-                    yes.push(Step::Check(self.note(&cond, i.cond.span())));
-                }
-                let (a, steps) = self.inside(&cond, |me| me.block(&i.then_branch));
-                yes.extend(steps);
-                self.scopes.pop();
-                let other = i.else_branch.as_ref().map(|(_, e)| e);
-                let (b, steps) = self.inside(&cond, |me| other.map(|e| me.eval(e)).unwrap_or_default());
-                no.extend(steps);
-                self.branch(&cond, vec![yes, no]);
-                Self::one_of(&cond, &[a, b])
-            }
+            Expr::If(i) => self.either_way(i, tail),
             Expr::Let(l) => {
                 let v = self.eval(&l.expr);
-                self.bind(&l.pat, v.clone());
-                Val::blur([&v])
+                let some = self.matched(&l.pat, &v);
+                self.bind(&l.pat, v);
+                some
             }
-            Expr::Match(m) => self.arms(m),
-            Expr::Block(b) => self.block(&b.block),
-            Expr::Unsafe(u) => self.block(&u.block),
+            Expr::Match(m) => self.arms(m, tail),
+            Expr::Block(b) => {
+                self.tail = tail && b.label.is_none();
+                self.block(&b.block)
+            }
+            Expr::Unsafe(u) => {
+                self.tail = tail;
+                self.block(&u.block)
+            }
             Expr::Loop(l) => {
                 let (_, body) = self.aside(|me| me.block(&l.body));
                 self.facts.steps.push(Step::Loop {
@@ -1221,50 +1450,10 @@ impl<'w> Reader<'w> {
                 });
                 Val::named(String::new())
             }
-            Expr::While(w) => {
-                self.scopes.push(HashMap::new());
-                let cond = self.eval(&w.cond);
-                if cond.fixed == Some(Fixed::Is(false)) {
-                    self.scopes.pop();
-                    return Val::named(String::new());
-                }
-                let (_, body) = self.aside(|me| me.block(&w.body));
-                self.scopes.pop();
-                self.facts.steps.push(Step::Loop {
-                    body,
-                    asked: cond.open(),
-                    endless: cond.fixed == Some(Fixed::Is(true)),
-                });
-                Val::named(String::new())
-            }
-            Expr::ForLoop(f) => {
-                let times = self.times(&f.expr);
-                let over = self.eval(&f.expr);
-                if times == Some(0) {
-                    return Val::named(String::new());
-                }
-                self.scopes.push(HashMap::new());
-                self.bind(&f.pat, Val::blur([&over]));
-                let (_, body) = self.aside(|me| me.block(&f.body));
-                self.scopes.pop();
-                self.facts.steps.push(Step::Loop {
-                    body,
-                    asked: times.is_none() && over.open(),
-                    endless: false,
-                });
-                Val::named(String::new())
-            }
+            Expr::While(w) => self.while_loop(w),
+            Expr::ForLoop(f) => self.for_loop(f),
             Expr::Closure(c) => self.closure(c, None),
-            Expr::Return(r) => {
-                if let Some(e) = &r.expr {
-                    let v = self.eval(e);
-                    self.ends(e);
-                    let v = self.picked(v);
-                    self.returned.push(v);
-                }
-                self.facts.steps.push(Step::Return);
-                Val::named(String::new())
-            }
+            Expr::Return(r) => self.leave(r),
             Expr::Break(b) => {
                 if let Some(e) = &b.expr {
                     self.eval(e);
@@ -1281,13 +1470,23 @@ impl<'w> Reader<'w> {
             Expr::Struct(s) => self.all(s.fields.iter().map(|f| &f.expr).chain(s.rest.as_deref())),
             Expr::Repeat(r) => self.all([&*r.expr, &*r.len].into_iter()),
             Expr::Const(c) => self.block(&c.block),
-            Expr::TryBlock(t) => self.block(&t.block),
+            // a `?` in here leaves the block and no more
+            Expr::TryBlock(t) => {
+                self.tail = true;
+                let (v, steps) = self.aside(|me| me.block(&t.block));
+                self.called += 1;
+                self.facts.steps.push(Step::Call(self.called, steps, false));
+                Val::blur([&v])
+            }
             Expr::Await(a) => self.eval(&a.base),
             // nothing says when it runs, or whether it does
             Expr::Async(a) => {
+                self.tail = true;
                 let (v, steps) = self.aside(|me| me.block(&a.block));
+                self.called += 1;
+                let steps = vec![Step::Call(self.called, steps, false)];
                 self.branch(&Val::named(String::new()), vec![steps, vec![]]);
-                v
+                Val::blur([&v])
             }
             Expr::Yield(y) => self.all(y.expr.iter().map(|e| &**e)),
             Expr::Range(r) => self.all(r.start.iter().chain(r.end.iter()).map(|e| &**e)),
@@ -1298,6 +1497,169 @@ impl<'w> Reader<'w> {
                 Val::named(String::new())
             }
         }
+    }
+
+    fn literal(&mut self, l: &syn::ExprLit) -> Val {
+        let zero = matches!(&l.lit, syn::Lit::Int(i) if i.base10_parse::<u128>().is_ok_and(|v| v == 0));
+        Val {
+            fixed: Fixed::of(&l.lit),
+            terms: if zero { vec![] } else { vec![Term::default()] },
+            ..Val::default()
+        }
+    }
+
+    fn path(&mut self, e: &Expr, p: &syn::ExprPath) -> Val {
+        if let Some(name) = name_of(e) {
+            if let Some(v) = self.local(&name) {
+                let v = v.clone();
+                // handed on, so it can be called from anywhere
+                if let Thing::Closure(i) = v.thing {
+                    let c = self.closures[i].clone();
+                    return self.closure(&c, None);
+                }
+                return v;
+            }
+        }
+        let last = p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
+        // a constant is a plain number
+        if last.chars().any(|c| c.is_ascii_uppercase()) && !last.chars().any(|c| c.is_ascii_lowercase()) {
+            return Val {
+                terms: vec![Term::default()],
+                ..Val::default()
+            };
+        }
+        let v = Val::named(last.clone());
+        if last == "None" {
+            v.when(vec![Test::never()])
+        } else {
+            v
+        }
+    }
+
+    fn field(&mut self, f: &syn::ExprField) -> Val {
+        let base = self.eval(&f.base);
+        let name = match &f.member {
+            Member::Named(m) => m.to_string(),
+            Member::Unnamed(i) => i.index.to_string(),
+        };
+        match base.thing {
+            Thing::Ctx if name == "accounts" => Val::thing(Thing::Accounts),
+            Thing::Ctx => Val::named(format!("ctx.{name}")),
+            Thing::Accounts => self.account(&name).unwrap_or_else(|| Val::named(name)),
+            Thing::Account(account, data) => {
+                let field = Field { account, data, name };
+                let signed = self.typed(&field).is_some_and(|t| t.starts_with('i') && t != "i");
+                let term = Term {
+                    signed,
+                    pure: Some(field.clone()),
+                    fields: BTreeMap::from([(field.clone(), Pull::Up)]),
+                    ..Term::default()
+                };
+                Val {
+                    terms: vec![term],
+                    reads: Reads::from([(field, self.order)]),
+                    ..Val::default()
+                }
+            }
+            Thing::Value | Thing::Closure(_) => {
+                // args.amount is one thing the caller picks, args.price another
+                let mut v = Val::blur([&base]);
+                for t in &mut v.terms {
+                    t.names = t.names.iter().map(|n| format!("{n}.{name}")).collect();
+                }
+                v
+            }
+        }
+    }
+
+    fn either_way(&mut self, i: &syn::ExprIf, tail: bool) -> Val {
+        self.scopes.push(HashMap::new());
+        let cond = self.eval(&i.cond);
+        // only one side ever runs
+        if let Some(Fixed::Is(yes)) = cond.fixed {
+            self.tail = tail;
+            let v = if yes {
+                self.block(&i.then_branch)
+            } else {
+                Val::default()
+            };
+            self.tail = false;
+            self.scopes.pop();
+            return match &i.else_branch {
+                Some((_, e)) if !yes => self.given(e, tail),
+                _ => v,
+            };
+        }
+        let holds = cond.holds();
+        let mut yes = vec![Step::Known(holds.clone())];
+        let mut no = vec![Step::Known(fails(&holds))];
+        if leaves(&i.then_branch) {
+            no.push(Step::Check(self.note(&not(&cond), i.cond.span(), How::Always)));
+        }
+        if matches!(&i.else_branch, Some((_, e)) if matches!(&**e, Expr::Block(b) if leaves(&b.block))) {
+            yes.push(Step::Check(self.note(&cond, i.cond.span(), How::Always)));
+        }
+        let (a, steps) = self.inside(&cond, |me| {
+            me.tail = tail;
+            me.block(&i.then_branch)
+        });
+        yes.extend(steps);
+        self.scopes.pop();
+        let other = i.else_branch.as_ref().map(|(_, e)| e);
+        let (b, steps) = self.inside(&not(&cond), |me| other.map(|e| me.given(e, tail)).unwrap_or_default());
+        no.extend(steps);
+        self.branch(&cond, vec![yes, no]);
+        let full = Self::full_of([(&holds[..], &a), (&fails(&holds)[..], &b)]);
+        let v = Self::one_of(&cond, &[a, b]);
+        if other.is_none() && leaves(&i.then_branch) {
+            self.since.push(not(&cond));
+        }
+        Val { full, ..v }
+    }
+
+    fn while_loop(&mut self, w: &syn::ExprWhile) -> Val {
+        self.scopes.push(HashMap::new());
+        let cond = self.eval(&w.cond);
+        if cond.fixed == Some(Fixed::Is(false)) {
+            self.scopes.pop();
+            return Val::named(String::new());
+        }
+        let (_, body) = self.aside(|me| me.block(&w.body));
+        self.scopes.pop();
+        self.facts.steps.push(Step::Loop {
+            body,
+            asked: cond.open(),
+            endless: cond.fixed == Some(Fixed::Is(true)),
+        });
+        Val::named(String::new())
+    }
+
+    fn for_loop(&mut self, f: &syn::ExprForLoop) -> Val {
+        let times = self.times(&f.expr);
+        let over = self.eval(&f.expr);
+        if times == Some(0) {
+            return Val::named(String::new());
+        }
+        self.scopes.push(HashMap::new());
+        self.bind(&f.pat, Val::blur([&over]));
+        let (_, body) = self.aside(|me| me.block(&f.body));
+        self.scopes.pop();
+        self.facts.steps.push(Step::Loop {
+            body,
+            asked: times.is_none() && over.open(),
+            endless: false,
+        });
+        Val::named(String::new())
+    }
+
+    fn leave(&mut self, r: &syn::ExprReturn) -> Val {
+        if let Some(e) = &r.expr {
+            let v = self.given(e, true);
+            let v = self.left(v);
+            self.returned.push(v);
+        }
+        self.facts.steps.push(Step::Return);
+        Val::named(String::new())
     }
 
     /// A closure's body, with what it is called with. Handed on instead, it can be called with anything.
@@ -1317,17 +1679,50 @@ impl<'w> Reader<'w> {
         }
         // a `return` in here leaves the closure
         let outer = take(&mut self.returned);
+        let since = take(&mut self.since);
         self.open += 1;
-        let (v, steps) = self.aside(|me| me.eval(&c.body));
+        let (v, steps) = self.aside(|me| me.given(&c.body, true));
+        self.since = since;
         self.open -= 1;
         self.called += 1;
-        self.facts.steps.push(Step::Call(self.called, steps));
-        self.returned = outer;
+        self.facts.steps.push(Step::Call(self.called, steps, false));
+        let returned = replace(&mut self.returned, outer);
         self.scopes.pop();
-        v
+        Self::back(v, returned, self.called)
     }
 
-    fn arms(&mut self, m: &syn::ExprMatch) -> Val {
+    /// What a function gives back: what it comes to at its end, or any of what it left with before that.
+    fn back(v: Val, returned: Vec<Val>, id: usize) -> Val {
+        let call = Some(id);
+        // what an earlier `return` was worked out from counts too
+        if v.fixed.is_some() && !returned.is_empty() {
+            let v = Val::blur(returned.iter().chain([&v]));
+            return Val { call, ..v };
+        }
+        let all = || returned.iter().chain([&v]).map(|v| (&[] as &[Test], v));
+        let full = Self::full_of(all());
+        // true at the end says nothing of the ways that left as true before it
+        let tests = if returned.is_empty() || v.tests.is_empty() {
+            v.tests.clone()
+        } else {
+            vec![either(all().map(|(_, v)| v.holds()).collect())]
+        };
+        let v = returned.iter().fold(v.clone(), |v, r| v.with_reads(r));
+        Val { tests, full, call, ..v }
+    }
+
+    /// Why there would be something in one of these, each with what holds when it is the one.
+    fn full_of<'v>(all: impl IntoIterator<Item = (&'v [Test], &'v Val)>) -> Option<Vec<Test>> {
+        let sides = (all.into_iter())
+            .map(|(when, v)| Some([aimed(when.to_vec()), v.full.clone()?].concat()))
+            .collect::<Option<Vec<_>>>()?;
+        Some(match sides.len() {
+            1 => sides.concat(),
+            _ => vec![either(sides)],
+        })
+    }
+
+    fn arms(&mut self, m: &syn::ExprMatch, tail: bool) -> Val {
         let on = self.eval(&m.expr);
         if let Some(f) = on.fixed {
             // the arm it goes into, when every arm before it is known not to be the one
@@ -1338,27 +1733,32 @@ impl<'w> Reader<'w> {
             if let Some(Some(arm)) = arm {
                 self.scopes.push(HashMap::new());
                 self.bind(&arm.pat, on);
-                let v = self.eval(&arm.body);
-                self.ends(&arm.body);
+                let v = self.given(&arm.body, tail);
                 self.scopes.pop();
                 return v;
             }
         }
         let quits = |a: &syn::Arm| matches!(&*a.body, Expr::Return(_)) || Self::fails(&a.body);
-        let held = (m.arms.iter().any(quits)).then(|| self.note(&Val::blur([&on]), m.expr.span()));
-        let (mut all, mut ways) = (vec![], vec![]);
+        let left = m.arms.iter().any(quits);
+        // which way in says nothing about the value but what it was read from
+        let way = Val {
+            tests: vec![Test::nothing()],
+            ..Val::blur([&on])
+        };
+        // what is known in an arm because of the ones before it that were left by
+        let mut gone: Vec<Val> = vec![];
+        let (mut all, mut ways, mut whens) = (vec![], vec![], vec![]);
         // what the arms so far were for, which a later one is not
         let mut before: Vec<Vec<Test>> = vec![];
         for arm in &m.arms {
-            let (v, mut steps) = self.inside(&on, |me| {
+            let (v, mut steps) = self.inside(&way, |me| {
                 me.scopes.push(HashMap::new());
                 me.bind(&arm.pat, on.clone());
                 if let Pat::Guard(g) = &arm.pat {
                     let v = me.eval(&g.guard);
                     me.facts.steps.push(Step::Known(v.holds()));
                 }
-                let v = me.eval(&arm.body);
-                me.ends(&arm.body);
+                let v = me.given(&arm.body, tail);
                 me.scopes.pop();
                 v
             });
@@ -1382,15 +1782,41 @@ impl<'w> Reader<'w> {
                 known.extend(this.iter().cloned());
                 before.push(this);
             }
+            let guarded = matches!(&arm.pat, Pat::Guard(_));
+            let own = match &arm.pat {
+                Pat::Guard(g) => &*g.pat,
+                p => p,
+            };
+            // `Some(left)` holds what made it so, whatever the other arms do
+            let mut here: Vec<Val> = gone.clone();
+            if matches!(asks(own), Asks::Full | Asks::Empty) || (left && asks(own) == Asks::Else) {
+                here.push(self.matched(own, &on));
+            }
+            whens.push([known.clone(), here.iter().flat_map(Val::holds).collect()].concat());
             steps.insert(0, Step::Known(known));
-            if let (Some(c), false) = (held, quits(arm)) {
-                steps.insert(0, Step::Check(c));
+            if !quits(arm) {
+                for v in &here {
+                    let held = self.note(v, m.expr.span(), How::Always);
+                    steps.insert(0, Step::Check(held));
+                }
             }
             all.push(v);
             ways.push(steps);
+            // no arm after this one is ever reached
+            if !guarded && asks(own) == Asks::Nothing {
+                break;
+            }
+            if quits(arm) {
+                gone.push(match guarded {
+                    true => Val::blur([&on]),
+                    false => not(&self.matched(own, &on)),
+                });
+            }
         }
         self.branch(&on, ways);
-        Self::one_of(&on, &all)
+        let full = Self::full_of(whens.iter().map(Vec::as_slice).zip(&all));
+        let v = Self::one_of(&on, &all);
+        Val { full, ..v }
     }
 
     fn fails(e: &Expr) -> bool {
@@ -1473,6 +1899,11 @@ impl<'w> Reader<'w> {
         }
         let args = macro_args(m);
         let nothing = || Val::named(String::new());
+        let how = if name.starts_with("assert") {
+            How::Always
+        } else {
+            How::Error
+        };
         match (name.as_str(), args.as_slice()) {
             ("get", [a, ..]) => self.in_accounts(a),
             ("set", [Expr::Assign(a), ..]) => {
@@ -1499,34 +1930,54 @@ impl<'w> Reader<'w> {
             }
             ("require" | "assert", [c, ..]) => {
                 let v = self.eval(c);
-                self.check(&v, m.span());
+                self.check(&v, m.span(), how);
                 nothing()
             }
             ("forbid", [c, ..]) => {
                 let v = not(&self.eval(c));
-                self.check(&v, m.span());
+                self.check(&v, m.span(), how);
                 nothing()
             }
             ("require_gte" | "require_gt", [a, b, ..]) => {
                 let v = compare(&self.eval(a), &self.eval(b), Kind::AtLeast);
-                self.check(&v, m.span());
+                self.check(&v, m.span(), how);
                 nothing()
             }
             ("require_eq" | "assert_eq", [a, b, ..]) => {
                 let v = compare(&self.eval(a), &self.eval(b), Kind::Equal);
-                self.check(&v, m.span());
+                self.check(&v, m.span(), how);
                 nothing()
             }
             ("fail" | "panic" | "unreachable" | "todo" | "unimplemented", all) => {
                 let vals: Vec<Val> = all.iter().map(|a| self.eval(a)).collect();
-                self.facts.steps.push(Step::Fail);
+                let stop = if name == "fail" { Step::Fail } else { Step::Panic };
+                self.facts.steps.push(stop);
                 Val::blur(&vals)
             }
-            ("or_fail", [a, ..]) => {
-                let v = self.eval(a);
-                self.check(&v, m.span());
-                v
+            ("err", all) => {
+                let vals: Vec<Val> = all.iter().map(|a| self.eval(a)).collect();
+                Val::blur(&vals).when(vec![Test::never()])
             }
+            ("or_fail", [a, ..]) => {
+                let v = self.given(a, true);
+                self.opens(&v, m.span(), How::Error)
+            }
+            ("matches", _) => match syn::parse2::<Fits>(m.tokens.clone()) {
+                Ok(Fits(on, pat, guard)) => {
+                    let v = self.eval(&on);
+                    let fits = self.matched(&pat, &v);
+                    let Some(guard) = guard else { return fits };
+                    self.scopes.push(HashMap::new());
+                    self.bind(&pat, v);
+                    let (more, _) = self.aside(|me| me.eval(&guard));
+                    self.scopes.pop();
+                    and(&fits, &more)
+                }
+                Err(_) => {
+                    self.facts.lost = true;
+                    nothing()
+                }
+            },
             _ => {
                 let vals: Vec<Val> = args.iter().map(|a| self.eval(a)).collect();
                 self.written(&format!("{name}!"), Self::lent(&vals), m.span());
@@ -1540,20 +1991,83 @@ impl<'w> Reader<'w> {
         let recv = recv.clone();
         let one = || args.first().cloned().unwrap_or_default();
         Some(match name {
-            "checked_add" | "saturating_add" | "wrapping_add" => sum(recv, one()),
-            "checked_sub" | "saturating_sub" | "wrapping_sub" => sum(recv, one().negated()),
-            "checked_mul" | "saturating_mul" | "wrapping_mul" | "min" | "max" => product(recv, one(), false),
-            "checked_div" | "saturating_div" | "wrapping_div" => product(recv, one(), true),
+            // None when the second is more than the first, unless they can go below zero
+            "checked_sub" => {
+                let why = match recv.signed() || one().signed() {
+                    true => vec![],
+                    false => aimed(compare(&recv, &one(), Kind::AtLeast).tests),
+                };
+                sum(recv, one().negated()).when(why)
+            }
+            "checked_add" => sum(recv, one()).when(vec![]),
+            "checked_mul" => product(recv, one(), false).when(vec![]),
+            "checked_div" => product(recv, one(), true).when(vec![]),
+            "saturating_add" | "wrapping_add" => sum(recv, one()),
+            "saturating_sub" | "wrapping_sub" => sum(recv, one().negated()),
+            "saturating_mul" | "wrapping_mul" | "min" | "max" => product(recv, one(), false),
+            "saturating_div" | "wrapping_div" => product(recv, one(), true),
             "clone" | "to_owned" => recv.read(),
+            "unwrap" | "expect" | "unwrap_or_default" | "into" => recv.opened(),
+            "try_into" => recv.when(vec![]),
             n if SAME.contains(&n) => recv,
+            _ => return None,
+        })
+    }
+
+    /// What a method of Rust's `Option`, `Result` or `bool` gives, for the ones whose failing can be followed.
+    fn may_fail(&mut self, name: &str, recv: &Val, m: &syn::ExprMethodCall) -> Option<Val> {
+        if matches!(name, "then" | "then_some") && !recv.tests.is_empty() {
+            let v = self.all(m.args.iter());
+            return Some(v.when(aimed(recv.holds())));
+        }
+        if recv.full.is_none() && recv.call.is_none() {
+            return None;
+        }
+        let same = |v: Val| Val {
+            full: recv.full.clone(),
+            call: recv.call,
+            ..v
+        };
+        Some(match name {
+            "unwrap" | "expect" => {
+                self.all(m.args.iter());
+                self.opens(recv, m.method.span(), How::Always)
+            }
+            "is_some" | "is_ok" => self.filled(recv),
+            "is_none" | "is_err" => not(&self.filled(recv)),
+            "ok" | "copied" | "cloned" => recv.clone(),
+            // what is in it goes into the closure, which only runs when there is something
+            "map" | "and_then" | "filter" | "inspect" => {
+                let why = self.why(recv);
+                let (v, steps) = match m.args.first() {
+                    Some(Expr::Closure(c)) if m.args.len() == 1 => {
+                        self.aside(|me| me.closure(c, Some(vec![recv.clone().opened()])))
+                    }
+                    _ => self.aside(|me| me.all(m.args.iter())),
+                };
+                self.branch(&Val::named(String::new()), vec![steps, vec![]]);
+                match name {
+                    "map" => same(v),
+                    "and_then" => {
+                        let both = [why, v.full.clone().unwrap_or_default()].concat();
+                        v.when(both)
+                    }
+                    _ => recv.clone(),
+                }
+            }
             _ => return None,
         })
     }
 
     fn method(&mut self, m: &syn::ExprMethodCall) -> Val {
         let recv = self.eval(&m.receiver);
-        let args: Vec<Val> = m.args.iter().map(|a| self.eval(a)).collect();
         let name = m.method.to_string();
+        if !self.whole().any(|(_, f)| f.name == name && f.self_ty.is_some()) {
+            if let Some(v) = self.may_fail(&name, &recv, m) {
+                return v;
+            }
+        }
+        let args: Vec<Val> = m.args.iter().map(|a| self.eval(a)).collect();
         let data = match &recv.thing {
             Thing::Account(_, d) => Some(d.clone()),
             Thing::Accounts => self.table.map(|t| t.name.clone()),
@@ -1568,7 +2082,10 @@ impl<'w> Reader<'w> {
         let found = mine.iter().find(|m| m.1);
         // a method Rust has on every number, unless this is one the program wrote for this very type
         let number = field.as_ref().is_some_and(|f| self.number_field(f));
-        if let (Some(v), true) = (Self::known(&name, &recv, &args), found.is_none() || number) {
+        if let (Some(mut v), true) = (Self::known(&name, &recv, &args), found.is_none() || number) {
+            if !number && !mine.is_empty() {
+                v = v.opened();
+            }
             // one of that name written for something else, such as a trait, may be the one after all
             let given = |v: &Val| v.thing != Thing::Value || !v.lent.is_empty();
             if !number && (given(&recv) || args.iter().any(given)) {
@@ -1601,24 +2118,42 @@ impl<'w> Reader<'w> {
     }
 
     fn call(&mut self, c: &syn::ExprCall) -> Val {
+        // in two steps, so that what is needed to find the function isn't on the stack while it is read
+        match self.meant(c) {
+            Meant::Done(v) => *v,
+            Meant::Enter(i, me, args) => self.enter(i, me.map(|v| *v), args),
+        }
+    }
+
+    /// Which function a call is of, or what it gives when there is none to read.
+    fn meant(&mut self, c: &syn::ExprCall) -> Meant {
+        let done = |v| Meant::Done(Box::new(v));
         let mut args: Vec<Val> = c.args.iter().map(|a| self.eval(a)).collect();
         let path = path_of(&c.func);
+        if path.is_empty() {
+            if let Expr::Closure(k) = body::bare(&c.func) {
+                return done(self.closure(k, Some(args)));
+            }
+            // `(ops.take)(loan)`, `all[0](loan)`: a function the program keeps somewhere
+            self.eval(&c.func);
+            let who = body::written(&c.func).unwrap_or_else(|| "this function".into());
+            return done(self.somewhere(&who, args, c.span()));
+        }
         let name = path.last().cloned().unwrap_or_default();
         if let [name] = path.as_slice() {
             // a value first, then a function written in a block around this, as Rust reads a bare name
             if let Some(v) = self.local(name) {
                 if let Thing::Closure(i) = v.thing {
                     let c = self.closures[i].clone();
-                    return self.closure(&c, Some(args));
+                    return done(self.closure(&c, Some(args)));
                 }
-                // a function kept in a variable: which one it is by now isn't followed
-                let all = self.handed(&args);
-                self.unread(name, all, c.span());
-                self.written(name, Self::lent(&args), c.span());
-                return Val::blur(&args);
+                return done(self.somewhere(name, args, c.span()));
             }
-            if let Some(i) = self.names.iter().rev().find_map(|n| n.get(name)) {
-                return self.enter(*i, None, args);
+            if let Some(i) = self.names.iter().rev().find_map(|n| n.get(name)).copied() {
+                return match self.kept(i) {
+                    true => done(self.somewhere(name, args, c.span())),
+                    false => Meant::Enter(i, None, args),
+                };
             }
         }
         let here = self.calls.last().map(|(i, _)| self.home(*i)).unwrap_or_default();
@@ -1626,14 +2161,37 @@ impl<'w> Reader<'w> {
             .filter(|(_, f)| f.name == name && !f.instruction)
             .map(|(i, f)| ((i, f.self_ty.is_some()), f.home.clone()))
             .unzip();
-        // a name that could be either of two is read as one that isn't here
-        if let [i] = called(&path, &here, &homes.iter().collect::<Vec<_>>())[..] {
-            let (i, method) = at[i];
+        let mut found = called(&path, &here, &homes.iter().collect::<Vec<_>>());
+        // `Vault::take(loan)` with `take` written in a trait: which types have it isn't followed, so it may be meant
+        let given = |v: &Val| v.thing != Thing::Value || !v.lent.is_empty();
+        let maybe = found.is_empty() && path.len() > 1 && args.iter().any(given);
+        if maybe {
+            found = (0..at.len()).filter(|i| homes[*i].ty.is_some()).collect();
+        }
+        if found.iter().any(|i| self.kept(at[*i].0)) {
+            return done(self.somewhere(&path.join("::"), args, c.span()));
+        }
+        let mut each = vec![];
+        for i in &found {
+            let (i, method) = at[*i];
+            let mut args = args.clone();
             let me = (method && !args.is_empty()).then(|| args.remove(0));
-            return self.enter(i, me, args);
+            if found.len() == 1 && !maybe {
+                return Meant::Enter(i, me.map(Box::new), args);
+            }
+            each.push(self.aside(|me_| me_.enter(i, me, args)));
+        }
+        // a name that could be either of two is read as both
+        if !each.is_empty() {
+            let (vals, mut ways): (Vec<Val>, Vec<_>) = each.into_iter().unzip();
+            if maybe {
+                ways.push(vec![]);
+            }
+            self.branch(&Val::named(String::new()), ways);
+            return done(Val::blur(&vals));
         }
         let mem = path.iter().rev().nth(1).is_some_and(|m| m == "mem");
-        match (name.as_str(), args.len()) {
+        done(match (name.as_str(), args.len()) {
             ("take", 1) if mem => {
                 self.put(&args[0], Val::default(), c.span());
                 args.remove(0).read()
@@ -1651,13 +2209,45 @@ impl<'w> Reader<'w> {
                 let r = args.remove(1);
                 product(args.remove(0), r, false).loose()
             }
-            (n, 1) if SAME.contains(&n) => args.remove(0),
+            ("Some" | "Ok", 1) => args.remove(0).when(vec![]),
+            ("Err", _) => Val::blur(&args).when(vec![Test::never()]),
+            (n, 1) if SAME.contains(&n) => {
+                let mut words = HashSet::new();
+                body::words(quote::ToTokens::to_token_stream(&c.func), &mut words);
+                let v = args.remove(0);
+                let below = v.signed() || words.iter().any(|w| syn::parse_str(w).is_ok_and(|t| signed(&t)));
+                let v = v.sign(below);
+                match n {
+                    "try_from" => v.when(vec![]),
+                    _ => v.opened(),
+                }
+            }
             _ => {
                 self.unseen(&args);
                 self.written(&path.join("::"), Self::lent(&args), c.span());
-                Val::blur(&args)
+                let v = Val::blur(&args);
+                // `lending::healthy(debt, collateral)?`: another crate's word for it, as when it is handed the account
+                let crates = path.len() > 1 && path[0].starts_with(|c: char| c.is_lowercase());
+                if crates && !["std", "core", "alloc"].contains(&path[0].as_str()) {
+                    let why = vec![v.opaque()];
+                    return done(v.when(why));
+                }
+                v
             }
-        }
+        })
+    }
+
+    /// Whether a function found by name is a `static` or a `const` that isn't a closure.
+    fn kept(&self, i: usize) -> bool {
+        self.funcs.get(i).map_or_else(|| self.func(i).kept, |f| f.kept)
+    }
+
+    /// A call of a function the program keeps in something: which one it is by now isn't followed.
+    fn somewhere(&mut self, who: &str, args: Vec<Val>, at: Span) -> Val {
+        let all = self.handed(&args);
+        self.unread(who, all, at);
+        self.written(who, Self::lent(&args), at);
+        Val::blur(&args)
     }
 
     /// Accounts passed whole to a function that isn't in this file: it may check anything.
@@ -1684,8 +2274,12 @@ impl<'w> Reader<'w> {
         // What a function hands itself can move one param along each time, so it is read once for every param and
         // once more. From there on it goes the way it went before, and what it gives back is unknown.
         if before.len() > f.params.len() + usize::from(me.is_some()) {
-            self.facts.steps.push(Step::Again(before[before.len() - 1]));
-            return Val::blur(me.iter().chain(&args));
+            let id = before[before.len() - 1];
+            self.facts.steps.push(Step::Again(id, false));
+            return Val {
+                call: Some(id),
+                ..Val::blur(me.iter().chain(&args))
+            };
         }
         if self.calls.len() > DEEP {
             self.facts.lost = true;
@@ -1701,7 +2295,10 @@ impl<'w> Reader<'w> {
         }
         for ((p, t), v) in f.params.iter().zip(args) {
             let v = match v.thing {
-                Thing::Value => self.param(p, t).unwrap_or(v),
+                Thing::Value => {
+                    let below = v.signed() || signed(t);
+                    self.param(p, t).unwrap_or(v.sign(below))
+                }
                 _ => v,
             };
             self.bind(p, if again { v.loose() } else { v });
@@ -1710,10 +2307,11 @@ impl<'w> Reader<'w> {
         let id = self.called;
         self.calls.push((i, id));
         let before = take(&mut self.returned);
-        let under = take(&mut self.under);
+        let (under, since) = (take(&mut self.under), take(&mut self.since));
+        self.tail = true;
         let (mut v, steps) = self.aside(|me| me.block(&f.block));
-        self.under = under;
-        self.facts.steps.push(Step::Call(id, steps));
+        (self.under, self.since) = (under, since);
+        self.facts.steps.push(Step::Call(id, steps, false));
         let mut returned = replace(&mut self.returned, before);
         // `return x;` as the last line is `x`
         if matches!(f.block.stmts.last(), Some(Stmt::Expr(Expr::Return(_), _))) {
@@ -1722,11 +2320,10 @@ impl<'w> Reader<'w> {
         self.calls.pop();
         self.scopes = outer;
         self.names = names;
-        // what an earlier `return` was worked out from counts too
-        if v.fixed.is_some() && !returned.is_empty() {
-            return Val::blur(returned.iter().chain([&v]));
+        if f.output.as_ref().is_some_and(signed) {
+            v = v.sign(true);
         }
-        returned.iter().fold(v, |v, r| v.with_reads(r))
+        Self::back(v, returned, id)
     }
 
     /// A param whose type is one of the program's accounts.
@@ -1757,6 +2354,7 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
         called: 0,
         returned: vec![],
         under: vec![],
+        since: vec![],
         order: 0,
         steps: 0,
         facts: Facts::default(),
@@ -1766,6 +2364,7 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
         names: vec![],
         closures: vec![],
         open: 0,
+        tail: true,
     };
     for (p, _) in &f.params {
         let mut names = vec![];
@@ -1824,7 +2423,7 @@ fn limits<'f>(f: &'f Func, table: &Table, facts: &Facts, world: &World, out: &mu
             continue;
         }
         for c in &facts.checks {
-            for t in c.tests.iter().filter(|t| t.kind == Kind::AtLeast) {
+            for t in c.tests.iter().filter(|t| t.kind == Kind::AtLeast && !t.aimed) {
                 let side = |f: &Field| -> Option<(Pull, BTreeSet<usize>)> {
                     let mut pulls = vec![];
                     let mut terms = BTreeSet::new();
@@ -1962,6 +2561,8 @@ struct Follow<'a> {
     again: RefCell<HashMap<usize, (Set, Set, bool)>>,
     /// How many steps it took so far.
     far: Cell<usize>,
+    /// It is in a call nobody passes the error of on, where an error is one more way back.
+    dropped: Cell<bool>,
 }
 
 impl Follow<'_> {
@@ -2040,7 +2641,7 @@ impl Follow<'_> {
             };
         }
         let Some(keep) = keep else { return Covers::default() };
-        if known && !(self.points(t, &l.keep, Pull::Up) && self.points(t, &l.need, Pull::Down)) {
+        if (known || t.aimed) && !(self.points(t, &l.keep, Pull::Up) && self.points(t, &l.need, Pull::Down)) {
             return Covers::default();
         }
         // worked out with the move already in it: `debt <= collateral - amount`
@@ -2143,7 +2744,13 @@ impl Follow<'_> {
                     });
                 }
                 Step::Move(_) => {}
-                Step::Check(i) => e.on = mark(e.on, self.covers(&self.facts.checks[*i].tests, false)),
+                Step::Check(i) => {
+                    let c = &self.facts.checks[*i];
+                    if self.dropped.get() && c.how == How::Error {
+                        e.back |= e.on;
+                    }
+                    e.on = mark(e.on, self.covers(&c.tests, false));
+                }
                 Step::Known(tests) => e.on = mark(e.on, self.covers(tests, true)),
                 Step::Branch { .. } | Step::Loop { .. } => {
                     let w = self.fork(s, e.on);
@@ -2153,12 +2760,19 @@ impl Follow<'_> {
                         out: e.out | w.out,
                     };
                 }
-                Step::Call(id, inside) => e.on = self.call(*id, inside, e.on),
-                Step::Again(id) => {
+                Step::Call(id, inside, passed) => {
+                    let around = self.dropped.get();
+                    self.dropped.set(around || !passed);
+                    e.on = self.call(*id, inside, e.on);
+                    self.dropped.set(around);
+                }
+                Step::Again(id, passed) => {
                     if let Some((from, end, itself)) = self.again.borrow_mut().get_mut(id) {
                         *from |= e.on;
                         *itself = true;
-                        e.on = *end;
+                        // it may have come back with an error from before any check in it
+                        let early = if *passed { 0 } else { e.on | each(*end, |s| s & MADE) };
+                        e.on = *end | early;
                     }
                 }
                 Step::Return => {
@@ -2169,7 +2783,13 @@ impl Follow<'_> {
                     e.out |= e.on;
                     e.on = 0;
                 }
-                Step::Fail => e.on = 0,
+                Step::Fail => {
+                    if self.dropped.get() {
+                        e.back |= e.on;
+                    }
+                    e.on = 0;
+                }
+                Step::Panic => e.on = 0,
             }
         }
         e
@@ -2259,6 +2879,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     done: RefCell::default(),
                     again: RefCell::default(),
                     far: Cell::default(),
+                    dropped: Cell::default(),
                 };
                 // two moves of one account by the same unread code are one thing to say
                 if m.unread.is_some() && !handed.insert((&m.field.account, &l.keep, &l.need)) {

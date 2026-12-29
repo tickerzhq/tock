@@ -838,3 +838,136 @@ fn every_part_of_an_expression_that_runs_is_read() {
         assert_eq!(d.len(), 1, "{wrap}\n{d:?}");
     }
 }
+
+/// It answers an error when the loan is under water.
+const HELPER: &str = "fn covered(l: &Loan) -> Result<()> { require!(l.debt <= l.collateral); Ok(()) }";
+
+/// How many times SHI013 speaks up when `body` follows a withdrawal, with `items` beside it.
+fn after_a_move(items: &str, body: &str) -> usize {
+    let low = "let loan = &mut ctx.accounts.loan; loan.collateral -= amount;";
+    found(&lending(&format!("{items} {}", go(&format!("{low} {body}"))))).len()
+}
+
+#[test]
+fn a_failure_that_says_nothing_or_is_dropped_is_no_check() {
+    for (items, body) in [
+        ("", "or_fail!(Some((loan.debt, loan.collateral)).ok_or(()), \"no\");"),
+        ("", "or_fail!(Some((loan.debt, loan.collateral)), \"no\");"),
+        ("", "Some((loan.debt, loan.collateral)).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "let both = Some((loan.debt, loan.collateral)); both.ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "loan.collateral.checked_add(loan.debt).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "loan.debt.checked_sub(loan.collateral).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "(loan.collateral as i128).checked_sub(loan.debt as i128).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "[loan.debt, loan.collateral].iter().max().ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "std::convert::identity(Some((loan.debt, loan.collateral))).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "let Some(_) = Some((loan.debt, loan.collateral)) else { fail!(\"no\"); };"),
+        ("", "if let Some(_) = Some((loan.debt, loan.collateral)) {} else { fail!(\"no\"); }"),
+        ("", "match Some((loan.debt, loan.collateral)) { None => fail!(\"no\"), Some(_) => {} }"),
+        ("", "require!(Some((loan.debt, loan.collateral)).is_some());"),
+        (HELPER, "let _ = covered(loan);"),
+        (HELPER, "covered(loan).ok();"),
+        (HELPER, "if covered(loan).is_err() { add!(market.fees, 1); }"),
+        ("fn all(l: &Loan) -> Option<u64> { if l.locked > 0 { return Some(0); } l.collateral.checked_sub(l.debt) }", "all(loan).ok_or(ErrorCode::OutOfRange)?;"),
+        ("fn fine(l: &Loan, skip: bool) -> bool { if skip { return true; } l.debt <= l.collateral }", "require!(fine(loan, amount > 5));"),
+        ("", "let ok = || { if amount > 5 { return true; } loan.debt <= loan.collateral }; require!(ok());"),
+        ("", "let _: Result<()> = { Err(ErrorCode::OutOfRange.into()) };"),
+        ("", "let _: Result<()> = if amount > 0 { Err(ErrorCode::OutOfRange.into()) } else { Ok(()) };"),
+        ("", "let _ = (|| { require!(loan.debt <= loan.collateral); Ok(()) })();"),
+        ("", "let check = |l: &Loan| -> Result<()> { require!(l.debt <= l.collateral); Ok(()) }; let _ = check(loan);"),
+        (HELPER, "if let Err(e) = covered(loan) { log!(\"no\"); }"),
+        (HELPER, "covered(loan).unwrap_or(());"),
+        (HELPER, "covered(loan).or(Ok(()))?;"),
+        ("fn covered(l: &Loan) -> Result<()> { require!(l.debt <= l.collateral); Ok(()) } fn outer(l: &Loan) -> Result<()> { let _ = covered(l); Ok(()) }", "outer(loan)?;"),
+        ("fn covered(l: &Loan) -> Result<()> { require!(l.debt <= l.collateral); Ok(()) } fn outer(l: &Loan) -> Result<()> { covered(l) }", "let _ = outer(loan);"),
+        ("", "loan.collateral.checked_sub(loan.debt).unwrap_or(0);"),
+        ("", "let left: i128 = loan.collateral.into(); left.checked_sub(loan.debt.into()).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "i128::from(loan.collateral).checked_sub(i128::from(loan.debt)).ok_or(ErrorCode::OutOfRange)?;"),
+        ("fn wide(n: u64) -> i128 { n.into() }", "wide(loan.collateral).checked_sub(wide(loan.debt)).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "require!(matches!(Some((loan.debt, loan.collateral)), Some(_)));"),
+        ("", "match (loan.debt, loan.collateral) { (_, _) => {}, _ => fail!(\"no\") }"),
+        ("", "let mut left = loan.collateral.checked_sub(loan.debt); left = Some(0); left.ok_or(ErrorCode::OutOfRange)?;"),
+        ("mod a { pub fn see(l: &super::Loan) {} } mod b { pub fn see(l: &super::Loan) {} } use a::see;", "see(loan);"),
+    ] {
+        assert_eq!(after_a_move(items, body), 1, "{items} {body}");
+    }
+}
+
+#[test]
+fn a_failure_that_proves_the_limit_is_the_check() {
+    for (items, body) in [
+        ("", "loan.collateral.checked_sub(loan.debt).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "or_fail!(loan.collateral.checked_sub(loan.debt), \"no\");"),
+        ("", "let Some(_) = loan.collateral.checked_sub(loan.debt) else { fail!(\"no\"); };"),
+        ("", "match loan.collateral.checked_sub(loan.debt) { None => fail!(\"no\"), Some(_) => {} }"),
+        ("", "require!(loan.collateral.checked_sub(loan.debt).is_some());"),
+        ("", "(loan.debt <= loan.collateral).then_some(()).ok_or(ErrorCode::OutOfRange)?;"),
+        (HELPER, "covered(loan)?;"),
+        (HELPER, "if covered(loan).is_err() { fail!(\"no\"); }"),
+        (HELPER, "or_fail!(covered(loan), \"no\");"),
+        (HELPER, "covered(loan).unwrap();"),
+        (HELPER, "let done = covered(loan); done?;"),
+        ("fn all(l: &Loan) -> Option<u64> { l.collateral.checked_sub(l.debt) }", "all(loan).ok_or(ErrorCode::OutOfRange)?;"),
+        ("fn all(l: &Loan) -> Option<()> { if l.debt > l.collateral { return None; } Some(()) }", "all(loan).ok_or(ErrorCode::OutOfRange)?;"),
+        ("fn all(l: &Loan) -> Option<()> { if l.debt > l.collateral { None } else { Some(()) } }", "all(loan).ok_or(ErrorCode::OutOfRange)?;"),
+        ("fn all(l: &Loan) -> bool { l.debt <= l.collateral }", "require!(all(loan));"),
+        ("", "loan.collateral.checked_mul(9_000).and_then(|c| c.checked_div(10_000)).and_then(|c| c.checked_sub(loan.debt)).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "(loan.collateral as u128).checked_mul(9_000).unwrap().checked_sub(loan.debt as u128 * 10_000).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "match loan.collateral.cmp(&loan.debt) { std::cmp::Ordering::Less => fail!(\"no\"), _ => {} }"),
+        ("fn fine(l: &Loan) -> bool { if l.debt == 0 { return true; } l.debt <= l.collateral }", "require!(fine(loan));"),
+        ("fn fine(l: &Loan) -> bool { if l.debt > l.collateral { return false; } true }", "require!(fine(loan));"),
+        ("fn fine(l: &Loan) -> bool { if l.debt > l.collateral { return false; } l.locked == 0 }", "require!(fine(loan));"),
+        ("", "(|| -> Result<()> { require!(loan.debt <= loan.collateral); Ok(()) })()?;"),
+        ("", "let check = |l: &Loan| -> Result<()> { require!(l.debt <= l.collateral); Ok(()) }; check(loan)?;"),
+        (HELPER, "return covered(loan);"),
+        (HELPER, "covered(loan).map_err(|e| e)?;"),
+        (HELPER, "match covered(loan) { Ok(_) => {}, Err(e) => return Err(e) }"),
+        (HELPER, "if let Err(e) = covered(loan) { return Err(e); }"),
+        (HELPER, "let ok = covered(loan).is_ok(); require!(ok);"),
+        ("fn covered(l: &Loan) -> Result<()> { require!(l.debt <= l.collateral); Ok(()) } fn outer(l: &Loan) -> Result<()> { covered(l) }", "outer(loan)?;"),
+        ("fn sure(l: &Loan) { assert!(l.debt <= l.collateral); }", "sure(loan);"),
+        ("", "loan.collateral.checked_sub(loan.debt).expect(\"no\");"),
+        ("", "u128::from(loan.collateral).checked_sub(u128::from(loan.debt)).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "require!(matches!(loan.collateral.checked_sub(loan.debt), Some(_)));"),
+        ("", "require!(matches!(loan.collateral.checked_sub(loan.debt), Some(n) if n > 0));"),
+        ("", "other::healthy(loan.debt, loan.collateral)?;"),
+        ("", "match loan.collateral.checked_sub(loan.debt) { Some(left) if left > 0 => {}, _ => fail!(\"no\") }"),
+        ("", "match loan.debt > loan.collateral { true => fail!(\"no\"), false => {} }"),
+        ("", "let left = loan.collateral.checked_sub(loan.debt); require!(left.is_some());"),
+        ("", "loan.collateral.checked_sub(loan.debt).map(|n| n / 2).ok_or(ErrorCode::OutOfRange)?;"),
+        ("", "if loan.debt > loan.collateral { Err(ErrorCode::OutOfRange)? }"),
+        ("", "if loan.debt <= loan.collateral { Ok(()) } else { Err(ErrorCode::OutOfRange) }?;"),
+    ] {
+        assert_eq!(after_a_move(items, body), 0, "{items} {body}");
+    }
+}
+
+#[test]
+fn a_function_kept_in_something_is_read_or_refused() {
+    let count = |items: &str, body: &str| found(&lending(&format!("{items} {}", go(body)))).len();
+    for (items, body) in [
+        ("static TAKE: fn(&mut Loan, u64) = |loan, n| loan.collateral -= n;", "TAKE(&mut ctx.accounts.loan, amount);"),
+        ("const TAKE: fn(&mut Loan, u64) = |loan, n| loan.collateral -= n;", "TAKE(&mut ctx.accounts.loan, amount);"),
+        ("static TAKE: fn(&mut Loan, u64) = low; fn low(loan: &mut Loan, n: u64) { loan.collateral -= n; }", "TAKE(&mut ctx.accounts.loan, amount);"),
+        ("static ALL: [fn(&mut Loan, u64); 1] = [|loan, n| loan.collateral -= n];", "ALL[0](&mut ctx.accounts.loan, amount);"),
+        ("mod kept { pub static TAKE: fn(&mut super::Loan, u64) = |loan, n| loan.collateral -= n; }", "kept::TAKE(&mut ctx.accounts.loan, amount);"),
+        ("struct K; impl K { const TAKE: fn(&mut Loan, u64) = |loan, n| loan.collateral -= n; }", "K::TAKE(&mut ctx.accounts.loan, amount);"),
+        ("", "static TAKE: fn(&mut Loan, u64) = |loan, n| loan.collateral -= n; TAKE(&mut ctx.accounts.loan, amount);"),
+        ("", "(|loan: &mut Loan, n: u64| loan.collateral -= n)(&mut ctx.accounts.loan, amount);"),
+        ("struct Ops { take: fn(&mut Loan, u64) } static OPS: Ops = Ops { take: |loan, n| loan.collateral -= n };", "(OPS.take)(&mut ctx.accounts.loan, amount);"),
+        ("static TAKE: fn(&mut u64, u64) = |c, n| *c -= n;", "TAKE(&mut ctx.accounts.loan.collateral, amount);"),
+        ("mod a { pub fn cut(l: &mut super::Loan, n: u64) { l.collateral -= n; } } mod b { pub fn cut(l: &mut super::Loan, n: u64) {} } use a::cut;", "cut(&mut ctx.accounts.loan, amount);"),
+        ("trait Cut { const CUT: fn(&mut Loan, u64) = |l, n| l.collateral -= n; } struct K; impl Cut for K {}", "K::CUT(&mut ctx.accounts.loan, amount);"),
+        ("", "let ops = [|l: &mut Loan, n: u64| l.collateral -= n]; ops[0](&mut ctx.accounts.loan, amount);"),
+        ("trait Cut { fn cut(l: &mut Loan, n: u64) { l.collateral -= n; } } struct K; impl Cut for K {}", "K::cut(&mut ctx.accounts.loan, amount);"),
+        ("trait Cut { fn cut(l: &mut Loan, n: u64) { l.collateral -= n; } } struct K; impl Cut for K {}", "<K as Cut>::cut(&mut ctx.accounts.loan, amount);"),
+    ] {
+        assert_eq!(count(items, body), 1, "{items} {body}");
+    }
+    for (items, body) in [
+        ("static TAKE: fn(&mut Loan, u64) = |loan, n| { loan.collateral -= n; assert!(loan.debt <= loan.collateral); };", "TAKE(&mut ctx.accounts.loan, amount);"),
+        ("static HALF: fn(u64) -> u64 = |n| n / 2;", "let _ = HALF(amount);"),
+        ("const RATE: u64 = 9_000; static NAMES: [&str; 2] = [\"a\", \"b\"];", "let _ = RATE + NAMES[0].len() as u64;"),
+    ] {
+        assert_eq!(count(items, body), 0, "{items} {body}");
+    }
+}

@@ -20,6 +20,9 @@ pub struct Func {
     pub output: Option<Type>,
     pub block: Block,
     pub instruction: bool,
+    /// A `static` or a `const` that isn't a closure: `block` is what it is set to, and a call of it runs whatever
+    /// function that holds.
+    pub kept: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -93,11 +96,83 @@ impl Func {
             },
             block,
             instruction: false,
+            kept: false,
         }
+    }
+
+    /// `static TAKE: fn(u64) = |n| ..;` is a function by another name. Any other `static` or `const` may hold one.
+    fn kept(name: &Ident, ty: &Type, init: Expr, home: Home) -> Func {
+        let (takes, gives) = match ty {
+            Type::FnPtr(f) => (
+                f.inputs.iter().map(|a| again(&a.ty)).collect(),
+                match &f.output {
+                    syn::ReturnType::Type(_, t) => Some(again(&**t)),
+                    syn::ReturnType::Default => None,
+                },
+            ),
+            _ => (vec![], None),
+        };
+        let mut f = Func {
+            name: name.to_string(),
+            table: None,
+            self_ty: None,
+            home,
+            params: vec![],
+            output: gives,
+            block: Block {
+                brace_token: Default::default(),
+                stmts: vec![],
+            },
+            instruction: false,
+            kept: true,
+        };
+        match held(init) {
+            Expr::Closure(c) => {
+                let mut takes = takes.into_iter();
+                for p in c.inputs {
+                    let ty = takes.next();
+                    f.params.push(match p {
+                        Pat::Type(t) => (*t.pat, *t.ty),
+                        p => (p, ty.unwrap_or_else(|| syn::parse_str("_").expect("a type"))),
+                    });
+                }
+                if let syn::ReturnType::Type(_, t) = c.output {
+                    f.output = Some(*t);
+                }
+                f.kept = false;
+                match *c.body {
+                    Expr::Block(b) if b.label.is_none() => f.block = b.block,
+                    e => f.block.stmts.push(Stmt::Expr(e, None)),
+                }
+            }
+            e => f.block.stmts.push(Stmt::Expr(e, None)),
+        }
+        f
     }
 }
 
-/// Every function a Rust item holds: itself, the methods of an `impl`, what a `mod` has inside.
+/// What a `static` is set to, without what is written around it: `(|n| n / 2) as fn(u64) -> u64`.
+fn held(e: Expr) -> Expr {
+    match e {
+        Expr::Paren(p) => held(*p.expr),
+        Expr::Group(g) => held(*g.expr),
+        Expr::Cast(c) => held(*c.expr),
+        e => e,
+    }
+}
+
+/// The name of a function, a `static` or a `const`: what a call can be made by.
+pub fn call_name(item: &Item) -> Option<String> {
+    match item {
+        Item::Fn(f) => Some(f.sig.ident.to_string()),
+        Item::Static(s) => Some(s.ident.to_string()),
+        Item::Const(c) => Some(c.ident.to_string()),
+        _ => None,
+    }
+}
+
+/// Every function a Rust item holds: itself, the methods of an `impl`, what a `mod` has inside, and what a `static`
+/// or a `const` is set to.
 pub fn functions(item: Item, module: &[String], out: &mut Vec<Func>) {
     let home = |ty| Home {
         ty,
@@ -105,24 +180,35 @@ pub fn functions(item: Item, module: &[String], out: &mut Vec<Func>) {
     };
     match item {
         Item::Fn(f) => out.push(Func::new(f.sig, *f.block, home(None))),
+        Item::Static(s) => out.push(Func::kept(&s.ident, &s.ty, *s.expr, home(None))),
+        Item::Const(c) => out.push(Func::kept(&c.ident, &c.ty, *c.expr, home(None))),
         Item::Impl(i) => {
             let name = type_name(&i.self_ty);
             for m in i.items {
-                if let syn::ImplItem::Fn(m) = m {
-                    out.push(Func::new(m.sig, m.block, home(name.clone())));
+                match m {
+                    syn::ImplItem::Fn(m) => out.push(Func::new(m.sig, m.block, home(name.clone()))),
+                    syn::ImplItem::Const(c) => out.push(Func::kept(&c.ident, &c.ty, c.expr, home(name.clone()))),
+                    _ => {}
                 }
             }
         }
         // what a type gets when it doesn't write its own
         Item::Trait(t) => {
+            let me = t.ident.to_string();
             for m in t.items {
-                if let syn::TraitItem::Fn(syn::TraitItemFn {
-                    sig,
-                    default: Some(block),
-                    ..
-                }) = m
-                {
-                    out.push(Func::new(sig, block, home(Some(t.ident.to_string()))));
+                match m {
+                    syn::TraitItem::Fn(syn::TraitItemFn {
+                        sig,
+                        default: Some(block),
+                        ..
+                    }) => out.push(Func::new(sig, block, home(Some(me.clone())))),
+                    syn::TraitItem::Const(syn::TraitItemConst {
+                        ident,
+                        ty,
+                        default: Some((_, init)),
+                        ..
+                    }) => out.push(Func::kept(&ident, &ty, init, home(Some(me.clone())))),
+                    _ => {}
                 }
             }
         }
