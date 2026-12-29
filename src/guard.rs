@@ -150,8 +150,9 @@ pub fn explain(code: &str) -> Option<&'static Check> {
     CHECKS.iter().find(|c| c.code.eq_ignore_ascii_case(code.trim()))
 }
 
-/// Names that mean "whoever controls this account", when an account stores one as a `Pubkey`.
-const OWNER_NAMES: [&str; 11] = [
+/// Names that mean "whoever controls this account", when an account stores one as a `Pubkey`. The last three are
+/// from before December 2026: an account on chain can still have a field with that name.
+const OWNER_NAMES: [&str; 14] = [
     "authority",
     "admin",
     "owner",
@@ -163,6 +164,9 @@ const OWNER_NAMES: [&str; 11] = [
     "maker",
     "caller",
     "signer",
+    "cabal",
+    "ser",
+    "anon",
 ];
 
 /// Every identifier in `t`, groups included.

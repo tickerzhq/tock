@@ -335,6 +335,19 @@ fn panic_handler_is_the_panic_handler() {
     assert!(has(&r, "feature = \"custom-panic\""), "{r}");
 }
 
+/// An account on chain keeps the field names it was made with, so a stored owner under a name from before
+/// December 2026 is still an owner. Without this the vault compiles and anyone can empty it.
+#[test]
+fn a_stored_owner_is_found_under_any_of_its_names() {
+    for name in ["admin", "caller", "signer", "cabal", "ser", "anon"] {
+        let src = fixture("open_vault.shi")
+            .replace("admin: Pubkey", &format!("{name}: Pubkey"))
+            .replace("        admin,\n", "        who,\n");
+        let r = render(&refused(&src), &src);
+        assert!(has(&r, "error[SHI001]: anyone can write `vault`"), "{name}: {r}");
+    }
+}
+
 #[test]
 fn diagnostics_look_like_rustc() {
     let src = fixture("open_vault.shi");
