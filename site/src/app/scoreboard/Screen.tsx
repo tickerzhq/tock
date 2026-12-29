@@ -296,7 +296,7 @@ export function Models() {
   return (
     <Drawer id="model-h" title="Model runs">
       <h3 className={s.h3}>fixed in one try from the error alone</h3>
-      {fx ? (<><Stamp run={fx} /><p>{JSON.stringify(fx.summary)}</p></>) : <NotRun what="14 tasks are ready: 6 fixtures and the 8 exploits, with a grader checked against reference fixes." needs="AI_GATEWAY_API_KEY or ANTHROPIC_API_KEY" />}
+      {fx ? (<><Stamp run={fx} /><p>{JSON.stringify(fx.summary)}</p></>) : <NotRun what="15 tasks are ready: 4 fixtures and the 11 exploits, with a grader checked against reference fixes." needs="AI_GATEWAY_API_KEY or ANTHROPIC_API_KEY" />}
       <h3 className={s.h3}>AlgoVeri and VerifyThisBench</h3>
       {vf ? (<><Stamp run={vf} /><p>{JSON.stringify(vf.summary)}</p></>) : <NotRun what="AlgoVeri and VerifyThisBench have no published Tock pass rate. The VerifyThisBench adapter currently counts input rows." needs="a model key, pinned verifiers and a complete benchmark adapter" />}
       <h3 className={s.h3}>Live syntax benchmark</h3>

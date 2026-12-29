@@ -7,6 +7,7 @@
 use crate::diag::Diag;
 use crate::guard;
 use crate::sourcemap::{self, Chunk, SourceMap, Tok};
+use crate::{body, limits, shift};
 use proc_macro2::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -489,6 +490,34 @@ struct FnCx {
     moves_money: bool,
 }
 
+/// An `instruction` or `entry fn` as a tree, or nothing when it doesn't parse: `gen_instruction` and
+/// rustc say what is wrong with it.
+fn instruction_body(b: &[TokenTree], kw: &str) -> Option<body::Func> {
+    debug_assert!(is_ident(b.first(), kw));
+    let name = ident_str(b.get(2)).filter(|_| is_ident(b.get(1), "fn"))?;
+    let params = b.iter().find_map(|t| group_of(Some(t), Delimiter::Parenthesis))?;
+    let block = group_of(b.last(), Delimiter::Brace)?;
+    let list = split_fields(&inner(params));
+    let ctx = list.first()?;
+    let table = match ctx.get(2..) {
+        None | Some([]) => snake_to_pascal(&name),
+        Some(ty) => ty.iter().filter_map(|t| ident_str(Some(t))).find(|s| s != "Context")?,
+    };
+    let typed = |p: &Vec<TokenTree>| match syn::parse2(p.iter().cloned().collect()) {
+        Ok(syn::FnArg::Typed(t)) => Some((*t.pat, *t.ty)),
+        _ => None,
+    };
+    Some(body::Func {
+        name,
+        table: Some(table),
+        self_ty: None,
+        params: list[1..].iter().filter_map(typed).collect(),
+        output: None,
+        block: body::block(block)?,
+        instruction: true,
+    })
+}
+
 struct Cx<'a> {
     src: &'a str,
     opts: &'a Options,
@@ -810,6 +839,7 @@ impl<'a> Cx<'a> {
         }
         let found = guard::check(&self.tables, &self.data_keys);
         self.diags.extend(found);
+        self.check_bodies(&items);
 
         // pass 3: generate
         let mut inner_attrs = String::new();
@@ -1109,6 +1139,83 @@ impl<'a> Cx<'a> {
         }
     }
 
+    // --- the checks that read bodies (SHI012, SHI013) ----------------------------------------
+
+    fn check_bodies(&mut self, items: &[RawItem]) {
+        let mut funcs = vec![];
+        let mut consts = HashMap::new();
+        let mut tables: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
+        let mut fields: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
+        for (data, field, ty) in shift::BUILT_IN {
+            let ty = syn::parse_str(ty).expect("a type's name");
+            fields.entry(data.into()).or_default().insert(field.into(), ty);
+        }
+        for it in items {
+            let b = it.after_vis();
+            match it.keyword().as_str() {
+                kw @ ("instruction" | "entry") => funcs.extend(instruction_body(b, kw)),
+                "event" | "errors" | "unit" | "price" | "type" => {}
+                kw @ ("account" | "accounts") => {
+                    if let (Some(n), Some(g)) = (ident_str(b.get(1)), group_of(b.get(2), Delimiter::Brace)) {
+                        let of = if kw == "account" { &mut fields } else { &mut tables };
+                        let of = of.entry(n).or_default();
+                        for f in split_fields(&inner(g)) {
+                            let rest = strip_vis(&take_attrs(&f).1);
+                            if let (Some(name), true) = (ident_str(rest.first()), is_punct(rest.get(1), ':')) {
+                                if let Ok(ty) = syn::parse2(rest[2..].iter().cloned().collect()) {
+                                    of.insert(name, ty);
+                                }
+                            }
+                        }
+                    }
+                }
+                kw => {
+                    let from = if kw == "internal" { &b[1..] } else { b };
+                    match syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
+                        Ok(syn::Item::Const(c)) => {
+                            consts.insert(c.ident.to_string(), (*c.ty, *c.expr));
+                        }
+                        Ok(syn::Item::Struct(s)) => {
+                            let of = fields.entry(s.ident.to_string()).or_default();
+                            of.extend(s.fields.into_iter().filter_map(|f| Some((f.ident?.to_string(), f.ty))));
+                        }
+                        Ok(item) => body::functions(item, &mut funcs),
+                        // rustc says what is wrong with it
+                        Err(_) => {}
+                    }
+                }
+            }
+        }
+        let aliases = self
+            .aliases
+            .iter()
+            .filter_map(|(n, t)| Some((n.clone(), syn::parse2(t.iter().cloned().collect()).ok()?)))
+            .collect();
+        let returns = funcs
+            .iter()
+            .filter_map(|f| Some((f.name.clone(), f.output.as_ref()?)))
+            .collect();
+        let world = shift::World {
+            fields,
+            units: &self.units,
+            aliases,
+            consts,
+            tables,
+            returns,
+            depth: Default::default(),
+        };
+        let mut found = shift::check(&funcs, &world);
+        let world = limits::World {
+            tables: &self.tables,
+            data_fields: &self.data_fields,
+            data_keys: &self.data_keys,
+            owed: &self.owed,
+        };
+        found.extend(limits::check(&funcs, &world));
+        found.sort_by_key(|d| (d.line, d.col));
+        self.diags.extend(found);
+    }
+
     // --- an instruction's accounts ---------------------------------------------------------
 
     fn gen_accounts(&mut self, it: &RawItem) -> String {
@@ -1138,8 +1245,19 @@ impl<'a> Cx<'a> {
         let mut writes = false;
         let mut fields = String::new();
         let mut fx = FnCx::item();
+        // #[instruction(to: Pubkey)]
+        let args = item_attrs
+            .iter()
+            .filter_map(|t| group_of(Some(t), Delimiter::Bracket))
+            .map(inner)
+            .filter(|t| is_ident(t.first(), "instruction"))
+            .filter_map(|t| group_of(t.get(1), Delimiter::Parenthesis).map(inner))
+            .flat_map(|t| split_fields(&t))
+            .filter_map(|p| ident_str(p.first()))
+            .collect();
         let mut table = guard::Table {
             name: name.clone(),
+            args,
             accounts: vec![],
         };
         let list = split_fields(&inner(&group));
@@ -1158,6 +1276,7 @@ impl<'a> Cx<'a> {
             let mut is_init = false;
             let mut public = false;
             let mut binds: Vec<String> = vec![];
+            let mut address: Vec<String> = vec![];
             let mut constraints: Vec<String> = vec![];
             let mut reinit: Option<Span> = None;
             let mut seeds: Option<Vec<TokenTree>> = None;
@@ -1183,6 +1302,9 @@ impl<'a> Cx<'a> {
                             }
                             if matches!(first.as_str(), "has_one" | "constraint" | "seeds" | "address" | "owner") {
                                 guard::idents(&arg[1..], &mut binds);
+                            }
+                            if first == "address" {
+                                guard::idents(&arg[1..], &mut address);
                             }
                             constraints.push(first.clone());
                             if first == "init_if_needed" {
@@ -1271,6 +1393,7 @@ impl<'a> Cx<'a> {
                     writes: false,
                     public,
                     binds: binds.clone(),
+                    address: address.clone(),
                     kind: guard::Kind::Typed,
                     constraints: constraints.clone(),
                     reinit,
@@ -1312,6 +1435,7 @@ impl<'a> Cx<'a> {
                 writes: field_writes && !is_init,
                 public,
                 binds: binds.clone(),
+                address: address.clone(),
                 kind: guard::Kind::of(&ty),
                 constraints: constraints.clone(),
                 reinit,

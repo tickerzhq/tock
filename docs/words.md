@@ -74,7 +74,7 @@ Each word and the position in which it is a keyword. The table is `tock::dialect
 | `compact!` | `compact!(1_234_567)` is `"1.23M"` |
 | `panic_handler!` | a panic handler for `--features custom-panic` |
 | `#[mints]` | on an instruction: it mints or burns on purpose, so SHI006 does not require its balances to add up |
-| `#[owed]` | on an account field: money owed to the program, so SHI006 counts it the other way |
+| `#[owed]` | on an account field: money owed to the program, so SHI006 counts it the other way, and SHI013 asks for the limit on it wherever the caller can raise it |
 | `#[immutable]` | on an account: any `mut` on it fails to compile |
 | `#[no_logs]` | on an instruction: its logs are left out. Events stay |
 

@@ -211,7 +211,7 @@ Bug reports, experiments and better results are welcome. [`CONTRIBUTING.md`](CON
 
 ## History: where tock started
 
-tock began as typeshi, a Solana language whose compiler refused the bugs behind eight real exploits. Its words were slang until December 2026. That work still compiles, is still tested on every pull request, and is archived on the site at [/history](https://tock.tickerz.com/history). It is no longer the point of the project. The sections from here to Credits belong to it: the Solana programs, the checks that guard money, wallet policies for agents and the words.
+tock began as typeshi, a Solana language whose compiler refuses the bugs behind eleven real exploits. Its words were slang until December 2026. That work still compiles, is still tested on every pull request, and is archived on the site at [/history](https://tock.tickerz.com/history). It is no longer the point of the project. The sections from here to Credits belong to it: the Solana programs, the checks that guard money, wallet policies for agents and the words.
 
 | | |
 |---|---|
@@ -219,7 +219,7 @@ tock began as typeshi, a Solana language whose compiler refused the bugs behind 
 | [The playground](https://tock.tickerz.com/play) | write tock, see the Anchor Rust, share a link (the code rides in the URL) |
 | [`docs/words.md`](docs/words.md) | every word of the language and where it counts |
 | [`docs/old-words.md`](docs/old-words.md) | the words from before December 2026, and how to rewrite a file |
-| [Exploits](https://tock.tickerz.com/exploits) | eight real incidents rewritten in tock, none of which compile |
+| [Exploits](https://tock.tickerz.com/exploits) | eleven real incidents rewritten in tock, none of which compile |
 | [`desk.shi`](examples/trenches/programs/desk/src/lib.shi) | every keyword in one program, with the Rust it becomes next to it |
 
 ## Build a Solana program
@@ -293,17 +293,19 @@ error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against 
 | [`SHI001`](docs/checks/SHI001.md) | an instruction that can write an account with an owner (`admin: Pubkey`, `authority: Pubkey`, ...) when nothing ties it to a signer, directly or through another account | Cashio, $52.8M (2022) |
 | [`SHI002`](docs/checks/SHI002.md) | adding, subtracting, comparing or writing two different money units: USDC into SOL (off by 1,000x), a cbETH/ETH ratio where a cbETH/USD price belongs | Moonwell, $1.78M (2026) |
 | [`SHI003`](docs/checks/SHI003.md) | a raw `UncheckedAccount` or `AccountInfo` that nothing pins down: no owner, address, seeds or constraint | Wormhole, about $320M (2022); Crema, about $8.8M (2022) |
-| [`SHI004`](docs/checks/SHI004.md) | calling a program the caller picked: a bare `Program`, or a `*_program` account with no `address` | Loopscale, about $5.8M (2025, recovered) |
+| [`SHI004`](docs/checks/SHI004.md) | calling a program the caller picked: a bare `Program`, or a `*_program` account with no `address` or with one the caller sends | Poly Network, about $610M (2021, most of it returned); Loopscale, about $5.8M (2025, recovered) |
 | [`SHI005`](docs/checks/SHI005.md) | `init_if_needed`, which lets a second call reset an account | Candy Machine v1, 1,027 SOL (2022) |
 | [`SHI006`](docs/checks/SHI006.md) | money from nowhere or into nowhere: balances that go up by more than comes in, or a payout that lowers no balance | Qubit, about $80M (2022) |
 | [`SHI007`](docs/checks/SHI007.md) | a conversion that comes out in the wrong unit or off by a power of ten: SOL times a price divided by 10^9 instead of 10^11, or divided by a price it should multiply by | Morpho PAXG/USDC, about $230K (2024), off by 10^12 |
 | [`SHI008`](docs/checks/SHI008.md) | an agent allowance that is a blank check: a token with no cap or no recipients, a cap finer than the token, an address that isn't a Solana address | AIXBT, 55.5 ETH (2025), no cap where it signed |
 | [`SHI009`](docs/checks/SHI009.md) | a counting rule whose words and code disagree: the sentence says the week ends Friday and the code keys it on Saturday, a week that closes before every member it sums over is in, a settlement line on a rule whose terms say no market may | a settlement dispute: the rule, the code, the recount and the contract were written apart |
 | [`SHI010`](docs/checks/SHI010.md) | a market that settles on a number the source can still revise, when the rule never says which version counts, or says the latest | "more than 25,000 jobs in September 2026" is yes on the 29,000 the Bureau of Labor Statistics published first and no on the 3,000 it showed on 2026-12-13 |
+| [`SHI012`](docs/checks/SHI012.md) | a left shift that can push the top bits off a number, which no overflow check sees: `x << 64` on a value nothing proves is small enough | Cetus, about $223M (2025) |
+| [`SHI013`](docs/checks/SHI013.md) | a way around a limit: an instruction that lets the caller lower collateral or raise debt without the check another instruction makes on the same two fields | Euler, about $197M (2023, most of it returned) |
 
 Give each money unit a name with `unit USDC = 6;` (a plain `u64` in the Rust, so it costs nothing at run time) and tock tracks it through fields, params, sums and writes, then checks that every instruction's balances move by exactly what comes in through `transfer!`, minus what goes out, plus what is minted. Move gives Sui and Aptos coins a similar guarantee through its type system; SHI006 is a compile-time check on the balances a Solana program keeps, and its page lists where it stops (loops, untyped amounts, a transfer of the wrong token). Prices say what they are a price of (`price SOL_USDC = 8 USDC / SOL;`), so every `*` and `/` in a conversion is followed through to its unit and its decimals, and a debt marked `#[owed]` counts as money owed, so a loan adds up. `tock explain SHI001` prints a check's page: what it catches, the fix, what it has cost and what it doesn't catch. Every example on those pages is a test. When anyone really may write an account (a deposit, a public counter), mark it `public` and tock lets it through, on purpose.
 
-The [exploit benchmark](docs/exploits) rewrites eight real incidents in tock. `cargo test` fails if the compiler accepts one, if the [fixed version](docs/exploits/fixed) of any of them stops compiling, or if one of the [known gaps](docs/exploits/gaps) starts failing. The gaps are five near misses that still compile: Cashio's bank marked `public` with its collateral never tied to it, a Crema tick from another pool, Morpho's wrong decimals declared as if they were right, Moonwell's price as a plain `u64` and a Qubit deposit of any token. The checks test the code against what you declare. They cannot tell whether a declaration is true.
+The [exploit benchmark](docs/exploits) rewrites eleven real incidents in tock. `cargo test` fails if the compiler accepts one, if the [fixed version](docs/exploits/fixed) of any of them stops compiling, or if one of the [known gaps](docs/exploits/gaps) starts failing. The gaps are seven near misses that still compile: Cashio's bank marked `public` with its collateral never tied to it, a Crema tick from another pool, Morpho's wrong decimals declared as if they were right, Moonwell's price as a plain `u64`, a Qubit deposit of any token, a Poly message whose program is in no `accounts` block, and Euler's collateral and debt kept in two accounts. The checks test the code against what you declare. They cannot tell whether a declaration is true.
 
 ## Allowances for agents
 

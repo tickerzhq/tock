@@ -205,7 +205,7 @@ export function compileSite(files) {
     correct: B.correct, tasks: B.total, saved: ((1 - B.tokens / A.tokens) * 100).toFixed(1),
     lessonCount: content.tour.length, chapterCount: new Set(content.tour.map((l) => l.chapter)).size,
     exploitCount: content.exploits.length, keywords: content.keywords.length,
-    exploitTotal: `$${content.exploitTotal.usdM}M and ${content.exploitTotal.sol.toLocaleString("en-US")} SOL`,
+    exploitTotal: `${content.exploitTotal.usd} and ${content.exploitTotal.sol.toLocaleString("en-US")} SOL`,
   });
   const home = pages.find((p) => p.name === "HOME");
   check(home?.path === "/", "missing homepage");

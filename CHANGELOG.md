@@ -4,13 +4,21 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Three more hacks that don't compile
+
+- The exploit benchmark has eleven real incidents, up from eight, and their losses add up to about $1.49 billion. New: Poly Network (about $610M, most of it returned), Cetus (about $223M) and Euler Finance (about $197M, most of it returned). Each has a fixed version that compiles.
+- Two near misses of these still compile and are kept as known gaps, seven in all.
+- `SHI012` refuses a left shift (`<<`, `<<=`, `checked_shl` and the other three) that can drop the top bits of a number. It follows types, casts, masks and the bounds the code checks first, so a widened, masked or packed value still shifts.
+- `SHI013` refuses an instruction that lets the caller lower a field, or raise a debt, without the check another instruction makes on the same two fields. The error names the instruction that does check.
+- `SHI004` no longer takes `address = to` as a pin when `to` is an argument of the instruction: the caller sends both.
+
 ### One set of words
 
 - A person now reads and writes every `.shi` program in one set of plain words: `program`, `account`, `instruction fn`, `transfer!`, `pub const`, `rule` ([docs/words.md](docs/words.md)). They are how a person reads tock, not the point of it ([docs/DIRECTION.md](docs/DIRECTION.md)). The slang it started with no longer compiles. An old word is `error[SHI011]`, which names the word to write.
 - `tock plain <path> --write` rewrites an old file or folder. The Rust does the same thing. Accounts that had no type (`ser`, `cabal`) get new names, the error enum is `ErrorCode` and its messages are plain, and four macros no longer write a joke to the log.
 - A record keeps its words. `--old-words` on a command, or `plain()` in the WebAssembly build, reads one in memory, and [docs/old-words.md](docs/old-words.md) lists who does. A counting rule's hash is over its meaning, so all 11 rules keep theirs.
 - The compiler's messages say what is wrong and how to fix it, and nothing else. It answers `ok` or `failed`. The moves that existed only to be refused are gone.
-- The playground, the tour and every page show one language, with no switch. Old links, drafts and lesson addresses still open. `/opinions` shows the ten checks and the program each one refuses.
+- The playground, the tour and every page show one language, with no switch. Old links, drafts and lesson addresses still open. `/opinions` shows every check and the program each one refuses.
 
 
 ### A month counts every row or none

@@ -1,0 +1,217 @@
+//! The bodies of a program's functions as syntax trees, for the checks that follow a value
+//! through a body: SHI012 ([`crate::shift`]) and SHI013 ([`crate::limits`]).
+
+use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use syn::spanned::Spanned;
+use syn::{Block, Expr, FnArg, Item, Macro, Pat, Signature, Stmt, Type};
+
+/// One function with a body: an instruction, a helper, or a method.
+pub struct Func {
+    pub name: String,
+    /// The `accounts` an instruction runs with.
+    pub table: Option<String>,
+    /// `Loan` for a method of `impl Loan`.
+    pub self_ty: Option<String>,
+    /// Every param but `ctx` of an instruction and `self` of a method.
+    pub params: Vec<(Pat, Type)>,
+    pub output: Option<Type>,
+    pub block: Block,
+    pub instruction: bool,
+}
+
+impl Func {
+    pub fn new(sig: Signature, block: Block, self_ty: Option<String>) -> Func {
+        Func {
+            name: sig.ident.to_string(),
+            table: None,
+            self_ty: self_ty.filter(|_| matches!(sig.inputs.first(), Some(FnArg::Receiver(_)))),
+            params: sig
+                .inputs
+                .into_iter()
+                .filter_map(|a| match a {
+                    FnArg::Typed(t) => Some((*t.pat, *t.ty)),
+                    FnArg::Receiver(_) => None,
+                })
+                .collect(),
+            output: match sig.output {
+                syn::ReturnType::Type(_, t) => Some(*t),
+                syn::ReturnType::Default => None,
+            },
+            block,
+            instruction: false,
+        }
+    }
+}
+
+/// Every function a Rust item holds: itself, the methods of an `impl`, what a `mod` has inside.
+pub fn functions(item: Item, out: &mut Vec<Func>) {
+    match item {
+        Item::Fn(f) => out.push(Func::new(f.sig, *f.block, None)),
+        Item::Impl(i) => {
+            let name = type_name(&i.self_ty);
+            for m in i.items {
+                if let syn::ImplItem::Fn(m) = m {
+                    out.push(Func::new(m.sig, m.block, name.clone()));
+                }
+            }
+        }
+        Item::Mod(m) => {
+            for i in m.content.map(|c| c.1).unwrap_or_default() {
+                functions(i, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The last name of a path type, references aside: `u64`, `Loan`, `Account`.
+pub fn type_name(t: &Type) -> Option<String> {
+    match t {
+        Type::Reference(r) => type_name(&r.elem),
+        Type::Paren(p) => type_name(&p.elem),
+        Type::Group(g) => type_name(&g.elem),
+        Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
+        _ => None,
+    }
+}
+
+/// Every type written between the `<` and `>` of `t`'s last name.
+pub fn type_args(t: &Type) -> Vec<&Type> {
+    match t {
+        Type::Reference(r) => type_args(&r.elem),
+        Type::Path(p) => match p.path.segments.last().map(|s| &s.arguments) {
+            Some(syn::PathArguments::AngleBracketed(a)) => a
+                .args
+                .iter()
+                .filter_map(|x| match x {
+                    syn::GenericArgument::Type(t) => Some(t),
+                    _ => None,
+                })
+                .collect(),
+            _ => vec![],
+        },
+        _ => vec![],
+    }
+}
+
+/// The expressions in a macro call: its arguments, split where tock's and Anchor's macros split
+/// them (`,`, `;`, `=>`, `in`). `set!(a.b = c)` is one assignment. What isn't an expression is left out.
+pub fn macro_args(m: &Macro) -> Vec<Expr> {
+    let mut parts: Vec<Vec<TokenTree>> = vec![vec![]];
+    let mut toks = m.tokens.clone().into_iter().peekable();
+    while let Some(t) = toks.next() {
+        let cut = match &t {
+            TokenTree::Punct(p) if matches!(p.as_char(), ',' | ';') => true,
+            TokenTree::Punct(p) if p.as_char() == '=' => {
+                let arrow = p.spacing() == proc_macro2::Spacing::Joint
+                    && matches!(toks.peek(), Some(TokenTree::Punct(q)) if q.as_char() == '>');
+                if arrow {
+                    toks.next();
+                }
+                arrow
+            }
+            TokenTree::Ident(i) => i == "in",
+            _ => false,
+        };
+        if cut {
+            parts.push(vec![]);
+        } else {
+            parts.last_mut().unwrap().push(t);
+        }
+    }
+    parts
+        .into_iter()
+        .filter(|p| !p.is_empty())
+        .filter_map(|p| syn::parse2::<Expr>(p.into_iter().collect::<TokenStream>()).ok())
+        .collect()
+}
+
+/// The name of the macro called: `require` for `require!(..)`.
+pub fn macro_name(m: &Macro) -> String {
+    m.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default()
+}
+
+/// Every name a pattern binds, and whether it is `mut`.
+pub fn bound(p: &Pat, out: &mut Vec<(String, bool)>) {
+    match p {
+        Pat::Ident(i) => {
+            out.push((i.ident.to_string(), i.mutability.is_some()));
+            if let Some((_, sub)) = &i.subpat {
+                bound(sub, out);
+            }
+        }
+        Pat::Guard(g) => bound(&g.pat, out),
+        Pat::Or(o) => o.cases.iter().for_each(|c| bound(c, out)),
+        Pat::Paren(x) => bound(&x.pat, out),
+        Pat::Reference(r) => bound(&r.pat, out),
+        Pat::Slice(s) => s.elems.iter().for_each(|e| bound(e, out)),
+        Pat::Struct(s) => s.fields.iter().for_each(|f| bound(&f.pat, out)),
+        Pat::Tuple(t) => t.elems.iter().for_each(|e| bound(e, out)),
+        Pat::TupleStruct(t) => t.elems.iter().for_each(|e| bound(e, out)),
+        Pat::Type(t) => bound(&t.pat, out),
+        _ => {}
+    }
+}
+
+/// Whether a block never runs to its end: it returns, fails or answers an error.
+pub fn leaves(b: &Block) -> bool {
+    let stops = |m: &Macro| {
+        matches!(
+            macro_name(m).as_str(),
+            "fail" | "panic" | "unreachable" | "todo" | "unimplemented"
+        )
+    };
+    let last = b.stmts.len().saturating_sub(1);
+    b.stmts.iter().enumerate().any(|(i, s)| match s {
+        Stmt::Macro(m) => stops(&m.mac) || (i == last && macro_name(&m.mac) == "err"),
+        Stmt::Expr(e, semi) => match e {
+            Expr::Return(_) | Expr::Break(_) | Expr::Continue(_) => true,
+            Expr::Macro(m) => stops(&m.mac) || (i == last && macro_name(&m.mac) == "err"),
+            Expr::Call(c) => semi.is_none() && matches!(&*c.func, Expr::Path(p) if p.path.is_ident("Err")),
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
+/// `e` without the parentheses, `&` and `*` around it.
+pub fn bare(e: &Expr) -> &Expr {
+    match e {
+        Expr::Paren(p) => bare(&p.expr),
+        Expr::Group(g) => bare(&g.expr),
+        Expr::Reference(r) => bare(&r.expr),
+        Expr::Unary(u) if matches!(u.op, syn::UnOp::Deref(_)) => bare(&u.expr),
+        _ => e,
+    }
+}
+
+/// The name `e` is, when it is one name.
+pub fn name_of(e: &Expr) -> Option<String> {
+    match bare(e) {
+        Expr::Path(p) if p.qself.is_none() => p.path.get_ident().map(|i| i.to_string()),
+        _ => None,
+    }
+}
+
+/// Where something is written: its line, its column and how far to underline. Something over more
+/// than one line is underlined at `or`.
+pub fn place(node: Span, or: Span) -> (usize, usize, usize) {
+    let (from, to) = (node.start(), node.end());
+    if from.line == to.line && to.column > from.column {
+        return (from.line, from.column, to.column - from.column);
+    }
+    let (from, to) = (or.start(), or.end());
+    (from.line, from.column, to.column.saturating_sub(from.column).max(1))
+}
+
+/// What the author wrote, when it is short enough to repeat in a message.
+pub fn written(node: &impl Spanned) -> Option<String> {
+    let s = node.span().source_text()?;
+    (!s.contains('\n') && s.chars().count() <= 48).then_some(s)
+}
+
+/// The block in `{ }`, parsed.
+pub fn block(g: &proc_macro2::Group) -> Option<Block> {
+    debug_assert!(g.delimiter() == Delimiter::Brace);
+    syn::parse2(TokenStream::from(TokenTree::Group(g.clone()))).ok()
+}

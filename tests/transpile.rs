@@ -740,3 +740,52 @@ fn owed_marks_money_owed_so_a_loan_adds_up() {
     let d = refused(&lend(""));
     assert!(shi006(&d)[0].msg.contains("pays out `amount` USDC"), "{d:?}");
 }
+
+// --- SHI004: a program the caller picks -------------------------------------------------
+
+#[test]
+fn an_address_the_caller_sends_is_no_pin() {
+    let call = |args: &str, pin: &str, params: &str| {
+        let src = format!(
+            "{ID}
+            program p {{
+                pub const HOME: Pubkey = pubkey!(\"Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS\");
+                account Config {{ home: Pubkey }}
+                {args}
+                accounts Call {{
+                    #[account(seeds = [b\"config\"], bump)]
+                    config: Account<Config>,
+                    #[account(address = {pin})]
+                    to_program: UncheckedAccount,
+                    caller,
+                }}
+                entry fn call({params}) -> Result<()> {{ Ok(()) }}
+            }}"
+        );
+        match transpile(&src, &Options::default()) {
+            Ok(o) => o.diags,
+            Err(d) => d,
+        }
+        .into_iter()
+        .filter(|d| d.code == Some("SHI004"))
+        .collect::<Vec<_>>()
+    };
+    let d = call("#[instruction(to: Pubkey)]", "to", "ctx, to: Pubkey");
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(d[0].label.contains("the caller picks `to`"), "{}", d[0].label);
+    let d = call(
+        "#[instruction(n: u64, to: Pubkey)]",
+        "to.key()",
+        "ctx, n: u64, to: Pubkey",
+    );
+    assert_eq!(d.len(), 1, "{d:?}");
+    // a constant, a stored key, and an argument that is not the address
+    for (args, pin, params) in [
+        ("", "HOME", "ctx"),
+        ("", "config.home", "ctx"),
+        ("#[instruction(to: Pubkey)]", "HOME", "ctx, to: Pubkey"),
+    ] {
+        let d = call(args, pin, params);
+        assert!(d.is_empty(), "{pin}: {d:?}");
+    }
+}

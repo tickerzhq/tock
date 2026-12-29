@@ -34,13 +34,13 @@ On 2026-12-09 no key was provisioned in this environment, so every model suite h
 
 | metric | status |
 | --- | --- |
-| real exploits refused | measured: the 8 `docs/exploits` cases. No other language has a port of them yet, so nothing to compare |
+| real exploits refused | measured: every `docs/exploits` case, 11 since 2026-12-29. No other language has a port of them yet, so nothing to compare |
 | check time | measured: `tock check`, median of 15 runs |
 | runtime against hand-written Rust | not measured: tock emits plain Rust, and no hand-written twin exists to time |
 | source size | measured: tock source against the Rust it emits (a stand-in for hand-written Rust), in lexical tokens |
 | targets from one source | measured: `tock rule --emit` on every `rules/*.shi` |
 | owners, units, conservation | measured: 6 sound bench programs pass `tock check`, 7 broken ones are refused with the expected code |
-| one-try fix rate | harness ready: 12 tasks, with the grader checked against reference fixes. Needs a key |
+| one-try fix rate | harness ready: 15 tasks, with the grader checked against reference fixes. Needs a key |
 | agent success, AlgoVeri | harness ready: the 77 tasks for each of Dafny, Verus and Lean are fetched from the [published dataset](https://huggingface.co/datasets/zzzzzhy/algoveri) into `bench/data/` (gitignored). Needs a key and the verifiers |
 | VerifyThisBench, test plus judge | harness ready (`attempt()` with `judge: true`). No public dataset URL was found; set `BENCH_VERIFYTHIS` to a JSONL file. Best published result: 21 of 1,078 tool-task pairs |
 | Rust, TypeScript, Solidity, Lean, Dafny, Verus | `tools` reports which are installed. Only rustc and tsc were found here |

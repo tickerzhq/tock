@@ -23,11 +23,13 @@
 //! assert!(out.rust.contains("pub fn increment(ctx: Context<Increment>) -> Result<()>"));
 //! ```
 
+pub mod body;
 pub mod diag;
 pub mod dialect;
 pub mod evolve;
 pub mod guard;
 pub mod intent;
+pub mod limits;
 pub mod old;
 pub mod policy;
 pub mod proof;
@@ -37,6 +39,7 @@ pub mod rule;
 pub mod scaffold;
 #[cfg(feature = "seal")]
 pub mod seal;
+pub mod shift;
 pub mod sourcemap;
 pub mod transpile;
 

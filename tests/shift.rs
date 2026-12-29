@@ -1,0 +1,228 @@
+//! SHI012: a left shift that can drop the top of a number is refused, and one that provably loses
+//! nothing is not.
+
+use tock::{transpile, Diag, Options};
+
+/// A program with `go` around `body`, and `items` beside it.
+fn program(items: &str, body: &str) -> String {
+    format!(
+        "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");
+        program p {{
+            unit USDC = 6;
+            type Shares = u64;
+            pub const Q64: u128 = 1 << 64;
+            pub const SHIFT: u32 = 64;
+            pub const LOW: u64 = u64::MAX >> 13;
+            struct Args {{ amount: u64, wide: u128 }}
+            account Pool {{
+                price: u128,
+                fee: u32,
+                usdc: USDC,
+                shares: Shares,
+                root: [u8; 32],
+                out: u128,
+            }}
+            {items}
+            accounts Go {{
+                #[account(mut, seeds = [b\"pool\"], bump)]
+                pool: Account<Pool>,
+                clock: Sysvar<Clock>,
+                caller,
+            }}
+            instruction fn go(ctx, x: u64, w: u128, s: i64, n: u32, args: Args, bytes: [u8; 8]) -> Result<()> {{
+                {body}
+                Ok(())
+            }}
+        }}"
+    )
+}
+
+fn found(items: &str, body: &str) -> Vec<Diag> {
+    let src = program(items, body);
+    let all = match transpile(&src, &Options::default()) {
+        Ok(o) => o.diags,
+        Err(d) => d,
+    };
+    let others: Vec<_> = all
+        .iter()
+        .filter(|d| d.is_error() && d.code != Some("SHI012"))
+        .collect();
+    assert!(others.is_empty(), "{body}\n{others:?}");
+    all.into_iter().filter(|d| d.code == Some("SHI012")).collect()
+}
+
+#[test]
+fn a_shift_that_can_lose_bits_is_refused() {
+    for body in [
+        "let y = w << 64;",
+        "let y = x << 1;",
+        "let y = w << SHIFT;",
+        "let y = w << n;",
+        "let mut y = x; y <<= 8;",
+        "let y = w.checked_shl(64);",
+        "let y = w.wrapping_shl(64);",
+        "let y = w.overflowing_shl(64).0;",
+        "let y = unsafe { w.unchecked_shl(64) };",
+        "let y = u128::checked_shl(w, 64);",
+        "let y = get!(pool.price) << 64;",
+        "let y = ctx.accounts.pool.price << 64;",
+        "let y = args.wide << 64;",
+        "set!(pool.out = w << 64);",
+        "add!(pool.out, w << 64);",
+        "require!(w << 64 > 5, \"small\");",
+        // widened, but by too little
+        "let y = (x as u128) << 65;",
+        "let y = (x as u64) << 1;",
+        // a sum of two u64 in a u128 has 65 bits
+        "let y = (x as u128 + x as u128) << 64;",
+        // a negative number has every top bit set
+        "let y = (s as u128) << 64;",
+        "let y = (x as i128) << 64;",
+        // the wrong mask, and a mask on something else
+        "let y = (w & 0xffff_ffff_ffff_ffff) << 65;",
+        "let y = (w & w) << 64;",
+        // it can wrap round to a smaller shift, so `1` is lost
+        "let y = 1u64.wrapping_shl(n);",
+        // a type tock can't see into
+        "let big = U256::from(x); let y = big << 64;",
+        // a call of the program's own that says how large it is
+        "let y = wide(x) << 64;",
+        "let v = if n > 3 { x as u128 } else { w }; let y = v << 64;",
+        "let v = Some(w); if let Some(v) = v { let y = v << 64; }",
+        "let v = match n { 0 => 1, _ => w }; let y = v << 64;",
+        "let f = |v: u128| v << 64;",
+        "for i in 0..4 { let y = w << 8; }",
+        "let y = match n { 0 => w << 64, _ => 0 };",
+        "return Ok({ w << 64; });",
+        "let y = [w << 64, 1];",
+        "let y = &Args { amount: x, wide: w << 64 };",
+        "fn inner(v: u128) -> u128 { v << 64 }",
+        "while w << 64 > 5 { break; }",
+        "log!(\"{}\", w << 64);",
+    ] {
+        let d = found("internal fn wide(x: u64) -> u128 { x as u128 }", body);
+        assert_eq!(d.len(), 1, "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn a_check_with_the_wrong_bound_does_not_help() {
+    // Cetus: the bound lets through values 128 times too large
+    for body in [
+        "require!(w <= 0xffff_ffff_ffff_ffff << 64, \"too large\"); let y = w << 64;",
+        "if w > 0xffff_ffff_ffff_ffff << 64 { return err!(ErrorCode::OutOfRange); } let y = w << 64;",
+        "require!(w <= 1 << 64, \"off by one\"); let y = w << 64;",
+        // checked, then changed
+        "let mut v = w; require!(v < 1 << 64, \"too large\"); v += w; let y = v << 64;",
+        // checked somewhere else
+        "if w < 1 << 64 { log!(\"small\"); } let y = w << 64;",
+        "require!(args.amount < 5, \"another value\"); let y = w << 64;",
+        // either side of an `||` may be the one that holds
+        "require!(w < 1 << 64 || n == 0, \"too large\"); let y = w << 64;",
+        // the check is on the outer `w`
+        "require!(w < 1 << 64, \"too large\"); let w = w * 2 + get!(pool.price); let y = w << 64;",
+    ] {
+        assert_eq!(found("", body).len(), 1, "{body}");
+    }
+}
+
+#[test]
+fn a_shift_that_loses_nothing_is_fine() {
+    for body in [
+        // constants
+        "let y = 1u128 << 64;",
+        "let y = Q64 << 3;",
+        "let y = 0xffu64 << 56;",
+        "let y = w << 0;",
+        // one bit: a shift as wide as the type stops the program
+        "let y = 1u128 << n;",
+        "let y = 1u64.checked_shl(n);",
+        // widened first
+        "let y = (x as u128) << 64;",
+        "let y = u128::from(x) << 64;",
+        "let y = (x as u128) << SHIFT;",
+        "let wide = x as u128; let y = wide << 64;",
+        "let y = (args.amount as u128) << 64;",
+        "let y = (get!(pool.usdc) as u128) << 64;",
+        "let y = (get!(pool.shares) as u128) << 64;",
+        "let y = (get!(pool.fee) as u64) << 32;",
+        "let y = (ctx.accounts.pool.fee as u64) << 32;",
+        "let y = (ctx.accounts.clock.slot as u128) << 64;",
+        "let y = (Clock::get()?.slot as u128) << 64;",
+        "let y = (half(x) as u64) << 32;",
+        "let y = (s as i128) << 64;",
+        "let y: u128 = x.into(); let z = y << 64;",
+        "let v = if n > 3 { x } else { 7 }; let y = (v as u128) << 64;",
+        "let v = match n { 0 => x, 1 => x / 2, _ => 0 }; let y = (v as u128) << 64;",
+        "let v = Some(x); if let Some(v) = v { let y = (v as u128) << 64; }",
+        "let v = Some(x); let y = match v { Some(v) => (v as u128) << 64, None => 0 };",
+        "let (a, b) = both(x); let y = ((a as u128) << 64) | b;",
+        "let ab = both(x); let y = (ab.0 as u128) << 64;",
+        // packing
+        "let y = ((x & 0xffff) << 16) | (x & 0xffff);",
+        "let y = (x & LOW) << 13;",
+        "let y = (x & ((1 << 48) - 1)) << 16;",
+        "let y = (w >> 64) << 64;",
+        "let y = (x % 256) << 56;",
+        "let y = (n as u64) << 32 | n as u64;",
+        "let y = (get!(pool.root)[3] as u64) << 56;",
+        "let mut y = 0u64; for i in 0..8 { y |= (bytes[i] as u64) << (8 * i); }",
+        "let mut y = 0u64; for (i, b) in bytes.iter().enumerate() { y |= (*b as u64) << (8 * i); }",
+        "let mut y = 0u64; for i in 0..8 { y |= (bytes[i] as u64) << (56 - 8 * i); }",
+        "let mut y = 0u64; for b in bytes.iter() { y += (*b as u64) << 8; }",
+        // checked first
+        "require!(w < 1 << 64, \"too large\"); let y = w << 64;",
+        "require!(w <= u64::MAX as u128, \"too large\"); let y = w << 64;",
+        "require!(w >> 64 == 0, \"too large\"); let y = w << 64;",
+        "require!(w.leading_zeros() >= 64, \"too large\"); let y = w << 64;",
+        "forbid!(w >= 1 << 64, \"too large\"); let y = w << 64;",
+        "if w >= 1 << 64 { return err!(ErrorCode::OutOfRange); } let y = w << 64;",
+        "let y = if w < 1 << 64 { w << 64 } else { 0 };",
+        "require!(n == 1 && w < Q64, \"too large\"); let y = w << 64;",
+        "let y = (u64::try_from(w).unwrap() as u128) << 64;",
+        "let y = w.min(u64::MAX as u128) << 64;",
+        // what to write instead
+        "let y = w.checked_mul(1 << 64);",
+        // not a left shift of a number
+        "let y = w >> 64;",
+        "let v: Vec<Vec<u8>> = vec![];",
+    ] {
+        let d = found(
+            "internal fn half(x: u64) -> u32 { (x >> 32) as u32 }
+             internal fn both(x: u64) -> (u64, u128) { (x, x as u128) }",
+            body,
+        );
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn a_helper_a_method_and_a_module_are_read_too() {
+    for item in [
+        "internal fn f(v: u128) -> u128 { v << 64 }",
+        "fn f(v: u128) -> u128 { v << 64 }",
+        "impl Pool { fn q(&self) -> u128 { self.price << 64 } }",
+        "mod math { pub fn f(v: u128) -> u128 { v << 64 } }",
+    ] {
+        assert_eq!(found(item, "").len(), 1, "{item}");
+    }
+    for item in [
+        "internal fn f(v: u64) -> u128 { (v as u128) << 64 }",
+        "impl Pool { fn q(&self) -> u128 { (self.fee as u128) << 64 } }",
+        // a name in a circle: nothing to work out, and no endless loop
+        "const A: u128 = B; const B: u128 = A;",
+    ] {
+        assert!(found(item, "").is_empty(), "{item}");
+    }
+}
+
+#[test]
+fn the_message_says_what_to_write() {
+    let d = &found("", "let y = w << 64;")[0];
+    assert_eq!(d.msg, "`w << 64` can drop the top bits of `w`, and nothing stops it.");
+    let help = d.help.as_deref().unwrap();
+    assert!(help.contains("`w.checked_mul(1 << 64)`"), "{help}");
+    let d = &found("", "let y = (w + 1) << 64;")[0];
+    let help = d.help.as_deref().unwrap();
+    assert!(help.contains("`(w + 1).checked_mul(1 << 64)`"), "{help}");
+}

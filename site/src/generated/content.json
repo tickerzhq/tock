@@ -24,8 +24,8 @@
     "items": [
      "A browser experiment where networks learn to communicate patterns of lights with eight bits. A translator learns from pairs of signals. Lean can check a successful run across all 256 inputs.",
      "A compiler from `.shi` to plain Anchor 1.2 Rust for Solana, in one Rust crate that also runs in the browser as WebAssembly.",
-     "Ten compile-time checks for the bugs that drain money (`SHI001` to `SHI010`): owners, units, unchecked accounts, conservation, off-by-power-of-ten prices, blank-check agent allowances, a rule whose words disagree with its code, and a market on a number that can still change.",
-     "Eight real exploits, about $469M, rewritten in tock. The build fails if the compiler ever accepts one or refuses its fixed version. Five near misses that still compile are kept as known gaps.",
+     "Twelve compile-time checks for the bugs that drain money (`SHI001` to `SHI010`, `SHI012` and `SHI013`): owners, units, unchecked accounts, programs the caller picks, conservation, off-by-power-of-ten prices, blank-check agent allowances, a rule whose words disagree with its code, a market on a number that can still change, a shift that drops the top of a number, and a way around a limit.",
+     "Eleven real exploits, about $1.49 billion, rewritten in tock. The build fails if the compiler ever accepts one or refuses its fixed version. Seven near misses that still compile are kept as known gaps.",
      "`rule` counting rules: one file emits the plain-english rule and its hash, a TypeScript counter, a second counter in the compiler for the public recount, and the Anchor program a market settles through. It reads CSV files and JSON documents, and it counts rows. The live `$LAYOFFS` rule on tickerz is one of these.",
      "Native `tock count --emit lean` exports a replay of daily CSV row counts that Lean can check, from normalized dates to the entire list of reported readings.",
      "`tock prove`, the first step: one day of a CSV counting rule becomes a Linux program with a theorem that Lean's kernel checks. For every file under 2^61 bytes the program prints the rule's count, or nothing if a read fails. It is a research demo on a model of the processor by others ([what is proven](docs/proven.md)).",
@@ -172,6 +172,18 @@
    "title": "a market that settles on a number that can still change",
    "says": "error[SHI010]: a market settles on this number, and the rule never says which version of it.\n  --> lib.shi:25:5\n   |\n25 |     settle on solana \"838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o\" when final;\n   |     ^^^^^^ the source can revise it after it is published, and the answer can change\n   = help: add `vintage first_published;`, or `vintage as_of \"2026-12-31\";` with the last day a revision counts",
    "tryCode": "dZJPT9wwEMXv-ymect4_YWkLdE8F7YVSteqCUE9o4kwSg-OJ7DFhW_W7V8kC3W2FD5Y8fjP-eeaF5BiXX883-DUBgEcO0YrHElWQFtkyX36YHS1ny-NsNQpCclyIPCBbP1HbOZ7iP42R5DUiu24YrXht3BamIV8zrIeKkoMXX1Fo0dE2iHPgtnOybdnrqGkYN94ql9goKccpIlMUT85tQeV9isrldJDeSxHnzw8nbxXZvRTZuMfncMnGtuQi8t25DlQyAlcc2BteTcZolBQMI7vZ4DwFpgSpcEWFhJHBRrUmTnGRQhgo13-B968jB8sRF-tN_rKOsufmDqujmpE1ql38uFiUpDQvXJzX8rhQ2_IufXGYvnrNVg5tHBFreeTgx-d7CQ9TdKlw1qCUlqx_acjv3deCrRuNMI7J77GM1e4Oifq-fwWSLhULI912zJ9ZX0loSa34eaPtHpZxlCIj-yEJFBhVYIYKhqCkcMiGlpSDJYfeaiNJETs2trIGHYfWxsGAU5AbLusGPaMUUHyANqTYSoKxyqNH3h4UKI6K3VTne7CBqbwT_-LtfJaf_NMtphKFi8jenGJgxxR5cG20ujefQD4OXXr2-93TUZ7nB9UjqzqGeERx5AnZ6fGpKW-_dMXylj9dv4uqJ6Gmc9OvzWXz_qfdnH07-_75iq_7E8nQN-xRWU9uNfk9-QM"
+  },
+  {
+   "code": "SHI012",
+   "title": "a left shift that can drop the top of a number",
+   "says": "error[SHI012]: `liquidity << 64` can drop the top bits of `liquidity`, and nothing stops it.\n  --> lib.shi:17:21\n   |\n17 |         let owed = (liquidity << 64) / get!(pool.sqrt_price);\n   |                     ^^^^^^^^^^^^^^^ only a value under 2^64 survives this, and `liquidity` can be larger\n   = help: write `liquidity.checked_mul(1 << 64)`, which is None when bits would be lost. overflow checks and `checked_shl` only look at the shift. to shift anyway, widen the value first (`as u128`), check it is small enough, or mask off the bits you mean to drop",
+   "tryCode": "VVDLToNAFN3zFQfcDAk-WonVSpsYjAubKHWhC2MIwuXRUqYMMymk6b8bSm3p5i7Ouedxb0RhHgjys0hnxsir09WzSlO6fbDnr8ms-Rp4I5fsyHPjF-9t2MxKe-a6i9HnwjAfNW0teCKCFdac59hqABCEIVeFhHeC9nC0yooxPPW7pMY6wlUppL8WWUhjqMHwvmN2Wt-qwlxxST2zi-8DxdKg8nlBmHQB5s9xp600xlO357RtptZ5m7MsKqRoEBco2ywWytpCnpUqizLZdN1MXE7xQZXKpcPMaa-PoFJlgnR2VMCZ4KaO4zj2zwccB3e2BUNyjjwQCbWP_DfKSYJvKMIEfa9WYuIaCUmdtYddnf7WV_NEZwbfUIXtzrD2Tj36fcmYaR6O3ml_"
+  },
+  {
+   "code": "SHI013",
+   "title": "a way around a limit another instruction checks",
+   "says": "error[SHI013]: `donate` lowers `loan.collateral` and never checks it against `loan.debt`.\n  --> lib.shi:36:14\n   |\n36 |         set!(loan.collateral = get!(loan.collateral) - amount);\n   |              ^^^^^^^^^^^^^^^ `withdraw` makes that check (line 31), and this is a way around it\n   = help: after `loan.collateral` changes, check it against `loan.debt` the way `withdraw` does. put the check in a fn that both call, so the next instruction can't forget it",
+   "tryCode": "vVPLTsMwELznK7bhYksGFaioKG0lVMSB8gggwaFClRMvSWhiFz8oFeLfUZpCzVMcEL551juz47EFJgXXOM5Fg4Tt6DErD1yW4fZu6_woHc6vN6P2AFsiGtweRqdb8-F9azgY3LWv7kK6FwRTrVLNSyhQilym8BQAAPAkUU5aOOF6gnYJVkujQf2ApgNup8UW8HPwruVYcek1qJlE3YHIxROcszc4UUXBLWpeeEzVWhupGYqbt73A2H4rZuA6t5nQfOYpro2WVVI6yyDjZqwkQq8eha6oC8VlB_brw91q7j77OPdlnkrUX2sfKMkt_rnyBxaDKAz0YBSH5SKN8IZB7Mqpx1cXVox1bL9yk0tjtUtsriTcSpgt75Mk9pEBLyu6xfVTWO_DBRpX2C6hfc-1QdsglaONVajQg_QLmML6kpPueU_q3uUaG2TVUYVOoduDeGp83GNisDtuNpuUQSiVBZTKpZn3rEJP4WxCCKU_uBaLJP_RMxeiQerUNl6_FPt87N3gz8EL"
   }
  ],
  "fixedErrors": [
@@ -551,7 +563,7 @@
   },
   {
    "shi": "`#[owed]`",
-   "rust": "on an account field: money owed to the program, so SHI006 counts it the other way",
+   "rust": "on an account field: money owed to the program, so SHI006 counts it the other way, and SHI013 asks for the limit on it wherever the caller can raise it",
    "lesson": null
   },
   {
@@ -1351,6 +1363,41 @@
  ],
  "exploits": [
   {
+   "id": "poly-network",
+   "name": "Poly Network",
+   "note": "Ethereum, BNB Chain and Polygon, in Solidity; the same mistake, written in tock",
+   "date": "2021-08-10",
+   "lost": "about $610M, most of it returned",
+   "check": "SHI004",
+   "checkTitle": "a program to call that can be any program",
+   "source": "https://blog.kraken.com/product/security/abusing-smart-contracts-to-steal-600-million-how-the-poly-network-hack-actually-happened",
+   "what": "the cross-chain manager called any contract and method a message named, signed as itself, so the attacker had it call the contract that holds the keepers' keys, put in their own key and signed the withdrawals. They sent most of the money back.",
+   "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cross_chain_manager {\n    use anchor_lang::solana_program::{instruction::Instruction, program::invoke_signed};\n\n    account Manager {\n        keepers: Pubkey,\n        bump: u8,\n    }\n\n    #[instruction(to: Pubkey)]\n    accounts Execute {\n        #[account(has_one = keepers, seeds = [b\"manager\"], bump = manager.bump)]\n        manager: Account<Manager>,\n        keepers: Signer,\n        /// CHECK: \"the contract the message names\"\n        #[account(address = to)]\n        to_program: UncheckedAccount,\n    }\n\n    entry fn execute(ctx, to: Pubkey, method: [u8; 8], args: Vec<u8>) -> Result<()> {\n        let mut accounts = vec![];\n        for a in ctx.remaining_accounts {\n            let signs = a.key() == get!(manager).key();\n            accounts.push(AccountMeta { pubkey: a.key(), is_signer: signs, is_writable: a.is_writable });\n        }\n        let call = Instruction { program_id: to, accounts, data: [method.to_vec(), args].concat() };\n        let bump = [get!(manager.bump)];\n        invoke_signed(&call, ctx.remaining_accounts, &[&[b\"manager\", &bump]])?;\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The manager calls one program, pinned to a constant, and one method of it, so a message can't point it at the program that holds the keepers' keys.",
+    "says": "error[SHI004]: `to_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.shi:18:9\n   |\n18 |         to_program: UncheckedAccount,\n   |         ^^^^^^^^^^ the caller picks `to`, so a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cross_chain_manager {\n    use anchor_lang::solana_program::{instruction::Instruction, program::invoke_signed};\n\n    account Manager {\n        keepers: Pubkey,\n        bump: u8,\n    }\n\n    #[instruction(to: Pubkey)]\n    accounts Execute {\n        #[account(has_one = keepers, seeds = [b\"manager\"], bump = manager.bump)]\n        manager: Account<Manager>,\n        keepers: Signer,\n        /// CHECK: \"the contract the message names\"\n        #[account(address = to)]\n        to_program: UncheckedAccount,\n    }\n\n    entry fn execute(ctx, to: Pubkey, method: [u8; 8], args: Vec<u8>) -> Result<()> {\n        let mut accounts = vec![];\n        for a in ctx.remaining_accounts {\n            let signs = a.key() == get!(manager).key();\n            accounts.push(AccountMeta { pubkey: a.key(), is_signer: signs, is_writable: a.is_writable });\n        }\n        let call = Instruction { program_id: to, accounts, data: [method.to_vec(), args].concat() };\n        let bump = [get!(manager.bump)];\n        invoke_signed(&call, ctx.remaining_accounts, &[&[b\"manager\", &bump]])?;\n        Ok(())\n    }\n}",
+    "bad": [
+     17
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cross_chain_manager {\n    use anchor_lang::solana_program::{instruction::Instruction, program::invoke_signed};\n\n    pub const LOCK_PROXY: Pubkey = pubkey!(\"Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS\");\n    pub const UNLOCK: [u8; 8] = *b\"unlock__\";\n\n    account Manager {\n        keepers: Pubkey,\n        bump: u8,\n    }\n\n    accounts Execute {\n        #[account(has_one = keepers, seeds = [b\"manager\"], bump = manager.bump)]\n        manager: Account<Manager>,\n        keepers: Signer,\n        /// CHECK: pinned to the one program that unlocks tokens\n        #[account(address = LOCK_PROXY)]\n        to_program: UncheckedAccount,\n    }\n\n    entry fn execute(ctx, method: [u8; 8], args: Vec<u8>) -> Result<()> {\n        require!(method == UNLOCK, \"not a method messages may call\");\n        let mut accounts = vec![];\n        for a in ctx.remaining_accounts {\n            let signs = a.key() == get!(manager).key();\n            accounts.push(AccountMeta { pubkey: a.key(), is_signer: signs, is_writable: a.is_writable });\n        }\n        let call = Instruction { program_id: LOCK_PROXY, accounts, data: [method.to_vec(), args].concat() };\n        let bump = [get!(manager.bump)];\n        invoke_signed(&call, ctx.remaining_accounts, &[&[b\"manager\", &bump]])?;\n        Ok(())\n    }\n}",
+    "good": [
+     5,
+     6,
+     7,
+     17,
+     18,
+     22,
+     23,
+     29
+    ]
+   },
+   "rendered": "error[SHI004]: `to_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.shi:25:9\n   |\n25 |         to_program: UncheckedAccount,\n   |         ^^^^^^^^^^ the caller picks `to`, so a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+   "usdM": 610,
+   "amount": "$610M",
+   "tryCode": "dVRtb-M2DP6eX8Hmhs4B7DjtimvnNB12uQ53K9pl63b7EAQBI7O2zrbkSXQTo8h_H2Q7b3vRN1Hk85APSYUh0KbMteQIZjqv4Yl4rU0G3j2nZKgqfPjw9AGmKUoFqOLGK9HKB6ngWecyllyPgVMCiwVBIS1jRj6sjWQm5dxYi2zQC0OIkSmCy9HlRTC6CS5GzpZryxHgSlcM37y_GD36UGjLoF9AMhjiyiiKnadISWQRPH_6PBpdOYPVlREUQcpc2igMV7lOhpnBjNRQ6CIsjY4rwaElURnJdYirykqVBLZAw4HQig0KtgHrwDJhHrwfjYJC5rnUKkj1OuCUglLndaBaWYIURRag4ArzvA5SLEvqslunyFGjgzDa2kA0ihWoMCEDAvOcYkBVw462UbMgTnUMCAVZiwmBwoJiH6xMlPO3INlS_uKD1Q04MqPIyECKsRPIAbesO1hOkSHVeWwbe0ZUkrHfQka19aGsuGlJStKAXitnbjLpGF3IWnIaG1xjbofwe0o1WFK8b4tzKbSiGlYosmGvF5PI0dBSxmde_3q2SYuPVZrSd99f_fpz8lD_eTG7ntJVPJu-_DR7uqwf_rp6mE6_Xn_52h-Me73S6MRg0cq2bGRb7mR76wEAVJYAlUi1WeaokiiyOkeFyy4yit6ksmwqwVKrKPp8uPiw95HqVWe0bMvcjnsNMgqhK8XweMLnTidbBLNqlVHt7x9WVVFGUN20lm2L825-lIHHehc2WBzTWLjfkKiYjnjezbtHL0W71IpgsuP2wRLFFiYwX_U7RfoLv8kAJrvRGrprx-NOZ47gxxb3tqvtzv93bc9ODHN4CMMQpp_upw8R9P8xU3Qyobb_HwVgHBuyLl_WRwmx3jcK_lDNElPcJXciIik2NbwooFYlT_DGh4OYfrctEcyrmzHcLHxAk9gIvpC4rW7uBhDcwW9kq5xvvcHdkcg5MRQVH_owgVcSZ_PFeO_yog2g2wzBm6GhAqWSKlnuIw5gO0A3SQ4JhxnV3gAmE0iIz7yuAYPWPD6J28ENy8qmXifCIzHCG5RNkdEOzwdp22k1UcvVWNy3iqucnN_RFbZHTNuTwpsfYgJHW-HI2o4sZRwBa3-fmO_-aIxg3ko9ZL18JeGycVIvhkIrgewNYDs-Ielmcn6sQDeZB8eTFfTOXWL-_-jtw_n8_GjsfTh3aIvF4IcD3i-Z5w0G3Qhte38D"
+  },
+  {
    "id": "wormhole",
    "name": "Wormhole",
    "note": null,
@@ -1378,6 +1425,62 @@
    "usdM": 320,
    "amount": "$320M",
    "tryCode": "dVLva9swEP3uv-I17IMNceymhTJ36xhZR7awLVu79mNQ5EukxpHS07mOGf3fh5O0K5QJgbh79-Pd02UZaLupvJUCt57XxlcUZRlKJVRgmA-Had7dzlf5IAWOh3k_z3M0l9fjPtTc14I3J8P8WxeiDelVgavxlzw_6RzB16ypgBHZhCLLVnVJVVjZQLpmK-1A-3XGFEixNtl9bfUqVU5VbbAh9YtUDKXNgVeqRJRedWUbo6TAA7FdtLNgl05JzRTApEqIIVgXhGst1ruA0IYHxRDDvl4aKAelta-dwAocPRDviVPZR_C7_H0rYmxUCLSraRm-cVCuxNo6oRINq82GSlxej9FYMXBejHVLzMlYV8LKIIpK0pVimtnyKO6dTbdm_ak2hk7env78upy0t8fTsxGdltPR4vP0-7Cd3J9ORqO7s5u7XnIeRRv2S1ZrzNmWS8KfCMAT-4CbnQBX_-bf493Jsgyj8eVoUqD3H0F6z8EvwNkeK_DbHTT5uO_Wf47u9Cbe24_R7iEn3GLhXn9JrGWbIL3ALwp1Je_i5OIFy4qkWzWF99CyHTwNNnhNaCDczuae2TezLiNOPpw_l2G6ry3TUdwhg4pcnOACeR895_FiPcQfCHbaPiX_WMVxkhymeYz-Ag"
+  },
+  {
+   "id": "cetus",
+   "name": "Cetus",
+   "note": "on Sui, in Move; the same mistake, written in tock",
+   "date": "2025-05-22",
+   "lost": "about $223M, of which about $162M was frozen on Sui",
+   "check": "SHI012",
+   "checkTitle": "a left shift that can drop the top of a number",
+   "source": "https://www.cyfrin.io/blog/inside-the-223m-cetus-exploit-root-cause-and-impact-analysis",
+   "what": "a fixed point number was shifted left by 64 after a check with the wrong bound, so its top bits were dropped, and the pool asked for one token in return for a huge amount of liquidity.",
+   "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Pool {\n        admin: Pubkey,\n        sqrt_price: u128,\n    }\n\n    account Position {\n        owner: Pubkey,\n        liquidity: u128,\n        owed_a: u64,\n    }\n\n    accounts AddLiquidity {\n        pool: Account<Pool>,\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    /// `n` as a number with 64 bits after the point.\n    internal fn to_fixed(n: u128) -> Result<u128> {\n        require!(n <= 0xffff_ffff_ffff_ffff << 64, \"too large\");\n        Ok(n << 64)\n    }\n\n    instruction fn add_liquidity(ctx, liquidity: u128, price_gap: u128) -> Result<()> {\n        let top = liquidity.checked_mul(price_gap).ok_or(ErrorCode::TooLarge)?;\n        let owed = to_fixed(top)? / get!(pool.sqrt_price) + 1;\n        add!(position.liquidity, liquidity);\n        let owed = or_fail!(u64::try_from(owed), \"the amount is too large\");\n        add!(position.owed_a, owed);\n        Ok(())\n    }\n\n    errors { TooLarge = \"the amount is too large\" }\n}",
+   "repair": {
+    "change": "The shift is a checked multiplication by 2^64, which stops the instruction when a bit would be lost.",
+    "says": "error[SHI012]: `n << 64` can drop the top bits of `n`, and nothing stops it.\n  --> lib.shi:25:12\n   |\n25 |         Ok(n << 64)\n   |            ^^^^^^^ only a value under 2^64 survives this, and `n` can be larger\n   = help: write `n.checked_mul(1 << 64)`, which is None when bits would be lost. overflow checks and `checked_shl` only look at the shift. to shift anyway, widen the value first (`as u128`), check it is small enough, or mask off the bits you mean to drop",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Pool {\n        admin: Pubkey,\n        sqrt_price: u128,\n    }\n\n    account Position {\n        owner: Pubkey,\n        liquidity: u128,\n        owed_a: u64,\n    }\n\n    accounts AddLiquidity {\n        pool: Account<Pool>,\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    /// `n` as a number with 64 bits after the point.\n    internal fn to_fixed(n: u128) -> Result<u128> {\n        require!(n <= 0xffff_ffff_ffff_ffff << 64, \"too large\");\n        Ok(n << 64)\n    }\n\n    instruction fn add_liquidity(ctx, liquidity: u128, price_gap: u128) -> Result<()> {\n        let top = liquidity.checked_mul(price_gap).ok_or(ErrorCode::TooLarge)?;\n        let owed = to_fixed(top)? / get!(pool.sqrt_price) + 1;\n        add!(position.liquidity, liquidity);\n        let owed = or_fail!(u64::try_from(owed), \"the amount is too large\");\n        add!(position.owed_a, owed);\n        Ok(())\n    }\n\n    errors { TooLarge = \"the amount is too large\" }\n}",
+    "bad": [
+     24
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Pool {\n        admin: Pubkey,\n        sqrt_price: u128,\n    }\n\n    account Position {\n        owner: Pubkey,\n        liquidity: u128,\n        owed_a: u64,\n    }\n\n    accounts AddLiquidity {\n        pool: Account<Pool>,\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    /// `n` as a number with 64 bits after the point.\n    internal fn to_fixed(n: u128) -> Result<u128> {\n        Ok(n.checked_mul(1 << 64).ok_or(ErrorCode::TooLarge)?)\n    }\n\n    instruction fn add_liquidity(ctx, liquidity: u128, price_gap: u128) -> Result<()> {\n        let top = liquidity.checked_mul(price_gap).ok_or(ErrorCode::TooLarge)?;\n        let owed = to_fixed(top)? / get!(pool.sqrt_price) + 1;\n        add!(position.liquidity, liquidity);\n        let owed = or_fail!(u64::try_from(owed), \"the amount is too large\");\n        add!(position.owed_a, owed);\n        Ok(())\n    }\n\n    errors { TooLarge = \"the amount is too large\" }\n}",
+    "good": [
+     23
+    ]
+   },
+   "rendered": "error[SHI012]: `n << 64` can drop the top bits of `n`, and nothing stops it.\n  --> lib.shi:32:12\n   |\n32 |         Ok(n << 64)\n   |            ^^^^^^^ only a value under 2^64 survives this, and `n` can be larger\n   = help: write `n.checked_mul(1 << 64)`, which is None when bits would be lost. overflow checks and `checked_shl` only look at the shift. to shift anyway, widen the value first (`as u128`), check it is small enough, or mask off the bits you mean to drop",
+   "usdM": 223,
+   "amount": "$223M",
+   "tryCode": "dVRNc-NEEL37V3QCB6mQrETxOqB8bG0ZKJZswBAKDhSlHWta1qylaWWmZ2Wzlf9OjbRx5E24qKSe7tf9Xr9RkgBu25oUZ7BAdhYC0nDnVARKwy19xAvgCsGKBqFRlsUGI-iMYkbtU5iKTThJEpCCMYP0JH0Vn7yK09THarKcgViRY_g6Tc9uI6ASukoV1WP0dJ7eQicslIb-RQ1Dd19cVFhsMrj76e3JaY9myZkCM6iYW5slSdd102JXGqWnipJVTetEaaskxlxhnKZnTVx4SvFnhrEh4rgQzmIstIxV04qCY6FFvbPK-hZdJfzAUKotSmhJaQbtmhWafkZbqZJRQo0lw2oH8xmIktGAGKaFTnHV69UZ0mtYkdMyAkug2AJTCyv_0qFBkIbaFmUEQsu-pCWqQdgNSijJAGkEps2gskF2RvdxAZVbI4iGnGYvZ63unZKKd9PJRGJRC4O5kkfB8flyWzXfu6rCs-9mv_28vtn9dbo8X-BMLhflj8tf0t3N_exmsfhw_ueH4_BiMmkNrY1ooKibBj5NAABEUfR9ln64IdSHZaN0Bku32uAu2oftveG8NcpvyZ2m3w4nD5MvoKxiRXoER51G8xxuz2yMNuSjzEUGbj57qYWFN1K-eywe9fESZ_BmyLr0nK6fQL_6-3N50DiOoBI29zu4GqYL_xmhDATGSEPkOvqS0p1aazQHQyZJAu_1exAWxN5c3jfz2WCPwVKDJZTmaV-lNKPRoobS37m8N2igB2FCiK_hd7Su5kv_fT2ibPDeKYNHgYbLKzjZlmVZ5ocPuLyE-SyCYyaCWpg1ejc8Avy68aU-IxyzUNqycUW_yFKDkDLfrysoeBs92x70xsjXon0-dRCOZ66R-8tyNfJ2f79Q5o2rgz1QOKVNTib4wRgyC5KYZX8QvfMUwtcXB3jeMnD1JB1TG76GBNbIR4H3xfTJvCF8A6cXI7NLnzKseLofacQwfLEXmbwUqj4K3HyWZWx2eWmoCfxp6NWu9rdY-Z_DC9ofdh5cH_XwhwsKwoPdoJfDwid4FAOu_r8dPEweJv8B"
+  },
+  {
+   "id": "euler",
+   "name": "Euler Finance",
+   "note": "on Ethereum, in Solidity; the same mistake, written in tock",
+   "date": "2023-03-13",
+   "lost": "about $197M, most of it returned",
+   "check": "SHI013",
+   "checkTitle": "a way around a limit another instruction checks",
+   "source": "https://blocksec.com/blog/euler-finance-incident-the-largest-hack-of-2023",
+   "what": "donateToReserves lowered a user's collateral without the health check every other path makes, so the attacker put their own loan under water and liquidated it at a discount.",
+   "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lending {\n    unit DAI = 18;\n\n    pub const MAX_LTV_BPS: Bps = 9_000;\n\n    account Market {\n        reserves: DAI,\n    }\n\n    account Loan {\n        owner: Pubkey,\n        collateral: DAI,\n        #[owed]\n        debt: DAI,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault.owner == pool.key())]\n        vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts DonateToReserves {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        transfer!(vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn donate_to_reserves(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        add!(market.reserves, amount);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "A donation leaves the loan healthy or it doesn't happen, the same check a withdrawal makes.",
+    "says": "error[SHI013]: `donate_to_reserves` lowers `loan.collateral` and never checks it against `loan.debt`.\n  --> lib.shi:51:14\n   |\n51 |         set!(loan.collateral = get!(loan.collateral) - amount);\n   |              ^^^^^^^^^^^^^^^ `withdraw` makes that check (line 44), and this is a way around it\n   = help: after `loan.collateral` changes, check it against `loan.debt` the way `withdraw` does. put the check in a fn that both call, so the next instruction can't forget it",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lending {\n    unit DAI = 18;\n\n    pub const MAX_LTV_BPS: Bps = 9_000;\n\n    account Market {\n        reserves: DAI,\n    }\n\n    account Loan {\n        owner: Pubkey,\n        collateral: DAI,\n        #[owed]\n        debt: DAI,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault.owner == pool.key())]\n        vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts DonateToReserves {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        transfer!(vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn donate_to_reserves(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        add!(market.reserves, amount);\n        Ok(())\n    }\n}",
+    "bad": [
+     50
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lending {\n    unit DAI = 18;\n\n    pub const MAX_LTV_BPS: Bps = 9_000;\n\n    account Market {\n        reserves: DAI,\n    }\n\n    account Loan {\n        owner: Pubkey,\n        collateral: DAI,\n        #[owed]\n        debt: DAI,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault.owner == pool.key())]\n        vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts DonateToReserves {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        transfer!(vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn donate_to_reserves(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        add!(market.reserves, amount);\n        Ok(())\n    }\n}",
+    "good": [
+     51
+    ]
+   },
+   "rendered": "error[SHI013]: `donate_to_reserves` lowers `loan.collateral` and never checks it against `loan.debt`.\n  --> lib.shi:58:14\n   |\n58 |         set!(loan.collateral = get!(loan.collateral) - amount);\n   |              ^^^^^^^^^^^^^^^ `withdraw` makes that check (line 51), and this is a way around it\n   = help: after `loan.collateral` changes, check it against `loan.debt` the way `withdraw` does. put the check in a fn that both call, so the next instruction can't forget it",
+   "usdM": 197,
+   "amount": "$197M",
+   "tryCode": "vVXvb9s2EP3uv-LFHVAJkCznB5BFiQOkTop2aTqvydoBQWHQ4tliJZEOeYpjDP3fC0pOrXbpgA3Y9EXQ8e7du8e7U5KAHpalUZzioi7J4qXSQmeEwGhccE6W6iqC0rg2pZKK18fgnOBERaiUY1FQhJVVzKS9G5usCHtJAimYUuwN9_bj4X68u-9tpXGcQsxMzfhp9-jwKkJlHMPMoRiWuLaapPfMcsqKFNevXg_bUGdqm1GKnHnp0iSZlSYrHGWDzFT-Y5GQ5x_PW_6x0pmSpDnmnOJS2AU5jnORFbGZx56VB13lglNIowXTjXlHjuw9OZRmRZYkBGpH9rlDZspSMFlRYqU49_S9CDmJkvOWK-ie7BrGS4al4ByVKMhFcKbxFcwiK_xZG6wszEqjNEKj1pIsVj4DhJYo1V2tvH7SyyIYAlK5zNSaB72epKwUlqZK7gT9w8lDXp3XeU77Rwe__bK4XH_YnRyO6UBOxvOXk7d768u7g8vx-NPh-0_98LjXW1qzsKJCSVoqvcCfPQCotWKcn73GCLs_H_ca27KeITPaMa7O_pi-uXk_fTG5TvFi6TDC0XQ4HG4cRdZQw5WwBfEG0T92I2jqoaPG_PnbkDe-_G2AWWmyKSb1rKB19NW8lb-D5J9nt2ZF8uPXb0kz_mEyhw-Kc2nFqpPx2e3mNKhqjpALNzWaMGqphFtof1EpzlrnE8_7NHoapRPEZhsidJYbO3XLMk3ZFKTT9Ma_Nuc_QovaO7BCacYI96IuedCQw2iEpTHloKB1EHayNj7_JnGSJBi_uhhfpk3LevDnDk4tNNkIApPzM3AuGLkppYM2fsjFE7wdkfRdcjvre5D-xwizulp2OHpzit91MzskN1yi7zvhus3dEbQgPd308NOXfP79NP-nlx2hU2vVDMAT1bYHW8R2Uk7_ttxNXUmCyvgyKqNp3ZiU74c6Y2U05rrZSL6rg4wfIojKZ2iGIER8infk6pJPgvC0I4Qj3gl8kYPOZhth8YQ5RLzBDI87g31XK0s7wTbCj16IkxFmS9e1d5Ci7iIJI_R9kzULcGXqUmJG3U3Y7-RjK7Sbk90Jmt7G6BRsHmuNmmbqeP9aBEEY_jMR23_AlM30cWn9j3IKKXeCtkcGj-mjv7p9U9fn3hc"
   },
   {
    "id": "qubit",
@@ -1597,7 +1700,8 @@
   }
  ],
  "exploitTotal": {
-  "usdM": 469,
+  "usdM": 1499,
+  "usd": "$1.49 billion",
   "sol": 1027,
   "checks": [
    "SHI001",
@@ -1606,7 +1710,9 @@
    "SHI004",
    "SHI005",
    "SHI006",
-   "SHI007"
+   "SHI007",
+   "SHI012",
+   "SHI013"
   ]
  },
  "checkTitles": {
@@ -1620,7 +1726,9 @@
   "SHI008": "an agent allowance that is a blank check",
   "SHI009": "a counting rule whose words and code disagree",
   "SHI010": "a market that settles on a number that can still change",
-  "SHI011": "an old word the language no longer reads"
+  "SHI011": "an old word the language no longer reads",
+  "SHI012": "a left shift that can drop the top of a number",
+  "SHI013": "a way around a limit another instruction checks"
  },
  "rule": {
   "file": "rules/layoffs.shi",

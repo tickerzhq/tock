@@ -1,0 +1,1030 @@
+//! SHI012: a left shift that can lose the top of a number.
+//!
+//! `x << n` throws away every bit it pushes past the top, and no overflow check sees it: Rust's
+//! `overflow-checks` and `checked_shl` look at `n` and never at `x`. This follows how large each
+//! value can be (its type, a cast, a mask, a bound the code checks first) and refuses a shift
+//! unless the value is a constant or nothing can be lost.
+
+use crate::body::{self, bare, bound, leaves, macro_args, macro_name, name_of, type_args, type_name, written, Func};
+use crate::diag::Diag;
+use proc_macro2::Span;
+use std::cell::Cell;
+use std::collections::HashMap;
+use syn::spanned::Spanned;
+use syn::{BinOp, Block, Expr, Item, Lit, Member, Pat, Stmt, Type, UnOp};
+
+/// What the program declares, as far as the size of a number goes.
+pub struct World<'a> {
+    /// account or struct -> field -> its type
+    pub fields: HashMap<String, HashMap<String, Type>>,
+    /// `unit USDC = 6;`: each is a `u64`
+    pub units: &'a HashMap<String, u8>,
+    pub aliases: HashMap<String, Type>,
+    pub consts: HashMap<String, (Type, Expr)>,
+    /// `accounts` name -> account name -> its type
+    pub tables: HashMap<String, HashMap<String, Type>>,
+    /// fn name -> what it returns
+    pub returns: HashMap<String, &'a Type>,
+    /// How many names deep a constant or an alias has been followed: one written in a circle stops.
+    pub depth: Cell<u32>,
+}
+
+/// More names than this between a constant and its value, and the value is unknown.
+const DEEP: u32 = 8;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Int {
+    signed: bool,
+    width: u32,
+}
+
+impl Int {
+    fn named(s: &str) -> Option<Int> {
+        let (signed, width) = match s {
+            "u8" => (false, 8),
+            "u16" => (false, 16),
+            "u32" => (false, 32),
+            // a Solana program's pointers are 64 bits
+            "u64" | "usize" => (false, 64),
+            "u128" => (false, 128),
+            "i8" => (true, 8),
+            "i16" => (true, 16),
+            "i32" => (true, 32),
+            "i64" | "isize" => (true, 64),
+            "i128" => (true, 128),
+            _ => return None,
+        };
+        Some(Int { signed, width })
+    }
+
+    /// Its largest value.
+    fn max(self) -> u128 {
+        u128::MAX >> (128 - self.width + u32::from(self.signed))
+    }
+}
+
+/// How large a value can be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Size {
+    /// 0 to this.
+    UpTo(u128),
+    /// Anything a signed number of this many bits holds.
+    Signed(u32),
+}
+
+/// What is known about one value.
+#[derive(Clone, Debug, Default)]
+struct Known {
+    int: Option<Int>,
+    size: Option<Size>,
+    /// Its exact value, when it is a constant this can work out.
+    exact: Option<u128>,
+    /// The same on every run: nothing a caller sends changes it.
+    constant: bool,
+    /// Never written again, so a bound checked once holds from there on.
+    fixed: bool,
+    /// The account or struct it is, for its fields.
+    data: Option<String>,
+    /// What one element is, for an array or a slice.
+    item: Option<Int>,
+    /// What each part is, for a tuple.
+    parts: Vec<Known>,
+}
+
+impl Known {
+    fn of(int: Int) -> Known {
+        let size = if int.signed {
+            Size::Signed(int.width)
+        } else {
+            Size::UpTo(int.max())
+        };
+        Known {
+            int: Some(int),
+            size: Some(size),
+            ..Known::default()
+        }
+    }
+
+    fn exactly(v: u128, int: Option<Int>) -> Known {
+        Known {
+            int,
+            size: Some(Size::UpTo(v)),
+            exact: Some(v),
+            constant: true,
+            ..Known::default()
+        }
+    }
+
+    /// All that is left once it can be written again: its type.
+    fn widest(&self) -> Known {
+        Known {
+            data: self.data.clone(),
+            item: self.item,
+            parts: self.parts.iter().map(Known::widest).collect(),
+            ..self.int.map(Known::of).unwrap_or_default()
+        }
+    }
+
+    /// One or the other, whichever branch ran.
+    fn or(self, other: Known) -> Known {
+        if self.data.is_some() && self.data == other.data {
+            return self;
+        }
+        match (self.max(), other.max(), self.int.or(other.int)) {
+            (Some(a), Some(b), int) => Known::at_most(int, Some(a.max(b))),
+            (_, _, Some(int)) if self.size.is_some() && other.size.is_some() => Known::of(int),
+            _ => Known::default(),
+        }
+    }
+
+    fn max(&self) -> Option<u128> {
+        match self.size {
+            Some(Size::UpTo(m)) => Some(m),
+            _ => None,
+        }
+    }
+
+    /// Its type, and at most `max`.
+    fn at_most(int: Option<Int>, max: Option<u128>) -> Known {
+        let Some(m) = max else {
+            return int.map(Known::of).unwrap_or_default();
+        };
+        // more than the type holds stops the program (`overflow-checks`), so the type is the limit
+        let m = int.map_or(m, |i| m.min(i.max()));
+        Known {
+            int,
+            size: Some(Size::UpTo(m)),
+            ..Known::default()
+        }
+    }
+}
+
+/// How a shift is written, and so what stops the program.
+#[derive(Clone, Copy, PartialEq)]
+enum How {
+    /// `<<` and `checked_shl`: a shift as wide as the type fails.
+    Stops,
+    /// `wrapping_shl`, `overflowing_shl`, `unchecked_shl`: it goes on with some other shift.
+    GoesOn,
+}
+
+fn shl_method(name: &str) -> Option<How> {
+    match name {
+        "checked_shl" => Some(How::Stops),
+        "wrapping_shl" | "overflowing_shl" | "unchecked_shl" => Some(How::GoesOn),
+        _ => None,
+    }
+}
+
+struct Walk<'w> {
+    world: &'w World<'w>,
+    accounts: HashMap<String, Known>,
+    scopes: Vec<HashMap<String, Known>>,
+    out: Vec<Diag>,
+}
+
+/// What Solana's and Anchor's own types hold, as far as a program reads them.
+pub const BUILT_IN: [(&str, &str, &str); 6] = [
+    ("Clock", "slot", "u64"),
+    ("Clock", "epoch", "u64"),
+    ("Clock", "unix_timestamp", "i64"),
+    ("TokenAccount", "amount", "u64"),
+    ("Mint", "supply", "u64"),
+    ("Mint", "decimals", "u8"),
+];
+
+/// SHI012 over every function.
+pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
+    let mut out = vec![];
+    for f in funcs {
+        let mut w = Walk {
+            world,
+            accounts: HashMap::new(),
+            scopes: vec![HashMap::new()],
+            out: vec![],
+        };
+        if let Some(table) = f.table.as_ref().and_then(|t| world.tables.get(t)) {
+            w.accounts = table.iter().map(|(name, t)| (name.clone(), w.typed(t))).collect();
+        }
+        if let Some(s) = &f.self_ty {
+            let me = Known {
+                data: Some(s.clone()),
+                ..Known::default()
+            };
+            w.scopes[0].insert("self".into(), me);
+        }
+        for (p, t) in &f.params {
+            let known = w.typed(t);
+            w.bind(p, known);
+        }
+        w.block(&f.block);
+        out.append(&mut w.out);
+    }
+    out
+}
+
+/// `a` as a multiple of some whole number: `8 * i` is one of 8, `56 - 8 * i` too.
+fn step(e: &Expr) -> u128 {
+    fn gcd(a: u128, b: u128) -> u128 {
+        if b == 0 {
+            a
+        } else {
+            gcd(b, a % b)
+        }
+    }
+    match bare(e) {
+        Expr::Lit(l) => match &l.lit {
+            Lit::Int(i) => i.base10_parse().unwrap_or(1),
+            _ => 1,
+        },
+        Expr::Cast(c) => step(&c.expr),
+        Expr::Binary(b) => match b.op {
+            BinOp::Mul(_) => step(&b.left).saturating_mul(step(&b.right)),
+            BinOp::Add(_) | BinOp::Sub(_) => gcd(step(&b.left), step(&b.right)),
+            _ => 1,
+        },
+        _ => 1,
+    }
+}
+
+impl Walk<'_> {
+    fn bind(&mut self, p: &Pat, known: Known) {
+        let scope = self.scopes.last_mut().unwrap();
+        match p {
+            Pat::Ident(i) if i.subpat.is_none() => {
+                let known = if i.mutability.is_some() {
+                    known.widest()
+                } else {
+                    Known { fixed: true, ..known }
+                };
+                scope.insert(i.ident.to_string(), known);
+            }
+            Pat::Type(t) => {
+                let said = self.typed(&t.ty);
+                let known = match (said.int, known.size) {
+                    // a value that fits what is written: keep how large it can be
+                    (Some(_), Some(_)) => Known { int: said.int, ..known },
+                    (None, _) if said.data.is_none() && said.item.is_none() && said.parts.is_empty() => known,
+                    _ => said,
+                };
+                self.bind(&t.pat, known);
+            }
+            Pat::Paren(x) => self.bind(&x.pat, known),
+            Pat::Reference(r) => self.bind(&r.pat, known),
+            // Some(x), Ok(x): a value and an `Option` of it are not told apart
+            Pat::TupleStruct(t) if t.elems.len() == 1 => self.bind(&t.elems[0], known),
+            Pat::Tuple(t) if t.elems.len() == known.parts.len() => {
+                for (p, k) in t.elems.iter().zip(known.parts) {
+                    self.bind(p, k);
+                }
+            }
+            _ => {
+                let mut names = vec![];
+                bound(p, &mut names);
+                scope.extend(names.into_iter().map(|(n, _)| (n, Known::default())));
+            }
+        }
+    }
+
+    fn typed(&self, t: &Type) -> Known {
+        match t {
+            Type::Reference(r) => return self.typed(&r.elem),
+            Type::Paren(p) => return self.typed(&p.elem),
+            Type::Tuple(t) => {
+                return Known {
+                    parts: t.elems.iter().map(|t| self.typed(t)).collect(),
+                    ..Known::default()
+                }
+            }
+            Type::Array(syn::TypeArray { elem, .. }) | Type::Slice(syn::TypeSlice { elem, .. }) => {
+                return Known {
+                    item: self.typed(elem).int,
+                    ..Known::default()
+                }
+            }
+            _ => {}
+        }
+        let Some(name) = type_name(t) else {
+            return Known::default();
+        };
+        if let Some(k) = self.named_type(&name) {
+            return k;
+        }
+        match (name.as_str(), type_args(t).last()) {
+            ("Vec", Some(inner)) => Known {
+                item: self.typed(inner).int,
+                ..Known::default()
+            },
+            ("Option" | "Result" | "Box" | "Account" | "AccountLoader" | "InterfaceAccount" | "Sysvar", Some(_)) => {
+                let args = type_args(t);
+                let inner = if name == "Result" {
+                    args[0]
+                } else {
+                    args[args.len() - 1]
+                };
+                self.typed(inner)
+            }
+            _ => Known::default(),
+        }
+    }
+
+    fn named_type(&self, name: &str) -> Option<Known> {
+        if let Some(i) = Int::named(name) {
+            return Some(Known::of(i));
+        }
+        if name == "Bps" || self.world.units.contains_key(name) {
+            return Int::named("u64").map(Known::of);
+        }
+        if self.world.fields.contains_key(name) {
+            return Some(Known {
+                data: Some(name.to_string()),
+                ..Known::default()
+            });
+        }
+        let alias = self.world.aliases.get(name)?;
+        self.deeper(|| self.typed(alias))
+    }
+
+    /// `f`, unless it is already too many names deep.
+    fn deeper(&self, f: impl FnOnce() -> Known) -> Option<Known> {
+        let depth = &self.world.depth;
+        if depth.get() >= DEEP {
+            return None;
+        }
+        depth.set(depth.get() + 1);
+        let k = f();
+        depth.set(depth.get() - 1);
+        Some(k)
+    }
+
+    fn local(&self, name: &str) -> Option<&Known> {
+        self.scopes.iter().rev().find_map(|s| s.get(name))
+    }
+
+    fn field(&self, base: &Known, name: &str) -> Known {
+        base.data
+            .as_ref()
+            .and_then(|d| self.world.fields.get(d))
+            .and_then(|f| f.get(name))
+            .map(|ty| self.typed(ty))
+            .unwrap_or_default()
+    }
+
+    /// `a.b` where `a` is an account of the instruction, as `get!(a.b)` reads it.
+    fn account_field(&self, e: &Expr) -> Known {
+        match bare(e) {
+            Expr::Field(f) => {
+                let base = name_of(&f.base).and_then(|n| self.accounts.get(&n).cloned());
+                match (&f.member, base) {
+                    (Member::Named(m), Some(b)) => self.field(&b, &m.to_string()),
+                    _ => Known::default(),
+                }
+            }
+            Expr::Path(_) => name_of(e)
+                .and_then(|n| self.accounts.get(&n).cloned())
+                .unwrap_or_default(),
+            _ => Known::default(),
+        }
+    }
+
+    /// One element of what a loop goes over, and whether `enumerate` counts them.
+    fn each(&self, e: &Expr) -> (Known, bool) {
+        if let Expr::MethodCall(m) = bare(e) {
+            match m.method.to_string().as_str() {
+                "iter" | "into_iter" | "rev" | "skip" | "take" | "copied" | "cloned" => return self.each(&m.receiver),
+                "enumerate" => return (self.each(&m.receiver).0, true),
+                _ => {}
+            }
+        }
+        (self.known(e).item.map(Known::of).unwrap_or_default(), false)
+    }
+
+    /// What a block comes to. One with names of its own is unknown: they are out of reach by now.
+    fn last(&self, b: &Block) -> Known {
+        match b.stmts.as_slice() {
+            [Stmt::Expr(e, None)] => self.known(e),
+            _ => Known::default(),
+        }
+    }
+
+    fn known(&self, e: &Expr) -> Known {
+        match e {
+            Expr::Lit(l) => match &l.lit {
+                Lit::Int(i) => match i.base10_parse::<u128>() {
+                    Ok(v) => Known::exactly(v, Int::named(i.suffix())),
+                    Err(_) => Known::default(),
+                },
+                Lit::Byte(b) => Known::exactly(b.value().into(), Int::named("u8")),
+                _ => Known::default(),
+            },
+            Expr::Paren(p) => self.known(&p.expr),
+            Expr::Group(g) => self.known(&g.expr),
+            Expr::Reference(r) => self.known(&r.expr),
+            Expr::Try(t) => self.known(&t.expr),
+            Expr::Unary(u) => {
+                let k = self.known(&u.expr);
+                match (&u.op, k.int, k.exact) {
+                    (UnOp::Deref(_), ..) => k,
+                    (UnOp::Not(_), Some(i), Some(v)) if !i.signed => Known::exactly(!v & i.max(), Some(i)),
+                    _ => Known {
+                        constant: k.constant,
+                        ..k.widest()
+                    },
+                }
+            }
+            Expr::Path(p) => self.path(&p.path),
+            Expr::Cast(c) => {
+                let Some(to) = self.typed(&c.ty).int else {
+                    return Known::default();
+                };
+                self.cast(self.known(&c.expr), to)
+            }
+            Expr::Field(f) => {
+                let m = match &f.member {
+                    Member::Named(m) => m,
+                    Member::Unnamed(i) => {
+                        let parts = self.known(&f.base).parts;
+                        return parts.into_iter().nth(i.index as usize).unwrap_or_default();
+                    }
+                };
+                // ctx.accounts.pool
+                if let Expr::Field(up) = bare(&f.base) {
+                    let accounts = matches!(&up.member, Member::Named(a) if a == "accounts");
+                    if accounts && name_of(&up.base).as_deref() == Some("ctx") {
+                        return self.accounts.get(&m.to_string()).cloned().unwrap_or_default();
+                    }
+                }
+                self.field(&self.known(&f.base), &m.to_string())
+            }
+            Expr::Tuple(t) => Known {
+                parts: t.elems.iter().map(|e| self.known(e)).collect(),
+                ..Known::default()
+            },
+            Expr::Block(b) => self.last(&b.block),
+            Expr::Unsafe(u) => self.last(&u.block),
+            Expr::If(i) => match &i.else_branch {
+                Some((_, other)) if leaves(&i.then_branch) => self.known(other),
+                Some((_, other)) => match &**other {
+                    Expr::Block(b) if leaves(&b.block) => self.last(&i.then_branch),
+                    other => self.last(&i.then_branch).or(self.known(other)),
+                },
+                None => Known::default(),
+            },
+            Expr::Match(m) => {
+                let arms = m.arms.iter().filter(|a| !matches!(&*a.body, Expr::Return(_)));
+                // what a pattern binds is not in reach here, so an arm that uses it is unknown
+                let known = arms.map(|a| {
+                    let mut names = vec![];
+                    bound(&a.pat, &mut names);
+                    if names.is_empty() {
+                        self.known(&a.body)
+                    } else {
+                        Known::default()
+                    }
+                });
+                known.reduce(Known::or).unwrap_or_default()
+            }
+            Expr::Index(i) => self.known(&i.expr).item.map(Known::of).unwrap_or_default(),
+            Expr::Macro(m) => match macro_name(&m.mac).as_str() {
+                "get" => macro_args(&m.mac)
+                    .first()
+                    .map(|a| self.account_field(a))
+                    .unwrap_or_default(),
+                "bps" | "lamports" | "bonding_curve" => Int::named("u64").map(Known::of).unwrap_or_default(),
+                "or_fail" => macro_args(&m.mac).first().map(|a| self.known(a)).unwrap_or_default(),
+                _ => Known::default(),
+            },
+            Expr::Binary(b) => {
+                let (l, r) = (self.known(&b.left), self.known(&b.right));
+                match b.op {
+                    BinOp::Add(_) => self.math('+', &l, &r),
+                    BinOp::Sub(_) => self.math('-', &l, &r),
+                    BinOp::Mul(_) => self.math('*', &l, &r),
+                    BinOp::Div(_) => self.math('/', &l, &r),
+                    BinOp::Rem(_) => self.math('%', &l, &r),
+                    BinOp::BitAnd(_) => self.math('&', &l, &r),
+                    BinOp::BitOr(_) => self.math('|', &l, &r),
+                    BinOp::BitXor(_) => self.math('^', &l, &r),
+                    BinOp::Shl(_) => self.math('<', &l, &r),
+                    BinOp::Shr(_) => self.math('>', &l, &r),
+                    _ => Known::default(),
+                }
+            }
+            Expr::MethodCall(m) => {
+                let recv = self.known(&m.receiver);
+                let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
+                match m.method.to_string().as_str() {
+                    "unwrap" | "expect" | "ok_or" | "ok_or_else" | "clone" | "to_owned" | "map_err"
+                    | "unwrap_or_default" => recv,
+                    "into" => Known {
+                        size: recv.size,
+                        ..Known::default()
+                    },
+                    "checked_add" | "saturating_add" => self.math('+', &recv, &arg),
+                    "checked_sub" | "saturating_sub" => self.math('-', &recv, &arg),
+                    "checked_mul" | "saturating_mul" => self.math('*', &recv, &arg),
+                    "checked_div" | "saturating_div" | "wrapping_div" => self.math('/', &recv, &arg),
+                    "checked_rem" | "wrapping_rem" | "rem_euclid" => self.math('%', &recv, &arg),
+                    "checked_shr" => self.math('>', &recv, &arg),
+                    "min" => match (recv.max(), arg.max()) {
+                        (Some(a), Some(b)) => Known::at_most(recv.int.or(arg.int), Some(a.min(b))),
+                        _ => recv.widest(),
+                    },
+                    "max" | "unwrap_or" => match (recv.max(), arg.max()) {
+                        (Some(a), Some(b)) => Known::at_most(recv.int.or(arg.int), Some(a.max(b))),
+                        _ => recv.widest(),
+                    },
+                    "leading_zeros" | "trailing_zeros" | "count_ones" | "count_zeros" => {
+                        Known::at_most(Int::named("u32"), Some(128))
+                    }
+                    "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" | "to_bytes" | "as_bytes" | "as_ref" | "to_vec"
+                    | "as_slice" => Known {
+                        item: recv.item.or(Int::named("u8")),
+                        ..Known::default()
+                    },
+                    "lamports" => Int::named("u64").map(Known::of).unwrap_or_default(),
+                    "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
+                    "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
+                    | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
+                    name => self.world.returns.get(name).map(|t| self.typed(t)).unwrap_or_default(),
+                }
+            }
+            Expr::Call(c) => {
+                let Expr::Path(p) = &*c.func else {
+                    return Known::default();
+                };
+                let segs: Vec<String> = p.path.segments.iter().map(|s| s.ident.to_string()).collect();
+                let segs: Vec<&str> = segs.iter().map(|s| s.as_str()).collect();
+                let arg = || c.args.first().map(|a| self.known(a)).unwrap_or_default();
+                match segs.as_slice() {
+                    ["Some" | "Ok"] => arg(),
+                    [ty, "get"] if self.world.fields.contains_key(*ty) => self.named_type(ty).unwrap_or_default(),
+                    [ty, "from" | "try_from"] => match self.named_type(ty).and_then(|k| k.int) {
+                        // one that doesn't fit is an error, so what comes out is what went in
+                        Some(to) => Known::at_most(Some(to), arg().max().or(Some(to.max())).filter(|_| !to.signed)),
+                        None => Known::default(),
+                    },
+                    [ty, _] if Int::named(ty).is_some() => Int::named(ty).map(Known::of).unwrap_or_default(),
+                    _ => segs
+                        .last()
+                        .and_then(|n| self.world.returns.get(*n))
+                        .map(|t| self.typed(t))
+                        .unwrap_or_default(),
+                }
+            }
+            _ => Known::default(),
+        }
+    }
+
+    fn path(&self, p: &syn::Path) -> Known {
+        let segs: Vec<String> = p.segments.iter().map(|s| s.ident.to_string()).collect();
+        if let [name] = segs.as_slice() {
+            if let Some(k) = self.local(name) {
+                return k.clone();
+            }
+        }
+        if let [ty, what] = segs.as_slice() {
+            match (Int::named(ty), what.as_str()) {
+                (Some(i), "MAX") => return Known::exactly(i.max(), Some(i)),
+                (Some(i), "BITS") => return Known::exactly(i.width.into(), Int::named("u32")),
+                _ => {}
+            }
+        }
+        let last = segs.last().map(|s| s.as_str()).unwrap_or_default();
+        if let Some(d) = last.strip_suffix("_DECIMALS").and_then(|u| self.world.units.get(u)) {
+            return Known::exactly((*d).into(), Int::named("u8"));
+        }
+        if let Some((ty, value)) = self.world.consts.get(last) {
+            let int = self.typed(ty).int;
+            // worked out with no locals in reach, as Rust does
+            let alone = Walk {
+                world: self.world,
+                accounts: HashMap::new(),
+                scopes: vec![],
+                out: vec![],
+            };
+            return match self.deeper(|| alone.known(value)).and_then(|k| k.exact) {
+                Some(v) => Known::exactly(v, int),
+                None => Known {
+                    constant: true,
+                    ..int.map(Known::of).unwrap_or_default()
+                },
+            };
+        }
+        let shouted = last.chars().any(|c| c.is_ascii_uppercase()) && !last.chars().any(|c| c.is_ascii_lowercase());
+        Known {
+            constant: shouted,
+            ..Known::default()
+        }
+    }
+
+    fn cast(&self, from: Known, to: Int) -> Known {
+        let size = match from.size {
+            Some(Size::UpTo(m)) if m <= to.max() => Size::UpTo(m),
+            Some(Size::Signed(n)) if to.signed && n <= to.width => Size::Signed(n),
+            _ => Known::of(to).size.unwrap(),
+        };
+        Known {
+            int: Some(to),
+            size: Some(size),
+            exact: from.exact.filter(|v| *v <= to.max()),
+            constant: from.constant,
+            ..Known::default()
+        }
+    }
+
+    /// One operator. `<` is `<<` and `>` is `>>`.
+    fn math(&self, op: char, l: &Known, r: &Known) -> Known {
+        let shift = matches!(op, '<' | '>');
+        let int = if shift { l.int } else { l.int.or(r.int) };
+        let constant = l.constant && r.constant;
+        if let (Some(a), Some(b), true) = (l.exact, r.exact, constant) {
+            let s = u32::try_from(b).unwrap_or(u32::MAX);
+            let v = match op {
+                '+' => a.checked_add(b),
+                '-' => a.checked_sub(b),
+                '*' => a.checked_mul(b),
+                '/' => a.checked_div(b),
+                '%' => a.checked_rem(b),
+                '&' => Some(a & b),
+                '|' => Some(a | b),
+                '^' => Some(a ^ b),
+                '<' => a.checked_shl(s).map(|v| int.map_or(v, |i| v & i.max())),
+                _ => a.checked_shr(s),
+            };
+            if let Some(v) = v.filter(|v| int.is_none_or(|i| *v <= i.max())) {
+                return Known::exactly(v, int);
+            }
+        }
+        let ones = |v: u128| if v == 0 { 0 } else { u128::MAX >> v.leading_zeros() };
+        let max = match (op, l.max(), r.max()) {
+            // a mask bounds the result whatever it is put on, and so does the smaller side of a remainder
+            ('&', Some(a), Some(b)) => Some(a.min(b)),
+            ('&', a, b) => a.or(b),
+            ('%', Some(a), Some(b)) => Some(a.min(b.saturating_sub(1))),
+            ('+', Some(a), Some(b)) => a.checked_add(b),
+            ('-', Some(a), _) if int.is_some_and(|i| !i.signed) => Some(a),
+            ('*', Some(a), Some(b)) => a.checked_mul(b),
+            ('/', Some(a), Some(_)) => Some(a / r.exact.unwrap_or(1).max(1)),
+            ('|' | '^', Some(a), Some(b)) => Some(ones(a | b)),
+            ('>', Some(a), _) => Some(a >> r.exact.unwrap_or(0).min(127)),
+            _ => None,
+        };
+        Known {
+            constant,
+            ..Known::at_most(int, max)
+        }
+    }
+
+    /// What holds after `cond` came out as `truth`: `x <= MAX`, `x < y`, `x >> 64 == 0`.
+    fn narrow(&mut self, cond: &Expr, truth: bool) {
+        match bare(cond) {
+            Expr::Unary(u) if matches!(u.op, UnOp::Not(_)) => self.narrow(&u.expr, !truth),
+            Expr::Binary(b) => {
+                let (l, r) = (&*b.left, &*b.right);
+                match (&b.op, truth) {
+                    (BinOp::And(_), true) | (BinOp::Or(_), false) => {
+                        self.narrow(l, truth);
+                        self.narrow(r, truth);
+                    }
+                    (BinOp::Lt(_), true) | (BinOp::Ge(_), false) => self.under(l, r, true),
+                    (BinOp::Le(_), true) | (BinOp::Gt(_), false) => self.under(l, r, false),
+                    (BinOp::Gt(_), true) | (BinOp::Le(_), false) => self.under(r, l, true),
+                    (BinOp::Ge(_), true) | (BinOp::Lt(_), false) => self.under(r, l, false),
+                    (BinOp::Eq(_), true) | (BinOp::Ne(_), false) => {
+                        self.under(l, r, false);
+                        self.under(r, l, false);
+                    }
+                    _ => {}
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// `small` is at most `big`, or less than it.
+    fn under(&mut self, small: &Expr, big: &Expr, less: bool) {
+        let k = self.known(big);
+        // 64 <= x.leading_zeros()
+        if let (Expr::MethodCall(m), Some(n)) = (bare(big), self.known(small).exact) {
+            if m.method == "leading_zeros" {
+                let zeros = u32::try_from(n + u128::from(less)).unwrap_or(128);
+                if let Some(i) = self.known(&m.receiver).int.filter(|i| !i.signed) {
+                    self.cap(&m.receiver, i.max().checked_shr(zeros).unwrap_or(0));
+                }
+            }
+        }
+        let Some(max) = k.max() else { return };
+        let max = if less { max.saturating_sub(1) } else { max };
+        // x >> n is at most max
+        if let Expr::Binary(b) = bare(small) {
+            if let (BinOp::Shr(_), Some(n)) = (&b.op, self.known(&b.right).exact) {
+                let n = u32::try_from(n).unwrap_or(128);
+                let room = max.checked_add(1).and_then(|m| m.checked_mul(1u128.checked_shl(n)?));
+                if let Some(room) = room {
+                    self.cap(&b.left, room - 1);
+                }
+            }
+            return;
+        }
+        self.cap(small, max);
+    }
+
+    /// The name `e` is at most `max` from here to the end of this block, if nothing can write it again.
+    fn cap(&mut self, e: &Expr, max: u128) {
+        let Some(name) = name_of(e) else { return };
+        let Some(k) = self.local(&name).cloned() else { return };
+        let (true, Some(now)) = (k.fixed, k.max()) else {
+            return;
+        };
+        let k = Known {
+            size: Some(Size::UpTo(now.min(max))),
+            ..k
+        };
+        self.scopes.last_mut().unwrap().insert(name, k);
+    }
+
+    /// Whether a shift of `value` by `by` can lose nothing.
+    fn keeps(&self, value: &Known, by: &Expr, how: How) -> bool {
+        let n = self.known(by);
+        if n.exact == Some(0) || (value.constant && n.constant) {
+            return true;
+        }
+        let Some(size) = value.size else { return false };
+        let fits = |by: u128| match (value.int, size) {
+            (Some(i), _) if by >= i.width.into() => false,
+            (Some(i), Size::UpTo(m)) => m <= i.max() >> by,
+            (Some(i), Size::Signed(bits)) => u128::from(bits) + by <= i.width.into(),
+            (None, _) => false,
+        };
+        if n.max().is_some_and(fits) {
+            return true;
+        }
+        // `1 << n`, and a byte put at `8 * n`: past the top is a shift as wide as the type, which fails
+        let Size::UpTo(m) = size else { return false };
+        if n.exact.is_some() {
+            return false;
+        }
+        let whole = step(by);
+        let slots = |i: Int| !i.signed && u128::from(i.width) % whole == 0;
+        let slots = whole.is_power_of_two() && value.int.is_some_and(slots);
+        how == How::Stops && (m <= 1 || (slots && u128::from(128 - m.leading_zeros()) <= whole))
+    }
+
+    fn shift(&mut self, whole: &impl Spanned, op: Span, value: &Expr, by: &Expr, how: How, assigns: bool) {
+        let k = self.known(value);
+        if self.keeps(&k, by, how) {
+            return;
+        }
+        let value_text = written(bare(value));
+        let shown = value_text.clone().unwrap_or_else(|| "this value".into());
+        let name = |s: &str| {
+            if value_text.is_some() {
+                format!("`{s}`")
+            } else {
+                s.to_string()
+            }
+        };
+        let amount = written(by).unwrap_or_else(|| "n".into());
+        let what = written(whole).unwrap_or_else(|| "this shift".into());
+        let what = if what == "this shift" {
+            what
+        } else {
+            format!("`{what}`")
+        };
+        let msg = format!(
+            "{what} can drop the top bits of {}, and nothing stops it.",
+            name(&shown)
+        );
+        let label = match (k.int, self.known(by).exact) {
+            (Some(i), Some(n)) if n < i.width.into() => {
+                let room = i.width - u32::from(i.signed) - n as u32;
+                format!(
+                    "only a value under 2^{room} survives this, and {} can be larger",
+                    name(&shown)
+                )
+            }
+            _ => "bits pushed past the top are gone, and the program goes on".to_string(),
+        };
+        // `a + b` needs its parentheses before a method
+        let recv = match bare(value) {
+            Expr::Binary(_) | Expr::Cast(_) | Expr::Unary(_) => format!("({shown})"),
+            _ if value_text.is_none() => "x".to_string(),
+            _ => shown.clone(),
+        };
+        let fix = if assigns {
+            format!("{recv} = {recv}.checked_mul(1 << {amount})")
+        } else {
+            format!("{recv}.checked_mul(1 << {amount})")
+        };
+        let (line, col, width) = body::place(whole.span(), op);
+        self.out.push(
+            Diag::error(msg, line, col, width, label)
+                .with_code("SHI012")
+                .with_help(format!(
+                    "write `{fix}`, which is None when bits would be lost. overflow checks and `checked_shl` only \
+                     look at the shift. to shift anyway, widen the value first (`as u128`), check it is small \
+                     enough, or mask off the bits you mean to drop"
+                )),
+        );
+    }
+}
+
+/// The walk: every expression once, in the order it runs, with what is known at that point.
+impl Walk<'_> {
+    fn block(&mut self, b: &Block) {
+        self.scopes.push(HashMap::new());
+        for s in &b.stmts {
+            match s {
+                Stmt::Local(l) => {
+                    let mut known = Known::default();
+                    if let Some(i) = &l.init {
+                        self.expr(&i.expr);
+                        if let Some((_, other)) = &i.diverge {
+                            self.expr(other);
+                        }
+                        known = self.known(&i.expr);
+                    }
+                    self.bind(&l.pat, known);
+                }
+                Stmt::Expr(e, _) => self.expr(e),
+                Stmt::Macro(m) => self.mac(&m.mac),
+                Stmt::Item(Item::Fn(f)) => self.inner_fn(f),
+                Stmt::Item(_) => {}
+            }
+        }
+        self.scopes.pop();
+    }
+
+    /// `f` with names of its own.
+    fn scoped(&mut self, f: impl FnOnce(&mut Self)) {
+        self.scopes.push(HashMap::new());
+        f(self);
+        self.scopes.pop();
+    }
+
+    fn all<'e>(&mut self, each: impl IntoIterator<Item = &'e Expr>) {
+        for e in each {
+            self.expr(e);
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) {
+        match e {
+            Expr::Block(b) => self.block(&b.block),
+            Expr::Unsafe(b) => self.block(&b.block),
+            Expr::Async(b) => self.block(&b.block),
+            Expr::Loop(l) => self.block(&l.body),
+            Expr::If(i) => self.branch(i),
+            Expr::While(w) => self.scoped(|me| {
+                me.expr(&w.cond);
+                me.narrow(&w.cond, true);
+                me.block(&w.body);
+            }),
+            Expr::Let(l) => {
+                self.expr(&l.expr);
+                let known = self.known(&l.expr);
+                self.bind(&l.pat, known);
+            }
+            Expr::ForLoop(f) => {
+                self.expr(&f.expr);
+                self.scoped(|me| {
+                    me.bind_each(&f.pat, &f.expr);
+                    me.block(&f.body);
+                });
+            }
+            Expr::Match(m) => {
+                self.expr(&m.expr);
+                let known = self.known(&m.expr);
+                for a in &m.arms {
+                    self.scoped(|me| {
+                        if let Pat::Guard(g) = &a.pat {
+                            me.bind(&g.pat, known.clone());
+                            me.expr(&g.guard);
+                        } else {
+                            me.bind(&a.pat, known.clone());
+                        }
+                        me.expr(&a.body);
+                    });
+                }
+            }
+            Expr::Closure(c) => self.scoped(|me| {
+                for p in &c.inputs {
+                    me.bind(p, Known::default());
+                }
+                me.expr(&c.body);
+            }),
+            Expr::Macro(m) => self.mac(&m.mac),
+            Expr::Binary(b) => {
+                self.all([&*b.left, &*b.right]);
+                match &b.op {
+                    BinOp::Shl(t) => self.shift(b, t.span(), &b.left, &b.right, How::Stops, false),
+                    BinOp::ShlAssign(t) => self.shift(b, t.span(), &b.left, &b.right, How::Stops, true),
+                    _ => {}
+                }
+            }
+            Expr::MethodCall(m) => {
+                self.expr(&m.receiver);
+                self.all(&m.args);
+                if let (Some(how), Some(by)) = (shl_method(&m.method.to_string()), m.args.first()) {
+                    self.shift(m, m.method.span(), &m.receiver, by, how, false);
+                }
+            }
+            Expr::Call(c) => {
+                self.expr(&c.func);
+                self.all(&c.args);
+                // u128::checked_shl(x, 64)
+                if let (Expr::Path(p), Some(value), Some(by)) = (&*c.func, c.args.first(), c.args.get(1)) {
+                    let last = p.path.segments.last().unwrap();
+                    if let Some(how) = shl_method(&last.ident.to_string()) {
+                        self.shift(c, last.ident.span(), value, by, how, false);
+                    }
+                }
+            }
+            Expr::Array(a) => self.all(&a.elems),
+            Expr::Tuple(t) => self.all(&t.elems),
+            Expr::Struct(s) => self.all(s.fields.iter().map(|f| &f.expr).chain(s.rest.as_deref())),
+            Expr::Assign(a) => self.all([&*a.left, &*a.right]),
+            Expr::Index(i) => self.all([&*i.expr, &*i.index]),
+            Expr::Repeat(r) => self.all([&*r.expr, &*r.len]),
+            Expr::Range(r) => self.all(r.start.as_deref().into_iter().chain(r.end.as_deref())),
+            Expr::Return(r) => self.all(r.expr.as_deref()),
+            Expr::Break(b) => self.all(b.expr.as_deref()),
+            Expr::Cast(c) => self.expr(&c.expr),
+            Expr::Field(f) => self.expr(&f.base),
+            Expr::Group(g) => self.expr(&g.expr),
+            Expr::Paren(p) => self.expr(&p.expr),
+            Expr::Reference(r) => self.expr(&r.expr),
+            Expr::Try(t) => self.expr(&t.expr),
+            Expr::Unary(u) => self.expr(&u.expr),
+            _ => {}
+        }
+    }
+
+    fn branch(&mut self, i: &syn::ExprIf) {
+        self.scoped(|me| {
+            me.expr(&i.cond);
+            me.narrow(&i.cond, true);
+            me.block(&i.then_branch);
+        });
+        if let Some((_, other)) = &i.else_branch {
+            self.scoped(|me| {
+                me.narrow(&i.cond, false);
+                me.expr(other);
+            });
+        } else if leaves(&i.then_branch) {
+            self.narrow(&i.cond, false);
+        }
+    }
+
+    /// The names a `for` binds, going over `over`.
+    fn bind_each(&mut self, pat: &Pat, over: &Expr) {
+        if let Expr::Range(r) = bare(over) {
+            // `for i in 0..8`: i is at most 7
+            let end = r.end.as_ref().map(|x| self.known(x)).unwrap_or_default();
+            let start = r.start.as_ref().map(|x| self.known(x)).unwrap_or_default();
+            let open = matches!(r.limits, syn::RangeLimits::HalfOpen(_));
+            let known = match (start.max(), end.max()) {
+                (Some(_), Some(m)) => Known::at_most(end.int.or(start.int), Some(m.saturating_sub(u128::from(open)))),
+                _ => Known::default(),
+            };
+            return self.bind(pat, known);
+        }
+        let (item, counted) = self.each(over);
+        let known = if counted {
+            let place = Int::named("usize").map(Known::of).unwrap_or_default();
+            Known {
+                parts: vec![place, item],
+                ..Known::default()
+            }
+        } else {
+            item
+        };
+        self.bind(pat, known);
+    }
+
+    /// A function inside a function sees none of its locals.
+    fn inner_fn(&mut self, f: &syn::ItemFn) {
+        let outer = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+        for a in &f.sig.inputs {
+            if let syn::FnArg::Typed(t) = a {
+                let known = self.typed(&t.ty);
+                self.bind(&t.pat, known);
+            }
+        }
+        self.block(&f.block);
+        self.scopes = outer;
+    }
+
+    fn mac(&mut self, m: &syn::Macro) {
+        let args = macro_args(m);
+        self.all(&args);
+        match (macro_name(m).as_str(), args.as_slice()) {
+            ("require" | "assert", [c, ..]) => self.narrow(c, true),
+            ("forbid", [c, ..]) => self.narrow(c, false),
+            ("require_gte", [a, b, ..]) => self.under(b, a, false),
+            ("require_gt", [a, b, ..]) => self.under(b, a, true),
+            _ => {}
+        }
+    }
+}

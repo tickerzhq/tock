@@ -1,0 +1,331 @@
+//! SHI013: an instruction that moves a field another instruction checks a limit on, without that
+//! check, is refused. A program that only looks like it is not.
+
+use tock::{transpile, Diag, Options};
+
+/// A lending program with `withdraw`, which checks the loan, and `items` after it.
+fn lending(items: &str) -> String {
+    program(&format!(
+        "instruction fn withdraw(ctx, amount: u64) -> Result<()> {{
+            set!(loan.collateral = get!(loan.collateral) - amount);
+            require!(get!(loan.debt) <= bps!(get!(loan.collateral), 9_000), \"under water\");
+            Ok(())
+        }}
+        {items}"
+    ))
+}
+
+/// Accounts for every instruction the tests write, around `items`.
+fn program(items: &str) -> String {
+    let mut accounts = String::new();
+    for name in ["Withdraw", "Borrow", "Go"] {
+        accounts.push_str(&format!(
+            "accounts {name} {{
+                #[account(mut, has_one = owner)]
+                loan: Account<Loan>,
+                #[account(mut, seeds = [b\"market\"], bump)]
+                market: Account<Market>,
+                owner: Signer,
+            }}\n"
+        ));
+    }
+    format!(
+        "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");
+        program p {{
+            account Market {{ price: u64, reserves: u64, fees: u64, index: u64 }}
+            account Loan {{
+                owner: Pubkey,
+                lender: Pubkey,
+                collateral: u64,
+                locked: u64,
+                #[owed]
+                debt: u64,
+                at: i64,
+            }}
+            {accounts}
+            {items}
+        }}"
+    )
+}
+
+fn found(src: &str) -> Vec<Diag> {
+    let all = match transpile(src, &Options::default()) {
+        Ok(o) => o.diags,
+        Err(d) => d,
+    };
+    let others: Vec<_> = all
+        .iter()
+        .filter(|d| d.is_error() && d.code != Some("SHI013"))
+        .collect();
+    assert!(others.is_empty(), "{others:?}");
+    all.into_iter().filter(|d| d.code == Some("SHI013")).collect()
+}
+
+fn go(body: &str) -> String {
+    format!("instruction fn go(ctx, amount: u64) -> Result<()> {{ {body} Ok(()) }}")
+}
+
+#[test]
+fn a_way_around_the_check_is_refused() {
+    for body in [
+        // Euler: a donation, however it is written
+        "set!(loan.collateral = get!(loan.collateral) - amount); add!(market.reserves, amount);",
+        "ctx.accounts.loan.collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; loan.collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; loan.collateral = loan.collateral.checked_sub(amount).unwrap();",
+        "let left = get!(loan.collateral) - amount; set!(loan.collateral = left);",
+        "let part = amount / 2 + 1; set!(loan.collateral = get!(loan.collateral) - part);",
+        "if amount > 5 { set!(loan.collateral = get!(loan.collateral) - amount); }",
+        "set!(loan.collateral = 0);",
+        "let all = get!(loan.collateral); set!(loan.collateral = get!(loan.collateral) - all);",
+        // checking something else is not the check
+        "require!(amount > 0, \"zero\"); set!(loan.collateral = get!(loan.collateral) - amount);",
+        "require!(amount <= get!(loan.collateral), \"too much\"); set!(loan.collateral = get!(loan.collateral) - amount);",
+        // the other side: more debt, no check
+        "add!(loan.debt, amount);",
+        "ctx.accounts.loan.debt += amount;",
+        // in a helper, in a method
+        "take(&mut ctx.accounts.loan, amount)?;",
+        "ctx.accounts.loan.lower(amount);",
+        // a comparison nothing stops on
+        "set!(loan.collateral = get!(loan.collateral) - amount);
+         let fine = get!(loan.debt) <= get!(loan.collateral); log!(\"{}\", fine);",
+    ] {
+        let src = lending(&format!(
+            "internal fn take(loan: &mut Account<Loan>, n: u64) -> Result<()> {{ loan.collateral -= n; Ok(()) }}
+             impl Loan {{ fn lower(&mut self, n: u64) {{ self.collateral -= n; }} }}
+             {}",
+            go(body)
+        ));
+        let d = found(&src);
+        assert_eq!(d.len(), 1, "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn the_same_check_in_any_form_is_enough() {
+    for body in [
+        "set!(loan.collateral = get!(loan.collateral) - amount);
+         require!(get!(loan.debt) <= bps!(get!(loan.collateral), 9_000), \"under water\");",
+        "require!(get!(loan.debt) <= get!(loan.collateral) - amount, \"under water\");
+         set!(loan.collateral = get!(loan.collateral) - amount);",
+        "set!(loan.collateral = get!(loan.collateral) - amount); healthy(&ctx.accounts.loan)?;",
+        "set!(loan.collateral = get!(loan.collateral) - amount); ctx.accounts.loan.check()?;",
+        "set!(loan.collateral = get!(loan.collateral) - amount);
+         if get!(loan.debt) > get!(loan.collateral) { return err!(ErrorCode::Forbidden); }",
+        "set!(loan.collateral = get!(loan.collateral) - amount);
+         forbid!(get!(loan.debt) > get!(loan.collateral), \"under water\");",
+        "let loan = &mut ctx.accounts.loan; loan.collateral -= amount;
+         let worth = loan.collateral as u128 * 9 / 10; require!(loan.debt as u128 <= worth, \"under water\");",
+        "let free = get!(loan.collateral).checked_sub(get!(loan.debt)).unwrap(); require!(amount <= free, \"too much\");
+         set!(loan.collateral = get!(loan.collateral) - amount);",
+        // no debt, no limit
+        "require!(get!(loan.debt) == 0, \"repay first\"); set!(loan.collateral = get!(loan.collateral) - amount);",
+        "forbid!(get!(loan.debt) > 0, \"repay first\"); set!(loan.collateral = 0);",
+    ] {
+        let src = lending(&format!(
+            "internal fn healthy(l: &Account<Loan>) -> Result<()> {{
+                require!(l.debt <= bps!(l.collateral, 9_000), \"under water\"); Ok(())
+             }}
+             impl Loan {{ fn check(&self) -> Result<()> {{ require!(self.debt <= self.collateral, \"no\"); Ok(()) }} }}
+             {}",
+            go(body)
+        ));
+        let d = found(&src);
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn what_makes_a_loan_safer_or_is_no_choice_of_the_callers_is_fine() {
+    for body in [
+        // more collateral, less debt
+        "add!(loan.collateral, amount);",
+        "require!(amount <= get!(loan.debt), \"too much\"); set!(loan.debt = get!(loan.debt) - amount);",
+        // interest: the program works out how much, not the caller
+        "add!(loan.debt, get!(loan.debt) * get!(market.index) / 1_000);",
+        // a fee on what is there
+        "set!(loan.collateral = get!(loan.collateral) - get!(loan.collateral) * 5 / 10_000);",
+        // repaying out of collateral moves both
+        "set!(loan.collateral = get!(loan.collateral) - amount); set!(loan.debt = get!(loan.debt) - amount);",
+        // both start over
+        "set!(loan.collateral = 0); set!(loan.debt = 0);",
+        // another field of the same account
+        "add!(loan.locked, amount);",
+        "set!(market.reserves = get!(market.reserves) - amount);",
+        // handed whole to code tock can't see
+        "other::settle(&mut ctx.accounts.loan, amount)?; set!(loan.collateral = get!(loan.collateral) - amount);",
+    ] {
+        let d = found(&lending(&go(body)));
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn a_debt_checked_in_borrow_holds_everywhere() {
+    let borrow = "instruction fn borrow(ctx, amount: u64) -> Result<()> {
+        let worth = (get!(loan.collateral) as u128 * get!(market.price) as u128 / 1_000_000) as u64;
+        require!(get!(loan.debt) + amount <= bps!(worth, 7_500), \"too much\");
+        add!(loan.debt, amount);
+        Ok(())
+    }";
+    for (body, n) in [
+        ("set!(loan.collateral = get!(loan.collateral) - amount);", 1),
+        ("add!(loan.debt, amount);", 1),
+        ("add!(loan.collateral, amount);", 0),
+        (
+            "require!(amount <= get!(loan.debt), \"no\"); set!(loan.debt = get!(loan.debt) - amount);",
+            0,
+        ),
+    ] {
+        let d = found(&program(&format!("{borrow} {}", go(body))));
+        assert_eq!(d.len(), n, "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn someone_elses_instruction_is_not_a_way_around() {
+    let with = |accounts: &str| {
+        found(&lending(&format!(
+            "account Desk {{ admin: Pubkey }}
+            accounts Seize {{ {accounts} }}
+            instruction fn seize(ctx, amount: u64) -> Result<()> {{
+                set!(loan.collateral = get!(loan.collateral) - amount);
+                Ok(())
+            }}"
+        )))
+    };
+    for accounts in [
+        // a lender who seizes the collateral of a loan that is late
+        "#[account(mut, has_one = lender)] loan: Account<Loan>, lender: Signer,",
+        "#[account(mut, constraint = loan.lender == lender.key())] loan: Account<Loan>, lender: Signer,",
+        "#[account(mut, constraint = loan.lender == bank.key())] loan: Account<Loan>, bank: Signer,",
+        // an admin who settles one, by way of the desk the loan belongs to
+        "#[account(mut, constraint = loan.lender == desk.key())] loan: Account<Loan>,
+         #[account(has_one = admin)] desk: Account<Desk>, admin,",
+        // checked where the account is
+        "#[account(mut, has_one = owner, constraint = loan.debt == 0)] loan: Account<Loan>, owner: Signer,",
+    ] {
+        let d = with(accounts);
+        assert!(d.is_empty(), "{accounts}\n{d:?}");
+    }
+    for accounts in [
+        "#[account(mut, constraint = loan.owner == user.key())] loan: Account<Loan>, user: Signer,",
+        // anyone
+        "#[account(mut, public)] loan: Account<Loan>, caller,",
+        // the owner, with an admin beside them
+        "#[account(mut, has_one = owner)] loan: Account<Loan>, owner: Signer,
+         #[account(has_one = admin)] desk: Account<Desk>, admin,",
+    ] {
+        let d = with(accounts);
+        assert_eq!(d.len(), 1, "{accounts}\n{d:?}");
+    }
+}
+
+#[test]
+fn a_check_that_is_no_limit_asks_nothing_of_others() {
+    for (first, then) in [
+        // paying a price out of a balance
+        (
+            "require!(get!(loan.collateral) >= get!(loan.locked), \"no\");
+             set!(loan.collateral = get!(loan.collateral) - get!(loan.locked));",
+            "set!(loan.collateral = get!(loan.collateral) - amount);",
+        ),
+        // a check on the clock, with a move beside it
+        (
+            "require!(get!(loan.at) > 0, \"no\"); set!(loan.collateral = get!(loan.collateral) - amount);",
+            "set!(loan.collateral = get!(loan.collateral) - amount);",
+        ),
+        // equality: a state, not a limit
+        (
+            "set!(loan.collateral = get!(loan.collateral) - amount);
+             require!(get!(loan.collateral) == get!(loan.locked), \"no\");",
+            "set!(loan.collateral = get!(loan.collateral) - amount);",
+        ),
+        // two accounts, not one
+        (
+            "set!(loan.collateral = get!(loan.collateral) - amount);
+             require!(get!(loan.collateral) >= get!(market.fees), \"no\");",
+            "set!(loan.collateral = get!(loan.collateral) - amount);",
+        ),
+    ] {
+        let src = program(&format!(
+            "instruction fn withdraw(ctx, amount: u64) -> Result<()> {{ {first} Ok(()) }} {}",
+            go(then)
+        ));
+        let d = found(&src);
+        assert!(d.is_empty(), "{first}\n{d:?}");
+    }
+}
+
+#[test]
+fn a_health_check_in_fixed_point_is_read() {
+    // the loan is priced with shifts, in a method, and the amount comes in a struct
+    let src = program(
+        "struct Change { amount: u64 }
+        impl Loan {
+            fn healthy(&self, m: &Market) -> Result<()> {
+                let worth = (self.collateral as u128 * m.price as u128) >> 32;
+                require!(worth * 9_000 / 10_000 >= self.debt as u128, \"under water\");
+                Ok(())
+            }
+        }
+        instruction fn withdraw(ctx, c: Change) -> Result<()> {
+            let loan = &mut ctx.accounts.loan;
+            loan.collateral = loan.collateral.checked_sub(c.amount).ok_or(ErrorCode::OutOfRange)?;
+            loan.healthy(&ctx.accounts.market)?;
+            Ok(())
+        }
+        instruction fn go(ctx, c: Change) -> Result<()> {
+            let loan = &mut ctx.accounts.loan;
+            loan.collateral = loan.collateral.checked_sub(c.amount).ok_or(ErrorCode::OutOfRange)?;
+            ctx.accounts.market.reserves += c.amount;
+            Ok(())
+        }",
+    );
+    let d = found(&src);
+    assert_eq!(d.len(), 1, "{d:?}");
+}
+
+#[test]
+fn a_swap_checked_for_slippage_leaves_the_fees_alone() {
+    let src = "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");
+    program amm {
+        account Pool { admin: Pubkey, x: u64, y: u64 }
+        accounts Swap { #[account(mut, public, seeds = [b\"pool\"], bump)] pool: Account<Pool>, caller }
+        accounts Skim { #[account(mut, has_one = admin)] pool: Account<Pool>, admin }
+        instruction fn swap(ctx, x_in: u64, least: u64) -> Result<()> {
+            let out = get!(pool.y) * x_in / (get!(pool.x) + x_in);
+            require!(out >= least, \"slippage\");
+            add!(pool.x, x_in);
+            set!(pool.y = get!(pool.y) - out);
+            Ok(())
+        }
+        instruction fn skim(ctx, amount: u64) -> Result<()> {
+            set!(pool.y = get!(pool.y) - amount);
+            Ok(())
+        }
+    }";
+    let d = found(src);
+    assert!(d.is_empty(), "{d:?}");
+}
+
+#[test]
+fn a_helper_that_calls_itself_ends() {
+    let src = lending(&format!(
+        "internal fn again(n: u64) -> u64 {{ if n == 0 {{ 0 }} else {{ again(n - 1) }} }} {}",
+        go("let n = again(amount); set!(loan.collateral = get!(loan.collateral) - n);")
+    ));
+    // unknown is not refused
+    assert!(found(&src).is_empty());
+}
+
+#[test]
+fn the_message_names_the_instruction_that_checks() {
+    let d = &found(&lending(&go("set!(loan.collateral = get!(loan.collateral) - amount);")))[0];
+    assert_eq!(
+        d.msg,
+        "`go` lowers `loan.collateral` and never checks it against `loan.debt`."
+    );
+    assert!(d.label.starts_with("`withdraw` makes that check (line "), "{}", d.label);
+}

@@ -103,7 +103,8 @@ explained (`tock explain`), and every explanation's examples are tests.
   ([Cyfrin](https://www.cyfrin.io/blog/inside-the-223m-cetus-exploit-root-cause-and-impact-analysis)).
   Off-chain, Citi sent about $900M instead of $7.8M to Revlon's lenders
   ([SDNY](https://www.nysd.uscourts.gov/sites/default/files/2021-02/20cv6539%20Citibank%20Opinion.pdf)).
-  No language checked refuses unit or scale mismatches in money, on any chain.
+  No language checked refuses unit or scale mismatches in money, on any chain. tock refuses
+  both: `SHI002` and `SHI007` for units, `SHI012` for the shift.
 - **Code bugs are most incidents.** In the first half of 2026, code vulnerabilities were 204
   of 344 incidents ([CertiK](https://www.certik.com/certik-report/hack3d/certik-hack3d-h1-2026-report)).
 - **AI writes more of this code, and attacks it.** LLMs chose the insecure option in 45% of
@@ -135,16 +136,18 @@ explained (`tock explain`), and every explanation's examples are tests.
    two different units. Prices too (2026-11-24): `price SOL_USDC = 8 USDC / SOL;`, and
    `SHI007` follows every `*` and `/` to the unit and decimals a conversion comes out in.
 3. **The rest of Solana's gaps.** Done (2026-11-24): `SHI003` unchecked raw accounts
-   (Wormhole, Crema), `SHI004` program accounts the caller picks (Loopscale), `SHI005`
-   `init_if_needed`.
+   (Wormhole, Crema), `SHI004` program accounts the caller picks (Loopscale, Poly Network),
+   `SHI005` `init_if_needed`. Added 2026-12-29: `SHI012` a left shift that drops the top of a
+   number (Cetus) and `SHI013` an instruction that skips a limit another one checks (Euler).
 4. **Conservation.** Done (2026-11-24): `SHI006`, with `transfer!` (SPL transfers whose
    signer seeds tock writes) as the way money comes in and goes out, and
    `#[mints]` for an instruction that mints on purpose. Each way through an
    `if`/`else` is checked on its own, and the error names the one that doesn't add up.
    `#[owed]` marks money owed, so lending adds up. Next: loops and `match`.
-5. **The proof.** Done (2026-11-24): `docs/exploits` holds eight real incidents rewritten in
-   tock, about $469M and 1,027 SOL of losses, each refused with the check that would have
-   stopped it. `cargo test` and the site build both fail if one ever compiles. Shown at
+5. **The proof.** Done (2026-11-24): `docs/exploits` holds real incidents rewritten in tock,
+   eleven since 2026-12-29, about $1.49 billion and 1,027 SOL of losses, each refused with the
+   check that would have stopped it. `cargo test` and the site build both fail if one ever
+   compiles. Shown at
    [tock.tickerz.com/exploits](https://tock.tickerz.com/exploits).
 6. **Agent spending policies.** Started (2026-11-24): `allowance` compiles one allowance
    (per-transfer caps in whole units, recipients) to Coinbase CDP, Turnkey and Privy policies,
