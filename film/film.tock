@@ -253,7 +253,7 @@ fn object(T, px, py, far, ox, oy, sy, cy, sx, cx, gap, peg, deep, look) {
           shade = 0
           break
         }
-        let v = d * 9 * ONE / s2
+        let v = d * 5 * ONE / (2 * s2)
         if v < shade { shade = v }
         s2 += d > 90 ? d : 90
         if s2 > 9000 { break }
