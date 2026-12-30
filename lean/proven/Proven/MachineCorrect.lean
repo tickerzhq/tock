@@ -208,34 +208,37 @@ theorem loadFrom {i} (inside : i < n) (rsp : g.get .rsp = pointer (temps ++ fram
     simpa [Table.get_set'] using rsp
   · simp [Table.get_set']
 
-theorem store {src i w} (inside : i < n) (rsp : g.get .rsp = pointer (frame env n))
+theorem store {src i w} (inside : i < n) (rsp : g.get .rsp = pointer (temps ++ frame env n))
     (value : g.get src = num w) (other : src ≠ .rsp ∧ src ≠ .rdx)
-    (k : ∀ g', g'.get .rsp = pointer (frame (env.set i w) n) →
-      Ends X rest g' (frame (env.set i w) n) out) :
-    Ends X (Count.store src i ++ rest) g (frame env n) out := by
+    (k : ∀ g', g'.get .rsp = pointer (temps ++ frame (env.set i w) n) →
+      Ends X rest g' (temps ++ frame (env.set i w) n) out) :
+    Ends X (Count.store src i ++ rest) g (temps ++ frame env n) out := by
   have ⟨front, here, after⟩ := frame_split (env := env) inside
-  have same : pointer (frame (env.set i w) n) = pointer (frame env n) := by
+  have same : pointer (temps ++ frame (env.set i w) n) = pointer (temps ++ frame env n) := by
     simp [pointer, length_frame]
   rw [same, after] at k
   refine .mov (.movImm ?_)
   rw [here] at rsp k ⊢
-  refine .pushAt (w' := num w) ?_ (above_eq (w := 0#64)).2 (.mov (k _ ?_))
+  simp only [← List.append_assoc] at rsp k ⊢
+  refine .pushAt (front := temps ++ front) (w' := num w) ?_ (above_eq (w := 0#64)).2 (.mov (k _ ?_))
   · simp_all [Table.get_set']
   · simp_all [Table.get_set']
 
 /-- As `store`, of `rax`, to the slot whose address is in `rcx`. -/
-theorem storeFrom {i w} (inside : i < n) (rsp : g.get .rsp = pointer (frame env n))
+theorem storeFrom {i w} (inside : i < n) (rsp : g.get .rsp = pointer (temps ++ frame env n))
     (rcx : g.get .rcx = above i) (value : g.get .rax = num w)
-    (k : ∀ g', g'.get .rsp = pointer (frame (env.set i w) n) →
-      Ends X rest g' (frame (env.set i w) n) out) :
-    Ends X ([Demo.mov .rdx .rsp, Demo.mov .rsp .rcx, Demo.push .rax, Demo.mov .rsp .rdx] ++ rest) g (frame env n) out := by
+    (k : ∀ g', g'.get .rsp = pointer (temps ++ frame (env.set i w) n) →
+      Ends X rest g' (temps ++ frame (env.set i w) n) out) :
+    Ends X ([Demo.mov .rdx .rsp, Demo.mov .rsp .rcx, Demo.push .rax, Demo.mov .rsp .rdx] ++ rest) g
+      (temps ++ frame env n) out := by
   have ⟨front, here, after⟩ := frame_split (env := env) inside
-  have same : pointer (frame (env.set i w) n) = pointer (frame env n) := by
+  have same : pointer (temps ++ frame (env.set i w) n) = pointer (temps ++ frame env n) := by
     simp [pointer, length_frame]
   rw [same, after] at k
   refine .mov (.mov ?_)
   rw [here] at rsp k ⊢
-  refine .pushAt (w' := num w) ?_ ?_ (.mov (k _ ?_))
+  simp only [← List.append_assoc] at rsp k ⊢
+  refine .pushAt (front := temps ++ front) (w' := num w) ?_ ?_ (.mov (k _ ?_))
   · simp_all [Table.get_set']
   · simpa [Table.get_set', rcx] using (above_eq (env := env) (i := i) (w := 0#64)).2
   · simp_all [Table.get_set']
@@ -379,17 +382,17 @@ theorem Ends.expr {e : Expr} (ok : e.ok n most) (w : Within n most env)
       exact above_sub fits
 
 theorem Ends.stmt {s : Stmt} (ok : s.ok n most) (w : Within n most env)
-    (rsp : g.get .rsp = pointer (frame env n))
-    (room : n + (assemble s.code).length ≤ X.file.length)
-    (k : ∀ g', g'.get .rsp = pointer (frame (s.run env) n) →
-      Ends X rest g' (frame (s.run env) n) out) :
-    Ends X (s.code ++ rest) g (frame env n) out := by
+    (rsp : g.get .rsp = pointer (temps ++ frame env n))
+    (room : temps.length + n + (assemble s.code).length ≤ X.file.length)
+    (k : ∀ g', g'.get .rsp = pointer (temps ++ frame (s.run env) n) →
+      Ends X rest g' (temps ++ frame (s.run env) n) out) :
+    Ends X (s.code ++ rest) g (temps ++ frame env n) out := by
   induction s generalizing rest g env with
   | skip => exact k _ rsp
   | set i e =>
     simp only [Stmt.ok, Bool.and_eq_true, ltb_iff] at ok
     simp only [Stmt.code, List.append_assoc, assemble_append, List.length_append] at room ⊢
-    exact .expr (temps := []) ok.1.2 w rsp (by simp [length_frame]; omega) fun g rsp value =>
+    exact .expr ok.1.2 w rsp (by simp [length_frame]; omega) fun g rsp value =>
       .store ok.1.1 rsp value (by decide) k
   | seq a b iha ihb =>
     simp only [Stmt.ok, Bool.and_eq_true] at ok
@@ -404,7 +407,7 @@ theorem Ends.stmt {s : Stmt} (ok : s.ok n most) (w : Within n most env)
       simp only [Count.ifNonzero, assemble_append, List.length_append]
       omega
     simp only [Stmt.code, List.append_assoc, assemble_append, List.length_append] at room ⊢
-    refine .expr (temps := []) ok.1.1 w rsp (by simp [length_frame]; omega) fun g rsp value => ?_
+    refine .expr ok.1.1 w rsp (by simp [length_frame]; omega) fun g rsp value => ?_
     refine .ifNonzero (fun yes => ?_) fun no => ?_
     · have : e.eval env ≠ 0 := fun z => yes (by rw [value, z])
       rw [if_neg this] at k
@@ -423,13 +426,14 @@ theorem Ends.stmt {s : Stmt} (ok : s.ok n most) (w : Within n most env)
     simp only [Stmt.run] at k
     simp only [Stmt.code, storeAt, List.append_assoc, assemble_append, List.length_append] at room ⊢
     have pushes : (assemble [Demo.push .rax]).length = 1 := by decide +kernel
-    refine .expr (temps := []) ok.1.1.2 w rsp (by simp [length_frame]; omega) fun g rsp value => ?_
+    refine .expr ok.1.1.2 w rsp (by simp [length_frame]; omega) fun g rsp value => ?_
     refine .push value rsp (by simp [length_frame]; have := X.small; omega) ?_
-    refine .expr (temps := [num (e.eval env)]) ok.1.1.1 w (by simp [Table.get_set']) (by simp [length_frame]; omega)
-      fun g rsp index => ?_
+    refine .expr (temps := num (e.eval env) :: temps) ok.1.1.1 w (by simp [Table.get_set'])
+      (by simp [length_frame]; omega) fun g rsp index => ?_
     refine .movImm <| .binary <| .movImm <| .alu ?_
     refine .pop (by simpa [Table.get_set'] using rsp) ?_
-    refine .storeFrom (i := base + i.eval env) (by omega) (by simp [Table.get_set']) ?_ (by simp [Table.get_set']) k
+    refine .storeFrom (i := base + i.eval env) (by omega) (by simp [Table.get_set']) ?_
+      (by simp [Table.get_set']) k
     simp only [Table.get_set']
     erw [index]
     exact above_sub' fits
@@ -576,21 +580,19 @@ theorem num_byte (b : Byte) : b.zext 64 = num b.toNat := by
   revert b
   decide +kernel
 
-theorem Ends.readByte {past left bytes : List Byte} (split : X.input = past ++ left)
+theorem Ends.readWord {past left bytes : List Byte} (split : X.input = past ++ left)
     (rsp : g.get .rsp = pointer stack) (room : stack.length < X.file.length)
-    (done : left = [] → ∀ g', g'.get .rsp = pointer stack → g'.get .rax = 0#64 →
-      Ends X rest g' stack (Did past bytes))
-    (more : ∀ b tail, left = b :: tail → ∀ g', g'.get .rsp = pointer stack →
-      g'.get .rax = 1#64 → g'.get .rcx = num b.toNat →
-      Ends X rest g' stack (Did (past ++ [b]) bytes))
-    (failed : ∀ g', (g'.get .rax).msb = true → Ends X rest g' stack (Failed bytes)) :
-    Ends X (Count.readByte ++ rest) g stack (Did past bytes) := by
-  refine .movImm <| .push (w := 0#64) rfl rsp room <| .movImm <| .movImm <| .mov <| .movImm <|
-    .read split rfl rfl rfl rfl (fun ended g' same rax => ?_) (fun b tail parts g' same rax => ?_)
-      fun w g' same rax => ?_
-  · exact .pop same (done ended _ rfl rax)
-  · exact .pop same (more b tail parts _ rfl rax (num_byte b))
-  · exact .pop same (failed _ rax)
+    (done : left = [] → ∀ g', g'.get .rsp = pointer (0#64 :: stack) → g'.get .rax = 0#64 →
+      Ends X rest g' (0#64 :: stack) (Did past bytes))
+    (more : ∀ got tail, got ≠ [] → got.length ≤ 8 → left = got ++ tail → ∀ g',
+      g'.get .rsp = pointer (num (lowFirst got) :: stack) → g'.get .rax = num got.length →
+      Ends X rest g' (num (lowFirst got) :: stack) (Did (past ++ got) bytes))
+    (failed : ∀ w g', (g'.get .rax).msb = true → Ends X rest g' (w :: stack) (Failed bytes)) :
+    Ends X (Count.readWord ++ rest) g stack (Did past bytes) :=
+  .movImm <| .push (w := 0#64) rfl rsp room <| .movImm <| .movImm <| .mov <| .movImm <|
+    .read split rfl rfl rfl rfl (fun ended g' same rax => done ended g' same rax)
+      (fun got tail some short parts g' same rax => more got tail some short parts g' same rax)
+      fun w g' _ rax => failed w g' rax
 
 /-- After a read that failed: exit with one, having written nothing. -/
 theorem Ends.refuse {tail : Code} (rax : (g.get .rax).msb = true) :
@@ -600,39 +602,113 @@ theorem Ends.refuse {tail : Code} (rax : (g.get .rax).msb = true) :
   rw [AnswersOrRefuses, if_pos failed.2.2]
   exact ⟨failed.1, failed.2.1, rfl⟩
 
-theorem Ends.loop {p : Machine} (c : p.Checked) {left past : List Byte}
+theorem lowFirst_small {got : List Byte} (short : got.length ≤ 8) : lowFirst got < limit * 2 := by
+  have := lowFirst_lt got
+  have : 256 ^ got.length ≤ 256 ^ 8 := Nat.pow_le_pow_right (by decide) short
+  unfold limit
+  omega
+
+/-- The bytes of one read, one at a time. -/
+theorem Ends.bytes {p : Machine} (c : p.Checked) {got : List Byte}
     (w : Within p.vars.length p.most env)
+    (size : codeSize (Count.repeatLong .rax p.byte) = codeSize (p.byte ++ [test .rax]) + 6)
+    (some : got ≠ []) (short : got.length ≤ 8)
+    (rsp : g.get .rsp = pointer (num got.length :: num (lowFirst got) :: frame env p.vars.length))
+    (room : p.vars.length + 2 + (assemble p.step.code).length < X.file.length)
+    (k : ∀ g', g'.get .rsp = pointer (num 0 :: num 0 :: frame (got.foldl p.onByte env) p.vars.length) →
+      g'.get .rax = 0#64 →
+      Ends X rest g' (num 0 :: num 0 :: frame (got.foldl p.onByte env) p.vars.length) out) :
+    Ends X (Count.repeatLong .rax p.byte ++ rest) g
+      (num got.length :: num (lowFirst got) :: frame env p.vars.length) out := by
+  induction got generalizing env g with
+  | nil => exact absurd rfl some
+  | cons b bytes ih =>
+    have shorter : bytes.length ≤ 8 := by simp at short; omega
+    have small := lowFirst_small short
+    have byte := byte_lt b
+    have value : lowFirst (b :: bytes) = Bits.toNat b + 256 * lowFirst bytes := lowFirst_cons b bytes
+    refine .repeatLong size fun tail again => ?_
+    simp only [Machine.byte, nextByte, List.append_assoc, List.cons_append, List.nil_append]
+    refine .pop rsp <| .pop (by simp [Table.get_set']) <| .movImm <| .movImm <|
+      .divByte (n := lowFirst (b :: bytes)) (by unfold limit at small; omega) (by simp [Table.get_set'])
+        (by simp [Table.get_set']) (by simp [Table.get_set']) ?_
+    have quot : lowFirst (b :: bytes) / 256 = lowFirst bytes := by omega
+    have rem : lowFirst (b :: bytes) % 256 = b.toNat := by omega
+    rw [quot, rem]
+    refine .push (w := num (lowFirst bytes)) (by simp [Table.get_set']) (by simp [Table.get_set']) (by simp [length_frame]; omega) ?_
+    refine .movImm <| .alu <| .push (w := num bytes.length) ?_ (by simp [Table.get_set'])
+      (by simp [length_frame]; omega) ?_
+    · simp only [Table.get_set', if_pos rfl]
+      simp only [show Gpr.rsi ≠ Gpr.rcx by decide, show Gpr.rsi ≠ Gpr.rdx by decide,
+        show Gpr.rsi ≠ Gpr.rax by decide, show Gpr.rsi ≠ Gpr.rsp by decide, if_false, if_true]
+      show num (b :: bytes).length - num 1 = num bytes.length
+      rw [sub_num (by simp) (by simp [limit]; omega)]
+      simp
+    refine .mov <| .store (temps := [num bytes.length, num (lowFirst bytes)]) (w := b.toNat) c.some
+      (by simp [Table.get_set']) (by simpa [Table.get_set', Bits.zext] using num_byte b) (by decide) fun g rsp => ?_
+    refine .stmt c.step (c.withByte w b) rsp (by simp; omega) fun g rsp => ?_
+    refine .pop rsp <| .push (w := num bytes.length) (by simp [Table.get_set']) (by simp [Table.get_set'])
+      (by simp [length_frame]; omega) ?_
+    have next : (b :: bytes).foldl p.onByte env = bytes.foldl p.onByte (p.onByte env b) := rfl
+    rw [next] at k
+    refine again _ _ _ (fun more => ?_) fun ended => ?_
+    · have filled : bytes ≠ [] := by
+        rintro rfl
+        exact more (by simp [Table.get_set'])
+      exact ih (Stmt.within c.step (c.withByte w b)) filled shorter (by simp [Table.get_set']) k
+    · have empty : bytes = [] := by
+        have : num bytes.length = 0#64 := by simpa [Table.get_set'] using ended
+        rw [num_zero (by simp [limit]; omega)] at this
+        exact List.eq_nil_of_length_eq_zero this
+      subst empty
+      exact k _ (by simp [Table.get_set', lowFirst]; rfl) (by simpa [Table.get_set'] using ended)
+
+theorem Ends.loop {p : Machine} (c : p.Checked) {left past : List Byte} {fuel : Nat}
+    (enough : left.length < fuel) (w : Within p.vars.length p.most env)
     (size : codeSize (Count.repeatLong .rax p.body) = codeSize (p.body ++ [test .rax]) + 6)
+    (sizeByte : codeSize (Count.repeatLong .rax p.byte) = codeSize (p.byte ++ [test .rax]) + 6)
     (split : X.input = past ++ left)
     (rsp : g.get .rsp = pointer (frame env p.vars.length))
-    (room : p.vars.length + (assemble p.step.code).length < X.file.length)
+    (room : p.vars.length + 3 + (assemble p.step.code).length < X.file.length)
     (k : ∀ g', g'.get .rsp = pointer (frame (left.foldl p.onByte env) p.vars.length) →
       Ends X rest g' (frame (left.foldl p.onByte env) p.vars.length) (Did X.input [])) :
     Ends X (Count.repeatLong .rax p.body ++ rest) g (frame env p.vars.length) (Did past []) := by
-  induction left generalizing past env g with
-  | nil =>
+  induction fuel generalizing left past env g with
+  | zero => cases enough
+  | succ fuel ih =>
     refine .repeatLong size fun tail again => ?_
     simp only [Machine.body, List.append_assoc]
-    refine .readByte split rsp (by rw [length_frame]; omega) (fun _ g rsp rax => ?_) nofun
-      fun _ rax => .refuse rax
-    refine .ifNegative (fun yes => absurd (rax ▸ yes) (by decide)) fun _ => ?_
-    refine .ifNonzero (fun yes => (yes rax).elim) fun _ => again _ _ _ (fun yes => (yes rax).elim)
-      fun _ => ?_
-    rw [split, List.append_nil] at k
-    exact k _ rsp
-  | cons b left ih =>
-    refine .repeatLong size fun tail again => ?_
-    simp only [Machine.body, List.append_assoc]
-    refine .readByte split rsp (by rw [length_frame]; omega) nofun
-      (fun b' tail' same g rsp rax byte => ?_) fun _ rax => .refuse rax
-    cases same
-    refine .ifNegative (fun yes => absurd (rax ▸ yes) (by decide)) fun _ => ?_
-    refine .ifNonzero (fun _ => ?_) fun no => nomatch rax.symm.trans no
-    simp only [List.append_assoc]
-    refine .store c.some rsp byte (by decide) fun g rsp => ?_
-    refine .stmt c.step (c.withByte w b) rsp (by omega) fun g rsp => .movImm ?_
-    refine again _ _ _ (fun _ => ?_) fun no => nomatch (no : 1#64 = 0#64)
-    exact ih (Stmt.within c.step (c.withByte w b)) (by rw [split, List.append_assoc]; rfl) rsp k
+    refine .readWord split rsp (by rw [length_frame]; omega) (fun ended g rsp rax => ?_)
+      (fun got rest some short parts g rsp rax => ?_) fun _ _ rax => .refuse rax
+    · subst ended
+      refine .ifNegative (fun yes => absurd (rax ▸ yes) (by decide)) fun _ => ?_
+      refine .ifNonzero (fun yes => (yes rax).elim) fun _ => ?_
+      refine .pop rsp <| again _ _ _ (fun yes => (yes (by simp [Table.get_set', rax])).elim) fun _ => ?_
+      rw [split, List.append_nil] at k
+      exact k _ (by simp [Table.get_set'])
+    · have small := lowFirst_small short
+      have count : got.length < limit := by unfold limit; omega
+      refine .ifNegative (fun yes => ?_) fun _ => ?_
+      · replace yes : BitVec.msb (num got.length) = true := rax ▸ yes
+        rw [BitVec.msb_eq_decide, toNat_num count] at yes
+        unfold limit at count
+        simp at yes
+        omega
+      refine .ifNonzero (fun _ => ?_) fun no => ?_
+      rotate_left
+      · rw [rax, num_zero count] at no
+        exact absurd (List.eq_nil_of_length_eq_zero no) some
+      simp only [List.append_assoc, List.cons_append, List.nil_append]
+      refine .push rax rsp (by simp [length_frame]; omega) ?_
+      refine .bytes c w sizeByte some short rfl (by omega) fun g rsp _ => ?_
+      refine .pop rsp <| .movImm <| .pop (by simp [Table.get_set']) ?_
+      refine again _ _ _ (fun _ => ?_) fun no => nomatch (by simpa [Table.get_set'] using no : 1#64 = 0#64)
+      have fewer : rest.length < fuel := by
+        have : got.length ≥ 1 := List.length_pos_iff.2 some
+        rw [parts, List.length_append] at enough
+        omega
+      rw [parts, List.foldl_append] at k
+      exact ih fewer (c.fold w got) (by rw [split, parts, List.append_assoc]) (by simp [Table.get_set']) k
 
 theorem toBitVec_sub {a b : Nat} (ha : a < limit) (hb : b < limit) :
     ∃ n : Int64, n.toBitVec = num a - num b ∧ toString n = toString ((a : Int) - b) := by
@@ -652,6 +728,7 @@ theorem toBitVec_sub {a b : Nat} (ha : a < limit) (hb : b < limit) :
 
 theorem Ends.machine {p : Machine} (c : p.Checked)
     (size : codeSize (Count.repeatLong .rax p.body) = codeSize (p.body ++ [test .rax]) + 6)
+    (sizeByte : codeSize (Count.repeatLong .rax p.byte) = codeSize (p.byte ++ [test .rax]) + 6)
     (text : X.text = ascii s!"{p.run X.input}\n")
     (room : headerSize + (assemble p.code).length ≤ X.file.length) :
     Ends X p.code g [] (Did [] []) := by
@@ -670,14 +747,15 @@ theorem Ends.machine {p : Machine} (c : p.Checked)
       rw [Machine.pushStart] at ih
       omega
   have inner : (assemble (Count.repeatLong .rax p.body)).length ≥ (assemble p.step.code).length := by
-    simp only [Count.repeatLong, Machine.body, Count.ifNonzero, assemble_append, List.length_append]
+    simp only [Count.repeatLong, Machine.body, Machine.byte, Count.ifNonzero, assemble_append, List.length_append]
     omega
   simp only [Machine.code, print, List.append_assoc, assemble_append, List.length_append,
     headerSize] at room ⊢
   refine .movImm <| .pushStart (done := []) (more := p.vars) rfl (by simp; omega) fun g rsp => ?_
-  refine .loop c c.start size rfl rsp (by omega) fun g rsp => ?_
+  refine .loop c (fuel := X.input.length + 1) (Nat.lt_succ_self _) c.start size sizeByte rfl rsp (by omega)
+    fun g rsp => ?_
   have w := c.fold c.start X.input
-  refine .stmt c.finish w rsp (by omega) fun g rsp => ?_
+  refine .stmt (temps := []) c.finish w rsp (by simp; omega) fun g rsp => ?_
   replace w := Stmt.within c.finish w
   refine .expr (temps := []) c.minus w rsp (by simp [length_frame]; omega) fun g rsp minus => ?_
   refine .push minus rsp (by simp [length_frame]; omega) ?_
@@ -766,12 +844,12 @@ theorem compile_correct (p : Machine) (file input : List Byte) (made : p.compile
   case isFalse => cases made
   case isTrue checks =>
   simp only [Bool.and_eq_true, leb_iff, Machine.encodable, beq_iff_eq] at checks
-  obtain ⟨⟨ok, encodable, size⟩, small⟩ := checks
+  obtain ⟨⟨ok, ⟨encodable, size⟩, sizeByte⟩, small⟩ := checks
   have is := Option.some.inj made
   rw [is] at small
   refine answers is small encodable fun X same from_ shown g => ?_
   subst from_
-  exact .machine (Machine.checked ok) size shown
+  exact .machine (Machine.checked ok) size sizeByte shown
     (Nat.le_of_eq (by rw [same, ← is, elf, List.length_append]; rfl))
 
 end X86.Count

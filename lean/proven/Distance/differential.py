@@ -9,6 +9,7 @@ Pauli strings, forms every Pauli of weight at most t, takes its symplectic produ
 whether all those syndromes differ. Random rows need not commute, and the meaning does not ask them to.
 """
 
+import array
 import itertools
 import json
 import pathlib
@@ -42,21 +43,24 @@ def brute(rows, t):
 
 
 def brute_masks(rows, t):
-    """The same brute force with each Pauli as two bit masks, for rows too long to do letter by letter."""
+    """The same brute force with each Pauli as two bit masks, for rows too long to do letter by letter. Each
+    syndrome is one number, and with at most 64 rows they go in an array that is sorted, so that tens of
+    millions of Paulis fit in memory."""
     n = len(rows[0])
     rx = [sum(1 << i for i, c in enumerate(r) if c in "XY") for r in rows]
     rz = [sum(1 << i for i, c in enumerate(r) if c in "ZY") for r in rows]
-    seen = set()
-    count = 0
+    seen = array.array("Q") if len(rows) <= 64 else []
     for w in range(t + 1):
         for places in itertools.combinations(range(n), w):
             for letters in itertools.product("XYZ", repeat=w):
                 px = sum(1 << i for i, c in zip(places, letters) if c in "XY")
                 pz = sum(1 << i for i, c in zip(places, letters) if c in "ZY")
-                syn = tuple(((px & z).bit_count() + (pz & x).bit_count()) & 1 for x, z in zip(rx, rz))
-                seen.add(syn)
-                count += 1
-    return len(seen) == count
+                syn = 0
+                for x, z in zip(rx, rz):
+                    syn = 2 * syn + (((px & z).bit_count() + (pz & x).bit_count()) & 1)
+                seen.append(syn)
+    ordered = sorted(seen)
+    return all(a != b for a, b in zip(ordered, ordered[1:]))
 
 
 def run(text):

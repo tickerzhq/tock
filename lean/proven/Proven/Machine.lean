@@ -190,21 +190,32 @@ def Stmt.code : Stmt → Code
   | ite e a b => e.code ++ ifNonzero rax (a.code ++ skipOver b.code) ++ b.code
   | setAt base i e => e.code ++ [push rax] ++ i.code ++ storeAt base
 
-/-- `read(0, rsp, 1)` into a fresh slot. The byte goes to `rcx`, the count to `rax`. -/
-def readByte : Code :=
-  [movImm rdx 0, push rdx, movSysno .read, movImm rdi 0, mov rsi rsp, movImm rdx 1, syscall, pop rcx]
+/-- `read(0, rsp, 8)` into a fresh slot, which stays on the stack. The count goes to `rax`. -/
+def readWord : Code :=
+  [movImm rdx 0, push rdx, movSysno .read, movImm rdi 0, mov rsi rsp, movImm rdx 8, syscall]
 
 /-- As `repeatUntilZero`, for bodies that need the jump of six bytes. -/
 def repeatLong (r : Gpr) (body : Code) : Code :=
   let loop := body ++ [test r]
   loop ++ [jumpIf .notEqual (-(codeSize loop + 6))]
 
+/-- Takes the count and then the word off the stack, divides the word by 256, and puts back the rest of
+the word and the count less one. The byte that was the lowest of the word ends in `rax`. -/
+def nextByte : Code :=
+  [pop rsi, pop rax, movImm rdx 0, movImm rcx 256, div rcx, push rax, movImm rcx 1, alu .sub rsi rcx,
+    push rsi, mov rax rdx]
+
 namespace Machine
 variable (p : Machine)
 
-/-- One byte of the input. `rax` is zero at the end of it. A read that fails ends the program at once,
-with status 1 and before it has printed anything. -/
-def body : Code := readByte ++ ifNegative rax (exit 1) ++ ifNonzero rax (store rcx 0 ++ p.step.code ++ [movImm rax 1])
+/-- One byte of the word that a read brought. Above the frame are how many of its bytes are left and the
+word, which holds them lowest first. `rax` ends as the count that is left. -/
+def byte : Code := nextByte ++ store rax 0 ++ p.step.code ++ [pop rax, push rax]
+
+/-- Up to eight bytes of the input. `rax` is zero at the end of it. A read that fails ends the program at
+once, with status 1 and before it has printed anything. -/
+def body : Code := readWord ++ ifNegative rax (exit 1) ++
+  ifNonzero rax ([push rax] ++ repeatLong rax p.byte ++ [pop rcx, movImm rax 1]) ++ [pop rcx]
 
 def pushStart (vars : List (Nat × Nat)) : Code :=
   vars.flatMap fun v => [movImm rdx (.ofNat 64 v.1), push rdx]
@@ -214,10 +225,11 @@ def code : Code :=
     p.minus.code ++ [push rax] ++ p.plus.code ++ [pop rcx, alu .sub rax rcx] ++
     [movImm rsp (.ofNat 64 stackTop)] ++ print ++ exit 0
 
-/-- Every instruction has an encoding, and the jump back has the size it counts on. -/
+/-- Every instruction has an encoding, and both jumps back have the size they count on. -/
 def encodable : Bool :=
   p.code.all (fun i => (encodePortably (Encode.baseline .long64 []) i).isSome)
     && codeSize (repeatLong rax p.body) == codeSize (p.body ++ [test rax]) + 6
+    && codeSize (repeatLong rax p.byte) == codeSize (p.byte ++ [test rax]) + 6
 
 /-- The executable file, or nothing if a check fails. -/
 def compile : Option (List Byte) :=

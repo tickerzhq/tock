@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 """Recount published qubit codes with the proved distance checker.
 
-    python3 lean/proven/Distance/recount.py [--budget GB] [--jobs N]     writes Distance/records.json
+    python3 lean/proven/Distance/recount.py [--budget GB] [--jobs N] [--fresh]     writes Distance/records.json
 
 Fetches three CC BY 4.0 records from Zenodo into Distance/out/records (their checksums are pinned below), reads
 every code with an odd distance d of 5 or 7, writes the certificate for t = (d - 1) / 2 and streams it into
 Distance/out/checker, hashing it as it goes. A certificate whose size passes --budget (in GB, default 4) is not
-run and keeps its row. A code already in records.json with a verdict, from the same file bytes, is kept. A 0 is checked again with the brute force of differential.py, which shares nothing with
+run and keeps its row. A code already in records.json with a verdict, from the same file bytes and the same checker,
+is kept, unless --fresh. A 0 is checked again with the brute force of differential.py, which shares nothing with
 the checker or certify.py, so a 0 is a finding and not a fault of the pipeline.
 
 Nothing here is trusted: the checker proves what it accepts, from the rows it reads. What is trusted is that the
@@ -21,6 +22,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 import zipfile
@@ -30,6 +32,9 @@ from math import comb
 here = pathlib.Path(__file__).resolve().parent
 checker = here / "out" / "checker"
 store = here / "out" / "records"
+checker_sha = None
+progress = here / "out" / "progress.jsonl"
+saving = threading.Lock()
 sys.path.insert(0, str(here))
 import certify  # noqa: E402
 import differential  # noqa: E402
@@ -192,7 +197,7 @@ def one(code, budget, before):
     row = {"source": source, "file": name, "sha256": hashlib.sha256(data).hexdigest(), "n": n, "k": k, "d": d, "t": t,
            "rows": len(rows)}
     kept = before.get((source, name, row["sha256"], t))
-    if kept and kept.get("verdict") is not None:
+    if kept and kept.get("verdict") is not None and kept.get("checker_sha256") == checker_sha:
         return kept
     if len(rows) != n - k:
         row["note"] = f"{len(rows)} rows, not n - k = {n - k}"
@@ -201,10 +206,13 @@ def one(code, budget, before):
         row.update(verdict=None, estimated_bytes=estimate)
         return row
     verdict, size, sha, seconds = check(rows, t)
-    row.update(verdict=verdict, certificate_bytes=size, certificate_sha256=sha, seconds=seconds)
+    row.update(verdict=verdict, certificate_bytes=size, certificate_sha256=sha, seconds=seconds,
+               checker_sha256=checker_sha)
     if verdict != 1:
         row["brute_force_distinct"] = differential.brute_masks(rows, t)
     print(f"{source} {n} {k} {d}: {verdict} in {seconds} s, {size:,} bytes", flush=True)
+    with saving, progress.open("a") as f:
+        f.write(json.dumps(row) + "\n")
     return row
 
 
@@ -235,15 +243,24 @@ def main():
     args.add_argument("--budget", type=float, default=4.0, help="largest certificate to run, in GB")
     args.add_argument("--jobs", type=int, default=3)
     args.add_argument("--table", action="store_true", help="print records.json as a markdown table")
+    args.add_argument("--fresh", action="store_true", help="run every code again, even with a verdict")
     a = args.parse_args()
     if a.table:
         sys.stdout.write(table())
         return
     fetch()
     before = {}
-    if (here / "records.json").exists():
-        for r in json.loads((here / "records.json").read_text())["codes"]:
+    global checker_sha
+    checker_sha = hashlib.sha256(checker.read_bytes()).hexdigest()
+    if not a.fresh:
+        # Verdicts of this checker from a run that stopped part way are kept too.
+        done = json.loads((here / "records.json").read_text())["codes"] if (here / "records.json").exists() else []
+        if progress.exists():
+            done += [json.loads(line) for line in progress.read_text().splitlines()]
+        for r in done:
             before[(r["source"], r["file"], r["sha256"], r["t"])] = r
+    else:
+        progress.unlink(missing_ok=True)
     todo = sorted((c for c in codes() if c[5] in (5, 7)), key=lambda c: total(c[3], (c[5] - 1) // 2) * c[3])
     with ThreadPoolExecutor(a.jobs) as pool:
         rows = list(pool.map(lambda c: one(c, a.budget * 1e9, before), todo))
