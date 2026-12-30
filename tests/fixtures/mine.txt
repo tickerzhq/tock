@@ -1,0 +1,46 @@
+fits|internal fn pack(xs: [u8; 8]) -> u128 { (xs.into_iter().count() as u128) << 64 }
+loses|internal fn pack(xs: [u8; 8]) -> u128 { (xs.into_iter().count() as u128) << 65 }
+fits|internal fn pack(xs: &[u128]) -> u128 { (xs.iter().filter(|x| **x > 1).count() as u128) << 64 }
+loses|internal fn pack(xs: &[u8]) -> u64 { (xs.iter().count() as u64) << 8 }
+fits|internal fn pack(xs: &[u128]) -> u128 { (xs.iter().map(|x| x + 1).count() as u128) << 64 }
+fits|internal fn pack(n: u128) -> u128 { ((0..n).count() as u128) << 64 }
+fits|internal fn pack(xs: &[u128]) -> u128 { (xs.iter().position(|x| *x == 1).unwrap() as u128) << 64 }
+loses|internal fn pack(xs: &[u8]) -> u64 { (xs.iter().position(|x| *x == 1).unwrap() as u64) << 8 }
+fits|internal fn pack(xs: &[u128]) -> u128 { (xs.iter().rposition(|x| *x == 1).unwrap() as u128) << 64 }
+fits|internal fn pack(s: &str) -> u128 { (s.chars().count() as u128) << 64 }
+fits|internal fn pack(m: std::collections::BTreeMap<u8, u128>) -> u128 { (m.iter().count() as u128) << 64 }
+loses|pub struct Bag { n: u128 } impl Bag { pub fn count(&self) -> u128 { self.n } } internal fn pack(b: Bag) -> u128 { b.count() << 64 }
+loses|pub trait Many { fn count(self) -> u128; } impl Many for u8 { fn count(self) -> u128 { u128::MAX } } internal fn pack(b: u8) -> u128 { b.count() << 64 }
+fits|pub struct Byte<T> { v: T } impl Byte<u8> { pub fn pack(&self) -> u64 { (self.v as u64) << 56 } }
+loses|pub struct Byte<T> { v: T } impl Byte<u16> { pub fn pack(&self) -> u64 { (self.v as u64) << 56 } }
+loses|pub struct Byte<T> { v: T } impl<T: Copy + Into<u64>> Byte<T> { pub fn pack(&self) -> u64 { let v: u64 = self.v.into(); v << 56 } }
+fits|pub struct Byte<T> { v: T } impl Byte<u8> { pub fn pack(self) -> u64 { (self.v as u64) << 56 } }
+fits|pub struct Byte<T> { v: T } impl Byte<u8> { pub fn pack(&mut self) -> u64 { self.v = 3; (self.v as u64) << 56 } }
+loses|pub struct Two<A, B> { a: A, b: B } impl<A> Two<A, u64> { pub fn pack(&self) -> u64 { self.b << 56 } }
+fits|pub struct Two<A, B> { a: A, b: B } impl<A> Two<A, u8> { pub fn pack(&self) -> u64 { (self.b as u64) << 56 } }
+loses|pub struct Two<A, B> { a: A, b: B } impl<B> Two<u64, B> { pub fn pack(&self) -> u64 { self.a << 56 } }
+fits|pub struct Byte<T> { v: T } impl Byte<Option<u8>> { pub fn pack(&self) -> u64 { (self.v.unwrap() as u64) << 56 } }
+fits|pub struct Byte<T> { v: T } impl Byte<[u8; 2]> { pub fn pack(&self) -> u64 { (self.v[0] as u64) << 56 } }
+loses|pub struct Byte<T> { v: T } impl Byte<[u64; 2]> { pub fn pack(&self) -> u64 { self.v[0] << 56 } }
+fits|pub struct Byte<T = u8> { v: T } impl Byte { pub fn pack(&self) -> u64 { (self.v as u64) << 56 } }
+loses|pub struct Byte<T = u64> { v: T } impl Byte { pub fn pack(&self) -> u64 { self.v << 56 } }
+fits|pub struct Byte<'a, T> { v: &'a T } impl<'a> Byte<'a, u8> { pub fn pack(&self) -> u64 { (*self.v as u64) << 56 } }
+fits|pub trait Pack { fn pack(&self) -> u64; } pub struct Byte<T> { v: T } impl Pack for Byte<u8> { fn pack(&self) -> u64 { (self.v as u64) << 56 } }
+loses|pub trait Pack { fn pack(&self) -> u64; } pub struct Byte<T> { v: T } impl Pack for Byte<u64> { fn pack(&self) -> u64 { self.v << 56 } }
+fits|pub type B = u8; pub struct Byte<T> { v: T } impl Byte<B> { pub fn pack(&self) -> u64 { (self.v as u64) << 56 } }
+fits|pub struct Byte<T> { v: T } impl Byte<u8> { pub fn me(self) -> Self { self } pub fn pack(self) -> u64 { (self.me().v as u64) << 56 } }
+loses|pub struct Byte<T> { v: T } impl Byte<u64> { pub fn me(self) -> Self { self } pub fn pack(self) -> u64 { self.me().v << 56 } }
+fits|pub struct Byte<T> { v: T } impl Byte<u8> { pub fn new(v: u8) -> Self { Byte { v } } } internal fn pack(x: u8) -> u64 { (Byte::new(x).v as u64) << 56 }
+loses|pub struct Byte<T> { v: T } impl Byte<u64> { pub fn new(v: u64) -> Self { Byte { v } } } internal fn pack(x: u64) -> u64 { Byte::new(x).v << 56 }
+fits|pub struct Byte<T> { v: T } impl<T> Byte<T> { pub fn new(v: T) -> Self { Byte { v } } } internal fn pack(x: u8) -> u64 { (Byte::new(x).v as u64) << 56 }
+loses|pub struct Byte<T> { v: T } impl<T> Byte<T> { pub fn new(v: T) -> Self { Byte { v } } } internal fn pack(x: u64) -> u64 { Byte::new(x).v << 56 }
+loses|pub struct Byte<T> { v: T } impl<T> Byte<T> { pub fn to<U>(self, v: U) -> Byte<U> { Byte { v } } } internal fn pack(b: Byte<u8>, x: u64) -> u64 { b.to(x).v << 56 }
+fits|pub struct Byte<T> { v: T } impl<T> Byte<T> { pub fn me(self) -> Self { self } } internal fn pack(b: Byte<u8>) -> u64 { (b.me().v as u64) << 56 }
+loses|pub struct Byte<T> { v: T } impl<T> Byte<T> { pub fn me(self) -> Self { self } } internal fn pack(b: Byte<u64>) -> u64 { b.me().v << 56 }
+fits|pub struct Byte<T> { v: T } impl<T> Byte<Option<T>> { pub fn me(self) -> Self { self } } internal fn pack(b: Byte<Option<u8>>) -> u64 { (b.me().v.unwrap() as u64) << 56 }
+loses|pub struct Byte<T> { v: T } impl<T> Byte<Option<T>> { pub fn me(self) -> Self { self } } internal fn pack(b: Byte<Option<u64>>) -> u64 { b.me().v.unwrap() << 56 }
+fits|pub struct Byte<T> { v: T } impl Byte<u8> { pub fn pack(b: &Self) -> u64 { (b.v as u64) << 56 } }
+loses|pub struct Byte<T> { v: T } impl Byte<u64> { pub fn pack(b: &Self) -> u64 { b.v << 56 } }
+fits|internal fn pack(s: String) -> u64 { let bs = s.into_bytes(); (bs[0] as u64) << 56 }
+loses|internal fn pack(s: String) -> u64 { let bs = s.into_bytes(); (bs[0] as u64) << 57 }
+loses|pub struct Wide { v: Vec<u64> } impl Wide { pub fn into_bytes(self) -> Vec<u64> { self.v } } internal fn pack(s: Wide) -> u64 { let bs = s.into_bytes(); bs[0] << 56 }

@@ -1539,6 +1539,20 @@ fn a_list_made_empty_holds_what_is_put_in_it() {
     assert_eq!(seen, [19, 20]);
 }
 
+/// Every line of `mine.txt` compiles as Rust: how many an iterator gives is a `usize`, and in `impl Byte<u8>` the
+/// type's own `T` is a `u8`.
+#[test]
+fn a_count_is_a_usize_and_an_impl_says_what_its_type_holds() {
+    let wrong: Vec<_> = (include_str!("fixtures/mine.txt").lines())
+        .filter(|line| {
+            let (kind, items) = line.split_once('|').expect(line);
+            assert!(["fits", "loses"].contains(&kind), "{line}");
+            found(items, "").is_empty() != (kind == "fits")
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.
 #[test]
 fn a_long_chain_of_lookups_is_read_once() {

@@ -22,7 +22,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 - Programs end in `.tock`. A `.shi` file still opens in every command and in the editor, and builds to the same Rust. A folder that holds the same program under both names is an error, because both would write one `.rs`.
 - A file of the experimental language, which has the same ending, is passed over in a folder and named when it is asked for.
-- What stands in a raw string (`r##".."##`) or in a comment inside a comment does not decide which of the two languages a file is in. A program with a line that begins with `let` in one was passed over.
+- What stands in a raw string (`r##".."##`) or in a comment inside a comment does not decide which of the two languages a file is in. A program with a line that begins with `let` in one was passed over. So was one with nothing but a comment where a function's arguments go.
 - No rule's hash changed. The two published rules answer at their old addresses too.
 
 ### Speed
@@ -75,7 +75,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI012` knows what a type is when it is left out (`Byte` of a `struct Byte<T = u8>`), where the program writes the type, and what `NonZeroU8`, `Wrapping`, `Saturating` and `Reverse` hold.
 - A variant called `None`, `Some`, `Ok` or `Err` is refused only where a `use` brings in that `enum`'s variants, not by any `use helper::*`.
 - `SHI013` remembers which accounts were put in a name, and follows them out: a struct of one field (`Wrap(loan).0.collateral -= amount`), a list the loan was pushed to, an `Option`, a map, a cell, or a name that stood for another account first. All of these compiled without the check. A check made only through what the account is in doesn't count, so check the account itself.
-- `SHI012` knows what is in the two lists `unzip` gives. It refused a byte from one.
+- `SHI012` knows what is in the two lists `unzip` gives. It refused a byte from one. It knows how many an iterator gives (`xs.iter().count()` is a `usize`), what the type of a method holds in `impl Byte<u8>`, and what `into_bytes` gives.
 - `SHI013` follows a pointer made with `addr_of_mut!`, and takes a macro from another crate to change the account it is given. Both passed unread.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
 - `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.

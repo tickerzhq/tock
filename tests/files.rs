@@ -136,6 +136,11 @@ fn a_let_inside_a_program_is_not_the_other_language() {
         "program p {\nfn r#type() {\nlet x = 1;\n}\n}",
         "/* a /* b */\nlet me explain\n*/\nprogram p { }",
         "make!(\nlet x = 1;\n);",
+        "fn helper(/* no arguments */) -> u8 { 7 }",
+        "fn helper(/* a) /* b */ c */ ) -> u8 { 7 }",
+        "fn helper(n /* a note */ : u8) -> u8 { n }",
+        "fn helper( // a) note\n) -> u8 { 7 }",
+        "fn helper(/* a note\nlet x = 1\n*/) -> u8 { 7 }",
     ] {
         assert!(!is_experimental(src), "{src}");
     }
@@ -148,6 +153,7 @@ fn a_let_inside_a_program_is_not_the_other_language() {
         "fn f() {\n  let r = 1 # a note {\n}\nlet x = 1",
         "# r\"\nlet x = 1",
         "const HELP: &str = r##\"\n{\n\"##;\nlet x = 1",
+        "fn add(a /* a: u8 */, b) { a + b }",
     ] {
         assert!(is_experimental(src), "{src}");
     }

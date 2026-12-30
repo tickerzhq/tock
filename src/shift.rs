@@ -903,16 +903,24 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         if let Some(table) = f.table.as_ref().and_then(|t| world.tables.get(t)) {
             w.accounts = table.iter().map(|(name, t)| (name.clone(), w.typed(t))).collect();
         }
+        let mine = f.mine(&HashMap::new());
         if let Some(s) = &f.self_ty {
-            let me = Known {
+            let unsaid = || Known {
                 data: Some(s.clone()),
                 given: world.declared.unknown(s),
                 ..Known::default()
             };
+            // of `impl Byte<u8>` its `T` is a `u8`, and of `impl<T> Byte<T>` anything
+            let me = mine.as_ref().map(|t| w.typed(t));
+            let me = me.filter(|k| k.data.as_ref() == Some(s)).unwrap_or_else(unsaid);
             w.scopes[0].insert("self".into(), me);
         }
         for (p, t) in &f.params {
-            let known = w.handed(t, &f.bounds);
+            // `other: &Self`
+            let known = match mine.as_ref().filter(|_| mentions_any(t, [&"Self".to_string()])) {
+                Some(me) => w.typed_with(t, &HashMap::from([("Self".to_string(), me.to_token_stream())])),
+                None => w.handed(t, &f.bounds),
+            };
             w.bind(p, known);
         }
         w.block(&f.block);
@@ -1842,6 +1850,7 @@ impl Walk<'_> {
                 return held.widest();
             }
         }
+        let place = || Int::named("usize").map(Known::of).unwrap_or_default();
         match m.method.to_string().as_str() {
             // what is kept under a key, by its `entry`
             "or_insert" | "or_insert_with" | "or_insert_with_key" | "or_default" | "and_modify" => recv.widest(),
@@ -1954,14 +1963,17 @@ impl Walk<'_> {
             },
             "map_or_default" if m.args.len() == 1 => self.mapped(m).widest(),
             "map_or_else" if m.args.len() == 2 => self.unasked(&m.args[0]).or(self.mapped(m)),
-            "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" | "to_bytes" | "as_bytes" => Known {
+            "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" | "to_bytes" | "as_bytes" | "into_bytes" => Known {
                 item: recv.item.or(Int::named("u8").map(|i| Box::new(Known::of(i)))),
                 ..Known::default()
             },
             // of an `Option`: a list with one in it, or none
             "as_slice" | "as_mut_slice" if recv.int.is_some() => Self::many(recv.widest()),
             "lamports" => Int::named("u64").map(Known::of).unwrap_or_default(),
-            "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
+            // how many there are, or which of them it is
+            "count" if m.args.is_empty() && (recv.item.is_some() || recv.map.is_some()) => place(),
+            "position" | "rposition" if recv.item.is_some() || recv.map.is_some() => place(),
+            "len" => place(),
             "is_some_and" | "is_none_or" | "is_ok_and" | "is_some" | "is_none" | "is_ok" | "is_err" | "is_empty"
             | "contains" => yes_or_no(),
             "unwrap_or" => self.between(&recv, &arg, false),
@@ -2730,8 +2742,15 @@ impl Walk<'_> {
             all.extend(read(new).map(|t| (name.clone(), t)));
         }
         if f.on.len() == on.len() {
-            for (name, new) in f.on.iter().zip(on).filter(|(n, _)| f.generics.contains(n)) {
-                all.entry(name.clone()).or_insert(read(new).unwrap_or_default());
+            for (mine, new) in f.on.iter().zip(on) {
+                if f.generics.contains(mine) {
+                    all.entry(mine.clone()).or_insert(read(new).unwrap_or_default());
+                } else if let (Ok(mine), Ok(new)) = (syn::parse_str::<Type>(mine), syn::parse_str::<Type>(new)) {
+                    // `impl<T> Byte<Option<T>>`, on a `Byte<Option<u8>>`
+                    if mentions_any(&mine, &f.generics) {
+                        Self::stands(&mine, &self.typed(&new), &f.generics, &mut all);
+                    }
+                }
             }
         }
         let left = |all: &HashMap<_, _>| f.generics.iter().any(|g| !all.contains_key(g));
@@ -2796,12 +2815,14 @@ impl Walk<'_> {
             };
             if let Some(me) = &f.home.ty {
                 // of the `impl` it is written in, not of the code that calls it
-                let me = proc_macro2::Ident::new(me, Span::call_site());
-                let unknown = vec![quote::quote!(_); self.world.declared.unknown(&me.to_string()).len()];
-                let me = match unknown.is_empty() {
-                    true => quote::quote!(#me),
-                    false => quote::quote!(#me<#(#unknown),*>),
+                let wide = || {
+                    let me = proc_macro2::Ident::new(me, Span::call_site());
+                    match vec![quote::quote!(_); self.world.declared.unknown(&me.to_string()).len()] {
+                        none if none.is_empty() => quote::quote!(#me),
+                        unknown => quote::quote!(#me<#(#unknown),*>),
+                    }
                 };
+                let me = f.mine(&given).map_or_else(wide, |t| t.to_token_stream());
                 given.insert("Self".into(), me);
             }
             match given.is_empty() || !mentions_any(t, given.keys()) {

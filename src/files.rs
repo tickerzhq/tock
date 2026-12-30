@@ -28,10 +28,37 @@ pub fn is_experimental(src: &str) -> bool {
                     .strip_prefix("fn ")
                     .and_then(|l| l.split_once('('))
                     .is_some_and(|(_, rest)| {
-                        rest.split_once(')')
+                        (uncommented(rest).split_once(')'))
                             .is_some_and(|(args, _)| !args.trim().is_empty() && !args.contains(':'))
                     }))
     })
+}
+
+/// The rest of a line without the comments in it: `/* nothing */) {` is `) {`.
+fn uncommented(line: &str) -> String {
+    let (mut out, mut open, mut rest) = (String::new(), 0, line);
+    while let Some(c) = rest.chars().next() {
+        let two = rest.get(..2).unwrap_or_default();
+        let step = match two {
+            "//" if open == 0 => break,
+            "/*" => {
+                open += 1;
+                2
+            }
+            "*/" if open > 0 => {
+                open -= 1;
+                2
+            }
+            _ => {
+                if open == 0 {
+                    out.push(c);
+                }
+                c.len_utf8()
+            }
+        };
+        rest = &rest[step..];
+    }
+    out
 }
 
 /// How deep in brackets a line starts, and whether in a text or a comment. Both languages are read with the same eyes: `#` begins a

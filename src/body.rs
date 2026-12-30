@@ -142,6 +142,24 @@ pub fn args_of(path: &syn::Path) -> Vec<String> {
 }
 
 impl Func {
+    /// The type a method is written for, `Byte<u8>` in `impl Byte<u8>`, with what the call says its own names are. One
+    /// that isn't said is `_`.
+    pub fn mine(&self, given: &HashMap<String, TokenStream>) -> Option<Type> {
+        let of: TokenStream = self.home.ty.as_ref()?.parse().ok()?;
+        let read = |t: &TokenStream| t.clone().into_iter().collect::<Vec<_>>();
+        let names: Vec<(&str, Vec<TokenTree>)> = (self.generics.iter())
+            .map(|g| (g.as_str(), read(given.get(g).unwrap_or(&quote::quote!(_)))))
+            .collect();
+        let names = names.iter().map(|(n, t)| (*n, t.as_slice())).collect();
+        let on = self.on.iter().map(|a| a.parse().map(|a| crate::types::filled(&read(&a), &names)));
+        let on: Vec<TokenStream> = on.map(|a| Some(a.ok()?.into_iter().collect())).collect::<Option<_>>()?;
+        syn::parse2(match on.is_empty() {
+            true => of,
+            false => quote::quote!(#of<#(#on),*>),
+        })
+        .ok()
+    }
+
     pub fn new(sig: Signature, block: Block, home: Home) -> Func {
         Func {
             name: sig.ident.to_string(),
