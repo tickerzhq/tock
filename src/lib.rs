@@ -23,6 +23,7 @@
 //! assert!(out.rust.contains("pub fn increment(ctx: Context<Increment>) -> Result<()>"));
 //! ```
 
+mod attrs;
 pub mod body;
 pub mod diag;
 pub mod dialect;
@@ -46,6 +47,7 @@ pub mod sourcemap;
 mod statics;
 pub mod transpile;
 mod types;
+mod unread;
 pub mod worlds;
 
 pub use diag::{Diag, Level};

@@ -8,7 +8,7 @@ use crate::diag::Diag;
 use crate::guard;
 use crate::sourcemap::{self, Chunk, SourceMap, Tok};
 use crate::types::{self, Holds, Types};
-use crate::{body, limits, names, shift, statics, worlds};
+use crate::{attrs, body, limits, names, shift, statics, unread, worlds};
 use proc_macro2::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -1399,8 +1399,27 @@ impl<'a> Cx<'a> {
         let mut lost = BTreeSet::new();
         let mut found: Vec<(Diag, String, usize)> = vec![];
         let all = worlds::every(&settings);
+        let mut rewrites = attrs::Found::new();
+        for name in own.attributes() {
+            rewrites.insert(loc(name.span()), name.to_string());
+        }
         for world in &all {
-            for d in self.read_bodies(items, world, &own, &mut lost) {
+            attrs::find(&tokens, world, &mut rewrites);
+        }
+        for ((line, col), name) in rewrites {
+            self.diags.push(
+                Diag::error(
+                    format!("tock can't tell what `#[{name}]` does to the code under it."),
+                    line,
+                    col,
+                    1,
+                    "an attribute from another crate can write this over after tock has read it",
+                )
+                .with_help("Take it off. Rust's own attributes, Anchor's and `#[derive(..)]` are fine."),
+            );
+        }
+        for world in &all {
+            for d in self.read_bodies(items, world, &own, &mut lost, &tokens) {
                 let same = |o: &Diag| (o.line, o.col, o.code) == (d.line, d.col, d.code);
                 match found.iter_mut().find(|(o, ..)| same(o)) {
                     Some((.., times)) => *times += 1,
@@ -1436,6 +1455,7 @@ impl<'a> Cx<'a> {
         built: &worlds::World,
         own: &body::Macros,
         lost: &mut BTreeSet<worlds::At>,
+        tokens: &[TokenTree],
     ) -> Vec<Diag> {
         let mut funcs = vec![];
         let mut tables: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
@@ -1519,6 +1539,7 @@ impl<'a> Cx<'a> {
             uses: own,
         };
         let mut found = shift::check(&funcs, &world);
+        let unread = unread::find(tokens, built, own);
         let world = limits::World {
             tables: &self.tables,
             data_fields: &self.data_fields,
@@ -1526,6 +1547,7 @@ impl<'a> Cx<'a> {
             owed: &self.owed,
             units: &self.units,
             macros: own,
+            unread: &unread,
             types: &self.types,
         };
         found.extend(limits::check(&funcs, &world));

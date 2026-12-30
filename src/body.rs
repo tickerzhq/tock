@@ -151,7 +151,10 @@ impl Func {
             .map(|g| (g.as_str(), read(given.get(g).unwrap_or(&quote::quote!(_)))))
             .collect();
         let names = names.iter().map(|(n, t)| (*n, t.as_slice())).collect();
-        let on = self.on.iter().map(|a| a.parse().map(|a| crate::types::filled(&read(&a), &names)));
+        let on = self
+            .on
+            .iter()
+            .map(|a| a.parse().map(|a| crate::types::filled(&read(&a), &names)));
         let on: Vec<TokenStream> = on.map(|a| Some(a.ok()?.into_iter().collect())).collect::<Option<_>>()?;
         syn::parse2(match on.is_empty() {
             true => of,
@@ -428,7 +431,7 @@ pub fn macro_name(m: &Macro) -> String {
 
 /// The macros tock reads a meaning into. A program that writes one of its own by the same name would have its
 /// checks read as something they are not.
-const KNOWN: [&str; 28] = [
+pub const KNOWN: [&str; 28] = [
     "add",
     "assert",
     "assert_eq",
@@ -832,6 +835,26 @@ impl Macros {
     /// Whether a `use` brings this name in from one of Rust's own crates, or Anchor's.
     pub fn from_standard(&self, name: &str) -> bool {
         self.standard.contains(name)
+    }
+
+    /// Every name a `use` gives, and the path it stands for.
+    pub fn given(&self) -> impl Iterator<Item = (String, &[String])> {
+        self.gives.iter().map(|(n, path, _)| (n.to_string(), path.as_slice()))
+    }
+
+    /// Whether a path that starts with `first` stays in the program.
+    pub fn is_own(&self, first: &str) -> bool {
+        ["crate", "self", "super"].contains(&first) || self.modules.contains(first)
+    }
+
+    /// What each macro is and is called with.
+    pub fn words(&self) -> impl Iterator<Item = TokenStream> + '_ {
+        self.said.values().flatten().cloned()
+    }
+
+    /// Where a `use` gives the name of an attribute tock writes to a macro of another crate.
+    pub fn attributes(&self) -> impl Iterator<Item = &Ident> {
+        (self.gives.iter()).filter_map(|(n, path, _)| crate::attrs::taken(&n.to_string(), path).then_some(n))
     }
 
     /// Whether a `use` brings this name in from another crate.

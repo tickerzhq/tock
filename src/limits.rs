@@ -20,6 +20,7 @@ use crate::diag::Diag;
 use crate::guard::{self, Account, Table};
 use crate::shift;
 use crate::types::{self, Types};
+use crate::unread::Unread;
 use proc_macro2::Span;
 use proc_macro2::TokenTree;
 use std::cell::{Cell, RefCell};
@@ -41,6 +42,8 @@ pub struct World<'a> {
     pub units: &'a HashMap<String, u8>,
     /// The macros the program writes itself.
     pub macros: &'a Macros,
+    /// The code no check can read.
+    pub unread: &'a [Unread],
     /// What each name for a type stands for.
     pub types: &'a Types,
 }
@@ -927,6 +930,11 @@ const ONLY_READ: [&str; 54] = [
     "source", "stringify", "transfer", "transfer_lamports", "vec", "write", "writeln", "cfg_select", "addr_of",
     "addr_of_mut",
 ];
+
+/// Whether a macro of this name is Rust's, Anchor's or tock's, when no `use` says otherwise.
+pub fn known_macro(name: &str) -> bool {
+    ONLY_READ.contains(&name) || body::KNOWN.contains(&name)
+}
 
 /// Methods and calls that give back what they are given.
 const SAME: [&str; 30] = [
@@ -4450,6 +4458,11 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 .with_code("SHI013")
                 .with_help("write the code here"),
             );
+        }
+        for u in world.unread {
+            let (line, col, width) = body::place(u.at, u.at);
+            let d = Diag::error(u.says.clone(), line, col, width, u.why);
+            out.push(d.with_code("SHI013").with_help(u.help));
         }
         for h in world.macros.hidden(&calls) {
             let (line, col, width) = body::place(h.at, h.at);

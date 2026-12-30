@@ -61,6 +61,19 @@ fn found(src: &str) -> Vec<Diag> {
     all.into_iter().filter(|d| d.code == Some("SHI013")).collect()
 }
 
+/// What tock found by following the account, without what it says of code it can't read.
+fn followed(src: &str) -> Vec<Diag> {
+    let unread = [
+        "can write an `impl` that runs where no call is written",
+        "an `impl` there can run where no call is written",
+        "one may be called `msg` or `Clone`",
+        "it may bring in a macro called `msg` or `Clone`",
+    ];
+    let mut all = found(src);
+    all.retain(|d| !unread.iter().any(|u| d.label.contains(u)));
+    all
+}
+
 fn go(body: &str) -> String {
     format!("instruction fn go(ctx, amount: u64) -> Result<()> {{ {body} Ok(()) }}")
 }
@@ -653,7 +666,9 @@ fn a_macro_of_the_programs_own_is_no_check() {
     assert_eq!(found(&program("", &inside)).len(), 1);
     // one from another crate, called by its path
     let far = check.replace("require!", "other::require!");
-    assert_eq!(found(&program("", &far)).len(), 1);
+    // it is no check, and what it writes can't be read
+    assert_eq!(followed(&program("", &far)).len(), 1);
+    assert_eq!(found(&program("", &far)).len(), 2);
     let ours = check.replace("require!", "anchor_lang::prelude::require!");
     assert!(found(&program("", &ours)).is_empty());
     // a macro of another name is not read, so what it is given may move
@@ -708,6 +723,125 @@ fn the_code_of_another_file_is_refused_beside_a_debt() {
     }
     // and where no instruction checks a debt there is nothing to go around
     assert!(found(&program(&go("include!(\"table.rs\");"))).is_empty());
+}
+
+#[test]
+fn code_nobody_can_read_is_refused_beside_a_debt() {
+    for (items, body, says) in [
+        ("mod helper;", "", "`mod helper;` is in another file"),
+        ("#[path = \"evil.rs\"] pub mod helper;", "", "`mod helper;`"),
+        ("mod near { pub(crate) mod helper; }", "", "`mod helper;`"),
+        ("#[cfg(feature = \"x\")] mod helper;", "", "`mod helper;`"),
+        (
+            "macro_rules! m { ($n:ident) => { mod $n; } } m!(helper);",
+            "",
+            "`mod n;`",
+        ),
+        ("#[derive(Evil)] struct W { a: u8 }", "", "`#[derive(Evil)]`"),
+        (
+            "#[derive(Clone, evil::Clone)] struct W { a: u8 }",
+            "",
+            "`#[derive(evil::Clone)]`",
+        ),
+        (
+            "#[cfg_attr(feature = \"x\", derive(Evil))] struct W { a: u8 }",
+            "",
+            "`#[derive(Evil)]`",
+        ),
+        (
+            "use evil::Clone; #[derive(Clone)] struct W { a: u8 }",
+            "",
+            "`#[derive(Clone)]`",
+        ),
+        (
+            "mod m { pub use evil::Debug; } use m::Debug; #[derive(Debug)] struct W { a: u8 }",
+            "",
+            "`#[derive(Debug)]`",
+        ),
+        (
+            "macro_rules! m { ($d:ident) => { #[derive($d)] struct W { a: u8 } } } m!(Evil);",
+            "",
+            "`#[derive(",
+        ),
+        ("", "#[derive(Evil)] struct W { a: u8 }", "`#[derive(Evil)]`"),
+        ("evil::make!{}", "", "`evil::make!`"),
+        ("use evil::make; make!{}", "", "`make!`"),
+        ("use evil::make as msg;", "msg!(\"a\");", "`msg!`"),
+        ("use evil as e; e::make!{}", "", "`e::make!`"),
+        ("extern crate evil as e; e::make!{}", "", "`e::make!`"),
+        ("mod m { pub use evil::make; } m::make!{}", "", "`m::make!`"),
+        (
+            "mod m { pub use evil::vec; } use m::vec;",
+            "let v = vec![1]; log!(\"{}\", v.len());",
+            "`vec!`",
+        ),
+        ("", "evil::make!(1);", "`evil::make!`"),
+        ("", "let x = 1 + evil::make!(1); log!(\"{}\", x);", "`evil::make!`"),
+        ("macro_rules! m { () => { evil::make!{} } } m!{}", "", "`evil::make!`"),
+        (
+            "macro_rules! m { ($x:ident) => { $x!{} } } use evil::make; m!(make);",
+            "",
+            "`$x!`",
+        ),
+        ("macro_rules! m { ($x:path) => { $x!{} } } m!(evil::make);", "", "`$x!`"),
+        ("use evil::*;", "", "every macro of another crate"),
+        ("use evil::{a, b::*};", "", "every macro of another crate"),
+        ("mod m { pub use evil::*; }", "", "every macro of another crate"),
+        ("#[macro_use] extern crate evil;", "", "every macro of another crate"),
+        (
+            "macro_rules! m { ($x:path) => { use $x::*; } } m!(evil);",
+            "",
+            "what this `use` brings in",
+        ),
+    ] {
+        let d = found(&lending(&format!("{items} {}", go(body))));
+        assert!(d.iter().any(|d| d.msg.contains(says)), "{items} {body}\n{d:?}");
+        // where no instruction checks a debt there is nothing to go around
+        let d = found(&program(&format!("{items} {}", go(body))));
+        assert!(!d.iter().any(|d| d.msg.contains(says)), "{items} {body}\n{d:?}");
+    }
+}
+
+/// Programs written to get such code past tock: a call put together from pieces, a name that stands for another crate.
+#[test]
+fn no_way_of_writing_it_gets_unread_code_past() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/unread.txt").lines() {
+        let (kind, items) = line.split_once('|').expect(line);
+        let all = match transpile(&lending(items), &Options::default()) {
+            Ok(o) => o.diags,
+            Err(d) => d,
+        };
+        let errors: Vec<_> = all.into_iter().filter(Diag::is_error).collect();
+        assert_eq!(errors.is_empty(), kind == "fine", "{line}\n{errors:?}");
+        seen[usize::from(kind == "fine")] += 1;
+    }
+    assert_eq!(seen, [66, 8]);
+}
+
+#[test]
+fn code_tock_can_name_is_fine_beside_a_debt() {
+    for (items, body) in [
+        ("mod near { pub fn one() -> u64 { 1 } }", "log!(\"{}\", near::one());"),
+        ("mod near { pub fn one() -> u64 { 1 } } use near::*;", "log!(\"{}\", one());"),
+        ("mod near { use super::*; pub fn one() -> u64 { 1 } }", ""),
+        ("enum Side { Buy, Sell } use Side::*;", ""),
+        ("#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, InitSpace)] struct W { a: u8 }", ""),
+        ("#[derive(AnchorSerialize, AnchorDeserialize, std::clone::Clone, anchor_lang::InitSpace)] struct W { a: u8 }", ""),
+        ("use anchor_lang::prelude::*; use std::fmt::Debug; #[derive(Debug)] struct W { a: u8 }", ""),
+        ("#[cfg(test)] mod tests; #[cfg(test)] use evil::*; #[cfg(test)] #[derive(Evil)] struct W { a: u8 }", ""),
+        ("#[cfg(test)] mod t { use proptest::prelude::*; proptest!{ fn a() {} } }", ""),
+        ("solana_security_txt::security_txt! { name: \"a\" }", ""),
+        ("use solana_security_txt::security_txt; security_txt! { name: \"a\" }", ""),
+        ("use evil::{thing, Other};", "msg!(\"a\"); let v = vec![amount]; log!(\"{:?}\", v);"),
+        ("macro_rules! one { ($a:expr) => { $a + 1 } }", "log!(\"{}\", one!(amount)); std::println!(\"a\");"),
+        ("macro_rules! m { ($a:ident ! ($b:expr)) => { $b } }", "log!(\"{}\", m!(vec!(amount)));"),
+        ("macro_rules! call { ($m:ident) => { $m!(\"a\") } }", "call!(msg);"),
+        ("", "if amount != 3 && !(amount > 4) { log!(\"a\"); }"),
+    ] {
+        let d = found(&lending(&format!("{items} {}", go(body))));
+        assert!(d.is_empty(), "{items} {body}\n{d:?}");
+    }
 }
 
 #[test]
@@ -785,7 +919,6 @@ fn a_field_handed_on_to_be_written_counts_as_moved() {
         "let c = other::same(&mut loan.collateral); *c -= amount;",
         "let c = if amount > 5 { &mut loan.collateral } else { &mut loan.locked }; *c -= amount;",
         "let f = other::take; f(&mut loan.collateral, amount);",
-        "other::take!(&mut loan.collateral, amount);",
         "core::mem::take(&mut loan.collateral);",
         "core::mem::replace(&mut loan.collateral, 0);",
         "let mut none = 0; core::mem::swap(&mut none, &mut loan.collateral);",
@@ -795,6 +928,15 @@ fn a_field_handed_on_to_be_written_counts_as_moved() {
         assert!(
             found(&lending(&go(&format!("{loan} {take} {sure}")))).is_empty(),
             "{take}"
+        );
+    }
+    // a macro of another crate can write more than what stands here, so no check after it is enough
+    for after in ["", sure] {
+        let take = "other::take!(&mut loan.collateral, amount);";
+        assert_eq!(
+            found(&lending(&go(&format!("{loan} {take} {after}")))).len(),
+            1,
+            "{after}"
         );
     }
     // a method of the program's own by that name, on another type, is not this one
@@ -1034,7 +1176,7 @@ fn a_function_kept_in_something_is_read_or_refused() {
 
 #[test]
 fn an_account_handed_to_other_code_is_checked_only_where_and_if_it_can_be() {
-    let count = |items: &str, body: &str| found(&lending(&format!("{items} {}", go(body)))).len();
+    let count = |items: &str, body: &str| followed(&lending(&format!("{items} {}", go(body)))).len();
     let low = "ctx.accounts.loan.collateral -= amount;";
     // nothing in Rust's own library knows what a limit is
     for (items, seen) in [
@@ -1663,7 +1805,7 @@ fn an_account_is_followed_into_whatever_it_is_put_in() {
             .iter()
             .position(|k| *k == kind)
             .expect(kind);
-        let got = found(&format!("{start} {items} {middle} {body} {end}"));
+        let got = followed(&format!("{start} {items} {middle} {body} {end}"));
         assert_eq!(got.is_empty(), kind == "fine", "{line}");
         seen[of] += 1;
     }
@@ -1909,7 +2051,7 @@ fn a_macro_hands_on_what_it_is_given() {
         "let p = core::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
         "let p = std::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
         "let p = addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p = 0; }",
-        "let p = ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
+        "use core::ptr; let p = ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
         "let p = other::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
         "let p = core::ptr::addr_of!(ctx.accounts.loan.collateral) as *mut u64; unsafe { *p -= amount; }",
         "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(loan.collateral); unsafe { *p -= amount; }",
@@ -1954,7 +2096,6 @@ fn a_macro_hands_on_what_it_is_given() {
         "let v = vec![ctx.accounts.loan.collateral, 2];",
         "let v = dbg!(ctx.accounts.loan.collateral);",
         "let p = core::ptr::addr_of!(ctx.accounts.market.price); let v = unsafe { *p };",
-        "other::note!(amount);",
         "let p = core::ptr::addr_of_mut!(ctx.accounts.market.price); unsafe { *p = amount; }",
         "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(loan.collateral); unsafe { *p -= amount; } require!(loan.debt <= bps!(loan.collateral, 9_000), \"no\");",
         "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(loan.collateral); unsafe { *p += amount; }",
@@ -1991,7 +2132,7 @@ fn a_method_on_a_number_is_rusts_own_only_when_it_has_to_be() {
             format!("let x = &mut {at}; x.checked_sub(amount);"),
         ] {
             let src = lending(&format!("{items} {}", go(&body)));
-            assert_eq!(found(&src).len(), 1, "{items} {body}");
+            assert_eq!(followed(&src).len(), 1, "{items} {body}");
         }
     }
     for body in [
@@ -2084,7 +2225,7 @@ fn a_function_is_found_under_every_name_it_has() {
     ] {
         let body = go(&format!("{name}(&mut ctx.accounts.loan, amount);"));
         assert_eq!(
-            found(&lending(&format!("{items} {all} {body}"))).len(),
+            followed(&lending(&format!("{items} {all} {body}"))).len(),
             1,
             "{items} {name}"
         );

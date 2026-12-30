@@ -89,6 +89,29 @@ impl World {
         }
     }
 
+    /// The attributes a `cfg_attr` gives in this program, or may give when it asks for a setting that takes no code away.
+    pub fn given(&self, attr: &[TokenTree]) -> Vec<Vec<TokenTree>> {
+        match args(attr).split_first() {
+            Some((when, then)) if self.may(when).0 => then.to_vec(),
+            _ => vec![],
+        }
+    }
+
+    /// Whether a condition can be on, and whether it can be off.
+    fn may(&self, condition: &[TokenTree]) -> (bool, bool) {
+        let each: Vec<_> = args(condition).iter().map(|c| self.may(c)).collect();
+        match word(condition).as_deref() {
+            Some("all") if condition.len() > 1 => (each.iter().all(|c| c.0), each.iter().any(|c| c.1)),
+            Some("any") if condition.len() > 1 => (each.iter().any(|c| c.0), each.iter().all(|c| c.1)),
+            Some("not") if condition.len() > 1 => (each.iter().all(|c| c.1), each.iter().any(|c| c.0)),
+            _ => {
+                let leaf = text(condition);
+                let set = known(&leaf).or_else(|| self.on.iter().find(|(s, _)| *s == leaf).map(|(_, on)| *on));
+                (set != Some(false), set != Some(true))
+            }
+        }
+    }
+
     fn is(&self, condition: &[TokenTree]) -> bool {
         let inside = || args(condition);
         match word(condition).as_deref() {
@@ -258,7 +281,7 @@ fn places(tokens: &[TokenTree]) -> BTreeSet<At> {
 }
 
 /// The attributes something starts with.
-fn leading(tokens: &[TokenTree]) -> Vec<Vec<TokenTree>> {
+pub fn leading(tokens: &[TokenTree]) -> Vec<Vec<TokenTree>> {
     let mut all = vec![];
     let mut rest = tokens;
     while let [TokenTree::Punct(p), group, after @ ..] = rest {

@@ -5,7 +5,7 @@ const markdown = [{type: "header", key: "accept", value: "(.*)text/markdown(.*)"
 // Labs' pages are the Research section of tock.tickerz.com (Dec 29 2026). A reader goes there. A program that asks for Markdown,
 // and every address under /api, every data file, results.md and llms.txt, stays here. Temporary, so one line brings the pages back.
 const TOCK = "https://tock.tickerz.com";
-const moved = [["/", "/research"], ["/methods", "/research/labs-methods"], ["/inheritance", "/research/inheritance"], ["/quant", "/research/quant"]];
+const moved = [["/", "/research"], ["/methods", "/research/labs-methods"], ["/inheritance", "/research/inheritance"], ["/quant", "/research/quant"], ["/distance", "/research/distance"]];
 export default {
   poweredByHeader: false,
   devIndicators: false,

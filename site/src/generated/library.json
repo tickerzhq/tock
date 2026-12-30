@@ -593,7 +593,7 @@
   "summary": "A loan's collateral has to cover its debt, so withdraw lowers the collateral and then checks it against the debt. The next instruction that lowers the collateral needs the same check.",
   "date": null,
   "open": false,
-  "minutes": 8,
+  "minutes": 9,
   "file": "docs/checks/SHI013.md",
   "data": [],
   "headings": [
@@ -1153,6 +1153,51 @@
    {
     "id": "the-rules",
     "text": "The rules"
+   }
+  ]
+ },
+ {
+  "section": "research",
+  "group": "Labs",
+  "order": 50,
+  "slug": "distance",
+  "path": "/research/distance",
+  "title": "Can a published quantum code record be checked by a program whose own machine code is proved correct?",
+  "summary": "126 of 126 published quantum codes pass a checker with a proof of its machine code.",
+  "date": "2026-12-26",
+  "open": false,
+  "minutes": 14,
+  "file": "labs/app/results.ts",
+  "data": [
+   {
+    "file": "labs/public/distance/records.json",
+    "bytes": 65706
+   }
+  ],
+  "headings": [
+   {
+    "id": "how-it-was-run",
+    "text": "How it was run"
+   },
+   {
+    "id": "what-you-still-trust",
+    "text": "What you still trust"
+   },
+   {
+    "id": "what-it-does-not-cover",
+    "text": "What it does not cover"
+   },
+   {
+    "id": "check-it-yourself",
+    "text": "Check it yourself"
+   },
+   {
+    "id": "earlier-work",
+    "text": "Earlier work"
+   },
+   {
+    "id": "sources",
+    "text": "Sources"
    }
   ]
  },
