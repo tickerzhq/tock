@@ -108,7 +108,7 @@ Of the 199 codes, 126 have `d` of 5 or 7. The other 73 have an even `d`, which t
 
 So every one of the 126 codes with `d` of 5 or 7 in the three records has a proved verdict, and every verdict is 1.
 
-A 1 proves, for the rows read from that file, that every Pauli of weight at most `t` has its own syndrome, so the pure distance is at least `d`. It says nothing about whether `d` is the exact distance, nor that the rows commute or have rank `n - k`. Demin and Turgut list different codes in the same cells: no two certificates are the same. `python3 Distance/recount.py --table` prints every row, as below. The sha256 is the first 16 hex digits of the code's file; `Distance/records.json` has all of it, and the certificate's.
+A 1 proves, for the rows read from that file, that every Pauli of weight at most `t` has its own syndrome, so the pure distance is at least `d`. On its own it says nothing about whether `d` is the exact distance, nor that the rows commute or have rank `n - k`; the witness checker below shows the first two for every code. Demin and Turgut list different codes in the same cells: no two certificates are the same. `python3 Distance/recount.py --table` prints every row, as below. The sha256 is the first 16 hex digits of the code's file; `Distance/records.json` has all of it, and the certificate's.
 
 | source | file | sha256 | n | k | d | t | verdict | certificate | seconds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -239,11 +239,37 @@ A 1 proves, for the rows read from that file, that every Pauli of weight at most
 | volokitin | `q2_n210_k188_d5_stabilizer.txt` | `f36dc0d406d67ef7` | 210 | 188 | 5 | 2 | 1 | 46.4 MB | 14.3 |
 | volokitin | `q2_n252_k228_d5_stabilizer.txt` | `65eb1b9cce0998c5` | 252 | 228 | 5 | 2 | 1 | 79.4 MB | 26.2 |
 
+### The exact distance
+
+The distance checker gives a lower bound. The upper bound needs one logical operator of weight `d`: a Pauli that commutes with every row and is not a product of rows. A second proved program, the witness checker (`Proven/Witness.lean`, 26,517 bytes), checks one.
+
+```sh
+cd lean/proven
+lake build witness && .lake/build/bin/witness Distance/out/witness Distance/out/Witness.lean
+lake env lean Distance/out/Witness.lean      # the kernel compiles the witness checker again and checks every byte
+python3 Distance/symplectic.py Distance/codes/girard-n062-k033-d07.txt | python3 Distance/witness.py 7 | Distance/out/witness      # prints 1
+```
+
+A witness starts with the header and the qubit lines of the distance certificate, read by the same reader (`rowsOf`, `halfOf` in `Proven/Code.lean`). Then come three things, each a line of `n` letters of `I X Y Z`: `P`, the logical operator; `Q`, a Pauli that commutes with every row and not with `P`; and the rows themselves, one line each, in order. As it reads, the checker computes the syndromes of `P` and `Q` from the tables of the qubit lines, as the distance checker does, and needs them zero; keeps the letters of `P` and computes the product of `P` and `Q` letter by letter, which must be 1; needs the weight of `P` at most `2t + 1`; computes the syndrome of each row line, which must be zero; and puts the row lines together column by column, so that by the last one each column is compared with the table of its qubit. Then nothing more. It holds `n` up to 256 and `m` up to 62, so a syndrome fits one machine word, and `t` up to 255.
+
+In `Proven/Logical.lean`, in core Lean: `InGroup rows` is the stabilizer group up to phases, every product of rows; `Logical rows p` is `p` commuting with every row and not in the group; `Valid rows` is rows that commute with one another; and `DistanceIs rows d` is a logical operator of weight `d` and none lighter. `logical_of_witness` is the upper bound: if `p` and `q` commute with every row and not with each other, `p` is not in the group, since every product of rows commutes with `q` (`group_commutes`, from `omega_mul`), so `p` is a logical operator. `lower_of_quiet` is the lower bound from `NoQuietPauli`, and `exact_of_both` puts them together.
+
+- `witness_correct` (`Proven/Witness.lean`): every fair run of the compiled bytes prints `witness.run input`. It is `compile_correct` for this machine.
+- `witness_pass` (`Proven/WitnessCorrect.lean`): `witness.run input = 1 → Valid (rowsOf input) ∧ ∃ p, Logical (rowsOf input) p ∧ p.weight ≤ 2 * halfOf input + 1`. As for the distance checker, an invariant over the byte loop ties every variable to the lines read so far. The row lines are tied to the rows by their columns: the bits of a column are the X or Z parts of the row lines, and a column equal to the table of its qubit has the same bits (`bit_colW`, `testBit_binary`).
+- `exact_distance` (`Proven/Exact.lean`): `checker.run a = 1 → witness.run b = 1 → SameCode a b → Valid (rowsOf a) ∧ DistanceIs (rowsOf a) (2 * halfOf a + 1)`, where `SameCode a b` says every word of the first `qubits a + 1` lines of `b` is the word of `a`.
+- `Distance/out/Witness.lean`, written by `witness`, holds all 26,517 bytes and `program_witnesses`, both theorems for those bytes. The kernel checks it in about 13 seconds.
+
+`Distance/witness_refusals.json` has what Lean says to four broken copies of that certificate: a bit of the program flipped, a claim of weight at most `2t`, the claim for every input and not only those that print 1, and a missing proof. `Distance/witness_differential.json` has the witness checker against `witness_check.py`, which reads the rows and the Paulis letter by letter and shares nothing with it, and a brute force over all `4^n` Paulis, on 1,220 cases from 244 random codes of 2 to 7 qubits with commuting rows: the lightest logical operator, a logical operator with a random partner, a member of the group, random Paulis, and rows that may not commute. Every verdict is what `witness_check.py` says holds, and every 1 comes with commuting rows and a logical operator the brute force finds. Twelve broken witnesses of Girard's [[62,33,7]] code get 0, and so do 257 qubits, 63 rows and a half distance of 256.
+
+`Distance/exact.py` takes every code of `records.json`, finds a `P` of weight `d` and its `Q` (`Distance/witness.py`, not trusted: random Paulis of weight `t` and `t + 1` on separate qubits, matched on their syndromes, and Gaussian elimination for `Q`), writes the witness and streams it into the witness checker. **All 126 print 1**, each with a `P` of weight exactly `d`, in under two seconds each, so for each code the distance is exactly the one published: 79 of distance 5 and 47 of distance 7. No code was left without a witness. `Distance/exact.json` keeps, for each, `P` and `Q`, the sha256 of the witness and of its header and qubit lines, the verdict, the seconds and the witness checker's sha256; `witness_check.py` agrees with every one. For the 79 codes with `t = 2` the distance certificate was written again: each has the sha256 in `records.json` and starts with the witness's header and qubit lines, byte for byte. For the 47 with `t = 3` the certificates (up to 21.9 GB) were not written again; both they and the witnesses take those lines from `certify.columns` on the same rows.
+
 ### What you still trust
 
 - **The reader.** `lines`, `wordOf`, `decimal`, `bit`, `rowsOf` and `halfOf` in `Proven/Code.lean`, about 40 lines with their comments, are what Lean takes the file to mean. Read them.
 - **That the rows are the code.** The theorem is about the rows in the file. Whether they are the stabilizer generators of a published code is a step outside Lean: whoever wrote the file, `rows_of` in `Distance/recount.py`, which reads the three formats in about 20 lines, and `certify.py`, which is short.
-- **From no quiet Pauli to the distance.** `NoQuietPauli rows (2t)` says every Pauli other than the identity of weight at most `2t` anticommutes with some row, so none of them is a logical operator, and the distance is at least `2t + 1`. That last step is the definition of the distance of a stabilizer code, which Lean here does not state. It is the pure distance: a degenerate code, with a stabilizer element of weight at most `2t`, cannot pass, even if its distance is `2t + 1`. Only odd distances can be shown, `2t + 1`.
+- **The definition of the distance.** `DistanceIs` in `Proven/Logical.lean`, the least weight of a Pauli that commutes with every row and is not a product of rows, up to phases, is the textbook definition, in about 15 lines. Read it. The lower bound is the pure distance: a degenerate code, with a stabilizer element of weight at most `2t`, cannot pass, even if its distance is `2t + 1`. Only odd distances can be shown, `2t + 1`.
+- **That the witness and the certificate share their first lines.** `exact_distance` asks for `SameCode`. For `t = 2` the certificates were written again and compared; for `t = 3` both come from `certify.columns` on the same rows, and the certificates were not kept.
+- **The number of logical qubits.** `k` comes from the file's name. Neither checker counts the rank of the rows.
 - **The model and Lean's kernel**, as for the counts above.
 
 ## Who else does this

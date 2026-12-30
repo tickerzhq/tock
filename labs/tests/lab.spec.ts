@@ -134,11 +134,14 @@ test("the distance page shows every code at phone and desktop sizes",async({page
   await expect(page.locator("h1")).toHaveText("Does the code catch every error?");
   await page.locator("#result > summary").click();
   await expect(page.locator('table[aria-label="Every code recounted"] tbody tr')).toHaveCount(126);
+  await page.locator("#exact > summary").click();
+  await expect(page.locator('table[aria-label="Every code, exact distance"] tbody tr')).toHaveCount(126);
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
   }
   expect((await (await page.request.get("/distance/records.json")).json()).codes.length).toBe(126);
+  expect((await (await page.request.get("/distance/exact.json")).json()).summary.exact).toBe(126);
   expect(errors).toEqual([]);
   const axe=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();
   expect(axe.violations.map(v=>[v.id,v.nodes.map(n=>n.target).slice(0,4)])).toEqual([]);

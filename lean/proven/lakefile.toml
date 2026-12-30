@@ -31,3 +31,8 @@ root = "Distance.IndexTest"
 [[lean_exe]]
 name = "distance"
 root = "Distance.Build"
+
+# The witness checker and its certificate: `lake build witness && .lake/build/bin/witness OUT CERT.lean`.
+[[lean_exe]]
+name = "witness"
+root = "Distance.BuildWitness"
