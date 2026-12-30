@@ -28,7 +28,8 @@ def swap(old, new):
 
 
 rows = re.findall(r"^  0x[0-9a-f]+", good, re.M)
-row = rows[len(rows) // 2]
+# The first row from the middle on that occurs once: the start values of the variables repeat.
+row = next(r for r in rows[len(rows) // 2:] if good.count(r + ",") == 1)
 flipped = row[:-1] + format(int(row[-1], 16) ^ 1, "x")
 
 breaks = [

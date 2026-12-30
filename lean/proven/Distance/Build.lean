@@ -2,7 +2,7 @@
 import Proven.Verdict
 
 /-! Writes the distance checker and its certificate: `lake build distance && .lake/build/bin/distance OUT CERT.lean`.
-The bytes come from `checker.fast`, which is proved to give what `checker.compile` gives. Nothing here is
+The bytes come from `checker.fastOk`, which is proved to give what `checker.compile` gives. Nothing here is
 trusted: the certificate makes Lean's kernel compile the checker again and compare every byte. -/
 
 open X86 X86.Count
@@ -34,7 +34,7 @@ most `halfOf input` has its own syndrome, so the distance is at least `2 * halfO
 def main (args : List String) : IO UInt32 := do
   match args with
   | [out, cert] =>
-    let some file := checker.fast | IO.eprintln "the compiler refused the checker"; return 1
+    let some file := checker.fastOk | IO.eprintln "the compiler refused the checker"; return 1
     IO.FS.writeBinFile out ⟨(file.map fun x => UInt8.ofNat x.toNat).toArray⟩
     IO.setAccessRights out ⟨⟨true, true, true⟩, ⟨true, false, true⟩, ⟨true, false, true⟩⟩
     IO.FS.writeFile cert (certificate file)

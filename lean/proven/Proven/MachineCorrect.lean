@@ -33,6 +33,15 @@ theorem mostFrom_le {base j k : Nat} (le : j ≤ k) : most (base + j) ≤ mostFr
     · exact Nat.le_trans (ih h) (Nat.le_max_left _ _)
     · rw [show j = k + 1 by omega]; exact Nat.le_max_right _ _
 
+theorem leastFrom_le {base j k : Nat} (le : j ≤ k) : leastFrom most base k ≤ most (base + j) := by
+  induction k with
+  | zero => cases Nat.le_zero.mp le; exact Nat.le_refl _
+  | succ k ih =>
+    rw [leastFrom]
+    by_cases h : j ≤ k
+    · exact Nat.le_trans (Nat.min_le_left _ _) (ih h)
+    · rw [show j = k + 1 by omega]; exact Nat.min_le_right _ _
+
 theorem Expr.within {e : Expr} (ok : e.ok n most) (w : Within n most env) :
     e.eval env ≤ e.bound most ∧ e.bound most < limit := by
   induction e with
@@ -106,6 +115,10 @@ theorem Stmt.within {s : Stmt} (ok : s.ok n most) (w : Within n most env) :
     split
     · exact ihb ok.2 w
     · exact iha ok.1.2 w
+  | setAt base i e =>
+    simp only [Stmt.ok, Bool.and_eq_true, leb_iff] at ok
+    exact w.set (Nat.le_trans (e.within ok.1.1.2 w).1
+      (Nat.le_trans ok.2 (leastFrom_le (i.within ok.1.1.1 w).1)))
 
 /-! ## Variables in memory -/
 
@@ -210,6 +223,23 @@ theorem store {src i w} (inside : i < n) (rsp : g.get .rsp = pointer (frame env 
   · simp_all [Table.get_set']
   · simp_all [Table.get_set']
 
+/-- As `store`, of `rax`, to the slot whose address is in `rcx`. -/
+theorem storeFrom {i w} (inside : i < n) (rsp : g.get .rsp = pointer (frame env n))
+    (rcx : g.get .rcx = above i) (value : g.get .rax = num w)
+    (k : ∀ g', g'.get .rsp = pointer (frame (env.set i w) n) →
+      Ends X rest g' (frame (env.set i w) n) out) :
+    Ends X ([Demo.mov .rdx .rsp, Demo.mov .rsp .rcx, Demo.push .rax, Demo.mov .rsp .rdx] ++ rest) g (frame env n) out := by
+  have ⟨front, here, after⟩ := frame_split (env := env) inside
+  have same : pointer (frame (env.set i w) n) = pointer (frame env n) := by
+    simp [pointer, length_frame]
+  rw [same, after] at k
+  refine .mov (.mov ?_)
+  rw [here] at rsp k ⊢
+  refine .pushAt (w' := num w) ?_ ?_ (.mov (k _ ?_))
+  · simp_all [Table.get_set']
+  · simpa [Table.get_set', rcx] using (above_eq (env := env) (i := i) (w := 0#64)).2
+  · simp_all [Table.get_set']
+
 end Ends
 
 /-! ## Arithmetic -/
@@ -234,6 +264,12 @@ theorem mul_num {a b : Nat} : num a * num b = num (a * b) := (BitVec.ofNat_mul .
 
 theorem above_sub {base v : Nat} (room : 8 * (base + v + 1) ≤ stackTop) :
     above (base + 1) - num v * num 8 = above (base + v + 1) := by
+  rw [mul_num, ← BitVec.toNat_inj]
+  simp only [above, BitVec.toNat_sub, BitVec.toNat_ofNat, stackTop, ELF_ET_DYN_BASE] at room ⊢
+  omega
+
+theorem above_sub' {base v : Nat} (room : 8 * (base + v) ≤ stackTop) :
+    above base - num v * num 8 = above (base + v) := by
   rw [mul_num, ← BitVec.toNat_inj]
   simp only [above, BitVec.toNat_sub, BitVec.toNat_ofNat, stackTop, ELF_ET_DYN_BASE] at room ⊢
   omega
@@ -377,6 +413,26 @@ theorem Ends.stmt {s : Stmt} (ok : s.ok n most) (w : Within n most env)
     · have : e.eval env = 0 := (num_zero se).1 (value.symm.trans no)
       rw [if_pos this] at k
       exact ihb ok.2 w rsp (by omega) k
+  | setAt base i e =>
+    simp only [Stmt.ok, Bool.and_eq_true, ltb_iff, leb_iff] at ok
+    have hi := (i.within ok.1.1.1 w).1
+    have fits : 8 * (base + i.eval env) ≤ stackTop := by
+      have := X.small
+      show 8 * (base + i.eval env) ≤ 0x555555554000
+      omega
+    simp only [Stmt.run] at k
+    simp only [Stmt.code, storeAt, List.append_assoc, assemble_append, List.length_append] at room ⊢
+    have pushes : (assemble [Demo.push .rax]).length = 1 := by decide +kernel
+    refine .expr (temps := []) ok.1.1.2 w rsp (by simp [length_frame]; omega) fun g rsp value => ?_
+    refine .push value rsp (by simp [length_frame]; have := X.small; omega) ?_
+    refine .expr (temps := [num (e.eval env)]) ok.1.1.1 w (by simp [Table.get_set']) (by simp [length_frame]; omega)
+      fun g rsp index => ?_
+    refine .movImm <| .binary <| .movImm <| .alu ?_
+    refine .pop (by simpa [Table.get_set'] using rsp) ?_
+    refine .storeFrom (i := base + i.eval env) (by omega) (by simp [Table.get_set']) ?_ (by simp [Table.get_set']) k
+    simp only [Table.get_set']
+    erw [index]
+    exact above_sub' fits
 
 /-! ## Printing
 

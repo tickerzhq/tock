@@ -1,9 +1,14 @@
 {
- "note": "Written by Distance/differential.py. The checker's verdict against a brute force on random rows (n 1 to 7, m 1 to 8, t 0 to 2), on four known codes, and on broken certificates of the [[5,1,3]] code.",
+ "note": "Written by Distance/differential.py. The checker's verdict against a brute force on random rows (n 1 to 7, m 1 to 8, t 0 to 2), on random wide rows (n and m 65 to 256, t 1, or 2 up to 90 qubits; a third with two equal columns), on four known codes, on broken certificates of the [[5,1,3]] code, and past the limits of 256 qubits and 256 rows.",
  "random": {
   "cases": 600,
   "agree": 600,
   "checker said 1": 322
+ },
+ "wide": {
+  "cases": 60,
+  "agree": 60,
+  "checker said 1": 40
  },
  "known": {
   "[[5,1,3]] t=1": 1,
@@ -25,5 +30,15 @@
   "a byte after the count": 0,
   "a lower-case letter": 0,
   "two spaces between words": 0
+ },
+ "past the limits": {
+  "257 qubits": {
+   "brute force": true,
+   "checker": 0
+  },
+  "257 rows": {
+   "brute force": true,
+   "checker": 0
+  }
  }
 }

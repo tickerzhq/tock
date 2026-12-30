@@ -84,6 +84,7 @@ def Stmt.size : Stmt → Nat
   | seq a b => added a.size b.size
   | ite e a b => force (added a.size (sizeOver b.size)) fun x =>
       added e.size (added (Count.size [test rax, jump x]) (added x b.size))
+  | setAt base i e => added (added e.size (Count.size [push rax])) (added i.size (Count.size (storeAt base)))
 
 theorem skipOver_eq {code : Code} : [movImm rcx 0, test rcx, jump (size code)] = skipOver code := by
   rw [jump_eq, skipOver]
@@ -101,6 +102,9 @@ theorem Stmt.size_eq (s : Stmt) : s.size = Count.size s.code := by
       code, size_append, size_append, ← ifNonzero_eq, size_append (b := a.code ++ _),
       size_append (a := a.code)]
     omega
+  | setAt base i e =>
+    rw [size, added_eq, added_eq, added_eq, e.size_eq, i.size_eq, code, size_append, size_append, size_append]
+    omega
 
 /-- The code of the statement, then `k`. -/
 def Stmt.onto : Stmt → Code → Code
@@ -109,6 +113,7 @@ def Stmt.onto : Stmt → Code → Code
   | seq a b, k => a.onto (b.onto k)
   | ite e a b, k => e.onto (test rax :: jump (added a.size (sizeOver b.size)) ::
       a.onto (movImm rcx 0 :: test rcx :: jump b.size :: b.onto k))
+  | setAt base i e, k => e.onto (push rax :: i.onto (storeAt base ++ k))
 
 theorem Stmt.onto_eq (s : Stmt) (k : Code) : s.onto k = s.code ++ k := by
   induction s generalizing k with
@@ -122,6 +127,7 @@ theorem Stmt.onto_eq (s : Stmt) (k : Code) : s.onto k = s.code ++ k := by
       rw [added_eq, a.size_eq, b.size_eq, sizeOver, skipOver_eq, size_append]
     rw [onto, e.onto_eq, iha, back, over, code, ← ifNonzero_eq]
     simp
+  | setAt base i e => rw [onto, i.onto_eq, e.onto_eq, code]; simp
 
 /-! ## The file -/
 
@@ -185,6 +191,20 @@ theorem fast_eq {file : List Byte} (made : p.fast = some file) : p.compile = som
     rw [if_pos (by simp only [Bool.and_eq_true]; exact ⟨⟨ok, encodable⟩, fits⟩)]
     exact made
   · cases made
+
+/-- As `fast`, for a machine whose checks of its variables, `ok`, are proved apart: the kernel then does
+not run them again when it compiles. -/
+def fastOk : Option (List Byte) :=
+  let file := elf (assemble p.fastCode)
+  if (p.fastCode.all (fun i => (encodePortably (Encode.baseline .long64 []) i).isSome) &&
+      Nat.beq (size [p.back]) 6) && base + file.length + stackSize file.length ≤ᵇ stackTop then some file
+  else none
+
+theorem fastOk_eq {file : List Byte} (ok : p.ok = true) (made : p.fastOk = some file) : p.compile = some file := by
+  apply p.fast_eq
+  rw [fastOk] at made
+  rw [fast, ok, Bool.true_and]
+  exact made
 
 end Machine
 

@@ -41,6 +41,24 @@ def brute(rows, t):
     return len(seen) == count
 
 
+def brute_masks(rows, t):
+    """The same brute force with each Pauli as two bit masks, for rows too long to do letter by letter."""
+    n = len(rows[0])
+    rx = [sum(1 << i for i, c in enumerate(r) if c in "XY") for r in rows]
+    rz = [sum(1 << i for i, c in enumerate(r) if c in "ZY") for r in rows]
+    seen = set()
+    count = 0
+    for w in range(t + 1):
+        for places in itertools.combinations(range(n), w):
+            for letters in itertools.product("XYZ", repeat=w):
+                px = sum(1 << i for i, c in zip(places, letters) if c in "XY")
+                pz = sum(1 << i for i, c in zip(places, letters) if c in "ZY")
+                syn = tuple(((px & z).bit_count() + (pz & x).bit_count()) & 1 for x, z in zip(rx, rz))
+                seen.add(syn)
+                count += 1
+    return len(seen) == count
+
+
 def run(text):
     done = subprocess.run([checker], input=text.encode(), capture_output=True, timeout=600)
     assert done.returncode == 0, done
@@ -62,6 +80,31 @@ def main():
         ones += got
         if (got == 1) != want:
             print("DISAGREE", rows, t, got, want)
+        assert brute_masks(rows, t) == want, rows
+    # Wide codes: more than 64 qubits and more than 64 rows, so a syndrome takes more than one word. A third
+    # of them have one qubit's column copied onto another, so two Paulis of weight 1 share a syndrome.
+    wide = wide_agree = wide_ones = 0
+    shapes = [(rng.randint(65, 160), rng.randint(65, 160)) for _ in range(54)] + [(256, 256), (256, 255), (255, 256),
+        (200, 65), (65, 200), (128, 128)]
+    for k, (n, m) in enumerate(shapes):
+        t = rng.choice([1, 2]) if n <= 90 else 1
+        rows = ["".join(rng.choice("IXYZ") for _ in range(n)) for _ in range(m)]
+        if k % 3 == 0:
+            i, j = rng.sample(range(n), 2)
+            rows = [r[:j] + r[i] + r[j + 1:] for r in rows]
+        want = brute_masks(rows, t)
+        got = run(certify.certificate(rows, t))
+        wide += 1
+        wide_agree += (got == 1) == want
+        wide_ones += got
+        if (got == 1) != want:
+            print("DISAGREE wide", n, m, t, got, want)
+    # Past the limits the checker says 0, whatever the rows.
+    limits = {}
+    for name, (n, m) in {"257 qubits": (257, 100), "257 rows": (100, 257)}.items():
+        rows = ["".join(rng.choice("IXYZ") for _ in range(n)) for _ in range(m)]
+        limits[name] = {"brute force": brute_masks(rows, 1), "checker": run(certify.certificate(rows, 1))}
+        assert limits[name]["checker"] == 0, name
     # Known codes, from their stabilizers.
     known = {
         "[[5,1,3]] t=1": (["XZZXI", "IXZZX", "XIXZZ", "ZXIXZ"], 1, True),
@@ -105,15 +148,21 @@ def main():
         refused[name] = got
         assert (got == 1) == (name == "control"), (name, got)
     assert agree == cases, (agree, cases)
+    assert wide_agree == wide, (wide_agree, wide)
     out = {
         "note": "Written by Distance/differential.py. The checker's verdict against a brute force on random rows "
-        "(n 1 to 7, m 1 to 8, t 0 to 2), on four known codes, and on broken certificates of the [[5,1,3]] code.",
-        "random": {"cases": 600, "agree": 600, "checker said 1": ones},
+        "(n 1 to 7, m 1 to 8, t 0 to 2), on random wide rows (n and m 65 to 256, t 1, or 2 up to 90 qubits; a "
+        "third with two equal columns), on four known codes, on broken certificates of the [[5,1,3]] code, and "
+        "past the limits of 256 qubits and 256 rows.",
+        "random": {"cases": 600, "agree": agree - len(named), "checker said 1": ones},
+        "wide": {"cases": wide, "agree": wide_agree, "checker said 1": wide_ones},
         "known": named,
         "broken": refused,
+        "past the limits": limits,
     }
     (here / "differential.json").write_text(json.dumps(out, indent=1) + "\n")
-    print(f"{agree} of {cases} agree; {ones} of 600 random cases passed; broken certificates refused")
+    print(f"{agree} of {cases} agree; {ones} of 600 random cases passed; {wide_agree} of {wide} wide cases agree, "
+          f"{wide_ones} passed; broken certificates refused")
 
 
 if __name__ == "__main__":

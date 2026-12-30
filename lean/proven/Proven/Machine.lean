@@ -51,12 +51,15 @@ inductive Stmt
   | seq (a b : Stmt)
   /-- `a` if the value is not zero, else `b`. -/
   | ite (e : Expr) (a b : Stmt)
+  /-- Variable `base + i`, where `i` is the value of the expression, takes the value of `e`. -/
+  | setAt (base : Nat) (i e : Expr)
 
 def Stmt.run : Stmt → Env → Env
   | skip, env => env
   | set i e, env => env.set i (e.eval env)
   | seq a b, env => b.run (a.run env)
   | ite e a b, env => if e.eval env = 0 then b.run env else a.run env
+  | setAt base i e, env => env.set (base + i.eval env) (e.eval env)
 
 /-- Variable 0 holds the byte that was just read. -/
 structure Machine where
@@ -96,6 +99,11 @@ def mostFrom (most : Env) (base : Nat) : Nat → Nat
   | 0 => most base
   | k + 1 => max (mostFrom most base k) (most (base + (k + 1)))
 
+/-- The smallest bound of variables `base` to `base + k`. -/
+def leastFrom (most : Env) (base : Nat) : Nat → Nat
+  | 0 => most base
+  | k + 1 => min (leastFrom most base k) (most (base + (k + 1)))
+
 def Expr.bound (most : Env) : Expr → Nat
   | const n => n
   | var i => most i
@@ -123,6 +131,8 @@ def Stmt.ok (n : Nat) (most : Env) : Stmt → Bool
   | set i e => i <ᵇ n && e.ok n most && e.bound most ≤ᵇ most i
   | seq a b => a.ok n most && b.ok n most
   | ite e a b => e.ok n most && a.ok n most && b.ok n most
+  | setAt base i e => i.ok n most && e.ok n most && base + i.bound most <ᵇ n &&
+      e.bound most ≤ᵇ leastFrom most base (i.bound most)
 
 def Machine.ok (p : Machine) : Bool :=
   let n := p.vars.length
@@ -147,6 +157,11 @@ def loadAt (base : Nat) : Code :=
 
 def store (src : Gpr) (i : Nat) : Code :=
   [mov rdx rsp, movImm rsp (above i), push src, mov rsp rdx]
+
+/-- Writes the value on top of the stack to variable `base + rax`, and takes it off the stack. -/
+def storeAt (base : Nat) : Code :=
+  [movImm rcx 8, BinOp.mul.instr rax rcx, movImm rcx (above base), alu .sub rcx rax, pop rax,
+    mov rdx rsp, mov rsp rcx, push rax, mov rsp rdx]
 
 def ifNonzero (r : Gpr) (body : Code) : Code :=
   [test r, jumpIf .equal (codeSize body)] ++ body
@@ -173,6 +188,7 @@ def Stmt.code : Stmt → Code
   | set i e => e.code ++ store rax i
   | seq a b => a.code ++ b.code
   | ite e a b => e.code ++ ifNonzero rax (a.code ++ skipOver b.code) ++ b.code
+  | setAt base i e => e.code ++ [push rax] ++ i.code ++ storeAt base
 
 /-- `read(0, rsp, 1)` into a fresh slot. The byte goes to `rcx`, the count to `rax`. -/
 def readByte : Code :=

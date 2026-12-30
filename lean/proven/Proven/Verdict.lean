@@ -11,11 +11,11 @@ namespace X86.Count
 open Proven.Distance
 
 /-- The checker compiles to these rows of bytes, by the fast compiler, which is proved to give what
-`compile` gives. -/
+`compile` gives. Its checks of the variables are `checker_ok`, proved once. -/
 theorem checker_compiled {short : Nat} {rows : List Nat}
-    (is : checker.fast.any (isBytes short 0 0 · rows) = true) : checker.compile = some (bytes short rows) := by
-  refine checker.fast_eq ?_
-  cases made : checker.fast with
+    (is : checker.fastOk.any (isBytes short 0 0 · rows) = true) : checker.compile = some (bytes short rows) := by
+  refine checker.fastOk_eq checker_ok ?_
+  cases made : checker.fastOk with
   | none => simp [made] at is
   | some file =>
     rw [made] at is
