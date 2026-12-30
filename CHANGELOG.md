@@ -49,7 +49,8 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI013` lets a repayment make up for collateral that leaves only when both go down by the same amount, once each, every time. `collateral -= amount; debt -= 1` passed before. A constraint on an account counts for what it says: `constraint = loan.debt == 0` is a loan with no debt, and `constraint = loan.debt == loan.debt` is nothing.
 - `SHI013` takes an instruction for someone else's (a lender who seizes, an admin who settles) only when a constraint shows that a key kept in the account, or in one it points to, signs. Naming the key was enough before. A limit that several instructions check belongs to all of their signers.
 - The compiler runs with room of its own, so a program with calls or blocks many deep can't make the program that asked run out of stack.
-- `SHI012` knows the type of what `reduce` and `fold` give, and of a field in a struct that is given a type (`Byte<u8>`).
+- `SHI012` knows the type of what `reduce` and `fold` give, of a field in a struct that is given a type (`Byte<u8>`), and of what is in a variant of an `enum`.
+- `SHI013` follows the caller's number into a field and out again: `loan.locked = amount; loan.collateral -= loan.locked` is a withdrawal, in one instruction or in two.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
 - `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.
 - `SHI003` and `SHI004` see an unchecked account inside `Option<..>` and `Box<..>` too.

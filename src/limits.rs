@@ -105,6 +105,13 @@ struct Term {
     part: bool,
 }
 
+impl Term {
+    /// The caller says how much: one of the instruction's arguments is in it.
+    fn said(&self) -> bool {
+        self.names.iter().any(|n| n.starts_with('$'))
+    }
+}
+
 /// Fields, each with when it was last read, on the clock that counts the moves.
 type Reads = BTreeMap<Field, usize>;
 
@@ -714,10 +721,9 @@ impl Move {
     /// The caller says how much, or it is all there is. Interest and fees the program works out are not.
     fn chosen(&self) -> bool {
         let all = |t: &Term| t.pure.as_ref() == Some(&self.field);
-        let param = |t: &Term| t.names.iter().any(|n| n.starts_with('$'));
         self.unread.is_some()
             || self.by.terms.is_empty()
-            || self.by.terms.iter().any(|t| param(t) || (self.lowers && all(t)))
+            || self.by.terms.iter().any(|t| t.said() || (self.lowers && all(t)))
     }
 }
 
@@ -3476,6 +3482,29 @@ fn one_list(branch: &Step, a: &Step, b: &Step) -> bool {
     ways.iter().any(|w| has(w, a) && has(w, b))
 }
 
+/// The fields that hold a number the caller picked, and from which move on: `loan.staged = amount`. One that is worked
+/// out from another of them does too.
+fn staged(facts: &Facts) -> Vec<(&Field, usize)> {
+    let mut out: Vec<(&Field, usize)> = vec![];
+    loop {
+        let before = out.len();
+        for m in &facts.moves {
+            let picked = m.unread.is_some() || m.by.terms.iter().any(|t| t.said() || holds_one(t, m, &out));
+            if picked && !out.iter().any(|(f, _)| *f == &m.field) {
+                out.push((&m.field, m.order));
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
+    }
+}
+
+/// Whether what moves is worked out from one of these other fields, after the caller's number went into it.
+fn holds_one(t: &Term, m: &Move, staged: &[(&Field, usize)]) -> bool {
+    (staged.iter()).any(|(f, from)| *f != &m.field && *from < m.order && t.fields.contains_key(*f))
+}
+
 /// Whether a check was worked out with the move already in it: `debt <= collateral - amount`.
 fn counts(m: &Move, t: &Test) -> bool {
     !names(&m.by.terms).is_disjoint(&names(&t.terms))
@@ -3939,6 +3968,13 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         all.extend(inside.apart.iter().map(|(f, x)| (&**f, &nothing, x, true)));
         n += 1;
     }
+    // what other code did to a field in another instruction says nothing about who picked it
+    let known = |f: &Field, x: &Facts| x.moves.iter().any(|m| m.field == *f && m.unread.is_none());
+    let mut put: Vec<(&Table, &Field)> = vec![];
+    for (_, t, x, _) in &all {
+        let some = staged(x).into_iter().map(|(f, _)| f);
+        put.extend(some.filter(|f| known(f, x) && !created(t, &f.account)).map(|f| (*t, f)));
+    }
     let mut places = HashSet::new();
     for (f, table, facts, alone) in all {
         let start = f.block.span().start();
@@ -3965,6 +4001,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
             );
         }
         let (mut said, mut handed) = (HashSet::new(), HashSet::new());
+        let here = staged(facts);
         for l in &found {
             if facts.lost || (!alone && f.name == l.by.name) {
                 continue;
@@ -3977,7 +4014,22 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 } else {
                     (&l.need, &l.keep)
                 };
-                if m.field.data != l.data || m.field.name != *name || !m.chosen() || created(table, &m.field.account) {
+                if m.field.data != l.data || m.field.name != *name || created(table, &m.field.account) {
+                    continue;
+                }
+                // the caller's number, or a field one was put in: here, or in another instruction of the same signer
+                let kept = |t: &Term| {
+                    let of = t
+                        .pure
+                        .as_ref()
+                        .filter(|f| f.data == l.data && f.name != l.keep && f.name != l.need);
+                    of.is_some_and(|f| {
+                        (put.iter()).any(|(t, x)| {
+                            x.data == f.data && x.name == f.name && !someone_else(l, &x.account, t, world)
+                        })
+                    })
+                };
+                if !m.chosen() && !m.by.terms.iter().any(|t| holds_one(t, m, &here) || kept(t)) {
                     continue;
                 }
                 let follow = Follow {

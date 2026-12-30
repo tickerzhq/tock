@@ -1211,3 +1211,37 @@ fn what_a_fold_gives_and_what_a_struct_is_given_have_a_type() {
         assert_eq!(found(items, "").len(), 1, "{items}");
     }
 }
+
+/// What is in a variant has the type its `enum` says.
+#[test]
+fn what_is_in_a_variant_has_the_type_it_is_declared_with() {
+    for items in [
+        "enum Byte { Value(u8) } internal fn pack(b: Byte) -> u64 { match b { Byte::Value(v) => (v as u64) << 56 } }",
+        "enum Byte { Value(u8), None } internal fn pack(b: &Byte) -> u64 { match b { Byte::Value(v) => (*v as u64) << 56, Byte::None => 0 } }",
+        "enum Byte { Value { v: u8 } } internal fn pack(b: Byte) -> u64 { match b { Byte::Value { v } => (v as u64) << 56 } }",
+        "enum Byte { Two(u64, u8) } internal fn pack(b: Byte) -> u64 { match b { Byte::Two(_, v) => (v as u64) << 56 } }",
+        "enum Byte<T> { Value(T) } internal fn pack(b: Byte<u8>) -> u64 { match b { Byte::Value(v) => (v as u64) << 56 } }",
+        "enum Byte { Value(u8), Other } internal fn pack(b: Byte) -> u64 { if let Byte::Value(v) = b { return (v as u64) << 56; } 0 }",
+        "enum Byte { Value(u8) } internal fn pack(b: Option<Byte>) -> u64 { if let Some(Byte::Value(v)) = b { return (v as u64) << 56; } 0 }",
+        "enum Byte { Value(u8) } type B = Byte; internal fn pack(b: B) -> u64 { match b { B::Value(v) => (v as u64) << 56 } }",
+        "enum Byte { Value(u8) } impl Byte { fn pack(&self) -> u64 { match self { Self::Value(v) => (*v as u64) << 56 } } }",
+        "enum Byte { Value([u8; 4]) } internal fn pack(b: Byte) -> u64 { match b { Byte::Value(v) => (v[0] as u64) << 56 } }",
+        "struct In { n: u8 } enum Byte { Value(In) } internal fn pack(b: Byte) -> u64 { match b { Byte::Value(i) => (i.n as u64) << 56 } }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}: {:?}", found(items, ""));
+    }
+    for items in [
+        "enum Byte { Value(u64) } internal fn pack(b: Byte) -> u64 { match b { Byte::Value(v) => v << 56 } }",
+        "enum Byte { Value { v: u64 } } internal fn pack(b: Byte) -> u64 { match b { Byte::Value { v } => v << 56 } }",
+        "enum Byte { Two(u64, u8) } internal fn pack(b: Byte) -> u64 { match b { Byte::Two(v, _) => v << 56 } }",
+        "enum Byte<T> { Value(T) } internal fn pack(b: Byte<u64>) -> u64 { match b { Byte::Value(v) => v << 56 } }",
+        "enum Byte<T> { Value(T) } internal fn pack(x: u64) -> u64 { let b = Byte::Value(x); match b { Byte::Value(v) => v << 56 } }",
+        "enum Byte { A(u8), B(u64) } internal fn pack(b: Byte) -> u64 { match b { Byte::A(v) => (v as u64) << 56, Byte::B(v) => v << 56 } }",
+        "enum Byte { A(u8), B(u64) } internal fn pack(b: Byte) -> u64 { match b { Byte::A(v) => 1, Byte::B(v) => v << 56 } }",
+        "enum Byte { Two(u8, u64, u8) } internal fn pack(b: Byte) -> u64 { match b { Byte::Two(.., v, _) => v << 56 } }",
+        "enum One { V(u8) } enum Two { V(u64) } internal fn pack(b: Two) -> u64 { match b { Two::V(v) => v << 56 } }",
+        "enum Byte { Value(u8) } internal fn pack(b: Option<u64>) -> u64 { if let Some(v) = b { return v << 56; } 0 }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}

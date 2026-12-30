@@ -68,7 +68,9 @@ pub struct World<'a> {
 pub struct Declared {
     /// account or struct -> field -> its type
     fields: HashMap<String, HashMap<String, Option<Type>>>,
-    /// struct -> what it is given: `T` of `struct Byte<T>`
+    /// enum -> what is in its variants: `Value.0` of `Value(u8)`
+    cases: HashMap<String, HashMap<String, Option<Type>>>,
+    /// struct or enum -> what it is given: `T` of `struct Byte<T>`
     params: HashMap<String, Option<Vec<String>>>,
     aliases: HashMap<String, Option<Type>>,
     consts: HashMap<String, Option<(Type, Expr)>>,
@@ -119,6 +121,15 @@ impl Declared {
         keep(self.fields.entry(data.to_string()).or_default(), name, ty, text);
     }
 
+    fn given(&mut self, data: &str, to: &syn::Generics) {
+        let params = to.params.iter().filter_map(|p| match p {
+            syn::GenericParam::Type(t) => Some(t.ident.to_string()),
+            syn::GenericParam::Const(c) => Some(c.ident.to_string()),
+            syn::GenericParam::Lifetime(_) => None,
+        });
+        keep(&mut self.params, data, params.collect(), |p| p.join(","));
+    }
+
     pub fn alias(&mut self, name: &str, ty: Type) {
         keep(&mut self.aliases, name, ty, text);
     }
@@ -141,12 +152,7 @@ impl Declared {
             Item::Struct(s) => {
                 let data = s.ident.to_string();
                 self.fields.entry(data.clone()).or_default();
-                let params = s.generics.params.iter().filter_map(|p| match p {
-                    syn::GenericParam::Type(t) => Some(t.ident.to_string()),
-                    syn::GenericParam::Const(c) => Some(c.ident.to_string()),
-                    syn::GenericParam::Lifetime(_) => None,
-                });
-                keep(&mut self.params, &data, params.collect(), |p| p.join(","));
+                self.given(&data, &s.generics);
                 for (i, f) in s.fields.iter().enumerate() {
                     // `struct Byte(u8)` calls its fields 0, 1 and so on
                     let name = f.ident.as_ref().map_or(i.to_string(), |n| n.to_string());
@@ -156,6 +162,20 @@ impl Declared {
             Item::Enum(e) => {
                 self.enums.insert(e.ident.to_string());
                 self.variants.extend(e.variants.iter().map(|v| v.ident.to_string()));
+                // what is in a variant is kept as `Value.0`, which no field is called
+                let data = e.ident.to_string();
+                self.given(&data, &e.generics);
+                for v in &e.variants {
+                    for (i, f) in v.fields.iter().enumerate() {
+                        let name = f.ident.as_ref().map_or(i.to_string(), |n| n.to_string());
+                        keep(
+                            self.cases.entry(data.clone()).or_default(),
+                            &format!("{}.{name}", v.ident),
+                            again(&f.ty),
+                            text,
+                        );
+                    }
+                }
             }
             Item::Type(t) => self.alias(&t.ident.to_string(), again(&*t.ty)),
             Item::Trait(t) => {
@@ -625,6 +645,19 @@ impl Walk<'_> {
                     self.bind(p, self.field(&known, &i.to_string()));
                 }
             }
+            // Byte::Value(x)
+            Pat::TupleStruct(t) if self.case(&t.path, &known).is_some() => {
+                let (of, case) = self.case(&t.path, &known).expect("just seen");
+                let rest = t.elems.iter().any(|p| matches!(p, Pat::Rest(_)));
+                for (i, p) in t.elems.iter().enumerate() {
+                    let part = if rest {
+                        Known::default()
+                    } else {
+                        self.field(&of, &format!("{case}.{i}"))
+                    };
+                    self.bind(p, part);
+                }
+            }
             // Some(x), Ok(x): a value and an `Option` of it are not told apart
             Pat::TupleStruct(t) if t.elems.len() == 1 => self.bind(&t.elems[0], known),
             Pat::Tuple(t) if t.elems.len() == known.parts.len() => {
@@ -646,6 +679,13 @@ impl Walk<'_> {
                 }
             }
             // Byte { v }: each name has its field's type
+            Pat::Struct(s) if self.case(&s.path, &known).is_some() => {
+                let (of, case) = self.case(&s.path, &known).expect("just seen");
+                for f in &s.fields {
+                    let name = f.member.to_token_stream();
+                    self.bind(&f.pat, self.field(&of, &format!("{case}.{name}")));
+                }
+            }
             Pat::Struct(s) if self.is_of(&s.path, &known) => {
                 for f in &s.fields {
                     let name = match &f.member {
@@ -725,6 +765,31 @@ impl Walk<'_> {
             _ if a.size.is_some() && b.size.is_some() => Known::within(a.int.or(b.int), a.bits().max(b.bits())),
             _ => a.widest(),
         }
+    }
+
+    /// The `enum` a pattern's path is of, and which variant it names: by the path, or by what the value is.
+    fn case(&self, path: &syn::Path, known: &Known) -> Option<(Known, String)> {
+        let cases = &self.world.declared.cases;
+        let names: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+        let (last, before) = names.split_last()?;
+        let of = match before.last() {
+            Some(s) if s == "Self" => self.home.ty.clone(),
+            Some(s) => Some(s.clone()),
+            None => known.data.clone(),
+        };
+        let of = match of.filter(|o| cases.contains_key(o)) {
+            Some(of) => of,
+            // `B::Value(x)`, with another name for the enum
+            None => known.data.clone().filter(|o| cases.contains_key(o))?,
+        };
+        let value = match known.data.as_ref() == Some(&of) {
+            true => known.clone(),
+            false => Known {
+                data: Some(of),
+                ..Known::default()
+            },
+        };
+        Some((value, last.clone()))
     }
 
     /// Whether a pattern's path names the type this value is known to have, and not a variant of an `enum`.
@@ -840,7 +905,8 @@ impl Walk<'_> {
         if name == "Bps" || self.world.units.contains_key(name) {
             return Int::named("u64").map(Known::of);
         }
-        if self.world.declared.fields.contains_key(name) {
+        let declared = &self.world.declared;
+        if declared.fields.contains_key(name) || declared.cases.contains_key(name) {
             return Some(Known {
                 data: Some(name.to_string()),
                 ..Known::default()
@@ -868,7 +934,14 @@ impl Walk<'_> {
 
     fn field(&self, base: &Known, name: &str) -> Known {
         let declared = &self.world.declared;
-        let find = |d: &String| Some((declared.fields.get(d)?.get(name)?.as_ref()?, declared.params.get(d)));
+        let find = |d: &String| {
+            let all = if name.contains('.') {
+                &declared.cases
+            } else {
+                &declared.fields
+            };
+            Some((all.get(d)?.get(name)?.as_ref()?, declared.params.get(d)))
+        };
         let Some((ty, params)) = base.data.as_ref().and_then(find) else {
             return Known::default();
         };

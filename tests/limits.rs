@@ -1511,3 +1511,69 @@ fn whoever_checks_a_limit_anywhere_has_to_check_it_everywhere() {
         assert_eq!(d.len(), n, "{first} {second} {go}\n{d:?}");
     }
 }
+
+#[test]
+fn a_number_put_in_a_field_first_is_still_the_callers() {
+    let owner = "accounts Both { #[account(mut, has_one = owner)] loan: Account<Loan>, #[account(mut)] market: Account<Market>, owner: Signer }";
+    let keeper = "accounts Both { #[account(mut, has_one = lender)] loan: Account<Loan>, #[account(mut)] market: Account<Market>, lender: Signer }";
+    let write = |name: &str, table: &str, body: &str| {
+        let body = body
+            .replace("LOAN", "ctx.accounts.loan")
+            .replace("MARKET", "ctx.accounts.market");
+        format!(
+            "{} instruction fn {name}(ctx, amount: u64) -> Result<()> {{ {body} Ok(()) }}",
+            table.replace("Both", &cap(name))
+        )
+    };
+    fn cap(s: &str) -> String {
+        s[..1].to_uppercase() + &s[1..]
+    }
+    for body in [
+        // the review's
+        "LOAN.locked = amount; LOAN.collateral -= LOAN.locked;",
+        "LOAN.locked += amount; LOAN.collateral -= LOAN.locked;",
+        "LOAN.locked = amount; let n = LOAN.locked; LOAN.collateral -= n;",
+        "MARKET.fees = amount; LOAN.collateral -= MARKET.fees;",
+        "MARKET.fees = amount; LOAN.locked = MARKET.fees; LOAN.collateral -= LOAN.locked * 2;",
+        "MARKET.fees = amount; LOAN.debt += MARKET.fees;",
+        "other::fill(&mut LOAN.locked); LOAN.collateral -= LOAN.locked;",
+        // the second time it is called
+        "LOAN.collateral -= LOAN.locked; LOAN.locked = amount;",
+    ] {
+        assert_eq!(found(&lending(&write("third", owner, body))).len(), 1, "{body}");
+        let sure = format!("{body} require!(LOAN.debt <= LOAN.collateral, \"no\");");
+        assert!(found(&lending(&write("third", owner, &sure))).is_empty(), "{sure}");
+    }
+    for body in [
+        "LOAN.locked = 5; LOAN.collateral -= LOAN.locked;",
+        "MARKET.reserves += amount; LOAN.collateral -= MARKET.fees;",
+        "MARKET.fees = MARKET.index * 3; LOAN.debt += MARKET.fees;",
+    ] {
+        assert!(found(&lending(&write("third", owner, body))).is_empty(), "{body}");
+    }
+    // in one instruction, and taken in the next
+    let take = "LOAN.collateral -= LOAN.locked; LOAN.locked = 0;";
+    for (table, ask, take, n) in [
+        (owner, "LOAN.locked = amount;", take, 1),
+        (owner, "LOAN.locked += amount;", take, 1),
+        // the lender says how much, and the program
+        (keeper, "LOAN.locked = amount;", take, 0),
+        (owner, "LOAN.locked += LOAN.debt * MARKET.index;", take, 0),
+        // a rate somebody set is not the amount
+        (
+            owner,
+            "LOAN.locked = amount;",
+            "LOAN.debt += LOAN.debt * LOAN.locked;",
+            0,
+        ),
+        (
+            owner,
+            "LOAN.locked = amount;",
+            "LOAN.collateral -= LOAN.locked; require!(LOAN.debt <= LOAN.collateral, \"no\");",
+            0,
+        ),
+    ] {
+        let src = lending(&format!("{} {}", write("ask", table, ask), write("third", owner, take)));
+        assert_eq!(found(&src).len(), n, "{ask} {take}");
+    }
+}
