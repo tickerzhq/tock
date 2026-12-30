@@ -6,8 +6,8 @@
 //! unless the value is a constant or nothing can be lost.
 
 use crate::body::{
-    self, again, bare, bound, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, written, Func,
-    Home,
+    self, again, bare, bound, leaves, macro_args, macro_name, name_of, never, path_of, type_args, type_name, written,
+    Func, Home,
 };
 use crate::diag::Diag;
 use crate::types::{self, Types};
@@ -2157,12 +2157,14 @@ impl Walk<'_> {
                 let Some((_, other)) = &i.else_branch else {
                     return Known::default();
                 };
+                let gone = |s: &syn::Stmt| matches!(s, syn::Stmt::Expr(e, _) if never(e));
                 let (mut yes, mut no) = (self.aside(), self.aside());
                 yes.lets(&i.cond);
                 yes.narrow(&i.cond, true);
                 no.narrow(&i.cond, false);
                 match &**other {
-                    other if leaves(&i.then_branch) => no.known(other),
+                    other if leaves(&i.then_branch) || i.then_branch.stmts.iter().any(gone) => no.known(other),
+                    other if never(other) => yes.last(&i.then_branch),
                     Expr::Block(b) if leaves(&b.block) || nothing(&b.block) => yes.last(&i.then_branch),
                     other if nothing(&i.then_branch) => no.known(other),
                     other => yes.last(&i.then_branch).or(no.known(other)),
@@ -2172,7 +2174,7 @@ impl Walk<'_> {
                 let on = self.known(&m.expr);
                 let none =
                     |e: &Expr| path_of(e).as_slice() == ["None"] || matches!(e, Expr::Block(b) if nothing(&b.block));
-                let arms = (m.arms.iter()).filter(|a| !matches!(&*a.body, Expr::Return(_)) && !none(&a.body));
+                let arms = (m.arms.iter()).filter(|a| !never(&a.body) && !none(&a.body));
                 let known = arms.map(|a| {
                     let mut here = self.aside();
                     here.arm(a, &m.expr, &on, false);

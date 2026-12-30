@@ -1502,7 +1502,7 @@ fn what_is_in_a_pair_is_known_however_it_is_taken_out() {
 }
 
 /// Every line of `held_in.txt` compiles as Rust: what an iterator gives, when only its type says so, and what is in a
-/// cell, and what a closure makes of each when it has a `return` in it.
+/// cell, and what a closure makes of each when it has a `return` in it. A branch that never gives a value says nothing of it.
 #[test]
 fn what_an_iterator_or_a_cell_holds_is_what_its_type_says() {
     let mut seen = [0; 2];
@@ -1511,7 +1511,7 @@ fn what_an_iterator_or_a_cell_holds_is_what_its_type_says() {
         assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
         seen[usize::from(kind == "fits")] += 1;
     }
-    assert_eq!(seen, [110, 83]);
+    assert_eq!(seen, [134, 99]);
 }
 
 /// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.

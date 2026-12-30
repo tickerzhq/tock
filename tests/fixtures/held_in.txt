@@ -191,3 +191,43 @@ fits|internal fn pack(xs: [u8; 8]) -> u64 { ({ let v: Vec<Option<u8>> = xs.iter(
 loses|internal fn pack(xs: [u64; 8]) -> u64 { ({ let v: Vec<Option<u64>> = xs.iter().map(|b| Some(*b)).collect(); v.into_iter().flatten().next().unwrap() } as u64) << 56 }
 fits|internal fn pack(xs: [u8; 8]) -> u64 { (Some(Some(xs[0])).flatten().unwrap() as u64) << 56 }
 loses|internal fn pack(xs: [u64; 8]) -> u64 { (Some(Some(xs[0])).flatten().unwrap() as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => b, None => { return 0; } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => b, None => { return 0; } }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => b, None => { return 0 } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => b, None => { return 0 } }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => b, None => return 0 }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => b, None => return 0 }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => b, None => (return 0) }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => b, None => (return 0) }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => b, None => panic!("no") }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => b, None => panic!("no") }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => b, None => { panic!("no"); } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => b, None => { panic!("no"); } }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => b, None => { let z = 1; { return z; } } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => b, None => { let z = 1; { return z; } } }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = match x { Some(b) => b, None => { if y > 1 { return 1; } else { return 2; } } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>, y: u64) -> u64 { let b = match x { Some(b) => b, None => { if y > 1 { return 1; } else { return 2; } } }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = match x { Some(b) => b, None => { match y { 1 => return 1, _ => panic!() } } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>, y: u64) -> u64 { let b = match x { Some(b) => b, None => { match y { 1 => return 1, _ => panic!() } } }; (b as u64) << 56 }
+fits|internal fn pack(xs: [Option<u8>; 4]) -> u64 { let mut n = 0; for x in xs { let b = match x { Some(b) => b, None => { continue; } }; n |= (b as u64) << 56; } n }
+loses|internal fn pack(xs: [Option<u64>; 4]) -> u64 { let mut n = 0; for x in xs { let b = match x { Some(b) => b, None => { continue; } }; n |= (b as u64) << 56; } n }
+fits|internal fn pack(xs: [Option<u8>; 4]) -> u64 { let mut n = 0; for x in xs { let b = match x { Some(b) => b, None => { break; } }; n |= (b as u64) << 56; } n }
+loses|internal fn pack(xs: [Option<u64>; 4]) -> u64 { let mut n = 0; for x in xs { let b = match x { Some(b) => b, None => { break; } }; n |= (b as u64) << 56; } n }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = if let Some(b) = x { b } else { return 0; }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = if let Some(b) = x { b } else { return 0; }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = if let Some(b) = x { b } else { if y > 1 { return 1; } else { return 2; } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>, y: u64) -> u64 { let b = if let Some(b) = x { b } else { if y > 1 { return 1; } else { return 2; } }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = if x.is_none() { { return 3; } } else { x.unwrap() }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>, y: u64) -> u64 { let b = if x.is_none() { { return 3; } } else { x.unwrap() }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let b = match x { Some(b) => { b } None => unsafe { return 0; } }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let b = match x { Some(b) => { b } None => unsafe { return 0; } }; (b as u64) << 56 }
+fits|internal fn pack(x: Option<u8>) -> u64 { let Some(b) = x else { return 0; }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u64>) -> u64 { let Some(b) = x else { return 0; }; (b as u64) << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = match x { Some(b) => b as u64, None => { if y < 9 { return 0; } y } }; b << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = match x { Some(b) => b as u64, None => 'a: { break 'a y; } }; b << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = match x { Some(b) => b as u64, None => loop { break y; } }; b << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = match x { Some(b) => b as u64, None => { for _ in 0..1 { return 0; } y } }; b << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = match x { Some(b) => b as u64, None => { let _ = || { return 0; }; y } }; b << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = 'a: { let c = match x { Some(b) => b as u64, None => { break 'a y; } }; c }; b << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = loop { let c = match x { Some(b) => b as u64, None => { break y; } }; break c; }; b << 56 }
+loses|internal fn pack(x: Option<u8>, y: u64) -> u64 { let b = if y > 3 { if y < 9 { return 0; } y } else { 1 }; b << 56 }

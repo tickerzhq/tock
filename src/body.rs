@@ -1046,12 +1046,6 @@ pub fn bound(p: &Pat, out: &mut Vec<(String, bool)>) {
 
 /// Whether a block never runs to its end: it returns, fails or answers an error.
 pub fn leaves(b: &Block) -> bool {
-    let stops = |m: &Macro| {
-        matches!(
-            macro_name(m).as_str(),
-            "fail" | "panic" | "unreachable" | "todo" | "unimplemented"
-        )
-    };
     let last = b.stmts.len().saturating_sub(1);
     b.stmts.iter().enumerate().any(|(i, s)| match s {
         Stmt::Macro(m) => stops(&m.mac) || (i == last && macro_name(&m.mac) == "err"),
@@ -1063,6 +1057,37 @@ pub fn leaves(b: &Block) -> bool {
         },
         _ => false,
     })
+}
+
+/// Whether an expression never gives a value, because it always goes somewhere else first: `{ return 0; }`. Unlike
+/// [`leaves`], an `Err(..)` is a value here.
+pub fn never(e: &Expr) -> bool {
+    let block = |b: &Block| {
+        b.stmts.iter().any(|s| match s {
+            Stmt::Expr(e, _) => never(e),
+            Stmt::Macro(m) => stops(&m.mac),
+            _ => false,
+        })
+    };
+    match e {
+        Expr::Return(_) | Expr::Break(_) | Expr::Continue(_) => true,
+        Expr::Paren(p) => never(&p.expr),
+        Expr::Group(g) => never(&g.expr),
+        Expr::Macro(m) => stops(&m.mac),
+        Expr::Block(b) => b.label.is_none() && block(&b.block),
+        Expr::Unsafe(u) => block(&u.block),
+        Expr::If(i) => block(&i.then_branch) && i.else_branch.as_ref().is_some_and(|(_, other)| never(other)),
+        Expr::Match(m) => !m.arms.is_empty() && m.arms.iter().all(|a| never(&a.body)),
+        _ => false,
+    }
+}
+
+/// Whether a macro of this name stops the program.
+fn stops(m: &Macro) -> bool {
+    matches!(
+        macro_name(m).as_str(),
+        "fail" | "panic" | "unreachable" | "todo" | "unimplemented"
+    )
 }
 
 /// `e` without the parentheses, `&` and `*` around it.
