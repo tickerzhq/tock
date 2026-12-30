@@ -1810,3 +1810,65 @@ fn the_instruction_that_checks_has_to_every_time() {
         assert_eq!(found(&one(more, body)).len(), 0, "{body}");
     }
 }
+
+#[test]
+fn a_macro_hands_on_what_it_is_given() {
+    for body in [
+        "let p = core::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
+        "let p = std::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
+        "let p = addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p = 0; }",
+        "let p = ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
+        "let p = other::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p -= amount; }",
+        "let p = core::ptr::addr_of!(ctx.accounts.loan.collateral) as *mut u64; unsafe { *p -= amount; }",
+        "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(loan.collateral); unsafe { *p -= amount; }",
+        "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(**loan); unsafe { (*p).collateral -= amount; }",
+        "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(*loan); unsafe { (*p).collateral -= amount; }",
+        "let p = core::ptr::addr_of_mut!(ctx.accounts.loan); unsafe { (*p).collateral -= amount; }",
+        "let p = core::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { p.write(0); }",
+        "let p = core::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { core::ptr::write(p, 0); }",
+        "let p = core::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { let q = &mut *p; *q -= amount; }",
+        "let p = core::ptr::addr_of_mut!(ctx.accounts.loan.collateral); unsafe { *p.as_mut().unwrap() -= amount; }",
+        "unsafe { *core::ptr::addr_of_mut!(ctx.accounts.loan.collateral) -= amount; }",
+        "unsafe { *core::ptr::addr_of_mut!(ctx.accounts.loan.collateral).cast::<u64>() -= amount; }",
+        "unsafe { core::ptr::addr_of_mut!(ctx.accounts.loan.collateral).write_volatile(0); }",
+        "other::lower!(ctx.accounts.loan.collateral, amount);",
+        "let loan = &mut ctx.accounts.loan; other::lower!(loan, amount);",
+        "let loan = &mut ctx.accounts.loan; other::lower!(loan.collateral => amount);",
+        "other::lower!(ctx, amount);",
+        "let loan = &mut ctx.accounts.loan; let l = dbg!(loan); l.collateral -= amount;",
+        "let l = dbg!(&mut ctx.accounts.loan); l.collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; let l = vec![loan]; l[0].collateral -= amount;",
+        "let mut l = vec![&mut ctx.accounts.loan]; l[0].collateral -= amount;",
+        "for l in vec![&mut ctx.accounts.loan] { l.collateral -= amount; }",
+        "let loan = &mut ctx.accounts.loan; for l in vec![loan] { l.collateral -= amount; }",
+        "let loan = &mut ctx.accounts.loan; let l = [loan]; l[0].collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; for l in [loan] { l.collateral -= amount; }",
+        "let loan = &mut ctx.accounts.loan; core::pin::pin!(loan).collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; let (l, _) = (loan, 1); l.collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; let l = dbg!(loan, 1).0; l.collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; let l = vec![loan].pop().unwrap(); l.collateral -= amount;",
+        "let loan = &mut ctx.accounts.loan; vec![loan].into_iter().for_each(|l| l.collateral -= amount);",
+        "let loan = &mut ctx.accounts.loan; let l = Some(loan).unwrap(); l.collateral -= amount;",
+    ] {
+        assert_eq!(found(&lending(&go(body))).len(), 1, "{body}");
+    }
+    for body in [
+        "log!(\"x {}\", ctx.accounts.loan.collateral);",
+        "msg!(\"x {}\", ctx.accounts.loan.collateral);",
+        "let s = format!(\"x {}\", ctx.accounts.loan.collateral);",
+        "println!(\"{}\", ctx.accounts.loan.collateral);",
+        "assert_ne!(ctx.accounts.loan.collateral, 7);",
+        "debug_assert!(ctx.accounts.loan.collateral > 0);",
+        "let v = vec![ctx.accounts.loan.collateral, 2];",
+        "let v = dbg!(ctx.accounts.loan.collateral);",
+        "let p = core::ptr::addr_of!(ctx.accounts.market.price); let v = unsafe { *p };",
+        "other::note!(amount);",
+        "let p = core::ptr::addr_of_mut!(ctx.accounts.market.price); unsafe { *p = amount; }",
+        "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(loan.collateral); unsafe { *p -= amount; } require!(loan.debt <= bps!(loan.collateral, 9_000), \"no\");",
+        "let loan = &mut ctx.accounts.loan; let p = core::ptr::addr_of_mut!(loan.collateral); unsafe { *p += amount; }",
+        "let loan = &mut ctx.accounts.loan; let l = dbg!(loan); l.collateral += amount;",
+        "require_neq!(ctx.accounts.loan.collateral, 7);",
+    ] {
+        assert!(found(&lending(&go(body))).is_empty(), "{body}");
+    }
+}

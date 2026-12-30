@@ -884,6 +884,19 @@ enum Meant {
 /// name -> which function, for each block around it, the innermost last.
 type Names = Vec<HashMap<String, usize>>;
 
+/// The macros of Rust, Anchor and tock that only read what they are given by its name. What is lent to one is still
+/// taken to be written, and a macro that is not here can do anything with it.
+#[rustfmt::skip]
+const ONLY_READ: [&str; 54] = [
+    "assert_ne", "bonding_curve", "burn", "cfg", "close", "column", "compact", "compile_error", "concat", "dbg",
+    "debug_assert", "debug_assert_eq", "debug_assert_ne", "declare_id", "emit", "emit_cpi", "env", "eprint",
+    "eprintln", "error", "file", "format", "format_args", "include_bytes", "include_str", "lamports", "line", "log",
+    "mint", "module_path", "msg", "not_after", "not_before", "option_env", "print", "println", "pubkey",
+    "require_in", "require_keys_eq", "require_keys_neq", "require_neq", "revoke_freeze", "revoke_mint", "sol_log",
+    "source", "stringify", "transfer", "transfer_lamports", "vec", "write", "writeln", "cfg_select", "addr_of",
+    "addr_of_mut",
+];
+
 /// Methods and calls that give back what they are given.
 const SAME: [&str; 30] = [
     "unwrap",
@@ -2659,11 +2672,16 @@ impl<'w> Reader<'w> {
                     nothing()
                 }
             },
-            _ => {
+            // what they are given, or a pointer to it
+            ("dbg", [a]) => self.eval(a),
+            ("addr_of" | "addr_of_mut" | "ptr::addr_of" | "ptr::addr_of_mut", [a]) => self.lend(a),
+            _ if ONLY_READ.contains(&name.as_str()) => {
                 let vals: Vec<Val> = args.iter().map(|a| self.eval(a)).collect();
                 self.written(&format!("{name}!"), Self::lent(&vals), m.span());
                 Val::blur(&vals)
             }
+            // from somewhere else, where it can't be read
+            _ => self.own_macro(&name, m),
         }
     }
 
