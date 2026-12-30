@@ -41,5 +41,19 @@
       "Bash(gh run list *)",
       "Bash(gh run view *)"
     ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/tickerz-brief.py\" --hook",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
   }
 }
