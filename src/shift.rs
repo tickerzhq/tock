@@ -10,12 +10,27 @@ use crate::body::{
     Func, Home,
 };
 use crate::diag::Diag;
+use crate::types::{self, Types};
 use proc_macro2::{Span, TokenStream, TokenTree};
 use quote::ToTokens;
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use syn::spanned::Spanned;
 use syn::{BinOp, Block, Expr, Item, Lit, Member, Pat, Stmt, Type, UnOp};
+
+/// Whether a block comes to `None`, so what is in the other `Option` is all there can be.
+fn nothing(b: &Block) -> bool {
+    matches!(b.stmts.last(), Some(Stmt::Expr(e, None)) if path_of(e).as_slice() == ["None"])
+}
+
+/// Whether `name` is anywhere in some tokens.
+fn mentions(tokens: TokenStream, name: &str) -> bool {
+    tokens.into_iter().any(|t| match t {
+        TokenTree::Group(g) => mentions(g.stream(), name),
+        TokenTree::Ident(i) => i == name,
+        _ => false,
+    })
+}
 
 /// What the program declares, as far as the size of a number goes.
 pub struct World<'a> {
@@ -30,6 +45,8 @@ pub struct World<'a> {
     pub macros: Vec<MacroDef>,
     /// How many names deep a constant or an alias has been followed: one written in a circle stops.
     pub depth: Cell<u32>,
+    /// What each name for a type stands for.
+    pub types: &'a Types,
 }
 
 /// The types and constants a program declares, by name, those in its modules too. Two of one name can be
@@ -713,6 +730,18 @@ impl Walk<'_> {
         let Some(name) = type_name(t) else {
             return Known::default();
         };
+        // `Res<u8>`, with `type Res<T> = Result<T, Error>;`
+        if self.world.types.takes(&name) {
+            let real = self
+                .world
+                .types
+                .real(&t.to_token_stream().into_iter().collect::<Vec<_>>(), &[]);
+            let whole = real.torn.is_none() && !real.lost;
+            return match syn::parse2::<Type>(real.ty.into_iter().collect()) {
+                Ok(t) if whole => self.deeper(|| self.typed(&t)).unwrap_or_default(),
+                _ => Known::default(),
+            };
+        }
         if let Some(k) = self.named_type(&name) {
             return k;
         }
@@ -858,8 +887,9 @@ impl Walk<'_> {
         let one = || self.one(&m.receiver);
         match name.as_str() {
             "map" | "for_each" | "filter" | "any" | "all" | "inspect" | "map_or" | "map_or_else" | "and_then"
-            | "is_some_and" | "is_ok_and" | "filter_map" | "flat_map" | "find" | "position" | "take_while"
-            | "skip_while" => vec![one()],
+            | "is_some_and" | "is_ok_and" | "filter_map" | "find_map" | "flat_map" | "find" | "rfind" | "position"
+            | "rposition" | "take_while" | "skip_while" | "min_by_key" | "max_by_key" => vec![one()],
+            "min_by" | "max_by" => vec![one(), one()],
             "fold" => vec![
                 m.args.first().map(|a| self.known(a).widest()).unwrap_or_default(),
                 one(),
@@ -951,7 +981,11 @@ impl Walk<'_> {
     fn picks(&self, m: &syn::ExprMethodCall) -> bool {
         let name = m.method.to_string();
         let fits = match name.as_str() {
-            "min" | "max" | "first" | "last" | "pop" | "next" | "next_back" => m.args.is_empty(),
+            "min" | "max" | "first" | "last" | "first_mut" | "last_mut" | "pop" | "next" | "next_back" => {
+                m.args.is_empty()
+            }
+            "find" | "rfind" | "min_by" | "max_by" | "min_by_key" | "max_by_key" | "nth_back" | "remove"
+            | "swap_remove" => m.args.len() == 1,
             "get" | "nth" => m.args.first().is_some_and(|a| !matches!(bare(a), Expr::Range(_))),
             _ => false,
         };
@@ -1107,13 +1141,16 @@ impl Walk<'_> {
                 no.narrow(&i.cond, false);
                 match &**other {
                     other if leaves(&i.then_branch) => no.known(other),
-                    Expr::Block(b) if leaves(&b.block) => yes.last(&i.then_branch),
+                    Expr::Block(b) if leaves(&b.block) || nothing(&b.block) => yes.last(&i.then_branch),
+                    other if nothing(&i.then_branch) => no.known(other),
                     other => yes.last(&i.then_branch).or(no.known(other)),
                 }
             }
             Expr::Match(m) => {
                 let on = self.known(&m.expr);
-                let arms = m.arms.iter().filter(|a| !matches!(&*a.body, Expr::Return(_)));
+                let none =
+                    |e: &Expr| path_of(e).as_slice() == ["None"] || matches!(e, Expr::Block(b) if nothing(&b.block));
+                let arms = (m.arms.iter()).filter(|a| !matches!(&*a.body, Expr::Return(_)) && !none(&a.body));
                 let known = arms.map(|a| {
                     let mut here = self.aside();
                     here.arm(a, &m.expr, &on, false);
@@ -1162,6 +1199,9 @@ impl Walk<'_> {
             }
             // one of what a list or an iterator has, which is read once: `bytes.iter().max()`
             Expr::MethodCall(m) if self.picks(m) => self.element(&m.receiver),
+            Expr::MethodCall(m) if m.method == "find_map" && m.args.len() == 1 && !self.own("find_map", false) => {
+                self.mapped(m)
+            }
             // named first and gone over later: `let all = bytes.iter();`
             Expr::MethodCall(m) if self.goes_over(m) => Self::many(self.element(e)),
             // an iterator gives one of these after another, and an `Option` is one
@@ -1262,8 +1302,14 @@ impl Walk<'_> {
                         parts: vec![recv.item.as_deref().cloned().unwrap_or_default(), recv.widest()],
                         ..Known::default()
                     },
-                    "leading_zeros" | "trailing_zeros" | "count_ones" | "count_zeros" => {
-                        Known::at_most(Int::named("u32"), Some(128))
+                    // no more than the bits there are, or than the ones a number this small can have set
+                    "leading_zeros" | "trailing_zeros" | "count_zeros" | "leading_ones" | "trailing_ones"
+                    | "count_ones" => {
+                        let ones = m.method.to_string().ends_with("_ones");
+                        let set = recv.max().filter(|_| ones && recv.int.is_some_and(|i| !i.signed));
+                        let width = recv.int.map_or(128, |i| i.width);
+                        let most = set.map_or(width, |m| width.min(128 - m.leading_zeros()));
+                        Known::at_most(Int::named("u32"), Some(u128::from(most)))
                     }
                     // of an `Option` or a `Result`: what is in it, or was
                     "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() => recv,
@@ -1403,7 +1449,7 @@ impl Walk<'_> {
             return Known::default();
         }
         let meant = |h: &Home| (h.ty.as_ref()).is_some_and(|t| t == ty || !declared.fields.contains_key(t));
-        self.same(all.iter().filter(|(h, _)| meant(h)).map(|(_, t)| *t))
+        self.same(all.iter().filter(|(h, _)| meant(h)).copied())
     }
 
     /// What a call by this path gives.
@@ -1414,12 +1460,22 @@ impl Walk<'_> {
             .map(|v| v.as_slice());
         let all = all.unwrap_or_default();
         let homes: Vec<&Home> = all.iter().map(|(h, _)| *h).collect();
-        self.same(called(path, &self.home, &homes).into_iter().map(|i| all[i].1))
+        self.same(called(path, &self.home, &homes).into_iter().map(|i| all[i]))
     }
 
     /// What they all return. Two that differ could be either, so nothing is known, and a shift of it is refused.
-    fn same<'t>(&self, mut types: impl Iterator<Item = Option<&'t Type>>) -> Known {
-        let known = |t: Option<&Type>| t.map(|t| self.typed(t)).unwrap_or_default();
+    fn same<'t>(&self, mut types: impl Iterator<Item = (&'t Home, Option<&'t Type>)>) -> Known {
+        let known = |(home, t): (&Home, Option<&Type>)| match (t, &home.ty) {
+            (Some(t), Some(me)) if mentions(t.to_token_stream(), "Self") => {
+                // of the `impl` it is written in, not of the code that calls it
+                let mut all = HashMap::new();
+                let me = [TokenTree::Ident(proc_macro2::Ident::new(me, Span::call_site()))];
+                all.insert("Self", &me[..]);
+                let t = types::filled(&t.to_token_stream().into_iter().collect::<Vec<_>>(), &all);
+                syn::parse2::<Type>(t.into_iter().collect()).map_or_else(|_| Known::default(), |t| self.typed(&t))
+            }
+            (t, _) => t.map(|t| self.typed(t)).unwrap_or_default(),
+        };
         let first = types.next().map(known).unwrap_or_default();
         if types.all(|t| known(t) == first) {
             first

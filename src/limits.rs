@@ -1466,7 +1466,8 @@ impl<'w> Reader<'w> {
             ty = tokens(&given.to);
             deep.extend(types.deep(&ty));
         }
-        let all = types::names(&types.real(&ty, &[]).ty);
+        let real = types.real(&ty, &[]);
+        let all = types::names(&real.ty);
         let named = |data: &String| (format!("{data}\0{name}"), data.clone());
         let mut left = all.iter().filter(|n| !AROUND.contains(&n.as_str()));
         if let (Some(data), None) = (left.next(), left.next()) {
@@ -1485,7 +1486,7 @@ impl<'w> Reader<'w> {
         {
             deep.extend(t.accounts.iter().filter_map(|a| a.data.clone()));
         }
-        let any = given.any || ["dyn", "impl", "Context"].iter().any(|w| deep.contains(*w));
+        let any = given.any || real.lost || ["dyn", "impl", "Context"].iter().any(|w| deep.contains(*w));
         let mut v = Val::named(format!("${name}"));
         v.typed = Some(Rc::new(Typed {
             name: name.to_string(),

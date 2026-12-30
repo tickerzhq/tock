@@ -1208,7 +1208,16 @@ impl<'a> Cx<'a> {
             let (Some(field), true) = (ident_str(rest.first()), is_punct(rest.get(1), ':')) else {
                 continue;
             };
-            let real = self.types.real(&rest[2..], &["Bps"]).ty;
+            let real = self.types.real(&rest[2..], &["Bps"]);
+            if real.lost {
+                self.err_at(
+                    rest[2].span(),
+                    1,
+                    format!("tock can't tell what type `{field}` is."),
+                    "a macro, a trait or too many aliases say so. write the type out here, so every check sees it",
+                );
+            }
+            let real = real.ty;
             if let [TokenTree::Ident(ty)] = &real[..] {
                 types.insert(field.clone(), ty.to_string());
             }
@@ -1217,7 +1226,11 @@ impl<'a> Cx<'a> {
             }
             // `Option<Pubkey>` is an owner that may not be set
             let named = types::names(&real);
-            let one: Vec<&str> = named.iter().map(|n| n.as_str()).filter(|n| *n != "Option").collect();
+            let one: Vec<&str> = named
+                .iter()
+                .map(|n| n.as_str())
+                .filter(|n| !["Option", "Box"].contains(n))
+                .collect();
             if let ["Pubkey" | "Address"] = one[..] {
                 keys.push(field.trim_start_matches("r#").to_string());
             }
@@ -1267,6 +1280,19 @@ impl<'a> Cx<'a> {
     /// The checks read `Some`, `u8` and `cmp::min` as Rust's own, so nothing else can have their names.
     fn check_names(&mut self, items: &[RawItem]) {
         let all: Vec<Vec<TokenTree>> = items.iter().map(|it| it.after_vis().to_vec()).collect();
+        for name in names::hidden(&all) {
+            let (line, col) = loc(name.span());
+            self.diags.push(
+                Diag::error(
+                    format!("`{name}` is already something in this program, and here it stands for anything."),
+                    line,
+                    col,
+                    name.to_string().len(),
+                    format!("tock's checks read `{name}` as the other one, wherever it is used"),
+                )
+                .with_help("Give it a name of its own."),
+            );
+        }
         for name in names::taken(&all) {
             let (line, col) = loc(name.span());
             self.diags.push(
@@ -1424,6 +1450,7 @@ impl<'a> Cx<'a> {
             returns,
             macros,
             depth: Default::default(),
+            types: &self.types,
         };
         let mut found = shift::check(&funcs, &world);
         let world = limits::World {
@@ -1654,6 +1681,14 @@ impl<'a> Cx<'a> {
                     1,
                     format!("`{name}` is the name of more than one type here."),
                     "tock's checks go by the account's type, and can't tell which this is",
+                );
+            }
+            if real.lost {
+                self.err_at(
+                    rest[2].span(),
+                    1,
+                    format!("tock can't tell what type `{field_name}` is."),
+                    "a macro, a trait or too many aliases say so. write the account's type out here, so every check sees it",
                 );
             }
             let data = match self.types.holds(&real.ty, &self.lists) {

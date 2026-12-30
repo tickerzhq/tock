@@ -45,6 +45,67 @@ pub fn taken(items: &[Vec<TokenTree>]) -> Vec<Ident> {
     found.names
 }
 
+/// Every type or number the caller picks, under the name of one the program declares: `fn p<Small>(x: Small)` next to
+/// `type Small = u8;`.
+pub fn hidden(items: &[Vec<TokenTree>]) -> Vec<Ident> {
+    let mut mine = HashSet::new();
+    items.iter().for_each(|t| declared(t, true, &mut mine));
+    let mut out = vec![];
+    items.iter().for_each(|t| {
+        picked(t, &mut |n| {
+            if mine.contains(plain(&n.to_string())) {
+                out.push(n.clone());
+            }
+        })
+    });
+    out
+}
+
+/// The names of the types and constants in here. What an `impl` or a `trait` has is only ever `Self::Item`.
+fn declared(tokens: &[TokenTree], outside: bool, out: &mut HashSet<String>) {
+    let gives = [
+        "struct", "enum", "union", "type", "const", "static", "account", "accounts", "as",
+    ];
+    for (i, t) in tokens.iter().enumerate() {
+        if let TokenTree::Group(g) = t {
+            let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+            declared(&inner, !within(&tokens[..i]), out);
+            continue;
+        }
+        let before = i.checked_sub(1).and_then(|i| tokens.get(i));
+        // the `const` of `<const N: usize>` is the caller's
+        let own = outside && !is(before, '<') && !is(before, ',') && !is(before, '$');
+        if let (Some(w), Some(name), true) = (word(Some(t)), word(tokens.get(i + 1)), own) {
+            if gives.contains(&w.as_str()) {
+                out.insert(plain(&name).to_string());
+            }
+        }
+    }
+}
+
+/// Whether a group after these tokens is the body of an `impl` or a `trait`.
+fn within(before: &[TokenTree]) -> bool {
+    (before.iter().rev())
+        .take_while(|t| !is(Some(t), ';') && !matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace))
+        .any(|t| matches!(word(Some(t)).as_deref(), Some("impl" | "trait")))
+}
+
+/// The names between the `<` and `>` after a `fn`, a type or an `impl`.
+fn picked(tokens: &[TokenTree], out: &mut dyn FnMut(&Ident)) {
+    for (i, t) in tokens.iter().enumerate() {
+        if let TokenTree::Group(g) = t {
+            picked(&g.stream().into_iter().collect::<Vec<_>>(), out);
+            continue;
+        }
+        let from = match word(Some(t)).as_deref() {
+            Some("impl") => i + 1,
+            Some("fn" | "struct" | "enum" | "union" | "type" | "trait") => i + 2,
+            _ => continue,
+        };
+        params(tokens.get(from..).unwrap_or_default(), out);
+    }
+}
+
 #[derive(Default)]
 struct Found {
     names: Vec<Ident>,
@@ -80,13 +141,8 @@ impl Found {
         for (i, t) in tokens.iter().enumerate() {
             if let TokenTree::Group(g) = t {
                 // an `impl` has types of its own that are only ever `Self::Result`
-                let within = (tokens[..i].iter().rev())
-                    .take_while(|t| {
-                        !is(Some(t), ';') && !matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace)
-                    })
-                    .any(|t| matches!(word(Some(t)).as_deref(), Some("impl" | "trait")));
                 let inner: Vec<TokenTree> = g.stream().into_iter().collect();
-                self.read(&inner, !within);
+                self.read(&inner, !within(&tokens[..i]));
                 continue;
             }
             let Some(gives) = word(Some(t)) else { continue };
@@ -134,28 +190,11 @@ impl Found {
 
     /// `fn p<u8>(x: u8)`: a type the caller picks, under Rust's name.
     fn kinds(&mut self, after: &[TokenTree]) {
-        if !is(after.first(), '<') {
-            return;
-        }
-        let mut deep = 0;
-        for (i, t) in after.iter().enumerate() {
-            match t {
-                TokenTree::Punct(p) if p.as_char() == '<' => deep += 1,
-                // `->` closes nothing
-                TokenTree::Punct(p) if p.as_char() == '>' && !is(i.checked_sub(1).and_then(|i| after.get(i)), '-') => {
-                    deep -= 1;
-                    if deep == 0 {
-                        return;
-                    }
-                }
-                TokenTree::Ident(name)
-                    if deep == 1 && known(&name.to_string()) && (i == 1 || is(after.get(i - 1), ',')) =>
-                {
-                    self.names.push(name.clone());
-                }
-                _ => {}
+        params(after, &mut |name| {
+            if known(&name.to_string()) {
+                self.names.push(name.clone());
             }
-        }
+        });
     }
 
     /// `use other::wrap as Some;`
@@ -203,6 +242,39 @@ impl Found {
         if names_it(g.stream()) {
             self.makers.insert(name);
         }
+    }
+}
+
+/// Each name in `<T: Copy, const N: usize>`.
+fn params(after: &[TokenTree], out: &mut dyn FnMut(&Ident)) {
+    if !is(after.first(), '<') {
+        return;
+    }
+    let mut deep = 0;
+    let mut starts = false;
+    for (i, t) in after.iter().enumerate() {
+        match t {
+            TokenTree::Punct(p) if p.as_char() == '<' => {
+                deep += 1;
+                starts = deep == 1;
+                continue;
+            }
+            // `->` closes nothing
+            TokenTree::Punct(p) if p.as_char() == '>' && !is(i.checked_sub(1).and_then(|i| after.get(i)), '-') => {
+                deep -= 1;
+                if deep == 0 {
+                    return;
+                }
+            }
+            TokenTree::Punct(p) if p.as_char() == ',' && deep == 1 => {
+                starts = true;
+                continue;
+            }
+            TokenTree::Ident(name) if starts && name == "const" => continue,
+            TokenTree::Ident(name) if starts => out(name),
+            _ => {}
+        }
+        starts = false;
     }
 }
 

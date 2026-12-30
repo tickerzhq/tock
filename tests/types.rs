@@ -4,7 +4,7 @@ use tock::{transpile, Options};
 const ID: &str = "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");";
 
 /// Every way to write an account of `Data`: the type, and what the program declares for it.
-const WAYS: [(&str, &str); 23] = [
+const WAYS: [(&str, &str); 36] = [
     ("Account<Data>", ""),
     ("Account<'info, Data>", ""),
     ("Box<Account<Data>>", ""),
@@ -34,6 +34,25 @@ const WAYS: [(&str, &str); 23] = [
         "deep::Same<'info>",
         "mod deep { use super::*; pub type Same<'info> = Account<'info, Data>; }",
     ),
+    ("Same<Account<Data>>", "type Same<T> = T;"),
+    ("Same<Account<'info, Data>>", "type Same<T> = T;"),
+    ("Same<Same<Account<Data>>>", "type Same<T> = T;"),
+    ("Box<Same<Account<Data>>>", "type Same<T> = T;"),
+    ("Account<Same<Data>>", "type Same<T> = T;"),
+    ("Same::<Account<Data>>", "type Same<T> = T;"),
+    ("deep::Same<Account<Data>>", "mod deep { pub type Same<T> = T; }"),
+    ("Pick<Signer, Account<Data>>", "type Pick<A, B> = B;"),
+    ("Or<'info>", "type Or<'info, T = Account<'info, Data>> = T;"),
+    (
+        "Two<'info, Data>",
+        "type Two<'info, T> = One<Account<'info, T>>; type One<T> = Box<T>;",
+    ),
+    (
+        "Few<'info, Data, 3>",
+        "type Few<'info, T, const N: usize> = Account<'info, T>;",
+    ),
+    ("Same<Vault>", "type Same<T> = T; type Vault = Account<Data>;"),
+    ("other::Wrap<'info, Data>", ""),
 ];
 
 fn codes(src: &str) -> Vec<String> {
@@ -117,6 +136,9 @@ fn an_owner_is_an_owner_however_its_type_is_written() {
         ("Option<Pubkey>", ""),
         ("Key", "type Key = Pubkey;"),
         ("Key", "use anchor_lang::prelude::Pubkey as Key;"),
+        ("Box<Pubkey>", ""),
+        ("Same<Pubkey>", "type Same<T> = T;"),
+        ("Same<Option<Pubkey>>", "type Same<T> = T;"),
     ] {
         assert_eq!(
             codes(&vault("Account<Data>", more, owner, false)),
@@ -230,4 +252,90 @@ fn everyday_types_are_left_alone() {
          c: Interface<anchor_spl::token_interface::TokenInterface> }",
     );
     assert!(codes(&src).is_empty(), "{:?}", codes(&src));
+}
+
+#[test]
+fn a_type_that_cannot_be_read_is_refused() {
+    let deep: String = (1..18).map(|i| format!("type A{i} = A{};", i - 1)).collect();
+    let held = "trait Held<'i> { type Acc; } impl<'i> Held<'i> for Data { type Acc = Account<'i, Data>; }";
+    for (ty, more) in [
+        ("acc!(Data)", "macro_rules! acc { ($t:ty) => { Account<$t> } }"),
+        ("<Data as Held<'info>>::Acc", held),
+        ("A17", &format!("type A0 = Account<Data>; {deep}")),
+        // twice as long each time
+        (
+            "D<D<D<D<D<D<D<D<D<D<D<D<Account<Data>>>>>>>>>>>>>",
+            "type D<T> = E<T, T, T, T>; type E<A, B, C, F> = Box<F>;",
+        ),
+    ] {
+        let all = codes(&vault(ty, more, "Pubkey", true));
+        assert_eq!(all, ["tock can't tell what type `vault` is."], "{ty} {more}");
+    }
+    for (owner, more) in [
+        ("key!()", "macro_rules! key { () => { Pubkey } }"),
+        (
+            "<u8 as Has>::Key",
+            "trait Has { type Key; } impl Has for u8 { type Key = Pubkey; }",
+        ),
+    ] {
+        let all = codes(&vault("Account<Data>", more, owner, false));
+        assert_eq!(all, ["tock can't tell what type `owner` is."], "{owner} {more}");
+    }
+}
+
+/// A wrapper of the program's own around an account is a list of accounts to the checks.
+#[test]
+fn an_account_inside_a_type_of_the_programs_is_refused() {
+    for (ty, more) in [
+        ("W<'info, Data>", "struct W<'info, T>(Account<'info, T>);"),
+        ("W<'info>", "enum W<'info> { A(Account<'info, Data>) }"),
+    ] {
+        let all = codes(&vault(ty, more, "Pubkey", true));
+        assert_eq!(all, ["`vault` is a list of accounts inside another."], "{ty} {more}");
+    }
+}
+
+/// The checks go by names, so a type the caller picks can't have the name of one the program declares.
+#[test]
+fn a_type_the_caller_picks_has_a_name_of_its_own() {
+    for more in [
+        "type Small = u8; internal fn q<Small: Into<u64>>(x: Small) -> u64 { let y: u64 = x.into(); y << 56 }",
+        "const BY: u32 = 0; internal fn q<const BY: u32>(x: u64) -> u64 { x << BY }",
+        "type Same<Data> = Data;",
+        "struct T; internal fn q<T>(x: T) {}",
+    ] {
+        let all = codes(&vault("Account<Data>", more, "Pubkey", true));
+        assert!(
+            all.iter().any(|m| m.contains("already something in this program")),
+            "{more}: {all:?}"
+        );
+    }
+    for more in [
+        "internal fn q<T: Copy>(x: T) -> T { x }",
+        "struct Z<T>(T); impl<T: Copy> Z<T> { fn a(&self) -> T { self.0 } }",
+        // only ever `Self::Item`
+        "trait Q { type Item; } struct Z<Item>(Item);",
+    ] {
+        let all = codes(&vault("Account<Data>", more, "Pubkey", true));
+        assert!(all.is_empty(), "{more}: {all:?}");
+    }
+}
+
+/// A length, a map and a list inside an account's data are read as before.
+#[test]
+fn what_an_account_holds_can_be_written_any_way() {
+    for (field, more) in [
+        ("[u8; LEN as usize]", "const LEN: u8 = 4;"),
+        ("Vec<[u8; (2 + LEN) as usize]>", "const LEN: u8 = 4;"),
+        ("[u8; size!()]", "macro_rules! size { () => { 4 } }"),
+        (
+            "Few<u8, { LEN as usize }>",
+            "const LEN: u8 = 4; type Few<T, const N: usize> = [T; N];",
+        ),
+        ("Option<Map<u8>>", "type Map<K, V = u8> = Vec<(K, V)>;"),
+    ] {
+        let src = vault("Account<Data>", more, "Pubkey", true);
+        let src = src.replace("amount: u64 }", &format!("amount: u64, more: {field} }}"));
+        assert!(codes(&src).is_empty(), "{field} {more}: {:?}", codes(&src));
+    }
 }

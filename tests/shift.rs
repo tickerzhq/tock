@@ -1087,3 +1087,90 @@ fn blocks_inside_blocks_are_read_once() {
         assert!(start.elapsed().as_secs() < 5, "{open}");
     }
 }
+
+/// How many bits are set is at most how many there are, `Self` is the type of the `impl` it is written in, and
+/// `Same<u8>` is a `u8` when `type Same<T> = T`.
+#[test]
+fn a_count_of_bits_self_and_an_alias_are_read_for_what_they_are() {
+    for items in [
+        "internal fn p(x: u8) -> u16 { (x as u16) << x.count_ones() }",
+        "internal fn p(x: u8) -> u16 { (x as u16) << x.leading_zeros() }",
+        "internal fn p(x: u8) -> u16 { (x as u16) << x.trailing_zeros() }",
+        "internal fn p(x: u8) -> u16 { (x as u16) << x.count_zeros() }",
+        "internal fn p(x: u8) -> u16 { (x as u16) << x.leading_ones() }",
+        "internal fn p(x: u64) -> u16 { 1u16 << (x & 15).count_ones() }",
+        "struct Byte { v: u8 } impl Byte { fn new(v: u8) -> Self { Self { v } } } internal fn p(x: u8) -> u64 { let b = Byte::new(x); (b.v as u64) << 56 }",
+        "struct Byte { v: u8 } impl Byte { fn new(v: u8) -> Option<Self> { Some(Self { v }) } } internal fn p(x: u8) -> u64 { let b = Byte::new(x).unwrap(); (b.v as u64) << 56 }",
+        "struct Byte { v: u8 } impl Byte { fn two(v: u8) -> (Self, u8) { (Self { v }, v) } } internal fn p(x: u8) -> u64 { let b = Byte::two(x); (b.0.v as u64) << 56 }",
+        "struct Byte { v: u8 } impl Byte { fn me(&self) -> &Self { self } } internal fn p(b: Byte) -> u64 { (b.me().v as u64) << 56 }",
+        "struct Byte(u8); struct Wide(u64); impl Byte { fn new(v: u8) -> Self { Self(v) } } impl Wide { fn new(v: u64) -> Self { Self(v) } } internal fn p(x: u8) -> u64 { (Byte::new(x).0 as u64) << 56 }",
+        "type Res<T> = core::result::Result<T, Error>; internal fn b() -> Res<u8> { Ok(1) } internal fn p() -> u64 { (b().unwrap() as u64) << 56 }",
+        "type Same<T> = T; internal fn p(x: Same<u8>) -> u64 { (x as u64) << 56 }",
+        "type Few<T, const N: usize> = [T; N]; internal fn p(x: Few<u8, 4>) -> u64 { (x[0] as u64) << 56 }",
+        "internal fn p<T: Copy>(x: T, y: u8) -> u64 { (y as u64) << 56 }",
+        "type Two = (u8, u8); internal fn p(x: Two) -> u64 { (x.0 as u64) << 56 }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}: {:?}", found(items, ""));
+    }
+    for items in [
+        "internal fn p(x: u8) -> u8 { x << x.count_ones() }",
+        "internal fn p(x: u16) -> u16 { (x & 255) << x.count_ones() }",
+        "internal fn p(x: u8) -> u16 { (x as u16) << (x.count_ones() + 1) }",
+        "internal fn p(x: i8) -> u16 { ((x as u8) as u16) << (x.count_ones() + 1) }",
+        "internal fn p(x: u8) -> u16 { (x as u16) << (x as u16).leading_zeros() }",
+        "struct Byte(u8); struct Wide(u64); impl Byte { fn new(v: u8) -> Self { Self(v) } } impl Wide { fn new(v: u64) -> Self { Self(v) } } internal fn p(x: u64) -> u64 { Wide::new(x).0 << 8 }",
+        "struct Wide { v: u64 } impl Wide { fn new(v: u64) -> Self { Self { v } } } internal fn p(x: u64) -> u64 { Wide::new(x).v << 8 }",
+        "struct Byte { v: u8 } struct Wide { v: u64 } impl Wide { fn new(v: u64) -> Self { Self { v } } } impl Byte { fn go(x: u64) -> u64 { Wide::new(x).v << 8 } } internal fn p(x: u64) -> u64 { 1 }",
+        "type Same<T> = T; internal fn p(x: Same<u64>) -> u64 { x << 8 }",
+        "type Pick<A, B> = B; internal fn p(x: Pick<u8, u64>) -> u64 { x << 8 }",
+        "type Or<T = u64> = T; internal fn p(x: Or) -> u64 { x << 8 }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}
+
+/// `find` gives one of what it looks through, and so do the others that pick one.
+#[test]
+fn one_picked_out_of_a_list_is_as_large_as_any_in_it() {
+    for items in [
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().find(|&&x| x != 0).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().copied().find(|x| *x != 0).unwrap_or(0); (b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().rfind(|x| **x != 0).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().max_by_key(|x| **x).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().min_by_key(|x| **x).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().max_by(|a, b| a.cmp(b)).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().min_by(|a, b| a.cmp(b)).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().nth_back(1).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let (i, b) = xs.iter().enumerate().find(|(_, x)| **x != 0).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().map(|x| x & 255).find(|x| *x != 0).unwrap(); b << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.iter().filter(|x| **x != 0).find(|x| **x > 3).unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { if let Some(b) = xs.iter().find(|x| **x != 0) { return (*b as u64) << 56; } 0 }",
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().find_map(|x| if *x > 3 { Some(x & 255) } else { None }).unwrap(); b << 56 }",
+        "internal fn p(x: u64) -> u64 { let b = if x > 3 { Some(x & 255) } else { None }; b.unwrap() << 56 }",
+        "internal fn p(x: u64) -> u64 { let b = if x > 3 { None } else { Some(x & 255) }; b.unwrap() << 56 }",
+        "internal fn p(x: u64) -> u64 { let b = match x { 0 => None, _ => Some(x & 255) }; b.unwrap() << 56 }",
+        "internal fn p(xs: Vec<u8>) -> u64 { let b = xs.first_mut().unwrap(); (*b as u64) << 56 }",
+        "internal fn p(xs: Vec<u8>) -> u64 { let b = xs.swap_remove(0); (b as u64) << 56 }",
+        "internal fn p(xs: Vec<u8>) -> u64 { let b = xs.remove(0); (b as u64) << 56 }",
+        "internal fn p(xs: [u8; 8]) -> u64 { let b = xs.last_mut().unwrap(); (*b as u64) << 56 }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}: {:?}", found(items, ""));
+    }
+    for items in [
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().find(|x| **x != 0).unwrap(); b << 8 }",
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().find(|x| { let y = 1u64; y != 0 }).unwrap(); b << 8 }",
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().max_by_key(|x| (**x as u8)).unwrap(); b << 8 }",
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().max_by(|a, b| a.cmp(b)).unwrap(); b << 8 }",
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().nth_back(1).unwrap(); b << 8 }",
+        "internal fn p(xs: [u64; 8]) -> u64 { let b = xs.iter().find_map(|x| if *x > 3 { Some(*x) } else { Some(1) }).unwrap(); b << 8 }",
+        "internal fn p(x: u64) -> u64 { let b = if x > 300 { Some(x) } else { None }; b.unwrap() << 8 }",
+        "internal fn p(x: u64) -> u64 { let b = if x > 300 { None } else { Some(x) }; b.unwrap() << 56 }",
+        "internal fn p(x: u64) -> u64 { let b = if x > 3 { Some(x & 255) } else if x > 2 { Some(x) } else { None }; b.unwrap() << 57 }",
+        "internal fn p(x: u64) -> u64 { let b = match x { 0 => None, 1 => Some(1), _ => Some(x) }; b.unwrap() << 8 }",
+        "internal fn p(xs: Vec<u64>) -> u64 { let b = xs.swap_remove(0); b << 8 }",
+        "internal fn p(xs: [u8; 8]) -> u8 { let b = xs.iter().find(|x| **x != 0).unwrap(); *b << 1 }",
+        "internal fn p(xs: [u64; 8]) -> bool { xs.iter().find(|x| (**x << 8) != 0).is_some() }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}

@@ -7,6 +7,8 @@ use std::collections::{HashMap, HashSet};
 /// How many aliases deep a type is read, and how many tokens long.
 const DEEP: usize = 16;
 const LONG: usize = 4096;
+/// How many tokens are looked at to read one: `type Two<T> = (T, T)` inside itself doubles each time.
+const MANY: usize = 1 << 16;
 
 /// Anchor's types that hold data of the program's: the last type between their `<` and `>`.
 const HOLDS: [&str; 5] = [
@@ -32,7 +34,7 @@ const OTHER: [&str; 8] = [
 #[derive(Default)]
 pub struct Types {
     /// `type A = B;` and `use b as A;`, wherever they are. More than one, and it could be any of them.
-    aliases: HashMap<String, Vec<Vec<TokenTree>>>,
+    aliases: HashMap<String, Vec<Alias>>,
     /// The structs written as plain Rust, by the fields in them.
     structs: HashMap<String, Vec<Group>>,
     /// The structs without names for their fields: `struct Guard<'a>(&'a mut Loan);`.
@@ -43,12 +45,23 @@ pub struct Types {
     accounts: HashSet<String>,
 }
 
+/// `type Held<'info, T> = Account<'info, T>;`
+struct Alias {
+    /// What it is given, lifetimes left out, each with what it is when it isn't given. Nothing for a `use .. as`, whose
+    /// `<..>` is the other type's.
+    takes: Option<Vec<(String, Vec<TokenTree>)>>,
+    to: Vec<TokenTree>,
+}
+
 /// What one type comes to.
 pub struct Real {
     /// The type with every alias read, and no paths or parentheses.
     pub ty: Vec<TokenTree>,
     /// A name in it that is given to more than one thing.
     pub torn: Option<String>,
+    /// Not all of it could be read: it is too deep, or a macro or a trait says what it is.
+    pub lost: bool,
+    steps: usize,
 }
 
 /// What an account of some type holds.
@@ -90,6 +103,55 @@ pub fn names(ty: &[TokenTree]) -> Vec<String> {
         .collect()
 }
 
+/// Where the `<` that `tokens` start with is closed.
+fn closed(tokens: &[TokenTree]) -> Option<usize> {
+    let mut deep = 0;
+    tokens.iter().enumerate().position(|(i, t)| {
+        if is(Some(t), '<') {
+            deep += 1;
+        } else if is(Some(t), '>') && !is(i.checked_sub(1).and_then(|i| tokens.get(i)), '-') {
+            deep -= 1;
+        }
+        deep == 0
+    })
+}
+
+/// What is between a `<` and its `>`, cut at each comma, lifetimes left out.
+fn given(tokens: &[TokenTree]) -> Vec<Vec<TokenTree>> {
+    let mut all = vec![vec![]];
+    let mut deep = 0;
+    for (i, t) in tokens.iter().enumerate() {
+        if is(Some(t), '<') {
+            deep += 1;
+        } else if is(Some(t), '>') && !is(i.checked_sub(1).and_then(|i| tokens.get(i)), '-') {
+            deep -= 1;
+        } else if deep == 0 && is(Some(t), ',') {
+            all.push(vec![]);
+            continue;
+        }
+        all.last_mut().expect("there is always one").push(t.clone());
+    }
+    all.retain(|a| !a.is_empty() && !is(a.first(), '\''));
+    all
+}
+
+/// `to`, with each name that is given put in its place.
+pub fn filled(to: &[TokenTree], names: &HashMap<&str, &[TokenTree]>) -> Vec<TokenTree> {
+    let mut out = vec![];
+    for (i, t) in to.iter().enumerate() {
+        let life = is(i.checked_sub(1).and_then(|i| to.get(i)), '\'');
+        match (t, word(Some(t)).and_then(|w| names.get(w.as_str()))) {
+            (_, Some(new)) if !life => out.extend(new.iter().cloned()),
+            (TokenTree::Group(g), _) => {
+                let new = Group::new(g.delimiter(), filled(&inner(g), names).into_iter().collect());
+                out.push(TokenTree::Group(new));
+            }
+            _ => out.push(t.clone()),
+        }
+    }
+    out
+}
+
 impl Types {
     /// Reads what `tokens` declare, in modules, functions and macros too.
     pub fn learn(&mut self, tokens: &[TokenTree]) {
@@ -113,7 +175,16 @@ impl Types {
                 "type" => {
                     let all: Vec<TokenTree> = to_end().cloned().collect();
                     if let (Some(name), Some(at)) = (word(all.first()), equals(&all)) {
-                        self.alias(name, all[at + 1..].to_vec());
+                        let takes = match closed(&all[1..at]) {
+                            Some(end) if is(all.get(1), '<') => given(&all[2..1 + end]),
+                            _ => vec![],
+                        };
+                        let one = |t: Vec<TokenTree>| {
+                            let name = t.iter().find_map(|t| word(Some(t)).filter(|w| w != "const"))?;
+                            Some((name, equals(&t).map(|n| t[n + 1..].to_vec()).unwrap_or_default()))
+                        };
+                        let takes = Some(takes.into_iter().filter_map(one).collect());
+                        self.alias(name, takes, all[at + 1..].to_vec());
                     }
                 }
                 "struct" => {
@@ -161,11 +232,21 @@ impl Types {
         self.accounts.insert(name.to_string());
     }
 
-    fn alias(&mut self, name: String, ty: Vec<TokenTree>) {
-        let text = |t: &[TokenTree]| t.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+    fn alias(&mut self, name: String, takes: Option<Vec<(String, Vec<TokenTree>)>>, to: Vec<TokenTree>) {
+        let new = Alias { takes, to };
+        let text = |a: &Alias| {
+            let of = |t: &[TokenTree]| t.iter().map(|t| t.to_string()).collect::<Vec<_>>();
+            let takes = a
+                .takes
+                .iter()
+                .flatten()
+                .map(|(n, t)| (n.clone(), of(t)))
+                .collect::<Vec<_>>();
+            (takes, of(&a.to))
+        };
         let all = self.aliases.entry(name).or_default();
-        if !all.iter().any(|t| text(t) == text(&ty)) {
-            all.push(ty);
+        if !all.iter().any(|a| text(a) == text(&new)) {
+            all.push(new);
         }
     }
 
@@ -177,7 +258,7 @@ impl Types {
                 TokenTree::Ident(a) if a == "as" && i > 0 => {
                     if let (Some(name), Some(TokenTree::Ident(from))) = (word(list.get(i + 1)), list.get(i - 1)) {
                         if plain(from) != name {
-                            self.alias(name, vec![list[i - 1].clone()]);
+                            self.alias(name, None, vec![list[i - 1].clone()]);
                         }
                     }
                 }
@@ -188,14 +269,24 @@ impl Types {
 
     /// What `ty` is. A name in `stays` is left as it is.
     pub fn real(&self, ty: &[TokenTree], stays: &[&str]) -> Real {
-        let mut out = Real { ty: vec![], torn: None };
+        let mut out = Real {
+            ty: vec![],
+            torn: None,
+            lost: false,
+            steps: 0,
+        };
         self.walk(ty, stays, 0, &mut out);
         out
     }
 
     fn walk(&self, ty: &[TokenTree], stays: &[&str], depth: usize, out: &mut Real) {
         let mut i = 0;
-        while i < ty.len() && out.ty.len() < LONG {
+        while i < ty.len() {
+            out.steps += 1;
+            if out.ty.len() >= LONG || out.steps >= MANY {
+                out.lost = true;
+                return;
+            }
             let path = is(ty.get(i + 1), ':') && is(ty.get(i + 2), ':');
             match &ty[i] {
                 TokenTree::Group(g) if matches!(g.delimiter(), Delimiter::Parenthesis | Delimiter::None) => {
@@ -218,12 +309,37 @@ impl Types {
                     if ways > 1 && !stays.contains(&name.as_str()) {
                         out.torn.get_or_insert(name.clone());
                     }
+                    // `<Loan as Held>::Account`
+                    out.lost |= name == "as" || (all.is_some() && depth >= DEEP);
                     match all {
-                        Some(all) if depth < DEEP => all.iter().for_each(|t| self.walk(t, stays, depth + 1, out)),
+                        Some(all) if depth < DEEP => {
+                            let from = i + if path { 3 } else { 1 };
+                            let end = Some(from)
+                                .filter(|n| is(ty.get(*n), '<'))
+                                .and_then(|n| closed(&ty[n..]));
+                            let args = end.map(|n| given(&ty[from + 1..from + n])).unwrap_or_default();
+                            for a in all {
+                                let takes = a.takes.iter().flatten().enumerate();
+                                let names = takes.map(|(n, (name, or))| {
+                                    let new = args.get(n).map_or(or.as_slice(), |a| a.as_slice());
+                                    (name.as_str(), new)
+                                });
+                                let names: HashMap<&str, &[TokenTree]> = names.collect();
+                                // what isn't given and can't be left out is for Rust to find
+                                out.lost |= names.values().any(|n| n.is_empty());
+                                self.walk(&filled(&a.to, &names), stays, depth + 1, out);
+                            }
+                            if let (Some(n), true) = (end, all.iter().all(|a| a.takes.is_some())) {
+                                i = from + n;
+                            }
+                        }
                         _ => out.ty.push(TokenTree::Ident(Ident::new(&name, id.span()))),
                     }
                 }
-                t => out.ty.push(t.clone()),
+                t => {
+                    out.lost |= is(Some(t), '!');
+                    out.ty.push(t.clone());
+                }
             }
             i += 1;
         }
@@ -246,10 +362,17 @@ impl Types {
                 None => Holds::Nothing,
             };
         }
-        if !OTHER.contains(&head.as_str()) && (lists.contains(head) || self.structs.contains_key(head)) {
+        if OTHER.contains(&head.as_str()) {
+            return Holds::Nothing;
+        }
+        if lists.contains(head) || self.within.contains_key(head) {
             return Holds::Accounts(head.clone());
         }
-        Holds::Nothing
+        // another crate's own way to write `Account<Loan>`
+        match names.iter().rev().find(|n| self.accounts.contains(*n)) {
+            Some(data) => Holds::Data(data.clone()),
+            None => Holds::Nothing,
+        }
     }
 
     /// Every name a value of this type has in it somewhere, through the program's own types.
@@ -262,8 +385,8 @@ impl Types {
             }
             for w in self.within.get(&n).into_iter().flatten() {
                 next.push(w.clone());
-                for t in self.aliases.get(w).into_iter().flatten() {
-                    next.extend(names(&self.real(t, &[]).ty));
+                for a in self.aliases.get(w).into_iter().flatten() {
+                    next.extend(names(&self.real(&a.to, &[]).ty));
                 }
             }
         }
@@ -289,6 +412,12 @@ impl Types {
         let mut all = fields.into_iter().enumerate();
         let (_, f) = all.find(|(n, f)| at == Some(*n) || f.ident.as_ref().is_some_and(|i| plain(i) == name))?;
         Some(quote::ToTokens::to_token_stream(&f.ty).into_iter().collect())
+    }
+
+    /// Whether `name` is a `type` that is given others: `type Res<T> = Result<T, Error>;`.
+    pub fn takes(&self, name: &str) -> bool {
+        let takes = |a: &Alias| a.takes.as_ref().is_some_and(|t| !t.is_empty());
+        self.aliases.get(name).is_some_and(|all| all.iter().any(takes))
     }
 
     /// Whether the program says what this name is.
