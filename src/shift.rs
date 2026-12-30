@@ -240,6 +240,66 @@ enum Size {
     Signed(u32),
 }
 
+/// The methods of a number that give one of the same type, and could give any of it.
+#[rustfmt::skip]
+const SAME: [&str; 62] = [
+    "checked_abs", "checked_add_signed", "checked_add_unsigned", "checked_div_euclid", "checked_isqrt", "checked_neg",
+    "checked_next_multiple_of", "checked_next_power_of_two", "checked_pow", "checked_shl", "checked_sub_signed",
+    "checked_sub_unsigned", "div_ceil", "div_euclid", "isolate_highest_one", "isolate_lowest_one", "isqrt", "neg",
+    "next_multiple_of", "next_power_of_two", "not", "pow", "reverse_bits", "rotate_left", "rotate_right",
+    "saturating_abs", "saturating_add_signed", "saturating_add_unsigned", "saturating_neg", "saturating_pow",
+    "saturating_sub_signed", "saturating_sub_unsigned", "signum", "strict_abs", "strict_add_signed",
+    "strict_add_unsigned", "strict_div_euclid", "strict_neg", "strict_pow", "strict_shl", "strict_sub_signed",
+    "strict_sub_unsigned", "swap_bytes", "to_ascii_lowercase", "to_ascii_uppercase", "to_be", "to_le",
+    "unbounded_shl", "unbounded_shr", "wrapping_abs", "wrapping_add", "wrapping_add_signed", "wrapping_add_unsigned",
+    "wrapping_div_euclid", "wrapping_mul", "wrapping_neg", "wrapping_pow", "wrapping_shl", "wrapping_shr",
+    "wrapping_sub", "wrapping_sub_signed", "wrapping_sub_unsigned",
+];
+
+/// Those that say beside it whether it went round.
+#[rustfmt::skip]
+const WITH: [&str; 18] = [
+    "borrowing_sub", "carrying_add", "overflowing_abs", "overflowing_add", "overflowing_add_signed",
+    "overflowing_add_unsigned", "overflowing_div", "overflowing_div_euclid", "overflowing_mul", "overflowing_neg",
+    "overflowing_pow", "overflowing_rem", "overflowing_rem_euclid", "overflowing_shl", "overflowing_shr",
+    "overflowing_sub", "overflowing_sub_signed", "overflowing_sub_unsigned",
+];
+
+/// Those that answer yes or no.
+#[rustfmt::skip]
+const ASKS: [&str; 16] = [
+    "eq_ignore_ascii_case", "is_ascii", "is_ascii_alphabetic", "is_ascii_alphanumeric", "is_ascii_control",
+    "is_ascii_digit", "is_ascii_graphic", "is_ascii_hexdigit", "is_ascii_lowercase", "is_ascii_punctuation",
+    "is_ascii_uppercase", "is_ascii_whitespace", "is_multiple_of", "is_negative", "is_positive", "is_power_of_two",
+];
+
+/// The rest that Rust's own numbers have, and that [`Walk::number`] answers one by one.
+#[rustfmt::skip]
+const APART: [&str; 18] = [
+    "bit_width", "carrying_mul", "carrying_mul_add", "cast_signed", "cast_unsigned", "checked_signed_diff",
+    "highest_one", "lowest_one", "strict_add", "strict_div", "strict_mul", "strict_rem", "strict_rem_euclid",
+    "strict_shr", "strict_sub", "wrapping_rem_euclid", "checked_rem_euclid", "abs_diff",
+];
+
+/// Whether every number has it from Rust itself. None of them writes the number it is called on.
+pub fn of_numbers(name: &str) -> bool {
+    [&SAME[..], &WITH, &ASKS, &APART].iter().any(|l| l.contains(&name))
+}
+
+/// `u16::from_be_bytes(b)`: what makes one of a type out of something else.
+const MAKES: [&str; 10] = [
+    "default",
+    "from_be",
+    "from_be_bytes",
+    "from_le",
+    "from_le_bytes",
+    "from_ne_bytes",
+    "from_str",
+    "from_str_radix",
+    "max_value",
+    "min_value",
+];
+
 /// What is known about one value.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Known {
@@ -1191,36 +1251,6 @@ impl Walk<'_> {
                 size: recv.size,
                 ..Known::default()
             },
-            "checked_add" | "saturating_add" => self.math('+', &recv, &arg),
-            "checked_sub" | "saturating_sub" => self.math('-', &recv, &arg),
-            "checked_mul" | "saturating_mul" => self.math('*', &recv, &arg),
-            "checked_div" | "saturating_div" | "wrapping_div" => self.math('/', &recv, &arg),
-            "checked_rem" | "wrapping_rem" | "rem_euclid" => self.math('%', &recv, &arg),
-            "checked_shr" => self.math('>', &recv, &arg),
-            // further than the type is wide goes round to a shorter one
-            "wrapping_shr" if (arg.exact).is_some_and(|n| recv.int.is_some_and(|i| n < u128::from(i.width))) => {
-                self.math('>', &recv, &arg)
-            }
-            "min" => self.between(&recv, &arg, true),
-            "max" | "unwrap_or" => self.between(&recv, &arg, false),
-            "clamp" => match (&arg.size, m.args.get(1).map(|b| self.known(b))) {
-                (Some(Size::UpTo(_)), Some(most)) => Known::at_most(recv.int, most.max()),
-                (Some(_), Some(most)) if recv.int.is_some_and(|i| i.signed) && most.size.is_some() => {
-                    Known::within(recv.int, arg.bits().max(most.bits()))
-                }
-                _ => recv.widest(),
-            },
-            "abs" | "unsigned_abs" => {
-                let int = match m.method == "abs" {
-                    true => recv.int,
-                    false => recv.int.and_then(|i| Int::named(&format!("u{}", i.width))),
-                };
-                let most = match recv.size {
-                    Some(Size::Signed(n)) => Some(1 << (n - 1)),
-                    _ => recv.max(),
-                };
-                Known::at_most(int, most)
-            }
             "map_or" if m.args.len() == 2 => self.between(&arg, &self.mapped(m), false),
             "get" if m.args.first().is_some_and(|a| matches!(bare(a), Expr::Range(_))) => recv.widest(),
             "split_at" => Known {
@@ -1231,14 +1261,6 @@ impl Walk<'_> {
                 parts: vec![recv.item.as_deref().cloned().unwrap_or_default(), recv.widest()],
                 ..Known::default()
             },
-            // no more than the bits there are, or than the ones a number this small can have set
-            "leading_zeros" | "trailing_zeros" | "count_zeros" | "leading_ones" | "trailing_ones" | "count_ones" => {
-                let ones = m.method.to_string().ends_with("_ones");
-                let set = recv.max().filter(|_| ones && recv.int.is_some_and(|i| !i.signed));
-                let width = recv.int.map_or(128, |i| i.width);
-                let most = set.map_or(width, |m| width.min(128 - m.leading_zeros()));
-                Known::at_most(Int::named("u32"), Some(u128::from(most)))
-            }
             // of an `Option` or a `Result`: what is in it, or was
             "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() => recv,
             "as_mut" | "as_deref_mut" | "take" | "replace" | "insert" | "get_or_insert" | "get_or_insert_with"
@@ -1256,10 +1278,115 @@ impl Walk<'_> {
             },
             "lamports" => Int::named("u64").map(Known::of).unwrap_or_default(),
             "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
-            "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
-            | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
             "is_some_and" | "is_none_or" | "is_ok_and" | "is_some" | "is_none" | "is_ok" | "is_err" | "is_empty"
-            | "contains" | "is_power_of_two" | "is_negative" | "is_positive" => yes_or_no(),
+            | "contains" => yes_or_no(),
+            "unwrap_or" => self.between(&recv, &arg, false),
+            name => self.number(name, &recv, &arg, &|| m.args.get(1).map(|b| self.known(b))),
+        }
+    }
+
+    /// What Rust's own methods on numbers give, called as `x.f(y)` or as `u8::f(x, y)`. Not one that isn't here: it
+    /// may come from a trait, and give a wider number.
+    fn number(&self, name: &str, recv: &Known, arg: &Known, next: &dyn Fn() -> Option<Known>) -> Known {
+        let plain = recv.int.is_some_and(|i| !i.signed);
+        let other = |signed: bool| {
+            let int = recv.int.map(|i| Int { signed, ..i });
+            int.map(Known::of).unwrap_or_default()
+        };
+        // `32` of a `u32`: no bit has a higher number, and no power fits more often
+        let place = || {
+            let last = recv.int.map_or(127, |i| i.width - 1);
+            Known::at_most(Int::named("u32"), Some(last.into()))
+        };
+        // `x.add(y)`, once `core::ops::Add` is brought in, and not `pointer.add(n)`
+        let sign = match name {
+            "add" => Some('+'),
+            "sub" => Some('-'),
+            "mul" => Some('*'),
+            "div" => Some('/'),
+            "rem" => Some('%'),
+            "shr" => Some('>'),
+            "bitand" => Some('&'),
+            "bitor" => Some('|'),
+            "bitxor" => Some('^'),
+            _ => None,
+        };
+        if let Some(op) = sign.filter(|_| recv.int.is_some()) {
+            return self.math(op, recv, arg);
+        }
+        match name {
+            "checked_add" | "saturating_add" | "strict_add" => self.math('+', recv, arg),
+            "checked_sub" | "saturating_sub" | "strict_sub" => self.math('-', recv, arg),
+            "checked_mul" | "saturating_mul" | "strict_mul" => self.math('*', recv, arg),
+            "checked_div" | "saturating_div" | "wrapping_div" | "strict_div" => self.math('/', recv, arg),
+            "checked_rem"
+            | "wrapping_rem"
+            | "strict_rem"
+            | "rem_euclid"
+            | "checked_rem_euclid"
+            | "wrapping_rem_euclid"
+            | "strict_rem_euclid" => self.math('%', recv, arg),
+            "checked_shr" | "strict_shr" => self.math('>', recv, arg),
+            // further than the type is wide goes round to a shorter one
+            "wrapping_shr" if (arg.exact).is_some_and(|n| recv.int.is_some_and(|i| n < u128::from(i.width))) => {
+                self.math('>', recv, arg)
+            }
+            "clone" | "to_owned" => recv.clone(),
+            "min" => self.between(recv, arg, true),
+            "max" => self.between(recv, arg, false),
+            "clamp" => match (arg.size, next()) {
+                (Some(Size::UpTo(_)), Some(most)) => Known::at_most(recv.int, most.max()),
+                (Some(_), Some(most)) if recv.int.is_some_and(|i| i.signed) && most.size.is_some() => {
+                    Known::within(recv.int, arg.bits().max(most.bits()))
+                }
+                _ => recv.widest(),
+            },
+            "abs" | "unsigned_abs" => {
+                let int = match name == "abs" {
+                    true => recv.int,
+                    false => recv.int.and_then(|i| Int::named(&format!("u{}", i.width))),
+                };
+                let most = match recv.size {
+                    Some(Size::Signed(n)) => Some(1 << (n - 1)),
+                    _ => recv.max(),
+                };
+                Known::at_most(int, most)
+            }
+            // no more than the bits there are, or than the ones a number this small can have set
+            "leading_zeros" | "trailing_zeros" | "count_zeros" | "leading_ones" | "trailing_ones" | "count_ones" => {
+                let ones = name.ends_with("_ones");
+                let set = recv.max().filter(|_| ones && recv.int.is_some_and(|i| !i.signed));
+                let width = recv.int.map_or(128, |i| i.width);
+                let most = set.map_or(width, |m| width.min(128 - m.leading_zeros()));
+                Known::at_most(Int::named("u32"), Some(u128::from(most)))
+            }
+            "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" => Known {
+                item: Int::named("u8").map(|i| Box::new(Known::of(i))),
+                ..Known::default()
+            },
+            "isqrt" if plain => Known::at_most(recv.int, recv.max().map(|m| m.isqrt())),
+            // by one at the least
+            "div_ceil" | "div_euclid" | "checked_div_euclid" | "wrapping_div_euclid" | "strict_div_euclid" if plain => {
+                Known::at_most(recv.int, recv.max())
+            }
+            "midpoint" => self.between(recv, arg, false),
+            "abs_diff" if plain => self.between(recv, arg, false),
+            "abs_diff" | "cast_unsigned" => other(false),
+            "cast_signed" | "checked_signed_diff" => other(true),
+            "ilog" | "ilog2" | "ilog10" | "checked_ilog" | "checked_ilog2" | "checked_ilog10" | "highest_one"
+            | "lowest_one" => place(),
+            "bit_width" => Known::at_most(Int::named("u32"), Some(recv.int.map_or(128, |i| i.width).into())),
+            _ if SAME.contains(&name) => recv.widest(),
+            // and whether it went round
+            _ if WITH.contains(&name) => Known {
+                parts: vec![recv.widest(), yes_or_no()],
+                ..Known::default()
+            },
+            "carrying_mul" | "carrying_mul_add" => Known {
+                parts: vec![recv.widest(); 2],
+                ..Known::default()
+            },
+            _ if ASKS.contains(&name) => yes_or_no(),
             _ => Known::default(),
         }
     }
@@ -1548,7 +1675,17 @@ impl Walk<'_> {
                 None => self.call_gives(func, arg),
             },
             [ty, name] if Int::named(ty).is_some() && !self.own(name, true) => {
-                Int::named(ty).map(Known::of).unwrap_or_default()
+                let of = Int::named(ty).map(Known::of).unwrap_or_default();
+                if MAKES.contains(name) {
+                    return of;
+                }
+                let at = |i: usize| (i < args).then(|| arg(i));
+                // `u64::pow(2, 10)`: a number with no type yet has this one
+                let on = match (at(0), of.int) {
+                    (Some(k), Some(to)) if k.int.is_none_or(|i| i == to) => self.cast(k, to),
+                    _ => of,
+                };
+                self.number(name, &on, &at(1).unwrap_or_default(), &|| at(2))
             }
             // Byte(x)
             [ty] if self.world.declared.fields.contains_key(*ty) && !self.world.returns.contains_key(*ty) => {

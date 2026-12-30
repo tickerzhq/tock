@@ -1741,6 +1741,18 @@ fn a_method_the_program_gives_numbers_is_read() {
             assert_eq!(found(&src).len(), 1, "{to} {name}");
         }
     }
+    // and Rust's own only read it
+    for name in [
+        "to_be",
+        "to_le",
+        "reverse_bits",
+        "cast_signed",
+        "bit_width",
+        "isolate_lowest_one",
+    ] {
+        let src = third(&format!("let n = LOAN.collateral.{name}(); msg!(\"{{}}\", n);"), "");
+        assert_eq!(found(&src).len(), 0, "{name}");
+    }
     // two others have the name, and either may be meant
     let calm = "trait Calm { fn add(&self, n: u64); } impl Calm for Market { fn add(&self, n: u64) {} }";
     let both = format!("{calm} {}", own("<T: Num> Evil for T", "add", "&mut self, n: u64"));
@@ -1755,4 +1767,46 @@ fn a_method_the_program_gives_numbers_is_read() {
     }
     let halve = "trait Calm { fn halve(&self) -> u64; } impl Calm for u64 { fn halve(&self) -> u64 { *self / 2 } }";
     assert!(found(&third("let n = LOAN.collateral.halve(); LOAN.collateral += n;", halve)).is_empty());
+}
+
+/// The instruction that makes the check is held to it too: a check the caller can turn off is no check.
+#[test]
+fn the_instruction_that_checks_has_to_every_time() {
+    let one = |more: &str, body: &str| {
+        program(&format!(
+            "accounts One {{ #[account(mut, has_one = owner)] loan: Account<Loan>, owner: Signer }}
+            instruction fn one(ctx, amount: u64{more}) -> Result<()> {{ let loan = &mut ctx.accounts.loan; {body} Ok(()) }}"
+        ))
+    };
+    for (more, body) in [
+        (", skip: bool", "loan.collateral -= amount; if !skip { require!(loan.debt <= loan.collateral, \"under water\"); }"),
+        (", skip: bool", "loan.collateral -= amount; if skip { return Ok(()); } require!(loan.debt <= loan.collateral, \"under water\");"),
+        ("", "loan.collateral -= amount; if amount > 5 { require!(loan.debt <= loan.collateral, \"under water\"); }"),
+    ] {
+        let said = found(&one(more, body));
+        assert_eq!(said.len(), 1, "{body}");
+        assert!(said[0].label.contains("not every way through reaches the check"), "{}", said[0].label);
+        assert!(!said[0].help.as_deref().unwrap_or_default().contains("the way `one` does"));
+    }
+    for (more, body) in [
+        ("", "loan.collateral -= amount; require!(loan.debt <= loan.collateral, \"under water\");"),
+        ("", "require!(loan.debt <= loan.collateral - amount, \"under water\"); loan.collateral -= amount;"),
+        ("", "require!(loan.debt + amount <= loan.collateral, \"under water\"); loan.debt += amount;"),
+        ("", "let left = loan.collateral.checked_sub(amount).unwrap(); require!(loan.debt <= left, \"under water\"); loan.collateral = left;"),
+        ("", "require!(loan.collateral >= amount, \"under water\"); loan.collateral -= amount; if loan.debt > 0 { require!(loan.debt <= loan.collateral, \"under water\"); }"),
+        ("", "require!(loan.collateral.checked_sub(amount).is_some_and(|left| left >= loan.debt), \"under water\"); loan.collateral -= amount;"),
+        ("", "let free = loan.collateral - loan.debt; require!(amount <= free, \"under water\"); loan.collateral -= amount;"),
+        ("", "let room = loan.collateral.saturating_sub(loan.debt); if amount > room { return err!(\"under water\"); } loan.debt += amount;"),
+        ("", "if loan.debt + amount > loan.collateral { return err!(\"under water\"); } loan.debt = loan.debt + amount;"),
+        (", up: bool", "if up { loan.collateral += amount; } else { loan.collateral -= amount; require!(loan.debt <= loan.collateral, \"under water\"); }"),
+        ("", "let new = loan.debt + amount; let most = loan.collateral / 2; require!(new <= most, \"under water\"); loan.debt = new;"),
+        ("", "require!(loan.debt <= loan.collateral, \"under water\"); loan.collateral += amount;"),
+        ("", "let pay = amount.min(loan.debt); loan.debt -= pay; require!(loan.debt <= loan.collateral, \"under water\");"),
+        ("", "let take = amount.min(loan.collateral - loan.debt); loan.collateral -= take;"),
+        ("", "loan.debt += amount; loan.fee += 1; assert!(loan.debt * 150 <= loan.collateral * 100);"),
+        ("", "let cap = loan.collateral.min(1000); require!(loan.debt + amount <= cap, \"under water\"); loan.debt += amount;"),
+        ("", "match loan.debt.checked_add(amount) { Some(n) if n <= loan.collateral => loan.debt = n, _ => return err!(\"under water\") }"),
+    ] {
+        assert_eq!(found(&one(more, body)).len(), 0, "{body}");
+    }
 }

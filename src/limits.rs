@@ -18,6 +18,7 @@ use crate::body::{
 };
 use crate::diag::Diag;
 use crate::guard::{self, Account, Table};
+use crate::shift;
 use crate::types::{self, Types};
 use proc_macro2::Span;
 use proc_macro2::TokenTree;
@@ -2846,13 +2847,14 @@ impl<'w> Reader<'w> {
         // on a number, a method that isn't Rust's own may write it, and `x.f()` hands `f` a `&mut x` unsaid
         let number = field.as_ref().is_some_and(|f| self.number_field(f));
         let mut out = Self::lent(&args);
-        if !READS.contains(&name.as_str()) {
+        let reads = READS.contains(&name.as_str()) || (number && shift::of_numbers(&name));
+        if !reads {
             out.extend(recv.lent.iter().cloned());
             out.extend(field.filter(|_| number || name.ends_with("_assign")));
         }
         // the program's own method of that name may be on another type than this
         if found.is_none() {
-            out.extend(recv.may.iter().filter(|_| !READS.contains(&name.as_str())).cloned());
+            out.extend(recv.may.iter().filter(|_| !reads).cloned());
             self.written(&format!(".{name}"), out, m.method.span());
         }
         if mine.is_empty() && OVER.contains(&name.as_str()) {
@@ -4082,7 +4084,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         let (mut said, mut handed) = (HashSet::new(), HashSet::new());
         let here = staged(facts);
         for l in &found {
-            if facts.lost || (!alone && f.name == l.by.name) {
+            if facts.lost {
                 continue;
             }
             // both sides move together: a payment out of a held amount, a repayment from collateral
@@ -4138,6 +4140,12 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 };
                 let (line, col, width) = m.at;
                 let account = shown(&m.field.account);
+                // the check it is held to may be its own, under an `if` or after a `return Ok(())`
+                let own = !alone && f.name == l.by.name;
+                let who_checks = match own {
+                    true => format!("not every way through reaches the check on line {}", l.line),
+                    false => format!("`{}` makes that check (line {})", l.by.name, l.line),
+                };
                 if m.over {
                     out.push(
                         Diag::error(
@@ -4148,7 +4156,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                             line,
                             col,
                             width,
-                            format!("what these become isn't written out here, and `{}` checks them (line {})", l.by.name, l.line),
+                            format!("what these become isn't written out here, and {who_checks}"),
                         )
                         .with_code("SHI013")
                         .with_help(format!(
@@ -4168,7 +4176,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                             line,
                             col,
                             width,
-                            format!("tock can't read what `{who}` does, and `{}` makes that check (line {})", l.by.name, l.line),
+                            format!("tock can't read what `{who}` does, and {who_checks}"),
                         )
                         .with_code("SHI013")
                         .with_help(format!(
@@ -4189,18 +4197,25 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                         line,
                         col,
                         width,
-                        format!(
-                            "`{}` makes that check (line {}), and this is a way around it",
-                            l.by.name, l.line
-                        ),
+                        match own {
+                            true => who_checks,
+                            false => format!("{who_checks}, and this is a way around it"),
+                        },
                     )
                     .with_code("SHI013")
-                    .with_help(format!(
-                        "after `{}` changes, check it against `{account}.{other}` the way `{}` does. \
-                         put the check in a fn that both call, so the next instruction can't forget it",
-                        m.field.shown(),
-                        l.by.name
-                    )),
+                    .with_help(match own {
+                        true => format!(
+                            "check `{}` against `{account}.{other}` every time it changes: \
+                             outside the `if`, and before any `return Ok(..)`",
+                            m.field.shown(),
+                        ),
+                        false => format!(
+                            "after `{}` changes, check it against `{account}.{other}` the way `{}` does. \
+                             put the check in a fn that both call, so the next instruction can't forget it",
+                            m.field.shown(),
+                            l.by.name
+                        ),
+                    }),
                 );
             }
         }

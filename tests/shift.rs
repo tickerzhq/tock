@@ -1323,3 +1323,65 @@ fn alternatives_and_generics_keep_their_types() {
         assert_eq!(found(items, "").len(), 1, "{items}");
     }
 }
+
+/// Every method a `u8` and an `i16` have in Rust 1.100, what each takes and what it gives, as the compiler says.
+#[test]
+fn every_method_of_a_number_gives_what_rust_says() {
+    let small = [
+        "ilog",
+        "count_",
+        "leading_",
+        "trailing_",
+        "bit_width",
+        "highest_one",
+        "lowest_one",
+    ];
+    let (mut fit, mut lose) = (0, 0);
+    for line in include_str!("fixtures/numbers.txt").lines() {
+        let [on, name, takes, gives] = line.split(' ').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let takes: Vec<&str> = takes.split(',').collect();
+        let params: Vec<String> = takes
+            .iter()
+            .zip("xyzw".chars())
+            .map(|(t, n)| format!("{n}: {}", t.replace('&', "")))
+            .collect();
+        let args: Vec<String> = takes
+            .iter()
+            .zip("xyzw".chars())
+            .map(|(t, n)| format!("{}{n}", if t.starts_with('&') { "&" } else { "" }))
+            .collect();
+        let (one, after) = match gives.chars().next() {
+            Some('(') => (&gives[1..gives.find(',').unwrap()], ".0"),
+            Some('[') => ("u8", "[0]"),
+            Some('O') => (&gives[7..gives.len() - 1], ".unwrap()"),
+            _ => (gives, ""),
+        };
+        let fits = matches!(one, "u8" | "bool") || small.iter().any(|s| name.contains(s) && !name.contains("isolate"));
+        *(if fits { &mut fit } else { &mut lose }) += 1;
+        for call in [
+            format!("x.{name}({})", args[1..].join(", ")),
+            format!("{on}::{name}({})", args.join(", ")),
+        ] {
+            let items = format!(
+                "internal fn pack({}) -> u64 {{ ({call}{after} as u64) << 56 }}",
+                params.join(", ")
+            );
+            assert_eq!(found(&items, "").is_empty(), fits, "{items}");
+        }
+    }
+    assert!(fit > 90 && lose > 50, "{fit} {lose}");
+    // tighter than the type, and one a trait from elsewhere may give
+    for (items, want) in [
+        ("internal fn pack(x: u16) -> u64 { (x.isqrt() as u64) << 56 }", 0),
+        ("internal fn pack(x: u8, y: u64) -> u64 { (x as u64).div_ceil(y) << 56 }", 0),
+        ("internal fn pack(x: Option<u8>) -> u64 { (x.map(u8::to_be).unwrap() as u64) << 56 }", 0),
+        ("internal fn pack(x: Option<u8>) -> u64 { (x.map(u8::cast_signed).unwrap() as u64) << 56 }", 1),
+        ("use other::Widen; internal fn pack(x: u8) -> u64 { (u8::widen(x) as u64) << 56 }", 1),
+        ("use other::Widen; internal fn pack(x: u8) -> u64 { (x.widen() as u64) << 56 }", 1),
+        ("trait Flip { fn to_be_wide(self) -> u64; } impl Flip for u8 { fn to_be_wide(self) -> u64 { u64::MAX } } internal fn pack(x: u8) -> u64 { u8::to_be_wide(x) << 56 }", 1),
+    ] {
+        assert_eq!(found(items, "").len(), want, "{items}");
+    }
+}

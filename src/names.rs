@@ -30,10 +30,15 @@ pub fn taken(items: &[Vec<TokenTree>]) -> Vec<Ident> {
         found.read(tokens, true);
     }
     // `enum Kind { Some(u64) }` is fine until `use Kind::*`
-    if found.all_of {
-        found.names.append(&mut found.variants);
+    let shown = found.shown();
+    let variants = std::mem::take(&mut found.variants);
+    found
+        .names
+        .extend(variants.into_iter().filter(|(of, _)| shown(of)).map(|(_, name)| name));
+    let mut makers = std::mem::take(&mut found.makers);
+    if found.brings_cases() {
+        makers.extend(std::mem::take(&mut found.cases));
     }
-    let makers = std::mem::take(&mut found.makers);
     for tokens in items {
         made(tokens, &makers, &mut found.names);
     }
@@ -109,12 +114,16 @@ fn picked(tokens: &[TokenTree], out: &mut dyn FnMut(&Ident)) {
 #[derive(Default)]
 struct Found {
     names: Vec<Ident>,
-    /// The variants with one of these names.
-    variants: Vec<Ident>,
-    /// `use Kind::*`, of something that isn't Rust's.
-    all_of: bool,
+    /// The variants with one of these names, and the `enum` each is of. A macro may be handed that: `enum $name`.
+    variants: Vec<(Option<String>, Ident)>,
+    /// What every name is brought in from: `Kind` of `use Kind::*`, or nothing where a macro is handed it.
+    all_of: Vec<Option<String>>,
+    /// The other names something goes by: `use Kind as K`.
+    also: Vec<(String, Option<String>)>,
     /// The program's macros that name what they are given: `fn $name`.
     makers: HashSet<String>,
+    /// Those that make variants of it: `enum Kind { $($name),* }`.
+    cases: HashSet<String>,
 }
 
 fn word(t: Option<&TokenTree>) -> Option<String> {
@@ -155,6 +164,9 @@ impl Found {
                 "impl" => self.kinds(&tokens[i + 1..]),
                 "macro_rules" if is(tokens.get(i + 1), '!') => self.maker(tokens.get(i + 2), tokens.get(i + 3)),
                 _ if GIVES.contains(&gives.as_str()) => {
+                    if matches!(gives.as_str(), "enum" | "error") {
+                        self.variants(&tokens[i + 1..]);
+                    }
                     let Some(TokenTree::Ident(name)) = tokens.get(i + 1) else {
                         continue;
                     };
@@ -171,21 +183,42 @@ impl Found {
                     if bad {
                         self.names.push(name.clone());
                     }
-                    if gives == "enum" {
-                        let body = tokens[i + 2..].iter().find_map(|t| match t {
-                            TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => Some(g.stream()),
-                            _ => None,
-                        });
-                        let own = body.into_iter().flatten().filter_map(|t| match t {
-                            TokenTree::Ident(i) if VALUES.contains(&plain(&i.to_string())) => Some(i),
-                            _ => None,
-                        });
-                        self.variants.extend(own);
-                    }
                 }
                 _ => {}
             }
         }
+    }
+
+    /// The variants of `enum Kind { Some(u64) }` that have one of these names.
+    fn variants(&mut self, after: &[TokenTree]) {
+        let of = word(after.first()).map(|n| plain(&n).to_string());
+        let body = after.iter().find_map(|t| match t {
+            TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => Some(g.stream()),
+            _ => None,
+        });
+        let own = body.into_iter().flatten().filter_map(|t| match t {
+            TokenTree::Ident(i) if VALUES.contains(&plain(&i.to_string())) => Some((of.clone(), i)),
+            _ => None,
+        });
+        self.variants.extend(own);
+    }
+
+    /// Whether what an `enum` of this name has is brought in, by whatever name.
+    fn shown(&self) -> impl Fn(&Option<String>) -> bool {
+        let mut from: HashSet<Option<String>> = self.all_of.iter().cloned().collect();
+        while self
+            .also
+            .iter()
+            .any(|(new, old)| from.contains(&Some(new.clone())) && from.insert(old.clone()))
+        {}
+        let any = self.brings_cases();
+        move |of| from.contains(of) || from.contains(&None) || (of.is_none() && any)
+    }
+
+    /// Whether anything brought in whole can be an `enum` that a macro wrote, and not a module.
+    fn brings_cases(&self) -> bool {
+        let module = |n: &str| matches!(n, "crate" | "self" | "super" | "prelude");
+        self.all_of.iter().any(|n| !n.as_deref().is_some_and(module))
     }
 
     /// `fn p<u8>(x: u8)`: a type the caller picks, under Rust's name.
@@ -204,29 +237,44 @@ impl Found {
         let rusts = root.as_deref().is_some_and(|r| HOMES.contains(&r));
         // one of the program's own is found by its name wherever it is
         let own = matches!(root.as_deref(), Some("crate" | "self" | "super"));
-        self.brought(&list, rusts, own);
+        self.brought(&list, None, rusts, own);
     }
 
-    fn brought(&mut self, list: &[TokenTree], rusts: bool, own: bool) {
+    /// `up` is what a `{..}` is of: `Kind` of `use Kind::{*}`.
+    fn brought(&mut self, list: &[TokenTree], up: Option<&TokenTree>, rusts: bool, own: bool) {
+        // what is before the `::` in front of this one. A `$name` may be anything
+        let before = |i: usize| match i.checked_sub(3) {
+            Some(i) if is(i.checked_sub(1).and_then(|i| list.get(i)), '$') => None,
+            Some(i) => list.get(i),
+            None => up,
+        };
+        let text = |t: Option<&TokenTree>| word(t).map(|n| plain(&n).to_string());
         for (i, t) in list.iter().enumerate() {
             match t {
                 TokenTree::Group(g) => {
                     let inner: Vec<TokenTree> = g.stream().into_iter().collect();
-                    self.brought(&inner, rusts, own);
+                    self.brought(&inner, before(i), rusts, own);
                 }
                 TokenTree::Punct(p) if p.as_char() == '*' => {
-                    // everything in a module is not everything in an `enum`
-                    let of = i.checked_sub(3).and_then(|i| word(list.get(i)));
-                    self.all_of |= !rusts && !matches!(of.as_deref(), Some("crate" | "self" | "super"));
+                    self.all_of.push(text(before(i)));
                 }
                 TokenTree::Ident(name) => {
-                    let text = name.to_string();
+                    let called = name.to_string();
                     let renamed = i > 0 && word(list.get(i - 1)).as_deref() == Some("as");
+                    if renamed {
+                        // `use Kind::{self as K}`
+                        let old = match text(i.checked_sub(2).and_then(|i| list.get(i))) {
+                            Some(me) if me == "self" => text(before(i - 2)),
+                            _ if is(i.checked_sub(3).and_then(|i| list.get(i)), '$') => None,
+                            old => old,
+                        };
+                        self.also.push((plain(&called).to_string(), old));
+                    }
                     let last = list.get(i + 1).is_none_or(|t| is(Some(t), ','));
-                    let short = BROUGHT.contains(&plain(&text)) && !own;
+                    let short = BROUGHT.contains(&plain(&called)) && !own;
                     // `use core::cmp::max as min` too
                     let given = if rusts { renamed } else { last };
-                    if given && (known(&text) || short) {
+                    if given && (known(&called) || short) {
                         self.names.push(name.clone());
                     }
                 }
@@ -241,6 +289,8 @@ impl Found {
         };
         if names_it(g.stream()) {
             self.makers.insert(name);
+        } else if lists_it(g.stream()) {
+            self.cases.insert(name);
         }
     }
 }
@@ -295,6 +345,21 @@ fn names_it(tokens: TokenStream) -> bool {
             let gives = w == "use" || w == "as" || GIVES.iter().any(|g| w == g);
             gives && is(all.get(i + 1), '$')
         }
+        _ => false,
+    })
+}
+
+/// Whether a macro writes an `enum` with what it is handed in it.
+fn lists_it(tokens: TokenStream) -> bool {
+    let all: Vec<TokenTree> = tokens.into_iter().collect();
+    all.iter().enumerate().any(|(i, t)| match t {
+        TokenTree::Group(g) => lists_it(g.stream()),
+        TokenTree::Ident(w) if w == "enum" => (all[i..].iter())
+            .find_map(|t| match t {
+                TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => Some(g.stream()),
+                _ => None,
+            })
+            .is_some_and(|body| body.into_iter().any(|t| is(Some(&t), '$'))),
         _ => false,
     })
 }

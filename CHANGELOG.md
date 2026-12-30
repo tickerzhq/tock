@@ -53,6 +53,9 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI013` follows the caller's number into a field and out again: `loan.locked = amount; loan.collateral -= loan.locked` is a withdrawal, in one instruction or in two.
 - `SHI013` follows a function handed to a method by its name (`Some(loan).map(take)`) and an account handed beside a closure (`.fold(loan, |loan, n| ..)`). A check in a closure that may never be called doesn't count.
 - `SHI013` reads a method the program gives to numbers, whatever else has its name (`loan.collateral.borrow_mut(amount)`).
+- `SHI013` holds the instruction that makes the check to it as well. `if !skip { require!(debt <= collateral) }` passed there before.
+- `SHI012` and `SHI013` know every method Rust's integers have (`x.reverse_bits()`, `x.to_be()`, `x.isqrt()`), called on a number or by its path. `u8::cast_signed(x)` was read as a `u8`, and it can be below zero.
+- A variant called `None`, `Some`, `Ok` or `Err` is refused only where a `use` brings in that `enum`'s variants, not by any `use helper::*`.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
 - `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.
 - `SHI003` and `SHI004` see an unchecked account inside `Option<..>` and `Box<..>` too.
