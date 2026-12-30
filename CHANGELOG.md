@@ -67,6 +67,8 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI012` knows what a map holds (`HashMap<u64, u8>`, `BTreeMap<u64, u8>`): the value under a key, and the key and the value when a loop goes over it. It knows what is in a set, a heap and a linked list too.
 - `SHI012` knows what a type is when it is left out (`Byte` of a `struct Byte<T = u8>`), where the program writes the type, and what `NonZeroU8`, `Wrapping`, `Saturating` and `Reverse` hold.
 - A variant called `None`, `Some`, `Ok` or `Err` is refused only where a `use` brings in that `enum`'s variants, not by any `use helper::*`.
+- `SHI013` remembers which accounts were put in a name, and follows them out: a struct of one field (`Wrap(loan).0.collateral -= amount`), a list the loan was pushed to, an `Option`, a map, a cell, or a name that stood for another account first. All of these compiled without the check. A check made only through what the account is in doesn't count, so check the account itself.
+- `SHI012` knows what is in the two lists `unzip` gives. It refused a byte from one.
 - `SHI013` follows a pointer made with `addr_of_mut!`, and takes a macro from another crate to change the account it is given. Both passed unread.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
 - `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.

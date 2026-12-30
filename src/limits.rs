@@ -284,7 +284,17 @@ struct Val {
     typed: Option<Rc<Typed>>,
     /// The fields of a `Loan { .. }` spelled out right here.
     whole: Option<Box<Whole>>,
+    /// For what a name stands for: where the name is given.
+    at: Option<At>,
+    /// The names it was reached through or points at. What is put behind it may be under any of them later.
+    names: BTreeSet<At>,
 }
+
+/// Where a name is given: its line and column.
+type At = (usize, usize);
+
+/// The accounts that were put in what each name stands for, after it was given: `loans.push(loan)`, `pair.0 = loan`.
+type PutIn = HashMap<At, BTreeSet<(String, String)>>;
 
 /// Every account of the instruction, among the accounts a value holds.
 const ALL: (String, String) = (String::new(), String::new());
@@ -314,8 +324,10 @@ impl Val {
         let mut reads = Reads::new();
         let mut lent = BTreeSet::new();
         let mut holds = BTreeSet::new();
+        let mut through = BTreeSet::new();
         for v in all {
             holds.extend(v.reach());
+            through.extend(&v.names);
             for t in &v.terms {
                 term.names.extend(t.names.iter().cloned());
                 term.signed |= t.signed;
@@ -329,6 +341,7 @@ impl Val {
             reads,
             lent,
             holds,
+            names: through,
             ..Val::default()
         }
     }
@@ -375,6 +388,7 @@ impl Val {
         merge(&mut self.reads, &other.reads);
         self.lent.extend(other.lent.iter().cloned());
         self.holds.extend(other.holds.iter().cloned());
+        self.names.extend(&other.names);
         self
     }
 
@@ -444,6 +458,10 @@ impl Val {
         let any = |f: fn(&String) -> bool| self.terms.iter().any(|t| t.names.iter().any(f));
         any(|n| n.starts_with('$')) || (self.reads.is_empty() && any(|n| n.is_empty()))
     }
+}
+
+fn at(name: Span) -> At {
+    (name.start().line, name.start().column)
 }
 
 /// More terms or conditions than this in one value, and only what it was read from is kept.
@@ -866,6 +884,9 @@ struct Reader<'w> {
     open: usize,
     /// What is read next is what the function gives back, or what a `?` is put on: an `Err` there ends the function.
     tail: bool,
+    /// See [`PutIn`]. A loop can use a name before it puts something in it, so the function is read again with what
+    /// was found, until nothing new is.
+    put_in: PutIn,
 }
 
 /// A whole account spelled out: what each field is set to, and where the others come from.
@@ -943,6 +964,9 @@ const CALLS: [&str; 44] = [
 
 /// The calls that put something else in the place of a whole value.
 const OVER: [&str; 3] = ["set_inner", "clone_from", "clone_into"];
+
+/// The methods that put something else in an `Option`.
+const PUTS: [&str; 4] = ["replace", "insert", "get_or_insert", "get_or_insert_with"];
 
 /// What gives a number, a key or the account Solana holds, through which none of the program's own fields are written.
 const APART: [&str; 6] = [
@@ -1037,6 +1061,58 @@ impl<'w> Reader<'w> {
         self.scopes.iter().rev().find_map(|s| s.get(name))
     }
 
+    /// The name an expression starts from: `pair` of `pair.0[1]`. What `*r` stands for is somewhere else, and what
+    /// `*cell.borrow_mut()` does is in the cell.
+    fn starts(&self, e: &Expr) -> Option<&Val> {
+        match e {
+            Expr::Field(f) => self.starts(&f.base),
+            Expr::Index(i) => self.starts(&i.expr),
+            Expr::MethodCall(m) => self.starts(&m.receiver),
+            Expr::Try(t) => self.starts(&t.expr),
+            Expr::Paren(p) => self.starts(&p.expr),
+            Expr::Group(g) => self.starts(&g.expr),
+            Expr::Reference(r) => self.starts(&r.expr),
+            Expr::Unary(u) if !matches!(body::bare(&u.expr), Expr::Path(_)) => self.starts(&u.expr),
+            _ => self.local(&name_of(e)?),
+        }
+    }
+
+    /// Any of `what` may be behind `to` from here on, and in the name `from` starts with.
+    fn stored(&mut self, from: Option<&Expr>, to: &Val, what: &[&Val]) {
+        // a copy of an account is not a way to write it
+        let what = what.iter().filter(|v| v.copied.is_none());
+        let what: BTreeSet<_> = what.flat_map(|v| v.reach()).collect();
+        if what.is_empty() {
+            return;
+        }
+        let mut names = to.names.clone();
+        if let Some(v) = from.and_then(|e| self.starts(e)) {
+            names.extend(v.names.iter().chain(&v.at));
+        }
+        for at in names {
+            self.put_in.entry(at).or_default().extend(what.iter().cloned());
+        }
+    }
+
+    /// What a name stands for by now, with what was put in it.
+    fn by_now(&self, v: &Val) -> Val {
+        if matches!(v.thing, Thing::Closure(_) | Thing::Ctx | Thing::Accounts) {
+            return v.clone();
+        }
+        let had = v.reach();
+        let all = v.at.iter().chain(&v.names).filter_map(|at| self.put_in.get(at));
+        let more: BTreeSet<_> = all.flatten().filter(|a| !had.contains(a)).cloned().collect();
+        let mut now = match more.is_empty() {
+            true => v.clone(),
+            false => Val::blur([v]),
+        };
+        now.holds.extend(more);
+        if now.given() {
+            now.names.extend(v.at);
+        }
+        now
+    }
+
     fn bind(&mut self, p: &Pat, v: Val) {
         match p {
             Pat::Ident(i) if i.subpat.is_none() => {
@@ -1061,6 +1137,7 @@ impl<'w> Reader<'w> {
                         name.insert_str(0, &i.ident.to_string());
                     }
                 }
+                v.at = Some(at(i.ident.span()));
                 self.scopes.last_mut().unwrap().insert(i.ident.to_string(), v);
             }
             Pat::Type(t) => {
@@ -1093,7 +1170,8 @@ impl<'w> Reader<'w> {
                 bound(p, &mut names);
                 let part = Val::blur([&v]);
                 let scope = self.scopes.last_mut().unwrap();
-                scope.extend(names.into_iter().map(|(n, _)| (n, part.clone())));
+                let at = Some(at(p.span()));
+                scope.extend(names.into_iter().map(|(n, _)| (n, Val { at, ..part.clone() })));
             }
         }
     }
@@ -1839,7 +1917,9 @@ impl<'w> Reader<'w> {
                     .iter()
                     .all(|v| v.thing == first.thing && v.copied == first.copied && v.shared == first.shared)
             {
-                return first.clone().opened();
+                let mut one = first.clone().opened();
+                one.names.extend(rest.iter().flat_map(|v| &v.names));
+                return one;
             }
         }
         if all.iter().any(|v| v.fixed.is_some()) {
@@ -1853,6 +1933,7 @@ impl<'w> Reader<'w> {
         while let Expr::Paren(syn::ExprParen { expr, .. }) | Expr::Group(syn::ExprGroup { expr, .. }) = left {
             left = expr;
         }
+        self.stored(Some(left), target, &[&now]);
         // `let mut n = loan.collateral; n -= 1;` leaves the loan alone
         let own = matches!(left, Expr::Path(_)) && target.lent.is_empty();
         if let Some(f) = Self::target(target).filter(|_| !own) {
@@ -1876,12 +1957,19 @@ impl<'w> Reader<'w> {
             let now = self.picked(now);
             if let Some(v) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) {
                 // another account from here on, or in a branch still the one before
+                let at = v.at;
                 if v.thing != now.thing && !v.reach().is_empty() {
+                    let copies = v.copied.is_some() && now.copied.is_some();
                     *v = Val::blur([&now, &*v]);
+                    v.at = at;
+                    if copies {
+                        v.holds.clear();
+                    }
                     return;
                 }
                 // in a branch the old value may be the one that counts, so what it was read from stays
                 *v = now.with_reads(&v.clone()).loose().opened().some(true);
+                v.at = at;
             }
         }
     }
@@ -1891,6 +1979,7 @@ impl<'w> Reader<'w> {
         let mut v = self.place(e);
         v.lent.extend(Self::target(&v));
         v.lent.extend(take(&mut v.may));
+        v.names.extend(self.starts(e).and_then(|v| v.at));
         v.some(true)
     }
 
@@ -1945,10 +2034,12 @@ impl<'w> Reader<'w> {
             Expr::Group(g) => self.given(&g.expr, tail),
             Expr::Reference(r) if r.mutability.is_some() => self.lend(&r.expr),
             Expr::RawAddr(r) => self.lend(&r.expr),
-            Expr::Reference(r) => Val {
-                shared: true,
-                ..self.eval(&r.expr)
-            },
+            Expr::Reference(r) => {
+                let mut v = self.eval(&r.expr);
+                v.shared = true;
+                v.names.extend(self.starts(&r.expr).and_then(|v| v.at));
+                v
+            }
             Expr::Cast(c) => {
                 let v = self.eval(&c.expr).sign(signed(&c.ty));
                 self.cast(v, &c.ty)
@@ -2094,7 +2185,7 @@ impl<'w> Reader<'w> {
     fn path(&mut self, e: &Expr, p: &syn::ExprPath) -> Val {
         if let Some(name) = name_of(e) {
             if let Some(v) = self.local(&name) {
-                let v = v.clone();
+                let v = self.by_now(v);
                 // handed on, so it can be called from anywhere
                 if let Thing::Closure(i) = v.thing {
                     let c = self.closures[i].clone();
@@ -2172,6 +2263,7 @@ impl<'w> Reader<'w> {
                 if !plain && matches!(v.thing, Thing::Value) {
                     v.holds.extend(held);
                 }
+                v.names.extend(&base.names);
                 return v;
             }
         }
@@ -2815,7 +2907,7 @@ impl<'w> Reader<'w> {
     }
 
     fn method(&mut self, m: &syn::ExprMethodCall) -> Val {
-        let recv = self.eval(&m.receiver);
+        let mut recv = self.eval(&m.receiver);
         let name = m.method.to_string();
         if !self.whole().any(|(_, f)| f.name == name && f.self_ty.is_some()) {
             if let Some(v) = self.may_fail(&name, &recv, m) {
@@ -2823,6 +2915,12 @@ impl<'w> Reader<'w> {
             }
         }
         let args = self.args_of(&recv, &name, m);
+        // `cell.borrow_mut()` and `cell.clone()` are ways into the cell, and `list.iter_mut()` into the list
+        let number = !recv.reads.is_empty() || READS.contains(&name.as_str());
+        let number = number || ARITHMETIC.iter().any(|a| name.starts_with(a));
+        if !number || name == "clone" || args.iter().any(|v| !v.reach().is_empty()) {
+            recv.names.extend(self.starts(&m.receiver).and_then(|v| v.at));
+        }
         let data = match &recv.thing {
             Thing::Account(_, d) => Some(d.clone()),
             Thing::Accounts => self.table.map(|t| t.name.clone()),
@@ -2840,6 +2938,13 @@ impl<'w> Reader<'w> {
             return self.somewhere(&format!(".{name}"), all, m.method.span());
         }
         let found = mine.iter().find(|m| m.1);
+        // an account takes no other in, but an `Option` of one does
+        if found.is_none() && (matches!(recv.thing, Thing::Value) || PUTS.contains(&name.as_str())) {
+            self.stored(Some(&m.receiver), &recv, &args.iter().collect::<Vec<_>>());
+        }
+        if let (Some(v), true) = (self.made_from(&name, &recv), mine.is_empty()) {
+            return v;
+        }
         // Rust's own on a number comes before one the program wrote for numbers. One a trait of Rust's gives, such as
         // `clone`, and one that numbers don't have, such as `borrow_mut`, does not.
         let number = field.as_ref().is_some_and(|f| self.number_field(f))
@@ -2918,6 +3023,33 @@ impl<'w> Reader<'w> {
                 }
             }
         }
+    }
+
+    /// `let w: Wrap = loan.into();` runs a `from` the program wrote, if it wrote one: any of them may be the one.
+    fn made_from(&mut self, name: &str, v: &Val) -> Option<Val> {
+        let from = match name {
+            "into" => "from",
+            "try_into" => "try_from",
+            _ => return None,
+        };
+        if !v.given() {
+            return None;
+        }
+        let all: Vec<usize> = (self.whole())
+            .filter(|(_, f)| f.name == from && f.home.ty.is_some())
+            .map(|(i, _)| i)
+            .collect();
+        if all.is_empty() {
+            return None;
+        }
+        let each: Vec<_> = (all.into_iter())
+            .map(|i| self.aside(|me| me.enter(i, None, vec![v.clone()])))
+            .collect();
+        let (mut vals, mut ways): (Vec<Val>, Vec<_>) = each.into_iter().unzip();
+        ways.push(vec![]);
+        vals.push(v.clone());
+        self.branch(&Val::named(String::new()), ways);
+        Some(Val::blur(&vals))
     }
 
     fn call(&mut self, c: &syn::ExprCall) -> Val {
@@ -3020,10 +3152,13 @@ impl<'w> Reader<'w> {
                 args.remove(0).read()
             }
             ("replace", 2) if mem => {
+                self.stored(None, &args[0], &[&args[1]]);
                 self.put(&args[0], args[1].clone(), span);
                 args.remove(0).read()
             }
             ("swap", 2) if mem => {
+                self.stored(None, &args[0], &[&args[1]]);
+                self.stored(None, &args[1], &[&args[0]]);
                 self.put(&args[0], args[1].clone().read(), span);
                 self.put(&args[1], args[0].clone().read(), span);
                 Val::named(String::new())
@@ -3048,15 +3183,37 @@ impl<'w> Reader<'w> {
             (over, 2) if OVER.contains(&over) || (mem && over.starts_with("write")) => {
                 let (to, now) = if over == "clone_into" { (1, 0) } else { (0, 1) };
                 let whole = args[now].whole.clone().filter(|_| over != "clone_from");
+                if mem {
+                    self.stored(None, &args[to], &[&args[now]]);
+                }
                 match Self::target(&args[to]) {
                     None if args[to].lent.is_empty() => self.replaced(&args[to], whole.map(|w| *w), span),
                     _ => self.put(&args[to], args[now].clone(), span),
                 }
                 Val::named(String::new())
             }
+            // `black_box(loan)` is still the loan
+            ("black_box" | "identity", 1) => args.remove(0),
             _ => {
                 self.written(&path.join("::"), Self::lent(&args), span);
+                self.mixed(&args);
                 self.outside_gives(args, self.world.macros.outside(path))
+            }
+        }
+    }
+
+    /// Something that can't be read is handed all of these, and may put any of them in another: `Vec::push(list, loan)`.
+    /// Nothing can be put in an account but data.
+    fn mixed(&mut self, all: &[Val]) {
+        for (i, to) in all.iter().enumerate() {
+            if matches!(to.thing, Thing::Value) {
+                let others: Vec<&Val> = all
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .map(|(_, v)| v)
+                    .collect();
+                self.stored(None, to, &others);
             }
         }
     }
@@ -3071,19 +3228,17 @@ impl<'w> Reader<'w> {
         let all: BTreeSet<_> = args.iter().flat_map(|v| self.behind(v)).collect();
         self.unread(who, all, at);
         self.written(who, Self::lent(&args), at);
+        self.mixed(&args);
         Val::blur(&args)
     }
 
     /// What a function that isn't in this file gives back. One from another crate that is handed a whole account may
     /// have looked at all of it, as it is at this moment.
-    fn outside_gives(&mut self, mut args: Vec<Val>, outside: bool) -> Val {
+    fn outside_gives(&mut self, args: Vec<Val>, outside: bool) -> Val {
         let whole = |v: &Val| !matches!(v.thing, Thing::Value | Thing::Closure(_));
+        // `Wrap(loan)` is something with the loan in it
         if !outside {
-            // `black_box(loan)` is still the loan
-            return match args.len() {
-                1 if whole(&args[0]) => args.remove(0),
-                _ => Val::blur(&args),
-            };
+            return Val::blur(&args);
         }
         let mut v = Val::blur(&args);
         for (account, data) in self.handed(&args) {
@@ -3126,7 +3281,9 @@ impl<'w> Reader<'w> {
         let outer = replace(&mut self.scopes, vec![HashMap::new()]);
         let sees = i.checked_sub(funcs.len()).map(|i| self.inner[i].1.clone());
         let names = replace(&mut self.names, sees.unwrap_or_default());
-        if let Some(v) = me {
+        if let Some(mut v) = me {
+            // no line is that far down
+            v.at = Some((usize::MAX, i));
             self.scopes[0].insert("self".into(), v);
         }
         for ((p, t), v) in f.params.iter().zip(args) {
@@ -3169,22 +3326,46 @@ impl<'w> Reader<'w> {
 
     /// A param whose type is one of the program's accounts.
     fn param(&self, p: &Pat, t: &Type) -> Option<Val> {
-        let mut t = t;
-        while matches!(type_name(t).as_deref(), Some("Account" | "Box" | "AccountLoader")) {
-            t = type_args(t).pop()?;
+        let mut inner = t;
+        while matches!(type_name(inner).as_deref(), Some("Account" | "Box" | "AccountLoader")) {
+            inner = type_args(inner).pop()?;
         }
-        let data = type_name(t).filter(|d| self.world.data_fields.contains_key(d))?;
+        let data = type_name(inner).filter(|d| self.world.data_fields.contains_key(d))?;
         let mut names = vec![];
         bound(p, &mut names);
-        Some(Val::thing(Thing::Account(names.pop()?.0, data)))
+        // `n: Loan` is the function's own, and no account
+        let own = matches!(t, Type::Path(_)) && type_name(t).as_ref() == Some(&data);
+        Some(Val {
+            copied: own.then_some(self.order),
+            ..Val::thing(Thing::Account(names.pop()?.0, data))
+        })
     }
 }
 
+/// More rounds than this, and it is not known what is in what.
+const ROUNDS: usize = 16;
+
 fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
+    let mut put_in = PutIn::new();
+    for _ in 0..ROUNDS {
+        let (facts, found) = read_with(put_in.clone(), i, funcs, world);
+        if found == put_in {
+            return facts;
+        }
+        put_in = found;
+    }
+    Facts {
+        lost: true,
+        ..read_with(put_in, i, funcs, world).0
+    }
+}
+
+fn read_with<'w>(put_in: PutIn, i: usize, funcs: &'w [Func], world: &'w World<'w>) -> (Facts, PutIn) {
     let f = &funcs[i];
     let mut r = reader(i, funcs, world);
+    r.put_in = put_in;
     if !f.instruction {
-        return r.alone(i);
+        return (r.alone(i), r.put_in);
     }
     for (p, _) in &f.params {
         let mut names = vec![];
@@ -3216,7 +3397,7 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
     }
     r.tail = true;
     r.block(&f.block);
-    r.facts
+    (r.facts, r.put_in)
 }
 
 fn reader<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Reader<'w> {
@@ -3247,6 +3428,7 @@ fn reader<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Reader<'w> {
         closures: vec![],
         open: 0,
         tail: true,
+        put_in: PutIn::new(),
     }
 }
 

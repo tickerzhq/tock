@@ -1489,6 +1489,18 @@ fn a_type_that_is_left_out_is_the_default_only_where_a_type_is_written() {
     assert_eq!(seen, [53, 36]);
 }
 
+/// Every line of `paired.txt` compiles as Rust: a list of pairs, taken apart in every way.
+#[test]
+fn what_is_in_a_pair_is_known_however_it_is_taken_out() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/paired.txt").lines() {
+        let (kind, items) = line.split_once('|').expect(line);
+        assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
+        seen[usize::from(kind == "fits")] += 1;
+    }
+    assert_eq!(seen, [47, 47]);
+}
+
 /// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.
 #[test]
 fn a_long_chain_of_lookups_is_read_once() {

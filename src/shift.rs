@@ -1639,6 +1639,31 @@ impl Walk<'_> {
                     },
                 }
             }
+            // of an `Option` of a pair, which is taken for the pair
+            "unzip" if recv.parts.len() == 2 => recv.widest(),
+            // of pairs: one list of what is first in each, and one of what is second
+            "unzip" => {
+                let written: Vec<&Type> = (m.turbofish.iter().flat_map(|t| &t.args))
+                    .filter_map(|a| match a {
+                        syn::GenericArgument::Type(t) => Some(t),
+                        _ => None,
+                    })
+                    .collect();
+                let parts = recv.both().into_iter().enumerate().map(|(i, one)| {
+                    let all = Known {
+                        from: Some(Box::new(one)),
+                        ..Known::default()
+                    };
+                    match written.get(i + 2) {
+                        Some(t) => self.typed_as(t, &all),
+                        None => all,
+                    }
+                });
+                Known {
+                    parts: parts.collect(),
+                    ..Known::default()
+                }
+            }
             // the number they give is not one of those gone over
             "sum" | "product" | "parse" => self.asked(m, &Known::default()),
             "into" => Known {

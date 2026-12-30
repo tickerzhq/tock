@@ -1603,6 +1603,32 @@ fn a_number_put_in_another_account_is_still_the_callers() {
     assert_eq!(seen, [13, 16]);
 }
 
+/// An account that was put in something: a struct of the program's own, a list, a map, an `Option`, a cell, or a name
+/// that stood for another account. The third kind checks only through what it is in. That is honest and refused, and
+/// the same check on the account itself is fine.
+#[test]
+fn an_account_is_followed_into_whatever_it_is_put_in() {
+    let mut lines = include_str!("fixtures/held.txt").lines();
+    let first: Vec<_> = lines.next().expect("the start of each").splitn(4, '|').collect();
+    let ["start", start, middle, end] = first[..] else {
+        panic!("{first:?}");
+    };
+    let mut seen = [0; 3];
+    for line in lines {
+        let [kind, items, body] = line.splitn(3, '|').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let of = ["refused", "careful", "fine"]
+            .iter()
+            .position(|k| *k == kind)
+            .expect(kind);
+        let got = found(&format!("{start} {items} {middle} {body} {end}"));
+        assert_eq!(got.is_empty(), kind == "fine", "{line}");
+        seen[of] += 1;
+    }
+    assert_eq!(seen, [171, 6, 24]);
+}
+
 /// A function handed to one of Rust's own methods by its name, a closure handed beside the account, and one that may
 /// never be called.
 #[test]

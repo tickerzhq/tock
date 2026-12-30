@@ -2,7 +2,7 @@
 # from other makers, get only those bits, written into them as one hidden state, and say what the request was about.
 # Nobody is trained: a listener's meaning for a message is the average of its own hidden state on the training requests that make it.
 import collections, hashlib, json, os, subprocess, sys, time, urllib.request
-SMALL = os.environ.get("SMALL") == "1"; OUT = os.environ.get("OUT", "."); WORK = os.environ.get("WORK", "/tmp/mind"); os.makedirs(WORK, exist_ok=True)
+SMALL = os.environ.get("SMALL") == "1"; OUT = os.environ.get("OUT", "."); WORK = os.environ.get("WORK", "/tmp/mind"); os.makedirs(WORK, exist_ok=True); os.makedirs(OUT, exist_ok=True)
 MODELS = json.loads(os.environ.get("MODELS", "null")) or {"qwen": "Qwen/Qwen3-4B-Base", "smol": "HuggingFaceTB/SmolLM3-3B-Base", "granite": "ibm-granite/granite-3.3-2b-base", "olmo": "allenai/OLMo-2-0425-1B"}
 URL, SHA = "https://raw.githubusercontent.com/clinc/oos-eval/828f8093932c8fe6ca7936c3d2e52903b1c523de/data/data_full.json", "36923c3705a59e08fe9c3883d8bc2dd966ef93e22cb78ac41171782a698d56e0"
 FR = (.6, .7, .8, .9); LISTEN = (.6, .7, .8, .9); READ = float(os.environ.get("READ", .8))  # how deep a state is read, and how deep one is written
