@@ -148,6 +148,7 @@ export const results: Result[] = [
   },
   {
     id: "distance",
+    date: "2026-12-30",
     name: "Distance",
     question: distance.question,
     method: `${format(distance.codes.length)} codes with distance 5 or 7 from three collections on Zenodo, ${format(distance.smallest)} to ${format(distance.largest)} qubits. A certificate lists every error on up to t qubits with its syndrome; a Linux program whose machine code Lean has proved correct checks that no two share one.`,

@@ -19,10 +19,10 @@ use crate::body::{
 use crate::diag::Diag;
 use crate::guard::{self, Account, Table};
 use crate::shift;
+use crate::shift::Declared;
 use crate::types::{self, Types};
 use crate::unread::Unread;
-use proc_macro2::Span;
-use proc_macro2::TokenTree;
+use proc_macro2::{Ident, Span, TokenTree};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::mem::{replace, take};
@@ -46,7 +46,38 @@ pub struct World<'a> {
     pub unread: &'a [Unread],
     /// What each name for a type stands for.
     pub types: &'a Types,
+    /// The constants the program writes.
+    pub declared: &'a Declared,
 }
+
+impl World<'_> {
+    /// What an expression of literals and constants comes to: `false` for `CHECKED` with `const CHECKED: bool = false`.
+    fn constant(&self, e: &Expr, depth: usize) -> Option<Fixed> {
+        match body::bare(e) {
+            Expr::Lit(l) => Fixed::of(&l.lit),
+            Expr::Unary(u) if matches!(u.op, UnOp::Not(_)) => match self.constant(&u.expr, depth)? {
+                Fixed::Is(b) => Some(Fixed::Is(!b)),
+                Fixed::Number(_) => None,
+            },
+            Expr::Binary(b) => match (&b.op, self.constant(&b.left, depth)?, self.constant(&b.right, depth)?) {
+                (BinOp::And(_), Fixed::Is(l), Fixed::Is(r)) => Some(Fixed::Is(l && r)),
+                (BinOp::Or(_), Fixed::Is(l), Fixed::Is(r)) => Some(Fixed::Is(l || r)),
+                (op, l, r) => Fixed::both(op, l, r),
+            },
+            Expr::Path(p) if p.qself.is_none() && depth < CHAIN => {
+                let path: Vec<String> = p.path.segments.iter().map(|s| s.ident.to_string()).collect();
+                let value = self.declared.constant(path.last()?)?;
+                self.macros
+                    .one_constant(&path)
+                    .then(|| self.constant(value, depth + 1))?
+            }
+            _ => None,
+        }
+    }
+}
+
+/// How many constants, each set to the next, are followed.
+const CHAIN: usize = 16;
 
 /// One field of one account: `loan.collateral`, where `loan` is a `Loan`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -102,6 +133,8 @@ struct Term {
     names: BTreeSet<String>,
     /// It is, or was worked out from, a number that can go below zero.
     signed: bool,
+    /// A constant tock can't read is in it: `other::CHECKED`, which may be the one that leaves the check out.
+    unread: bool,
     /// Which value it is, when it is a name's and nothing can change that: two terms with one of these are the same
     /// number. Empty when it was read into something that can be written since.
     same: Option<String>,
@@ -233,14 +266,16 @@ impl Fixed {
     }
 
     /// Whether it goes into this arm of a `match`, or nothing when that can't be told.
-    fn goes(self, p: &Pat) -> Option<bool> {
+    fn goes(self, p: &Pat, world: &World) -> Option<bool> {
+        let named = |n: &Ident| world.constant(&syn::parse_quote!(#n), 0).map(|f| f == self);
         match p {
             Pat::Wild(_) => Some(true),
-            Pat::Ident(i) if i.subpat.is_none() && i.ident.to_string().chars().all(|c| !c.is_uppercase()) => Some(true),
+            Pat::Ident(i) if i.subpat.is_none() && !world.macros.value(&i.ident.to_string()) => Some(true),
+            Pat::Ident(i) if i.subpat.is_none() => named(&i.ident),
             Pat::Lit(l) => Fixed::of(&l.lit).map(|f| f == self),
-            Pat::Paren(x) => self.goes(&x.pat),
+            Pat::Paren(x) => self.goes(&x.pat, world),
             Pat::Or(o) => {
-                let each: Vec<Option<bool>> = o.cases.iter().map(|c| self.goes(c)).collect();
+                let each: Vec<Option<bool>> = o.cases.iter().map(|c| self.goes(c, world)).collect();
                 if each.contains(&Some(true)) {
                     return Some(true);
                 }
@@ -336,6 +371,7 @@ impl Val {
             for t in &v.terms {
                 term.names.extend(t.names.iter().cloned());
                 term.signed |= t.signed;
+                term.unread |= t.unread;
             }
             merge(&mut reads, &v.reads);
             lent.extend(v.lent.iter().cloned());
@@ -469,7 +505,9 @@ impl Val {
     /// The caller has a say in it, or nothing here says who does: something unknown is in it, and no field of the program's.
     fn open(&self) -> bool {
         let any = |f: fn(&String) -> bool| self.terms.iter().any(|t| t.names.iter().any(f));
-        any(|n| n.starts_with('$')) || (self.reads.is_empty() && any(|n| n.is_empty()))
+        any(|n| n.starts_with('$'))
+            || (self.reads.is_empty() && any(|n| n.is_empty()))
+            || (self.reads.is_empty() && self.terms.iter().any(|t| t.unread) && !any(|n| !n.is_empty()))
     }
 }
 
@@ -548,6 +586,7 @@ fn product(l: Val, r: Val, over: bool) -> Val {
         for t in &v.terms {
             term.names.extend(t.names.iter().cloned());
             term.signed |= t.signed;
+            term.unread |= t.unread;
             for (f, pull) in &t.fields {
                 let pull = if t.minus != flip { pull.turned() } else { *pull };
                 term.fields
@@ -673,16 +712,16 @@ enum Asks {
     Else,
 }
 
-fn asks(p: &Pat) -> Asks {
-    let plain = |p: &Pat| asks(p) == Asks::Nothing;
+fn asks(p: &Pat, macros: &Macros) -> Asks {
+    let plain = |p: &Pat| asks(p, macros) == Asks::Nothing;
     let last = |p: &syn::Path| p.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
     match p {
         Pat::Wild(_) | Pat::Rest(_) => Asks::Nothing,
         Pat::Ident(i) if i.subpat.is_none() && i.ident == "None" => Asks::Empty,
-        Pat::Ident(i) if i.subpat.is_none() && !i.ident.to_string().starts_with(char::is_uppercase) => Asks::Nothing,
-        Pat::Paren(x) => asks(&x.pat),
-        Pat::Reference(x) => asks(&x.pat),
-        Pat::Type(x) => asks(&x.pat),
+        Pat::Ident(i) if i.subpat.is_none() && !macros.value(&i.ident.to_string()) => Asks::Nothing,
+        Pat::Paren(x) => asks(&x.pat, macros),
+        Pat::Reference(x) => asks(&x.pat, macros),
+        Pat::Type(x) => asks(&x.pat, macros),
         Pat::Path(x) if last(&x.path) == "None" => Asks::Empty,
         Pat::TupleStruct(x) if matches!(last(&x.path).as_str(), "Some" | "Ok") => Asks::Full,
         Pat::TupleStruct(x) if last(&x.path) == "Err" => Asks::Empty,
@@ -1208,7 +1247,9 @@ impl<'w> Reader<'w> {
             Pat::Paren(x) => self.bind(&x.pat, v),
             Pat::Reference(r) => self.bind(&r.pat, v),
             // Some(loan), Ok(loan)
-            Pat::TupleStruct(t) if t.elems.len() == 1 && matches!(asks(p), Asks::Full) && v.given() => {
+            Pat::TupleStruct(t)
+                if t.elems.len() == 1 && matches!(asks(p, self.world.macros), Asks::Full) && v.given() =>
+            {
                 self.bind(&t.elems[0], v.opened())
             }
             // Loan { collateral, .. }, and every account by its name
@@ -1429,7 +1470,15 @@ impl<'w> Reader<'w> {
                     let some = self.matched(&l.pat, &v);
                     let held = self.note(&some, i.expr.span(), How::Always);
                     let (_, otherwise) = self.aside(|me| me.eval(other));
-                    self.branch(&v, vec![vec![Step::Check(held)], otherwise]);
+                    match some.fixed {
+                        // only one side ever runs
+                        Some(Fixed::Is(true)) => {}
+                        Some(_) => self.facts.steps.extend(otherwise),
+                        None => {
+                            let on = if v.fixed.is_some() { &some } else { &v };
+                            self.branch(on, vec![vec![Step::Check(held)], otherwise]);
+                        }
+                    }
                 }
                 v
             }
@@ -1579,13 +1628,42 @@ impl<'w> Reader<'w> {
         Val { tests, ..out }
     }
 
+    /// A number the code spells out, next to patterns that name a constant: which one it goes into turns on what that is.
+    fn turns<'p>(&self, v: Val, all: impl IntoIterator<Item = &'p Pat>) -> Val {
+        let named = |p: &Pat| {
+            let mut words = HashSet::new();
+            body::words(quote::ToTokens::to_token_stream(p), &mut words);
+            words.iter().any(|w| self.world.macros.value(w))
+        };
+        if v.fixed.is_none() || !all.into_iter().any(named) {
+            return v;
+        }
+        let term = Term {
+            unread: true,
+            ..Term::default()
+        };
+        Val {
+            fixed: None,
+            terms: vec![term],
+            ..v
+        }
+    }
+
     /// The condition that `v` goes into this pattern.
     fn matched(&self, p: &Pat, v: &Val) -> Val {
+        if let Some(goes) = v.fixed.and_then(|f| f.goes(p, self.world)) {
+            return Val {
+                fixed: Some(Fixed::Is(goes)),
+                tests: vec![if goes { Test::nothing() } else { Test::never() }],
+                ..Val::blur([v])
+            };
+        }
+        let v = &self.turns(v.clone(), [p]);
         let says = |tests| Val {
             tests,
             ..Val::blur([v])
         };
-        match asks(p) {
+        match asks(p, self.world.macros) {
             Asks::Nothing => says(vec![Test::nothing()]),
             Asks::Full => self.filled(v),
             Asks::Empty => not(&self.filled(v)),
@@ -2104,7 +2182,8 @@ impl<'w> Reader<'w> {
         }
         let fixed = match e {
             Expr::Lit(_) | Expr::Paren(_) | Expr::Group(_) | Expr::Unary(_) | Expr::Path(_) => true,
-            Expr::Binary(_) | Expr::Call(_) | Expr::If(_) | Expr::Match(_) => true,
+            Expr::Binary(_) | Expr::Call(_) | Expr::If(_) | Expr::Let(_) | Expr::Match(_) => true,
+            Expr::Macro(m) => m.mac.path.is_ident("matches"),
             Expr::Reference(r) => r.mutability.is_none(),
             Expr::Block(b) => b.label.is_none(),
             _ => false,
@@ -2290,9 +2369,15 @@ impl<'w> Reader<'w> {
         }
         let last = p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
         // a constant is a plain number
-        if last.chars().any(|c| c.is_ascii_uppercase()) && !last.chars().any(|c| c.is_ascii_lowercase()) {
+        let fixed = self.world.constant(e, 0);
+        let shouted = last.chars().any(|c| c.is_ascii_uppercase()) && !last.chars().any(|c| c.is_ascii_lowercase());
+        if fixed.is_some() || shouted {
             return Val {
-                terms: vec![Term::default()],
+                fixed,
+                terms: vec![Term {
+                    unread: fixed.is_none(),
+                    ..Term::default()
+                }],
                 ..Val::default()
             };
         }
@@ -2606,7 +2691,7 @@ impl<'w> Reader<'w> {
         let on = self.eval(&m.expr);
         if let Some(f) = on.fixed {
             // the arm it goes into, when every arm before it is known not to be the one
-            let arm = m.arms.iter().find_map(|a| match f.goes(&a.pat) {
+            let arm = m.arms.iter().find_map(|a| match f.goes(&a.pat, self.world) {
                 Some(false) => None,
                 goes => Some(goes.map(|_| a)),
             });
@@ -2620,6 +2705,7 @@ impl<'w> Reader<'w> {
         }
         let quits = |a: &syn::Arm| matches!(&*a.body, Expr::Return(_)) || Self::fails(&a.body);
         let left = m.arms.iter().any(quits);
+        let on = self.turns(on, m.arms.iter().map(|a| &a.pat));
         // which way in says nothing about the value but what it was read from
         let way = Val {
             tests: vec![Test::nothing()],
@@ -2669,7 +2755,9 @@ impl<'w> Reader<'w> {
             };
             // `Some(left)` holds what made it so, whatever the other arms do
             let mut here: Vec<Val> = gone.clone();
-            if matches!(asks(own), Asks::Full | Asks::Empty) || (left && asks(own) == Asks::Else) {
+            if matches!(asks(own, self.world.macros), Asks::Full | Asks::Empty)
+                || (left && asks(own, self.world.macros) == Asks::Else)
+            {
                 here.push(self.matched(own, &on));
             }
             whens.push([known.clone(), here.iter().flat_map(Val::holds).collect()].concat());
@@ -2683,7 +2771,7 @@ impl<'w> Reader<'w> {
             all.push(v);
             ways.push(steps);
             // no arm after this one is ever reached
-            if !guarded && asks(own) == Asks::Nothing {
+            if !guarded && asks(own, self.world.macros) == Asks::Nothing {
                 break;
             }
             if quits(arm) {
@@ -3632,6 +3720,13 @@ fn equals(e: &Expr, out: &mut Vec<(Side, Side)>) {
     }
 }
 
+/// Whether a word in an account's `seeds` or `address` is written in the program, so nobody picks it: a constant, or a
+/// path to one. What the caller sends can have a name in capitals too.
+fn constant(word: &str, table: &Table) -> bool {
+    let sent = table.args.iter().any(|a| a == word) || table.accounts.iter().any(|a| a.name == word);
+    !sent && (word.starts_with(char::is_uppercase) || word == "crate" || word == "self")
+}
+
 /// Which keys stored in the account are those of someone who signs, and by way of which others: `(Loan, lender)` for
 /// `has_one = lender` with `lender: Signer`, and `(Loan, desk)` with `(Desk, admin)` when the desk's admin signs. Only
 /// what a constraint says is equal. A key in `seeds` may be anyone's, the owner's too, and says nothing here.
@@ -3647,10 +3742,9 @@ fn keys(table: &Table, account: &str, world: &World) -> BTreeSet<(String, String
     let fixed = |a: &Account| {
         let mut words = vec![];
         guard::free_idents(a.seeds.as_deref().unwrap_or_default(), &mut words);
-        words.extend(a.address.iter().cloned());
+        words.extend(a.address.iter().chain(&a.seeds_of).cloned());
         let named = a.address.is_empty() && a.seeds.as_ref().is_none_or(|s| s.is_empty());
-        let known = |w: &String| w.starts_with(char::is_uppercase) || w == "crate" || w == "self";
-        !named && !a.created && words.iter().all(known)
+        !named && !a.created && words.iter().all(|w| constant(w, table))
     };
     let mut out = BTreeSet::new();
     let mut open: Vec<&str> = vec![account];
@@ -3701,8 +3795,7 @@ fn someone_else(l: &Limit, account: &str, table: &Table, world: &World) -> bool 
 
 /// Whether a key written in the program signs, as in `#[account(address = ADMIN)] admin: Signer`.
 fn fixed_key_signs(table: &Table) -> bool {
-    let known = |w: &String| w.starts_with(char::is_uppercase) || w == "crate" || w == "self";
-    let fixed = |a: &Account| !a.address.is_empty() && a.address.iter().all(known);
+    let fixed = |a: &Account| !a.address.is_empty() && a.address.iter().all(|w| constant(w, table));
     table.accounts.iter().any(|a| a.signer && fixed(a))
 }
 

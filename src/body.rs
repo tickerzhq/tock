@@ -474,6 +474,13 @@ pub struct Macros {
     /// Where `include!` puts the code of another file, called by its name, given another by a `use`, or handed to a
     /// macro that calls what it is given.
     pub included: Vec<Span>,
+    /// The program's own `enum`s. Nothing else with a capital can stand in front of `::` in a `use`, but a crate can.
+    enums: HashSet<String>,
+    /// Every name that is a value, so in a pattern it is compared with and takes nothing: a `const`, a `static`, a
+    /// `struct` with no fields, a variant.
+    values: HashSet<String>,
+    /// How often each name is declared with a `const` or a `static`, in a body or as a parameter too.
+    declared: HashMap<String, usize>,
     /// Names a `use` brings in from one of the crates in [`STANDARD`], and from any other. `*` is all of one's names.
     standard: HashSet<String>,
     outside: HashSet<String>,
@@ -591,6 +598,31 @@ impl Macros {
             let put = |after| is(after, '!') || matches!(after, Some(TokenTree::Ident(a)) if a == "as");
             if matches!(t, TokenTree::Ident(k) if k == "include" || k == "r#include") && put(after) {
                 self.included.push(t.span());
+            }
+            match (t, after) {
+                (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "enum" => {
+                    self.enums.insert(name.to_string());
+                    if let Some(TokenTree::Group(g)) = tokens[i..].iter().find(|t| matches!(t, TokenTree::Group(_))) {
+                        let names = g.stream().into_iter().filter(|t| matches!(t, TokenTree::Ident(_)));
+                        self.values.extend(names.map(|t| t.to_string()));
+                    }
+                }
+                (TokenTree::Ident(k), Some(TokenTree::Ident(name)))
+                    if k == "const" || k == "static" || k == "struct" =>
+                {
+                    self.values.insert(name.to_string());
+                    *self.declared.entry(name.to_string()).or_default() += usize::from(k != "struct");
+                }
+                // `const $name` in a macro: any word a macro is given can be the name
+                (TokenTree::Ident(k), Some(TokenTree::Punct(p)))
+                    if p.as_char() == '$'
+                        && ["const", "static", "struct", "enum", "use", "as"]
+                            .iter()
+                            .any(|w| k == w) =>
+                {
+                    self.values.insert("$".into());
+                }
+                _ => {}
             }
             match (t, after) {
                 (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "mod" => {
@@ -819,7 +851,9 @@ impl Macros {
             let from = path.iter().find(|p| !["crate", "self", "super"].contains(&p.as_str()));
             let above = path.iter().filter(|p| *p == "super").count() > module.len();
             from.is_some_and(|f| {
-                let own = self.modules.contains(f) || f.starts_with(char::is_uppercase);
+                // the last name of all is no crate
+                let item = path.last() == Some(f) && f.starts_with(char::is_uppercase);
+                let own = self.modules.contains(f) || self.enums.contains(f) || item;
                 let own = own || STANDARD.contains(&f.as_str()) || f == "tock";
                 !own || above || path.iter().any(|p| self.unread.contains(p))
             })
@@ -835,6 +869,38 @@ impl Macros {
     /// Whether a `use` brings this name in from one of Rust's own crates, or Anchor's.
     pub fn from_standard(&self, name: &str) -> bool {
         self.standard.contains(name)
+    }
+
+    /// Whether this name in a pattern may be a value to compare with: `match on { off => .. }` with a `const off`. If
+    /// not, it takes whatever comes.
+    pub fn value(&self, name: &str) -> bool {
+        let given = || {
+            self.values.contains("$")
+                && self.said.values().flatten().any(|t| {
+                    let mut all = HashSet::new();
+                    words(t.clone(), &mut all);
+                    all.contains(name)
+                })
+        };
+        name.starts_with(char::is_uppercase)
+            || self.values.contains(name)
+            || self.gives.iter().any(|(n, ..)| n == name)
+            || given()
+    }
+
+    /// Whether this path is sure to be the one constant of its name that the program writes.
+    pub fn one_constant(&self, path: &[String]) -> bool {
+        let Some((name, from)) = path.split_last() else {
+            return false;
+        };
+        let own = |m: &String| ["crate", "self", "super"].contains(&m.as_str()) || self.modules.contains(m);
+        self.declared.get(name) == Some(&1)
+            && from.iter().all(own)
+            && !self.values.contains("$")
+            && self
+                .gives
+                .iter()
+                .all(|(n, path, _)| n != name || path.iter().rev().skip(1).all(own))
     }
 
     /// Every name a `use` gives, and the path it stands for.

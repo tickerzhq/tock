@@ -126,6 +126,11 @@ fn text(t: &impl ToTokens) -> String {
 }
 
 impl Declared {
+    /// What a constant is set to.
+    pub fn constant(&self, name: &str) -> Option<&Expr> {
+        self.consts.get(name)?.as_ref().map(|(_, value)| value)
+    }
+
     pub fn field(&mut self, data: &str, name: &str, ty: Type) {
         keep(self.fields.entry(data.to_string()).or_default(), name, ty, text);
     }
@@ -1937,7 +1942,9 @@ impl Walk<'_> {
                 ..Known::default()
             },
             // of an `Option` or a `Result`: what is in it, or was
-            "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() || recv.map.is_some() => {
+            "as_ref" | "as_deref" | "ok" | "flatten" | "transpose" | "unwrap_unchecked"
+                if recv.single() || recv.map.is_some() =>
+            {
                 recv
             }
             "as_mut"

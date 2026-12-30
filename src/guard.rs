@@ -26,6 +26,8 @@ pub struct Account {
     pub binds: Vec<String>,
     /// Every name in its `address = ...` that stands on its own: `config` of `config.home`, not `home`.
     pub address: Vec<String>,
+    /// The same of its `seeds::program = ...`: whose seeds they are.
+    pub seeds_of: Vec<String>,
     /// What kind of account it is, as far as the checks care.
     pub kind: Kind,
     /// The words of its `#[account(...)]`: `mut`, `seeds`, `address`, `owner`, `init_if_needed`...

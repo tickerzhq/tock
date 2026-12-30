@@ -55,6 +55,21 @@ pub enum Why {
     Unseen(String),
 }
 
+/// Every name in a type but the ones that are a length: `N` in `[u8; N]`. A type can have a name in capitals too.
+fn not_lengths(ty: &[TokenTree], out: &mut HashSet<String>) {
+    let mut length = false;
+    for t in ty {
+        match t {
+            TokenTree::Punct(p) if p.as_char() == ';' => length = true,
+            TokenTree::Group(g) if !length => not_lengths(&g.stream().into_iter().collect::<Vec<_>>(), out),
+            TokenTree::Ident(i) if !length => {
+                out.insert(i.to_string());
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Every `static` in here that can be written, or that may be.
 pub fn changing(tokens: &[TokenTree], types: &Types, out: &mut Vec<(Ident, Why)>) {
     let word = |t: Option<&TokenTree>| match t {
@@ -108,10 +123,10 @@ pub fn changing(tokens: &[TokenTree], types: &Types, out: &mut Vec<(Ident, Why)>
             out.push((name.clone(), Why::Written));
             continue;
         }
-        let shouted = |n: &str| !n.chars().any(|c| c.is_ascii_lowercase());
+        let mut named = HashSet::new();
+        not_lengths(&types.real(&ty, &[]).ty, &mut named);
         let made = |n: &&String| {
             n.starts_with(|c: char| c.is_ascii_uppercase())
-                && !shouted(n)
                 && !PLAIN.contains(&n.as_str())
                 && !n.starts_with("NonZero")
                 && !types.known(n)
@@ -120,7 +135,7 @@ pub fn changing(tokens: &[TokenTree], types: &Types, out: &mut Vec<(Ident, Why)>
             .iter()
             .any(|t| is(Some(t), '$'))
             .then(|| "type a macro is given".to_string());
-        if let Some(n) = given.or_else(|| all.iter().filter(made).min().map(|n| format!("`{n}`"))) {
+        if let Some(n) = given.or_else(|| named.iter().filter(made).min().map(|n| format!("`{n}`"))) {
             out.push((name.clone(), Why::Unseen(n)));
         }
     }

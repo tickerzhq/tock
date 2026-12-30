@@ -1549,6 +1549,7 @@ impl<'a> Cx<'a> {
             macros: own,
             unread: &unread,
             types: &self.types,
+            declared: &world.declared,
         };
         found.extend(limits::check(&funcs, &world));
         found
@@ -1583,16 +1584,19 @@ impl<'a> Cx<'a> {
         let mut writes = false;
         let mut fields = String::new();
         let mut fx = FnCx::item();
-        // #[instruction(to: Pubkey)]
-        let args = item_attrs
-            .iter()
-            .filter_map(|t| group_of(Some(t), Delimiter::Bracket))
-            .map(inner)
-            .filter(|t| is_ident(t.first(), "instruction"))
-            .filter_map(|t| group_of(t.get(1), Delimiter::Parenthesis).map(inner))
-            .flat_map(|t| split_fields(&t))
-            .filter_map(|p| ident_str(p.first()))
-            .collect();
+        // #[instruction(to: Pubkey)], in a `cfg_attr` too
+        fn sent(tokens: &[TokenTree], out: &mut Vec<String>) {
+            for (i, t) in tokens.iter().enumerate() {
+                let TokenTree::Group(g) = t else { continue };
+                if i > 0 && is_ident(tokens.get(i - 1), "instruction") {
+                    out.extend(split_fields(&inner(g)).iter().filter_map(|p| ident_str(p.first())));
+                } else {
+                    sent(&inner(g), out);
+                }
+            }
+        }
+        let mut args = vec![];
+        sent(&item_attrs, &mut args);
         let mut table = guard::Table {
             name: name.clone(),
             args,
@@ -1615,6 +1619,7 @@ impl<'a> Cx<'a> {
             let mut public = false;
             let mut binds: Vec<String> = vec![];
             let mut address: Vec<String> = vec![];
+            let mut seeds_of: Vec<String> = vec![];
             let mut constraints: Vec<String> = vec![];
             let mut rules: Vec<TokenStream> = vec![];
             let mut reinit: Option<Span> = None;
@@ -1660,6 +1665,12 @@ impl<'a> Cx<'a> {
                             }
                             if first == "init_if_needed" {
                                 reinit = arg.first().map(|t| t.span());
+                            }
+                            // `seeds::program = other`
+                            if first == "seeds" && is_punct(arg.get(1), ':') {
+                                let own = seeds_of.len();
+                                guard::free_idents(&arg[3..], &mut seeds_of);
+                                seeds_of.remove(own);
                             }
                             if first == "seeds" && is_punct(arg.get(1), '=') {
                                 seeds = group_of(arg.get(2), Delimiter::Bracket).map(inner);
@@ -1745,6 +1756,7 @@ impl<'a> Cx<'a> {
                     public,
                     binds: binds.clone(),
                     address: address.clone(),
+                    seeds_of: seeds_of.clone(),
                     kind: guard::Kind::Typed,
                     constraints: constraints.clone(),
                     rules: vec![],
@@ -1827,6 +1839,7 @@ impl<'a> Cx<'a> {
                 public,
                 binds: binds.clone(),
                 address: address.clone(),
+                seeds_of: seeds_of.clone(),
                 kind: guard::Kind::of(&real.ty),
                 constraints: constraints.clone(),
                 rules: (rules.iter())

@@ -44,3 +44,7 @@ loses|pub struct Byte<T> { v: T } impl Byte<u64> { pub fn pack(b: &Self) -> u64 
 fits|internal fn pack(s: String) -> u64 { let bs = s.into_bytes(); (bs[0] as u64) << 56 }
 loses|internal fn pack(s: String) -> u64 { let bs = s.into_bytes(); (bs[0] as u64) << 57 }
 loses|pub struct Wide { v: Vec<u64> } impl Wide { pub fn into_bytes(self) -> Vec<u64> { self.v } } internal fn pack(s: Wide) -> u64 { let bs = s.into_bytes(); bs[0] << 56 }
+fits|internal fn pack(x: Option<Result<u8, ()>>) -> u64 { let b = x.transpose().unwrap().unwrap(); (b as u64) << 56 }
+fits|internal fn pack(x: Result<Option<u8>, ()>) -> u64 { let b = x.transpose().unwrap().unwrap(); (b as u64) << 56 }
+loses|internal fn pack(x: Option<Result<u8, ()>>) -> u64 { let b = x.transpose().unwrap().unwrap(); (b as u64) << 57 }
+loses|trait Wide { fn transpose(self) -> u64; } impl Wide for u8 { fn transpose(self) -> u64 { u64::MAX } } internal fn pack(x: u8) -> u64 { x.transpose() << 56 }
