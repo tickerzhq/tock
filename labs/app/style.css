@@ -124,3 +124,8 @@ thead{color:var(--tk-text-2)}
 .proven p a{display:inline;margin:0;padding-block:var(--tk-space-1);text-decoration:underline;text-underline-offset:3px}
 .proven p a svg{display:inline;margin-inline-start:var(--tk-space-1);vertical-align:-0.15em}
 @media(max-width:900px){.proven-tool{grid-template-columns:1fr}.proven-tool section{padding:var(--tk-space-4)}.proven-tool section+section{border-left:0;border-top:1px solid var(--tk-line)}.proven-answer{min-height:0}}
+/* A table wider than the screen scrolls inside its frame, not the page. */
+.table-scroll{max-width:100%;overflow-x:auto}
+.table-scroll table{min-width:max-content}
+.table-scroll :is(th,td){white-space:nowrap}
+.table-scroll :is(th,td)+:is(th,td){padding-left:var(--tk-space-4)}

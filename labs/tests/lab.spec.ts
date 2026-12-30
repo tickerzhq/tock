@@ -48,7 +48,7 @@ test("navigation and the Tickerz grid",async({page})=>{
 test("results ledger and its Markdown twin",async({page,request})=>{
   await page.goto("/");
   const rows=page.locator(".lab-ledger>.drawer");
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(9);
   for(const width of [390,1440]){
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
@@ -60,7 +60,7 @@ test("results ledger and its Markdown twin",async({page,request})=>{
   for(const value of await rows.locator("summary strong").allTextContents())expect(text).toContain("Result: "+value+" ");
 });
 test("Markdown twins by path and by Accept header",async({request})=>{
-  for(const [path,twin,words] of [["/","/md","Nobody gave them a language."],["/methods","/md/methods","## Can strangers understand each other?"],["/inheritance","/md/inheritance","## What the checks prove"],["/quant","/md/quant","## What runs now"]]){
+  for(const [path,twin,words] of [["/","/md","Nobody gave them a language."],["/methods","/md/methods","## Can strangers understand each other?"],["/inheritance","/md/inheritance","## What the checks prove"],["/quant","/md/quant","## What runs now"],["/distance","/md/distance","## What you still trust"]]){
     const md=await request.get(twin);
     expect(md.headers()["content-type"]).toContain("text/markdown");
     const text=await md.text();
@@ -115,7 +115,7 @@ test("a population loses languages, and a visitor can add one",async({page})=>{
 });
 test("every page shares its own card, at the size it says, light enough for WhatsApp",async({request})=>{
   const seen=new Set<string>();
-  for(const path of ["/","/inheritance","/methods","/quant","/proven"]){
+  for(const path of ["/","/inheritance","/methods","/quant","/distance","/proven"]){
     const html=await (await request.get(path)).text();
     const meta=(p:string)=>html.match(new RegExp(`<meta (?:property|name)="${p}" content="([^"]*)"`))?.[1];
     expect([meta("og:type"),meta("twitter:card"),meta("og:image:width"),meta("og:image:height")],path).toEqual(["website","summary_large_image","1200","630"]);
@@ -125,5 +125,21 @@ test("every page shares its own card, at the size it says, light enough for What
     expect(card.length,path).toBeLessThan(300_000);
     seen.add(card.toString("base64"));
   }
-  expect(seen.size).toBe(5);
+  expect(seen.size).toBe(6);
+});
+test("the distance page shows every code at phone and desktop sizes",async({page})=>{
+  const errors:string[]=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.goto("/distance");
+  await expect(page.locator("h1")).toHaveText("Does the code catch every error?");
+  await page.locator("#result > summary").click();
+  await expect(page.locator('table[aria-label="Every code recounted"] tbody tr')).toHaveCount(126);
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:900});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
+  }
+  expect((await (await page.request.get("/distance/records.json")).json()).codes.length).toBe(126);
+  expect(errors).toEqual([]);
+  const axe=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();
+  expect(axe.violations.map(v=>[v.id,v.nodes.map(n=>n.target).slice(0,4)])).toEqual([]);
 });
