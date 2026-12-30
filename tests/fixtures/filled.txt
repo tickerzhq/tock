@@ -1,0 +1,39 @@
+fits|internal fn pack(x: u8) -> u64 { let mut bs = Vec::new(); bs.push(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = Vec::new(); bs.push(x); bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = vec![]; bs.push(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = vec![]; bs.push(x); bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs: Vec<_> = Vec::with_capacity(2); bs.push(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs: Vec<_> = Vec::with_capacity(2); bs.push(x); bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = Vec::new(); bs.push(1); bs.push(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = Vec::new(); bs.push(1); bs.push(x); bs[1] << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = Vec::new(); bs.push(x & 0xff); bs.push(x); bs[1] << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = Vec::new(); if x < 256 { bs.push(x); } bs.push(x); bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = Vec::new(); bs.insert(0, x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = Vec::new(); bs.insert(0, x); bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = Vec::new(); bs.resize(2, x); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: &[u8]) -> u64 { let mut bs = Vec::new(); bs.extend_from_slice(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: &[u64]) -> u64 { let mut bs = Vec::new(); bs.extend_from_slice(x); bs[0] << 56 }
+fits|internal fn pack(x: &[u8]) -> u64 { let mut bs = Vec::new(); bs.extend(x.iter().copied()); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: [u8; 2]) -> u64 { let mut bs = Vec::new(); bs.extend(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: [u64; 2]) -> u64 { let mut bs = Vec::new(); bs.extend(x); bs[0] << 56 }
+fits|internal fn pack(x: Vec<u8>) -> u64 { let mut x = x; let mut bs = Vec::new(); bs.append(&mut x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: Vec<u64>) -> u64 { let mut x = x; let mut bs = Vec::new(); bs.append(&mut x); bs[0] << 56 }
+fits|internal fn pack(x: &[u8]) -> u64 { let mut bs = Vec::new(); for b in x { bs.push(*b); } (bs[0] as u64) << 56 }
+loses|internal fn pack(x: &[u64]) -> u64 { let mut bs = Vec::new(); for b in x { bs.push(*b); } bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = std::collections::VecDeque::new(); bs.push_back(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = std::collections::VecDeque::new(); bs.push_front(x); bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = std::collections::BTreeSet::new(); bs.insert(x); let mut n = 0u64; for b in bs { n ^= (b as u64) << 56; } n }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = std::collections::BTreeSet::new(); bs.insert(x); let mut n = 0u64; for b in bs { n ^= b << 56; } n }
+fits|internal fn pack(x: u8) -> u64 { let mut m = std::collections::BTreeMap::new(); m.insert(1u8, x); (m[&1] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut m = std::collections::BTreeMap::new(); m.insert(1u8, x); m[&1] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut m = std::collections::HashMap::new(); m.insert(1u8, 1); m.insert(2, x); (m[&1] as u64) << 56 }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let mut m = std::collections::HashMap::new(); m.insert(x, y); m[&x] << 56 }
+fits|internal fn pack(x: u8, y: u64) -> u64 { let mut m = std::collections::BTreeMap::new(); m.insert(x, y); let mut n = 0u64; for (k, _) in m { n ^= (k as u64) << 56; } n }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let mut m = std::collections::BTreeMap::new(); m.insert(x, y); let mut n = 0u64; for (_, v) in m { n ^= v << 56; } n }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let mut bs = Vec::new(); { let mut bs = Vec::new(); bs.push(x); let _ = bs; } bs.push(y); bs[0] << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = Vec::new(); { bs.push(x); } (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let r = { let mut bs = Vec::new(); bs.push(x); bs[0] }; (r as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let r = { let mut bs = Vec::new(); bs.push(x); bs[0] }; r << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs = Vec::new(); bs = vec![]; bs.push(x); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut bs; bs = Vec::new(); bs.push(x); (bs[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut bs = Vec::new(); bs.push(x); if bs[0] > 255 { return 0; } bs[0] = x; bs[0] << 56 }

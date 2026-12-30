@@ -184,7 +184,8 @@ export function linker(entries) {
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const LANGS = { js: "javascript", mjs: "javascript", ts: "typescript", rs: "rust", sh: "shellscript", bash: "shellscript", tock: "tock", shi: "tock", text: "text", "": "text" };
 
-async function renderer(entries) {
+/** Reads one entry as a page: its HTML and its Markdown twin. */
+export async function renderer(entries) {
   const grammar = JSON.parse(read("editors/vscode/syntaxes/tock.tmLanguage.json"));
   const highlighter = await createHighlighter({
     themes: [createCssVariablesTheme({ name: "tock", variablePrefix: "--code-", fontStyle: false })],

@@ -1527,6 +1527,18 @@ fn a_name_is_of_the_type_of_what_is_put_in_it_later() {
     assert_eq!(seen, [36, 19]);
 }
 
+/// Every line of `filled.txt` compiles as Rust: a list or a map made empty holds what is put in it.
+#[test]
+fn a_list_made_empty_holds_what_is_put_in_it() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/filled.txt").lines() {
+        let (kind, items) = line.split_once('|').expect(line);
+        assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
+        seen[usize::from(kind == "fits")] += 1;
+    }
+    assert_eq!(seen, [19, 20]);
+}
+
 /// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.
 #[test]
 fn a_long_chain_of_lookups_is_read_once() {

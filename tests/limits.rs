@@ -669,6 +669,47 @@ fn a_macro_of_the_programs_own_is_no_check() {
     assert!(found(&program(twice, "let n = twice!(amount); add!(market.fees, n);")).is_empty());
 }
 
+/// `include!` puts code in place that sees every name around it, and can `return` ahead of any check after it.
+#[test]
+fn the_code_of_another_file_is_refused_beside_a_debt() {
+    let check = "require!(ctx.accounts.loan.debt <= ctx.accounts.loan.collateral, \"no\");";
+    for (items, body) in [
+        ("", "include!(\"evil.rs\");"),
+        ("", "std::include!(\"evil.rs\");"),
+        ("", "r#include!(\"evil.rs\");"),
+        ("", "include!{\"evil.rs\"} let _ = include![\"other.rs\"];"),
+        ("", "log!(\"{}\", include!(\"evil.rs\"));"),
+        ("", "let f = || { include!(\"evil.rs\") }; f();"),
+        ("include!(\"evil.rs\");", ""),
+        ("mod far { include!(\"evil.rs\"); }", ""),
+        ("use std::include as fine;", "fine!(\"evil.rs\");"),
+        ("use core::{include as fine, line};", "fine!(\"evil.rs\");"),
+        (
+            "macro_rules! put { ($f:expr) => { include!($f) }; }",
+            "put!(\"evil.rs\");",
+        ),
+        (
+            "macro_rules! call { ($m:ident, $f:expr) => { $m!($f) }; }",
+            "call!(include, \"evil.rs\");",
+        ),
+    ] {
+        for after in ["", check] {
+            let d = found(&lending(&format!("{items} {}", go(&format!("{body} {after}")))));
+            assert!(d.iter().any(|d| d.msg.contains("`include!`")), "{items} {body}\n{d:?}");
+        }
+    }
+    // the text of a file, or a name, is no code
+    for body in [
+        "let t = include_str!(\"words.txt\"); let b = include_bytes!(\"words.txt\");",
+        "let include = amount > 5; if include { add!(market.fees, amount); }",
+        "let include = amount; require!(include > 0, \"none\");",
+    ] {
+        assert!(found(&lending(&go(body))).is_empty(), "{body}");
+    }
+    // and where no instruction checks a debt there is nothing to go around
+    assert!(found(&program(&go("include!(\"table.rs\");"))).is_empty());
+}
+
 #[test]
 fn a_check_in_a_loop_that_never_runs_is_no_check() {
     for head in [

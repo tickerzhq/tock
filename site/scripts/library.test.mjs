@@ -7,7 +7,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { pages } from "../../labs/app/content/pages.ts";
 import { results } from "../../labs/app/results.ts";
-import { plain, asIndex, collect, dayOf, linker, SECTIONS } from "./library.mjs";
+import { plain, asIndex, collect, dayOf, linker, renderer, SECTIONS } from "./library.mjs";
 
 const site = dirname(dirname(fileURLToPath(import.meta.url))), repo = dirname(site);
 const entries = collect();
@@ -43,8 +43,8 @@ test("the pages, the search, llms.txt, the site map and the Markdown twins all r
   assert.match(read("src/lib/publicPages.ts"), /generated\/library\.json/);
 });
 
-test("a Labs result written up in a section of the methods page has that section on its own page, and only there", () => {
-  const rendered = (slug) => JSON.parse(read(`src/generated/library/research/${slug}.json`)).html;
+test("a Labs result written up in a section of the methods page has that section on its own page, and only there", async () => {
+  const render = await renderer(entries), rendered = (slug) => render(entries.find((e) => e.path === `/research/${slug}`)).html;
   const sections = results.filter((r) => r.page.startsWith("/methods#"));
   assert.ok(sections.length);
   for (const r of sections) {

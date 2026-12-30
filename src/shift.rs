@@ -452,6 +452,24 @@ struct Known {
     /// What `Err` holds, for a `Result`. The rest is what `Ok` holds, and that is never taken for this. Kept only while
     /// it is sure to be of the outermost `Result`: what is taken out of one, or made by a method, has none.
     err: Option<Box<Known>>,
+    /// Made empty, `Vec::new()`, so what is put in it later says what it holds.
+    holds: Holds,
+}
+
+/// Whether it is a list or a set, or a map. That alone says nothing of a value in it, so one that is all unknown is the
+/// same with it or without.
+#[derive(Clone, Copy, Debug, Default)]
+enum Holds {
+    #[default]
+    Unsaid,
+    Each,
+    Pairs,
+}
+
+impl PartialEq for Holds {
+    fn eq(&self, _: &Holds) -> bool {
+        true
+    }
 }
 
 /// What a type is given in two values of it, each as the one that says: `Byte { v: x }` or `Byte { v: 3 }`. Two that
@@ -605,6 +623,7 @@ impl Known {
             parts: self.parts.iter().map(Known::widest).collect(),
             gives: self.gives.as_ref().map(|g| Box::new(g.widest())),
             err: self.err.as_ref().map(|e| Box::new(e.widest())),
+            holds: self.holds,
             range: self.range,
             loose: self.loose,
             ..self.int.map(Known::of).unwrap_or_default()
@@ -1361,12 +1380,16 @@ impl Walk<'_> {
                 Self::many(self.typed_as(elem, &one()))
             }
             _ => match (type_name(t).as_deref(), type_args(t).as_slice()) {
-                (Some(list), [inner, ..]) if LISTS.contains(&list) && self.named_type(list).is_none() => {
-                    Self::many(self.typed_as(inner, &one()))
-                }
+                (Some(list), [inner, ..]) if LISTS.contains(&list) && self.named_type(list).is_none() => Known {
+                    holds: Holds::Each,
+                    ..Self::many(self.typed_as(inner, &one()))
+                },
                 (Some(map), [key, of, ..]) if MAPS.contains(&map) && self.named_type(map).is_none() => {
                     let [k, v] = value.both();
-                    Known::pairs(self.typed_as(key, &k), self.typed_as(of, &v))
+                    Known {
+                        holds: Holds::Pairs,
+                        ..Known::pairs(self.typed_as(key, &k), self.typed_as(of, &v))
+                    }
                 }
                 (Some("Option" | "Box" | "Rc" | "Arc"), [inner, ..]) => self.typed_as(inner, value),
                 (Some("Result"), [inner, rest @ ..]) => Known {
@@ -1615,6 +1638,7 @@ impl Walk<'_> {
                 Stmt::Macro(m) => here.required(&m.mac),
                 Stmt::Expr(Expr::Macro(m), _) => here.required(&m.mac),
                 Stmt::Expr(Expr::Assign(a), _) => here.assigned(a),
+                Stmt::Expr(Expr::MethodCall(m), _) => here.filled(m),
                 Stmt::Expr(Expr::If(i), _) if i.else_branch.is_none() && leaves(&i.then_branch) => {
                     here.narrow(&i.cond, false);
                 }
@@ -1677,11 +1701,16 @@ impl Walk<'_> {
                     return;
                 };
                 let fixed = now.fixed;
+                let holds = match now.holds {
+                    Holds::Unsaid => value.holds,
+                    said => said,
+                };
                 now.fixed = false;
                 if *now == Known::default() {
                     *now = value.widest();
                 }
                 now.fixed = fixed && !now.loose.0;
+                now.holds = holds;
             }
             Expr::Tuple(t) if !value.parts.is_empty() => {
                 let rest = t.elems.iter().position(|e| matches!(e, Expr::Range(_)));
@@ -1695,6 +1724,46 @@ impl Walk<'_> {
                 for e in &l.elems {
                     self.put(e, value.item.as_deref().cloned().unwrap_or_default().part_of(&value));
                 }
+            }
+            _ => {}
+        }
+    }
+
+    /// `bs.push(x)`, `m.insert(k, v)`: a list or a map made empty holds what is put in it, all of one type. How large
+    /// that is isn't kept: the next may be larger.
+    fn filled(&mut self, m: &syn::ExprMethodCall) {
+        let name = m.method.to_string();
+        let Some(list) = name_of(&m.receiver).filter(|_| matches!(bare(&m.receiver), Expr::Path(_))) else {
+            return;
+        };
+        let holds = self.local(&list).map(|k| k.holds).unwrap_or_default();
+        if self.given || self.own(&name, false) {
+            return;
+        }
+        let args: Vec<&Expr> = m.args.iter().collect();
+        let (key, one) = match (holds, name.as_str(), args.as_slice()) {
+            (Holds::Pairs, "insert", [k, v]) => (self.known(k), self.known(v)),
+            (Holds::Each, "push" | "push_back" | "push_front" | "insert", [x])
+            | (Holds::Each, "insert" | "resize", [_, x]) => (Known::default(), self.known(x)),
+            (Holds::Each, "extend_from_slice" | "append", [x]) => {
+                (Known::default(), self.known(x).item.map(|i| *i).unwrap_or_default())
+            }
+            (Holds::Each, "extend", [x]) => (Known::default(), self.gone_over(x).copy()),
+            (Holds::Pairs, "extend", [x]) => {
+                let [k, v] = self.known(x).both();
+                (k.copy(), v.copy())
+            }
+            _ => return,
+        };
+        let Some(now) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&list)) else {
+            return;
+        };
+        let first = |was: Known, new: Known| if was == Known::default() { new.widest() } else { was };
+        match holds {
+            Holds::Each if now.item.is_none() => now.item = Self::many(one.widest()).item,
+            Holds::Pairs => {
+                let [k, v] = now.both();
+                now.map = Known::pairs(first(k, key), first(v, one)).map;
             }
             _ => {}
         }
@@ -2268,7 +2337,11 @@ impl Walk<'_> {
                 "vec" => {
                     let list = proc_macro2::Group::new(proc_macro2::Delimiter::Bracket, m.mac.tokens.clone());
                     let list = syn::parse2(proc_macro2::TokenTree::Group(list).into());
-                    list.map(|e: Expr| self.known(&e)).unwrap_or_default()
+                    let list = list.map(|e: Expr| self.known(&e)).unwrap_or_default();
+                    Known {
+                        holds: Holds::Each,
+                        ..list
+                    }
                 }
                 _ => Known::default(),
             },
@@ -2495,7 +2568,7 @@ impl Walk<'_> {
             _ => None,
         };
         let one = || value.item.as_deref().cloned().unwrap_or_default();
-        match (map, written.as_deref()) {
+        let made = match (map, written.as_deref()) {
             (true, Some([key, of, ..])) => {
                 let [k, v] = value.both();
                 Known::pairs(self.typed_as(key, &k), self.typed_as(of, &v))
@@ -2508,6 +2581,10 @@ impl Walk<'_> {
                 Known::pairs(k, v)
             }
             (false, None) => Self::many(one()),
+        };
+        Known {
+            holds: if map { Holds::Pairs } else { Holds::Each },
+            ..made
         }
     }
 
@@ -3296,6 +3373,7 @@ impl Walk<'_> {
                         self.shift(m, m.method.span(), &m.receiver, by, how, name == "shl_assign");
                     }
                 }
+                self.filled(m);
             }
             Expr::Call(c) => {
                 self.all(&c.args);

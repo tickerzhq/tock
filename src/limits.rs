@@ -4437,6 +4437,20 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
             .filter(|f| !f.instruction)
             .map(|f| f.name.as_str())
             .collect();
+        for at in world.macros.includes() {
+            let (line, col, width) = body::place(at, at);
+            out.push(
+                Diag::error(
+                    "`include!` puts the code of another file here, and tock can't read what it does to an account.",
+                    line,
+                    col,
+                    width,
+                    "that code has every name around it",
+                )
+                .with_code("SHI013")
+                .with_help("write the code here"),
+            );
+        }
         for h in world.macros.hidden(&calls) {
             let (line, col, width) = body::place(h.at, h.at);
             let what = h.path.join("::");

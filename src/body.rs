@@ -450,6 +450,9 @@ pub struct Macros {
     pub own: HashMap<String, HashSet<String>>,
     /// Where one takes a name tock knows.
     pub taken: Vec<(String, Span)>,
+    /// Where `include!` puts the code of another file, called by its name, given another by a `use`, or handed to a
+    /// macro that calls what it is given.
+    pub included: Vec<Span>,
     /// Names a `use` brings in from one of the crates in [`STANDARD`], and from any other. `*` is all of one's names.
     standard: HashSet<String>,
     outside: HashSet<String>,
@@ -563,7 +566,12 @@ impl Macros {
                 self.at.truncate(deep);
             }
             let is = |t: Option<&TokenTree>, c: char| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == c);
-            match (t, tokens.get(i + 1)) {
+            let after = tokens.get(i + 1);
+            let put = |after| is(after, '!') || matches!(after, Some(TokenTree::Ident(a)) if a == "as");
+            if matches!(t, TokenTree::Ident(k) if k == "include" || k == "r#include") && put(after) {
+                self.included.push(t.span());
+            }
+            match (t, after) {
                 (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "mod" => {
                     self.modules.insert(name.to_string());
                     if is(tokens.get(i + 2), ';') {
@@ -676,6 +684,36 @@ impl Macros {
             && !GIVEN.contains(&last.as_str())
             && !self.standard.contains(last)
             && !self.outside.contains(last)
+    }
+
+    /// Where the code of another file is put in the program's.
+    pub fn includes(&self) -> Vec<Span> {
+        // `$call!("other.rs")`: what it calls is what it is given
+        fn calls(t: TokenStream) -> bool {
+            let all: Vec<TokenTree> = t.into_iter().collect();
+            let is = |t: &TokenTree, c: char| matches!(t, TokenTree::Punct(p) if p.as_char() == c);
+            (all.windows(3)).any(|w| is(&w[0], '$') && matches!(w[1], TokenTree::Ident(_)) && is(&w[2], '!'))
+                || (all.into_iter()).any(|t| matches!(t, TokenTree::Group(g) if calls(g.stream())))
+        }
+        fn named(t: TokenStream, out: &mut Vec<Span>) {
+            for t in t {
+                match t {
+                    TokenTree::Group(g) => named(g.stream(), out),
+                    TokenTree::Ident(i) if i == "include" || i == "r#include" => out.push(i.span()),
+                    _ => {}
+                }
+            }
+        }
+        let mut out = self.included.clone();
+        for (_, all) in self.said.iter().filter(|(n, _)| self.own.contains_key(*n)) {
+            if all.iter().any(|t| calls(t.clone())) {
+                all.iter().for_each(|t| named(t.clone(), &mut out));
+            }
+        }
+        let place = |s: &Span| (s.start().line, s.start().column);
+        out.sort_by_key(place);
+        out.dedup_by_key(|s| place(s));
+        out
     }
 
     /// Each `impl .. for ..` in a macro that may change something. `calls`: the names of the program's functions.
