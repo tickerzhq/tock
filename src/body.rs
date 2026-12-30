@@ -3,6 +3,7 @@
 
 use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use syn::spanned::Spanned;
 use syn::{Block, Expr, FnArg, Item, Macro, Pat, Signature, Stmt, Type, UseTree};
 
@@ -23,6 +24,28 @@ pub struct Func {
     /// A `static` or a `const` that isn't a closure: `block` is what it is set to, and a call of it runs whatever
     /// function that holds.
     pub kept: bool,
+    /// The `impl .. for ..` it is written in.
+    pub given: Option<Rc<Given>>,
+}
+
+/// `impl Drop for Guard<'_>`: a trait, and what gets it. Unless the trait is the program's own, a function in it can
+/// run where no call of it is written.
+pub struct Given {
+    pub path: Vec<String>,
+    pub to: Type,
+    /// It is for a type that is picked somewhere else: `impl<T> Drop for Guard<T>`.
+    pub any: bool,
+}
+
+impl std::fmt::Debug for Given {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "impl {} for {}",
+            self.path.join("::"),
+            quote::ToTokens::to_token_stream(&self.to)
+        )
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -97,6 +120,7 @@ impl Func {
             block,
             instruction: false,
             kept: false,
+            given: None,
         }
     }
 
@@ -125,6 +149,7 @@ impl Func {
             },
             instruction: false,
             kept: true,
+            given: None,
         };
         match held(init) {
             Expr::Closure(c) => {
@@ -184,9 +209,20 @@ pub fn functions(item: Item, module: &[String], out: &mut Vec<Func>) {
         Item::Const(c) => out.push(Func::kept(&c.ident, &c.ty, *c.expr, home(None))),
         Item::Impl(i) => {
             let name = type_name(&i.self_ty);
+            let any = i.generics.type_params().next().is_some();
+            let given = i.trait_.map(|(path, _)| {
+                Rc::new(Given {
+                    path: path.segments.iter().map(|s| s.ident.to_string()).collect(),
+                    to: *i.self_ty,
+                    any,
+                })
+            });
             for m in i.items {
                 match m {
-                    syn::ImplItem::Fn(m) => out.push(Func::new(m.sig, m.block, home(name.clone()))),
+                    syn::ImplItem::Fn(m) => out.push(Func {
+                        given: given.clone(),
+                        ..Func::new(m.sig, m.block, home(name.clone()))
+                    }),
                     syn::ImplItem::Const(c) => out.push(Func::kept(&c.ident, &c.ty, c.expr, home(name.clone()))),
                     _ => {}
                 }
@@ -356,8 +392,81 @@ pub struct Macros {
     /// Names a `use` brings in from one of the crates in [`STANDARD`], and from any other. `*` is all of one's names.
     standard: HashSet<String>,
     outside: HashSet<String>,
-    /// The modules the program writes.
+    /// The modules the program writes, and the traits.
     modules: HashSet<String>,
+    traits: HashSet<String>,
+    /// The names of the functions a macro writes, or may write.
+    made: HashSet<String>,
+    /// For each macro, what its rules and its calls are.
+    said: HashMap<String, Vec<TokenStream>>,
+}
+
+/// Traits every file has without a `use`, and the ones behind an operator, which a `use core::ops::*` brings in.
+const GIVEN: [&str; 58] = [
+    "Accounts",
+    "AccountsClose",
+    "AccountsExit",
+    "AccountDeserialize",
+    "AccountSerialize",
+    "Add",
+    "AddAssign",
+    "AsMut",
+    "AsRef",
+    "BitAnd",
+    "BitAndAssign",
+    "BitOr",
+    "BitOrAssign",
+    "BitXor",
+    "BitXorAssign",
+    "Clone",
+    "Debug",
+    "Default",
+    "Deref",
+    "DerefMut",
+    "Display",
+    "Div",
+    "DivAssign",
+    "DoubleEndedIterator",
+    "Drop",
+    "Eq",
+    "ExactSizeIterator",
+    "Extend",
+    "Fn",
+    "FnMut",
+    "FnOnce",
+    "From",
+    "FromIterator",
+    "Hash",
+    "Index",
+    "IndexMut",
+    "Into",
+    "IntoIterator",
+    "Iterator",
+    "Mul",
+    "MulAssign",
+    "Neg",
+    "Not",
+    "Ord",
+    "PartialEq",
+    "PartialOrd",
+    "Product",
+    "Rem",
+    "RemAssign",
+    "Shl",
+    "ShlAssign",
+    "Shr",
+    "ShrAssign",
+    "Sub",
+    "SubAssign",
+    "Sum",
+    "ToOwned",
+    "ToString",
+];
+
+/// An `impl .. for ..` written in a macro, where it isn't read.
+pub struct Hidden {
+    pub at: Span,
+    pub path: Vec<String>,
 }
 
 impl Macros {
@@ -372,6 +481,14 @@ impl Macros {
             match (t, tokens.get(i + 1)) {
                 (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "mod" => {
                     self.modules.insert(name.to_string());
+                }
+                (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "trait" => {
+                    self.traits.insert(name.to_string());
+                }
+                (TokenTree::Ident(name), Some(TokenTree::Punct(p))) if p.as_char() == '!' && name != "macro_rules" => {
+                    if let Some(TokenTree::Group(g)) = tokens.get(i + 2) {
+                        self.says(name, g.stream());
+                    }
                 }
                 (TokenTree::Ident(k), _) if k == "use" => {
                     let end = (tokens[i..].iter())
@@ -391,8 +508,79 @@ impl Macros {
             {
                 self.name(name);
                 words(rules.stream(), self.own.entry(name.to_string()).or_default());
+                self.says(name, rules.stream());
             }
         }
+    }
+
+    fn says(&mut self, name: &Ident, tokens: TokenStream) {
+        self.writes(tokens.clone());
+        self.said.entry(name.to_string()).or_default().push(tokens);
+    }
+
+    /// The functions in what a macro is, or is given.
+    fn writes(&mut self, tokens: TokenStream) {
+        let mut after = false;
+        for t in tokens {
+            match &t {
+                TokenTree::Group(g) => self.writes(g.stream()),
+                TokenTree::Ident(name) if after => {
+                    self.made.insert(name.to_string());
+                }
+                // `fn $name`: any name it is given
+                TokenTree::Punct(p) if after && p.as_char() == '$' => {
+                    self.made.insert("$".into());
+                }
+                _ => {}
+            }
+            after = matches!(&t, TokenTree::Ident(k) if k == "fn");
+        }
+    }
+
+    /// Whether a macro of the program's may have written a function of this name.
+    pub fn made(&self, name: &str) -> bool {
+        let given = || {
+            (self.said.iter().filter(|(n, _)| self.own.contains_key(*n)))
+                .flat_map(|(_, all)| all)
+                .any(|t| {
+                    let mut all = HashSet::new();
+                    words(t.clone(), &mut all);
+                    all.contains(name)
+                })
+        };
+        self.made.contains(name) || (self.made.contains("$") && given())
+    }
+
+    /// Whether `path` names a trait the program wrote, and can't be one of Rust's or another crate's.
+    pub fn own_trait(&self, path: &[String]) -> bool {
+        let (Some(first), Some(last)) = (path.first(), path.last()) else {
+            return false;
+        };
+        let here = ["crate", "self", "super"].contains(&first.as_str()) || self.modules.contains(first);
+        self.traits.contains(last)
+            && (path.len() == 1 || here)
+            && !GIVEN.contains(&last.as_str())
+            && !self.standard.contains(last)
+            && !self.outside.contains(last)
+    }
+
+    /// Each `impl .. for ..` in a macro that may change something. `calls`: the names of the program's functions.
+    pub fn hidden(&self, calls: &HashSet<&str>) -> Vec<Hidden> {
+        let mut out = vec![];
+        for (name, all) in &self.said {
+            // what one of the program's own macros is given can come out anywhere in it
+            let own = self.own.contains_key(name);
+            let changes = |t: &TokenStream| changes(t.clone(), &|n| calls.contains(n) || self.made(n));
+            let any = own && all.iter().any(changes);
+            for t in all {
+                impls(t.clone(), &mut |at, path, body| {
+                    if !self.own_trait(&path) && (any || changes(&body)) {
+                        out.push(Hidden { at, path });
+                    }
+                });
+            }
+        }
+        out
     }
 
     fn name(&mut self, name: &Ident) {
@@ -482,6 +670,105 @@ impl Macros {
         }
         Some(all)
     }
+}
+
+/// Every `impl Trait for Type { .. }` in some tokens: where, the trait, and what is in the braces.
+fn impls(tokens: TokenStream, found: &mut dyn FnMut(Span, Vec<String>, TokenStream)) {
+    let all: Vec<TokenTree> = tokens.into_iter().collect();
+    let word = |t: &TokenTree, w: &str| matches!(t, TokenTree::Ident(i) if i == w);
+    for (i, t) in all.iter().enumerate() {
+        if let TokenTree::Group(g) = t {
+            impls(g.stream(), found);
+        }
+        if !word(t, "impl") {
+            continue;
+        }
+        let end = all[i..]
+            .iter()
+            .position(|t| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace));
+        let head = &all[i + 1..end.map_or(all.len(), |n| i + n)];
+        // `for<'a>` is part of a type
+        let at = (0..head.len()).find(|n| {
+            word(&head[*n], "for") && !matches!(head.get(n + 1), Some(TokenTree::Punct(p)) if p.as_char() == '<')
+        });
+        let Some(at) = at else { continue };
+        let mut deep = 0i32;
+        let mut path = vec![];
+        for (n, t) in head[..at].iter().enumerate() {
+            match t {
+                TokenTree::Punct(p) if p.as_char() == '<' => deep += 1,
+                TokenTree::Punct(p) if p.as_char() == '>' => {
+                    deep -= 1;
+                    // the `impl<T>` ends here, and what it is for hasn't begun
+                    if path.is_empty() {
+                        deep = 0;
+                    }
+                }
+                TokenTree::Punct(p) if p.as_char() == '$' && deep == 0 => path.push("$".into()),
+                TokenTree::Ident(w) if deep == 0 && !(n > 0 && path.last().is_some_and(|p| p == "$")) => {
+                    path.push(w.to_string());
+                }
+                _ => {}
+            }
+        }
+        let body = match end.map(|n| &all[i + n]) {
+            Some(TokenTree::Group(g)) => g.stream(),
+            _ => TokenStream::new(),
+        };
+        found(t.span(), path, body);
+    }
+}
+
+/// Whether some tokens set something, borrow it to be written, or call what may.
+fn changes(tokens: TokenStream, calls: &dyn Fn(&str) -> bool) -> bool {
+    let all: Vec<TokenTree> = tokens.into_iter().collect();
+    let punct = |i: Option<usize>, any: &str| matches!(i.and_then(|i| all.get(i)), Some(TokenTree::Punct(p)) if any.contains(p.as_char()));
+    // `let x = 1;`, `type Output = u64;`, `#[doc = ".."]`
+    let mut names = false;
+    let mut fresh = true;
+    for (i, t) in all.iter().enumerate() {
+        let before = i.checked_sub(1);
+        match t {
+            TokenTree::Group(g) => {
+                if !punct(before, "#") && changes(g.stream(), calls) {
+                    return true;
+                }
+                fresh = g.delimiter() == Delimiter::Brace || punct(before, "#");
+                continue;
+            }
+            TokenTree::Punct(p) if p.as_char() == ';' => {
+                (fresh, names) = (true, false);
+                continue;
+            }
+            TokenTree::Punct(p) if p.as_char() == '=' => {
+                let shift = punct(before, "<>") && punct(i.checked_sub(2), "<>");
+                let compares = (punct(before, "=<>!") && !shift) || punct(Some(i + 1), "=>");
+                if !names && !compares {
+                    return true;
+                }
+                names = false;
+            }
+            TokenTree::Ident(w) => {
+                let w = w.to_string();
+                if fresh && ["let", "type", "const", "static"].contains(&w.as_str()) {
+                    names = true;
+                }
+                let named = matches!(before.and_then(|i| all.get(i)), Some(TokenTree::Ident(k)) if k == "fn");
+                let called = !named && matches!(all.get(i + 1), Some(TokenTree::Group(_)));
+                let lends = w == "mut"
+                    && punct(before, "&")
+                    && matches!(all.get(i + 1), Some(TokenTree::Ident(n)) if n == "self")
+                    && punct(Some(i + 2), ".");
+                let known = ["swap", "replace", "take", "write", "set_inner"].contains(&w.as_str()) || calls(&w);
+                if lends || (w == "mut" && punct(Some(i + 1), "*")) || w.ends_with("_mut") || (called && known) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        fresh = false;
+    }
+    false
 }
 
 /// Every word in some tokens.

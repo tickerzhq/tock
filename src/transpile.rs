@@ -564,6 +564,7 @@ fn instruction_body(b: &[TokenTree], kw: &str, types: &Types) -> Option<body::Fu
         block: body::block(block)?,
         instruction: true,
         kept: false,
+        given: None,
     })
 }
 

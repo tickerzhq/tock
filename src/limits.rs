@@ -14,12 +14,13 @@
 
 use crate::body::{
     self, again, bound, called, functions, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name,
-    Func, Home, Macros,
+    Func, Given, Home, Macros,
 };
 use crate::diag::Diag;
 use crate::guard::{Account, Table};
 use crate::types::{self, Types};
 use proc_macro2::Span;
+use proc_macro2::TokenTree;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::mem::{replace, take};
@@ -266,6 +267,8 @@ struct Val {
     copied: Option<usize>,
     /// Read out of an account's bytes, with a type that isn't said yet: what to call the account once it is.
     opened: Option<String>,
+    /// Its name and its type, for what a function that runs without a call is given.
+    typed: Option<Rc<Typed>>,
     /// The fields of a `Loan { .. }` spelled out right here.
     whole: Option<Box<Whole>>,
 }
@@ -755,6 +758,8 @@ struct Facts {
     steps: Vec<Step>,
     /// Too much to read.
     lost: bool,
+    /// Functions written inside this one that can run where no call of them is.
+    apart: Vec<(Rc<Func>, Facts)>,
 }
 
 /// How many calls deep a helper is followed, how many expressions one instruction may take, and how many steps
@@ -880,6 +885,31 @@ const READS: [&str; 86] = [
     "trailing_ones", "trailing_zeros", "try_to_vec", "unsigned_abs", "wrapping_neg", "wrapping_pow", "wrapping_rem",
     "wrapping_shl", "wrapping_shr",
 ];
+
+/// A value by its name and its type, in a function that Rust runs by itself.
+#[derive(Debug)]
+struct Typed {
+    name: String,
+    ty: Vec<TokenTree>,
+    given: Rc<Given>,
+}
+
+/// What an account's type can be written in: `&mut Box<Account<Loan>>` is a `Loan`.
+const AROUND: [&str; 9] = [
+    "mut",
+    "Account",
+    "AccountLoader",
+    "Box",
+    "InterfaceAccount",
+    "LazyAccount",
+    "Migration",
+    "Ref",
+    "RefMut",
+];
+
+fn tokens(t: &Type) -> Vec<TokenTree> {
+    quote::ToTokens::to_token_stream(t).into_iter().collect()
+}
 
 /// Every piece of a path by itself: in `Loan::try_deserialize` the type is not the name at the end.
 fn apart(func: &Expr) -> proc_macro2::TokenStream {
@@ -1068,8 +1098,15 @@ impl<'w> Reader<'w> {
             }
         }
         self.names.push(names);
+        for i in &new {
+            self.inner[*i].1 = self.names.clone();
+        }
         for i in new {
-            self.inner[i].1 = self.names.clone();
+            let f = self.inner[i].0.clone();
+            if f.given.as_ref().is_some_and(|g| !self.world.macros.own_trait(&g.path)) {
+                let facts = self.alone(self.funcs.len() + i);
+                self.facts.apart.push((f, facts));
+            }
         }
     }
 
@@ -1390,6 +1427,76 @@ impl<'w> Reader<'w> {
             };
             self.written(who, names.into_iter().map(field).collect(), at);
         }
+    }
+
+    /// What a function that Rust can run without a call does, read by itself. What it gives back goes nowhere, so an
+    /// error it ends with stops nothing.
+    fn alone(&mut self, i: usize) -> Facts {
+        let inner = (i >= self.funcs.len()).then(|| self.func(i));
+        let f = inner.as_deref().unwrap_or_else(|| &self.funcs[i]);
+        let Some(given) = f.given.clone() else {
+            return Facts::default();
+        };
+        let me = f
+            .self_ty
+            .is_some()
+            .then(|| self.typed_by("self", tokens(&given.to), &given));
+        let args: Vec<Val> = (f.params.iter())
+            .enumerate()
+            .map(|(n, (p, t))| {
+                let mut names = vec![];
+                bound(p, &mut names);
+                let name = names.pop().map_or_else(|| n.to_string(), |n| n.0);
+                self.typed_by(&name, tokens(t), &given)
+            })
+            .collect();
+        let calls = take(&mut self.calls);
+        let facts = take(&mut self.facts);
+        let (tail, open) = (self.tail, take(&mut self.open));
+        self.enter(i, me, args);
+        (self.tail, self.open, self.calls) = (tail, open, calls);
+        replace(&mut self.facts, facts)
+    }
+
+    /// Something of this type: one of the program's accounts, or a value that may have some of them in it.
+    fn typed_by(&self, name: &str, mut ty: Vec<TokenTree>, given: &Rc<Given>) -> Val {
+        let types = self.world.types;
+        let mut deep = types.deep(&ty);
+        if deep.contains("Self") {
+            ty = tokens(&given.to);
+            deep.extend(types.deep(&ty));
+        }
+        let all = types::names(&types.real(&ty, &[]).ty);
+        let named = |data: &String| (format!("{data}\0{name}"), data.clone());
+        let mut left = all.iter().filter(|n| !AROUND.contains(&n.as_str()));
+        if let (Some(data), None) = (left.next(), left.next()) {
+            if self.world.data_fields.contains_key(data) {
+                let (name, data) = named(data);
+                return Val::thing(Thing::Account(name, data));
+            }
+        }
+        // the lists of accounts that are in it
+        for t in self
+            .world
+            .tables
+            .iter()
+            .filter(|t| deep.contains(&t.name))
+            .collect::<Vec<_>>()
+        {
+            deep.extend(t.accounts.iter().filter_map(|a| a.data.clone()));
+        }
+        let any = given.any || ["dyn", "impl", "Context"].iter().any(|w| deep.contains(*w));
+        let mut v = Val::named(format!("${name}"));
+        v.typed = Some(Rc::new(Typed {
+            name: name.to_string(),
+            ty,
+            given: given.clone(),
+        }));
+        v.holds = (self.world.data_fields.keys())
+            .filter(|d| any || deep.contains(*d))
+            .map(named)
+            .collect();
+        v
     }
 
     /// The accounts behind a value, each by its name.
@@ -1912,6 +2019,18 @@ impl<'w> Reader<'w> {
     /// What is under a name in a value.
     fn part(&self, base: Val, name: String) -> Val {
         let held = self.behind(&base);
+        if let Some(t) = &base.typed {
+            if let Some(ty) = self.world.types.field(&t.ty, &name) {
+                // a `T` is whatever the struct is given, so it can hold what the struct does
+                let own = |n: &String| n.starts_with(|c: char| c.is_lowercase()) || self.world.types.known(n);
+                let plain = types::names(&ty).iter().all(own);
+                let mut v = self.typed_by(&format!("{}.{name}", t.name), ty, &t.given);
+                if !plain && matches!(v.thing, Thing::Value) {
+                    v.holds.extend(held);
+                }
+                return v;
+            }
+        }
         match base.thing {
             Thing::Ctx if name == "accounts" => Val::thing(Thing::Accounts),
             Thing::Ctx => Val::named(format!("ctx.{name}")),
@@ -2514,6 +2633,11 @@ impl<'w> Reader<'w> {
             .filter(|(_, f)| f.name == name && f.self_ty.is_some())
             .map(|(i, f)| (i, f.self_ty == of))
             .collect();
+        // one a macro wrote is there, and can't be read
+        if mine.is_empty() && self.world.macros.made(&name) {
+            let all = [vec![recv], args].concat();
+            return self.somewhere(&format!(".{name}"), all, m.method.span());
+        }
         let found = mine.iter().find(|m| m.1);
         // a method Rust has on every number, unless this is one the program wrote for this very type
         let number = field.as_ref().is_some_and(|f| self.number_field(f));
@@ -2653,6 +2777,9 @@ impl<'w> Reader<'w> {
             }
             self.branch(&Val::named(String::new()), ways);
             return done(Val::blur(&vals));
+        }
+        if self.world.macros.made(&name) {
+            return done(self.somewhere(&path.join("::"), args, c.span()));
         }
         let mem = path.iter().rev().nth(1).is_some_and(|m| m == "mem" || m == "ptr");
         let v = self.elsewhere(c, &path, &name, mem, args);
@@ -2829,11 +2956,29 @@ impl<'w> Reader<'w> {
 
 fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
     let f = &funcs[i];
+    let mut r = reader(i, funcs, world);
+    if !f.instruction {
+        return r.alone(i);
+    }
+    for (p, _) in &f.params {
+        let mut names = vec![];
+        bound(p, &mut names);
+        for (n, _) in names {
+            let v = Val::named(format!("${n}"));
+            r.scopes[0].insert(n, v);
+        }
+    }
+    r.block(&f.block);
+    r.facts
+}
+
+fn reader<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Reader<'w> {
+    let f = &funcs[i];
     let table = f
         .table
         .as_ref()
         .and_then(|name| world.tables.iter().find(|t| t.name == *name));
-    let mut r = Reader {
+    Reader {
         world,
         funcs,
         table,
@@ -2854,17 +2999,7 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
         closures: vec![],
         open: 0,
         tail: true,
-    };
-    for (p, _) in &f.params {
-        let mut names = vec![];
-        bound(p, &mut names);
-        for (n, _) in names {
-            let v = Val::named(format!("${n}"));
-            r.scopes[0].insert(n, v);
-        }
     }
-    r.block(&f.block);
-    r.facts
 }
 
 /// Whose signature lets someone into `a` here, as (account, field): `(Loan, owner)` for `has_one = owner`
@@ -3370,10 +3505,76 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         }
         limits(f, table, facts, world, &mut found);
     }
-    for (f, table, facts) in &read {
+    // what Rust can run by itself: `drop`, an operator, `next`. No instruction shows where, so it stands on its own
+    let nothing = Table {
+        name: String::new(),
+        args: vec![],
+        accounts: vec![],
+    };
+    let given = |f: &Func| (f.given.as_ref()).is_some_and(|g| !world.macros.own_trait(&g.path));
+    let mut alone: Vec<(&Func, Facts)> = vec![];
+    if !found.is_empty() {
+        alone = (funcs.iter().enumerate())
+            .filter(|(_, f)| given(f))
+            .map(|(i, f)| (f, self::read(i, funcs, world)))
+            .collect();
+        let calls: HashSet<&str> = funcs
+            .iter()
+            .filter(|f| !f.instruction)
+            .map(|f| f.name.as_str())
+            .collect();
+        for h in world.macros.hidden(&calls) {
+            let (line, col, width) = body::place(h.at, h.at);
+            let what = h.path.join("::");
+            out.push(
+                Diag::error(
+                    format!("a macro writes this `impl {what}`, and tock can't read what it does to an account."),
+                    line,
+                    col,
+                    width,
+                    "Rust can run it where no call is written",
+                )
+                .with_code("SHI013")
+                .with_help("write the `impl` out, without the macro"),
+            );
+        }
+    }
+    let mut all: Vec<(&Func, &Table, &Facts, bool)> = read.iter().map(|(f, t, x)| (*f, *t, x, false)).collect();
+    all.extend(alone.iter().map(|(f, x)| (*f, &nothing, x, true)));
+    let mut n = 0;
+    while n < all.len() {
+        let inside: &Facts = all[n].2;
+        all.extend(inside.apart.iter().map(|(f, x)| (&**f, &nothing, x, true)));
+        n += 1;
+    }
+    let mut places = HashSet::new();
+    for (f, table, facts, alone) in all {
+        let start = f.block.span().start();
+        // one written inside a function is met by every instruction that calls it
+        if alone && !places.insert((start.line, start.column)) {
+            continue;
+        }
+        let first = out.len();
+        if alone && facts.lost {
+            let (line, col, width) = body::place(f.block.span(), f.block.brace_token.span.open());
+            out.push(
+                Diag::error(
+                    format!(
+                        "`{}` is too much to follow, and Rust can run it where no call is written.",
+                        f.name
+                    ),
+                    line,
+                    col,
+                    width,
+                    "calls inside calls, further than tock reads",
+                )
+                .with_code("SHI013")
+                .with_help("split it into smaller functions"),
+            );
+        }
         let (mut said, mut handed) = (HashSet::new(), HashSet::new());
         for l in &found {
-            if facts.lost || f.name == l.by.name {
+            if facts.lost || (!alone && f.name == l.by.name) {
                 continue;
             }
             for (i, m) in facts.moves.iter().enumerate() {
@@ -3484,6 +3685,15 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                         l.by.name
                     )),
                 );
+            }
+        }
+        if let (true, Some(g)) = (alone, &f.given) {
+            let (name, what) = (&f.name, g.path.join("::"));
+            for d in &mut out[first..] {
+                d.help = Some(format!(
+                    "Rust can run the `{name}` of an `impl {what}` where no call of it is written, so an instruction \
+                     can't be seen to check after it. do this in a fn, and call that fn where the check is",
+                ));
             }
         }
     }

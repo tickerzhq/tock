@@ -1,5 +1,6 @@
 //! What a type written in the program is, before Rust reads it: through `type` aliases, `use .. as ..`, paths,
 //! parentheses and lifetimes. The checks on accounts go by these names, so every way to write one has to be the same.
+use crate::body;
 use proc_macro2::{Delimiter, Group, Ident, TokenTree};
 use std::collections::{HashMap, HashSet};
 
@@ -34,6 +35,10 @@ pub struct Types {
     aliases: HashMap<String, Vec<Vec<TokenTree>>>,
     /// The structs written as plain Rust, by the fields in them.
     structs: HashMap<String, Vec<Group>>,
+    /// The structs without names for their fields: `struct Guard<'a>(&'a mut Loan);`.
+    tuples: HashMap<String, Vec<Group>>,
+    /// Every name inside each `struct`, `enum` and `union`, with what it is written for.
+    within: HashMap<String, HashSet<String>>,
     /// The program's `account`s.
     accounts: HashSet<String>,
 }
@@ -97,6 +102,12 @@ impl Types {
                 continue;
             };
             let to_end = || after.iter().take_while(|t| !is(Some(t), ';'));
+            if let (true, Some(name)) = (["struct", "enum", "union"].contains(&kw.as_str()), word(after.first())) {
+                let brace = |t: &&TokenTree| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace);
+                let to = to_end().position(|t| brace(&t)).map_or(to_end().count(), |n| n + 1);
+                let all = self.within.entry(name).or_default();
+                body::words(after[1..to.max(1)].iter().cloned().collect(), all);
+            }
             match kw.as_str() {
                 "use" => self.brought(&to_end().cloned().collect::<Vec<_>>()),
                 "type" => {
@@ -110,8 +121,16 @@ impl Types {
                         TokenTree::Group(g) if g.delimiter() == Delimiter::Brace => Some(g.clone()),
                         _ => None,
                     });
-                    if let (Some(name), Some(g)) = (word(after.first()), body) {
-                        self.structs.entry(name).or_default().push(g);
+                    match (word(after.first()), body) {
+                        (Some(name), Some(g)) => self.structs.entry(name).or_default().push(g),
+                        (Some(name), None) => {
+                            let list = to_end().find_map(|t| match t {
+                                TokenTree::Group(g) if g.delimiter() == Delimiter::Parenthesis => Some(g.clone()),
+                                _ => None,
+                            });
+                            self.tuples.entry(name).or_default().extend(list);
+                        }
+                        _ => {}
                     }
                 }
                 _ => {}
@@ -231,6 +250,50 @@ impl Types {
             return Holds::Accounts(head.clone());
         }
         Holds::Nothing
+    }
+
+    /// Every name a value of this type has in it somewhere, through the program's own types.
+    pub fn deep(&self, ty: &[TokenTree]) -> HashSet<String> {
+        let mut next = names(&self.real(ty, &[]).ty);
+        let mut all = HashSet::new();
+        while let Some(n) = next.pop() {
+            if !all.insert(n.clone()) {
+                continue;
+            }
+            for w in self.within.get(&n).into_iter().flatten() {
+                next.push(w.clone());
+                for t in self.aliases.get(w).into_iter().flatten() {
+                    next.extend(names(&self.real(t, &[]).ty));
+                }
+            }
+        }
+        all
+    }
+
+    /// The type of one field of a struct of the program's, when that struct is all `ty` is, `Self` in it read as what it
+    /// stands for.
+    pub fn field(&self, ty: &[TokenTree], name: &str) -> Option<Vec<TokenTree>> {
+        let real = self.real(ty, &[]);
+        let mut heads = names(&real.ty).into_iter().skip_while(|n| n == "mut" || n == "Box");
+        let head = heads.next().filter(|_| real.torn.is_none())?;
+        let at = name.parse::<usize>().ok();
+        let list = match at {
+            Some(_) => self.tuples.get(&head)?,
+            None => self.structs.get(&head)?,
+        };
+        let [g] = list.as_slice() else { return None };
+        let fields: syn::Fields = match at {
+            Some(_) => syn::parse2::<syn::ItemStruct>(quote::quote!(struct A #g;)).ok()?.fields,
+            None => syn::parse2::<syn::ItemStruct>(quote::quote!(struct A #g)).ok()?.fields,
+        };
+        let mut all = fields.into_iter().enumerate();
+        let (_, f) = all.find(|(n, f)| at == Some(*n) || f.ident.as_ref().is_some_and(|i| plain(i) == name))?;
+        Some(quote::ToTokens::to_token_stream(&f.ty).into_iter().collect())
+    }
+
+    /// Whether the program says what this name is.
+    pub fn known(&self, name: &str) -> bool {
+        self.within.contains_key(name) || self.accounts.contains(name)
     }
 
     /// The fields of one of the program's plain structs.
