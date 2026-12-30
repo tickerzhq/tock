@@ -7,7 +7,7 @@
 use crate::diag::Diag;
 use crate::guard;
 use crate::sourcemap::{self, Chunk, SourceMap, Tok};
-use crate::{body, limits, shift, worlds};
+use crate::{body, limits, names, shift, worlds};
 use proc_macro2::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -842,6 +842,7 @@ impl<'a> Cx<'a> {
         let found = guard::check(&self.tables, &self.data_keys);
         self.diags.extend(found);
         self.check_twice(&items);
+        self.check_names(&items);
         self.check_bodies(&items);
 
         // pass 3: generate
@@ -1179,6 +1180,24 @@ impl<'a> Cx<'a> {
                     twice(&mut fields, name, worlds::has(&attrs));
                 }
             }
+        }
+    }
+
+    /// The checks read `Some`, `u8` and `cmp::min` as Rust's own, so nothing else can have their names.
+    fn check_names(&mut self, items: &[RawItem]) {
+        let all: Vec<Vec<TokenTree>> = items.iter().map(|it| it.after_vis().to_vec()).collect();
+        for name in names::taken(&all) {
+            let (line, col) = loc(name.span());
+            self.diags.push(
+                Diag::error(
+                    format!("`{name}` is Rust's own name, and here it is something else."),
+                    line,
+                    col,
+                    name.to_string().len(),
+                    format!("tock's checks read `{name}` as Rust's, wherever it is used"),
+                )
+                .with_help("Give it a name of its own."),
+            );
         }
     }
 

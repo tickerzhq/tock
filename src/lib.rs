@@ -31,6 +31,7 @@ pub mod files;
 pub mod guard;
 pub mod intent;
 pub mod limits;
+mod names;
 pub mod old;
 pub mod policy;
 pub mod proof;

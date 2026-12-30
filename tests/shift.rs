@@ -832,6 +832,27 @@ fn everyday_ways_to_pack_bytes_compile() {
         "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let places = 0..8u64; for i in places { n |= i << 56; } n }",
         "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; for i in (0..8u64).rev() { n |= i << 56; } n }",
         "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; for i in (0..=255u64).step_by(5) { n |= i << 56; } n }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; for x in b.into_iter().map(|x| x as u8) { n |= (x as u64) << 56; } n }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; let low = b.iter().map(|x| *x & 0xff); for x in low { n |= x << 56; } n }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; for x in b.iter().map(|x| { let y = *x >> 8; y & 0xff }) { n |= x << 56; } n }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; for (i, x) in b.iter().map(|x| *x % 256).enumerate() { n |= x << (8 * (i % 8)); } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; for x in b.iter().copied().map(u64::from) { n |= x << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; for x in b.iter().map(|x| *x as u64).map(|x| x + 1) { n |= x << 48; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { b.iter().map(|x| *x as u64).fold(0u64, |n, x| n | x << 56) }",
+        "internal fn p(b: [u8; 8]) -> u64 { let most = b.iter().map(|x| *x as u64).max().unwrap_or(0); most << 56 }",
+        "internal fn p(b: [u8; 8], c: [u8; 2]) -> u64 { let mut n = 0u64; for x in b.iter().chain(c.iter()) { n |= (*x as u64) << 56; } n }",
+        "internal fn p(b: [u16; 4]) -> u64 { let mut n = 0u64; for x in b.iter().flat_map(|x| x.to_le_bytes()) { n |= (x as u64) << 56; } n }",
+        "internal fn p(x: Option<u64>) -> u64 { x.map(|a| a & 0xff).unwrap_or(0) << 56 }",
+        "internal fn p(x: Option<u64>) -> u64 { x.map_or(0, |a| a & 0xff) << 56 }",
+        "internal fn p(x: i32) -> i128 { (-(x as i128)) << 64 }",
+        "internal fn p(x: i32) -> i64 { (!(x as i64)) << 32 }",
+        "internal fn p(x: i32, y: i32) -> i64 { (x as i64 - y as i64) << 31 }",
+        "internal fn p(x: i32, y: i32) -> i128 { (x as i128 * y as i128) << 64 }",
+        "internal fn p(x: u8, y: u8) -> i64 { (x as i64 - y as i64) << 48 }",
+        "internal fn p(x: i32) -> i64 { (x as i64).abs() << 31 }",
+        "internal fn p(x: i32) -> u64 { (x.unsigned_abs() as u64) << 32 }",
+        "internal fn p(x: i64) -> i64 { x.clamp(-100, 100) << 56 }",
+        "internal fn p(x: i32, c: bool) -> i64 { let y = if c { x as i64 } else { -1i64 }; y << 32 }",
     ] {
         assert!(found(&format!("{BESIDE} {f}"), "").is_empty(), "{f}");
     }
@@ -935,6 +956,24 @@ fn the_same_ways_are_refused_when_something_can_be_lost() {
         "internal fn p(y: u64) -> u64 { let mut n = 0u64; for i in (0..y).rev() { n |= i << 56; } n }",
         "internal fn p(y: u64) -> u64 { let all = y..; for i in all { return i << 56; } 0 }",
         "impl Two { fn iter(&self) -> Vec<u64> { vec![u64::MAX] } } internal fn p(t: Two) -> u64 { let all = t.iter(); for x in all { return x << 56; } 0 }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; for x in b.iter().map(|x| *x >> 8) { n |= x << 56; } n }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; for x in b.iter().map(|x| { if *x > 9 { return *x; } *x & 0xff }) { n |= x << 56; } n }",
+        "internal fn p(b: [u8; 8], y: u64) -> u64 { let mut n = 0u64; for x in b.iter().map(|x| *x as u64 | y) { n |= x << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; for x in b.iter().copied().map(u64::from) { n |= x << 57; } n }",
+        "internal fn p(b: [u8; 8], c: [u64; 2]) -> u64 { let mut n = 0u64; for x in b.iter().map(|x| *x as u64).chain(c.into_iter()) { n |= x << 56; } n }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; let odd = b.iter().map(|x| odd_of(*x)); for x in odd { n |= x << 56; } n }",
+        "internal fn p(x: Option<u64>, y: u64) -> u64 { x.map_or(y, |a| a & 0xff) << 56 }",
+        "internal fn p(x: Option<u64>) -> u64 { x.map_or(0, |a| a) << 56 }",
+        "internal fn p(x: i32) -> i128 { (-(x as i128)) << 96 }",
+        "internal fn p(x: i32) -> i64 { (-(x as i64)) << 32 }",
+        "internal fn p(x: i32) -> i64 { (!(x as i64)) << 33 }",
+        "internal fn p(x: i32, y: i32) -> i64 { (x as i64 - y as i64) << 32 }",
+        "internal fn p(x: i32, y: i32) -> i128 { (x as i128 * y as i128) << 65 }",
+        "internal fn p(x: i32) -> i64 { (x as i64).abs() << 32 }",
+        "internal fn p(x: i64) -> u64 { (x.unsigned_abs() as u64) << 1 }",
+        "internal fn p(x: i64) -> i64 { x.clamp(-200, 100) << 56 }",
+        "internal fn p(x: i64) -> i64 { x.rem_euclid(200) << 56 }",
+        "internal fn p(x: i64, c: bool) -> i64 { let y = if c { x } else { -1i64 }; y << 32 }",
     ] {
         assert_eq!(found(&format!("{BESIDE} {f}"), "").len(), 1, "{f}");
     }
@@ -946,6 +985,10 @@ fn blocks_inside_blocks_are_read_once() {
         ("{ let a = ", "; a }"),
         ("if { let a = ", "; a > 1 } { 1u64 } else { 2u64 }"),
         ("match 1u64 { b if { let a = ", "; a > b } => 1u64, _ => 2u64 }"),
+        ("Some(", ").map(|a| a & 0xff).unwrap_or(1).min(9)"),
+        ("[1u64].iter().map(|b| ", ").max().unwrap_or(1)"),
+        ("", ".checked_add(1).map(|a| a & 0xff).filter(|a| *a > 1).unwrap_or(1)"),
+        ("-(", " + 1)"),
     ] {
         let deep = format!("{}x{}", open.repeat(24), close.repeat(24));
         let start = std::time::Instant::now();

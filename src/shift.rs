@@ -244,7 +244,9 @@ impl Known {
     fn or(self, other: Known) -> Known {
         let number = match (self.max(), other.max(), self.int.or(other.int)) {
             (Some(a), Some(b), int) => Known::at_most(int, Some(a.max(b))),
-            (_, _, Some(int)) if self.size.is_some() && other.size.is_some() => Known::of(int),
+            (_, _, int @ Some(_)) if self.size.is_some() && other.size.is_some() => {
+                Known::within(int, self.bits().max(other.bits()))
+            }
             _ => Known::default(),
         };
         let parts = match self.parts.len() == other.parts.len() {
@@ -258,6 +260,27 @@ impl Known {
             item: self.item.zip(other.item).map(|(a, b)| Box::new(a.or(*b))),
             parts,
             ..number
+        }
+    }
+
+    /// How many bits it takes as a signed number, whichever way its sign goes.
+    fn bits(&self) -> Option<u32> {
+        Some(match self.size? {
+            Size::UpTo(m) => (128 - m.leading_zeros()).max(1) + 1,
+            Size::Signed(n) => n,
+        })
+    }
+
+    /// A signed number of this many bits. More than the type holds stops the program, so the type is the limit.
+    fn within(int: Option<Int>, bits: Option<u32>) -> Known {
+        match (int, bits) {
+            // a number with no type written on it yet, `-100`, has none here either
+            (_, Some(n)) if int.is_none_or(|i| i.signed && n < i.width) => Known {
+                int,
+                size: Some(Size::Signed(n.max(2))),
+                ..Known::default()
+            },
+            _ => int.map(Known::of).unwrap_or_default(),
         }
     }
 
@@ -281,6 +304,15 @@ impl Known {
             ..Known::default()
         }
     }
+}
+
+/// Whether there is a `return` in it, so that its last value isn't all it can give.
+fn returns(tokens: proc_macro2::TokenStream) -> bool {
+    tokens.into_iter().any(|t| match t {
+        proc_macro2::TokenTree::Ident(i) => i == "return",
+        proc_macro2::TokenTree::Group(g) => returns(g.stream()),
+        _ => false,
+    })
 }
 
 /// A `bool`: 0 or 1 once it is cast.
@@ -640,6 +672,7 @@ impl Walk<'_> {
     fn between(&self, a: &Known, b: &Known, least: bool) -> Known {
         match (a.max(), b.max()) {
             (Some(x), Some(y)) => Known::at_most(a.int.or(b.int), Some(if least { x.min(y) } else { x.max(y) })),
+            _ if a.size.is_some() && b.size.is_some() => Known::within(a.int.or(b.int), a.bits().max(b.bits())),
             _ => a.widest(),
         }
     }
@@ -772,11 +805,7 @@ impl Walk<'_> {
         if self.own(&name, recv.int.is_some()) {
             return vec![];
         }
-        let one = || match self.element(&m.receiver) {
-            // an `Option` and what is in it are not told apart
-            k if k == Known::default() => recv.widest(),
-            k => k,
-        };
+        let one = || self.one(&m.receiver);
         match name.as_str() {
             "map" | "for_each" | "filter" | "any" | "all" | "inspect" | "map_or" | "map_or_else" | "and_then"
             | "is_some_and" | "is_ok_and" | "filter_map" | "flat_map" | "find" | "position" | "take_while"
@@ -810,6 +839,13 @@ impl Walk<'_> {
                 }
                 "bytes" => return (Int::named("u8").map(Known::of).unwrap_or_default(), false),
                 "chars" => return (Int::named("char").map(Known::of).unwrap_or_default(), false),
+                "chain" if m.args.len() == 1 => {
+                    return (self.element(&m.receiver).or(self.element(&m.args[0])), false);
+                }
+                "flat_map" if m.args.len() == 1 => {
+                    return (self.mapped(m).item.map(|i| *i).unwrap_or_default(), false);
+                }
+                _ if self.maps(m) => return (self.mapped(m), false),
                 "enumerate" => return (self.each(&m.receiver).0, true),
                 _ => {}
             }
@@ -855,10 +891,66 @@ impl Walk<'_> {
                 m.args.is_empty()
             }
             "skip" | "take" | "step_by" | "skip_while" | "take_while" | "chunks" | "chunks_exact" | "windows"
-            | "zip" => m.args.len() == 1,
+            | "zip" | "chain" | "flat_map" => m.args.len() == 1,
             _ => false,
         };
         fits && !self.own(&name, false)
+    }
+
+    /// Whether it takes one out of a list or an iterator. `max` with nothing in it is of a list, not of two numbers.
+    fn picks(&self, m: &syn::ExprMethodCall) -> bool {
+        let name = m.method.to_string();
+        let fits = match name.as_str() {
+            "min" | "max" | "first" | "last" | "pop" | "next" | "next_back" => m.args.is_empty(),
+            "get" | "nth" => m.args.first().is_some_and(|a| !matches!(bare(a), Expr::Range(_))),
+            _ => false,
+        };
+        fits && !self.own(&name, false)
+    }
+
+    /// Whether it gives what a function makes of each: `bytes.iter().map(|b| b >> 4)`, and of an `Option` too.
+    fn maps(&self, m: &syn::ExprMethodCall) -> bool {
+        let name = m.method.to_string();
+        matches!(name.as_str(), "map" | "filter_map" | "and_then") && m.args.len() == 1 && !self.own(&name, false)
+    }
+
+    /// What the function handed to it, last of all, makes of one.
+    fn mapped(&self, m: &syn::ExprMethodCall) -> Known {
+        let to = m.args.last().map(bare);
+        match to {
+            Some(Expr::Closure(c)) if c.inputs.len() == 1 && !returns(c.body.to_token_stream()) => {
+                let mut here = self.aside();
+                here.bind(&c.inputs[0], self.one(&m.receiver));
+                let known = here.known(&c.body);
+                match &c.output {
+                    syn::ReturnType::Type(_, t) if known.size.is_none() => self.typed(t),
+                    _ => known,
+                }
+            }
+            // `.map(u64::from)`
+            Some(Expr::Path(p)) => match path_of(&Expr::Path(again(p))).as_slice() {
+                [ty, from] if from == "from" => match Int::named(ty) {
+                    Some(to) => self.converted(self.one(&m.receiver), to),
+                    None => Known::default(),
+                },
+                _ => Known::default(),
+            },
+            _ => Known::default(),
+        }
+    }
+
+    /// One of what a method hands to a closure. An `Option` and what is in it are not told apart.
+    fn one(&self, over: &Expr) -> Known {
+        if let Expr::MethodCall(m) = bare(over) {
+            if self.goes_over(m) || self.maps(m) {
+                return self.element(over);
+            }
+        }
+        let all = self.known(over);
+        match all.item {
+            Some(one) if *one != Known::default() => *one,
+            _ => all.widest(),
+        }
     }
 
     /// Something that holds or gives values like this one.
@@ -883,6 +975,16 @@ impl Walk<'_> {
                 match (&u.op, k.int, k.exact) {
                     (UnOp::Deref(_), ..) => k,
                     (UnOp::Not(_), Some(i), Some(v)) if !i.signed => Known::exactly(!v & i.max(), Some(i)),
+                    // the lowest number of a type has no opposite in it, so one more bit
+                    (UnOp::Neg(_), int, _) => Known {
+                        constant: k.constant,
+                        ..Known::within(int, k.bits().map(|n| n + u32::from(k.max().is_none())))
+                    },
+                    // `!x` is `-x - 1`
+                    (UnOp::Not(_), int @ Some(_), _) => Known {
+                        constant: k.constant,
+                        ..Known::within(int, k.bits())
+                    },
                     _ => Known {
                         constant: k.constant,
                         ..k.widest()
@@ -1000,8 +1102,21 @@ impl Walk<'_> {
                     _ => Known::default(),
                 }
             }
+            // one of what a list or an iterator has, which is read once: `bytes.iter().max()`
+            Expr::MethodCall(m) if self.picks(m) => self.element(&m.receiver),
             // named first and gone over later: `let all = bytes.iter();`
             Expr::MethodCall(m) if self.goes_over(m) => Self::many(self.element(e)),
+            // an iterator gives one of these after another, and an `Option` is one
+            Expr::MethodCall(m) if self.maps(m) => {
+                let one = self.mapped(m);
+                match bare(&m.receiver) {
+                    Expr::MethodCall(m) if self.goes_over(m) => Self::many(one),
+                    _ => Known {
+                        item: one.item.clone().or_else(|| Self::many(one.clone()).item),
+                        ..one
+                    },
+                }
+            }
             // `0..8`: each is at most 7
             Expr::Range(r) => {
                 let end = r.end.as_ref().map(|x| self.known(x)).unwrap_or_default();
@@ -1011,6 +1126,9 @@ impl Walk<'_> {
                     (Some(_), Some(m)) => {
                         Known::at_most(end.int.or(start.int), Some(m.saturating_sub(u128::from(open))))
                     }
+                    _ if start.size.is_some() && end.size.is_some() => {
+                        Known::within(end.int.or(start.int), start.bits().max(end.bits()))
+                    }
                     _ => Known::default(),
                 })
             }
@@ -1019,8 +1137,8 @@ impl Walk<'_> {
                 let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
                 match m.method.to_string().as_str() {
                     own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
-                    "unwrap" | "expect" | "ok_or" | "ok_or_else" | "clone" | "copied" | "cloned" | "to_owned"
-                    | "map_err" | "unwrap_or_default" => recv,
+                    "filter" | "inspect" | "by_ref" | "cycle" | "unwrap" | "expect" | "ok_or" | "ok_or_else"
+                    | "clone" | "copied" | "cloned" | "to_owned" | "map_err" | "unwrap_or_default" => recv,
                     "into" => Known {
                         size: recv.size,
                         ..Known::default()
@@ -1031,22 +1149,34 @@ impl Walk<'_> {
                     "checked_div" | "saturating_div" | "wrapping_div" => self.math('/', &recv, &arg),
                     "checked_rem" | "wrapping_rem" | "rem_euclid" => self.math('%', &recv, &arg),
                     "checked_shr" => self.math('>', &recv, &arg),
-                    // of a list, not of two numbers
-                    "min" | "max" if m.args.is_empty() => self.element(&m.receiver),
                     "min" => self.between(&recv, &arg, true),
                     "max" | "unwrap_or" => self.between(&recv, &arg, false),
                     "clamp" => match (&arg.size, m.args.get(1).map(|b| self.known(b))) {
                         (Some(Size::UpTo(_)), Some(most)) => Known::at_most(recv.int, most.max()),
+                        (Some(_), Some(most)) if recv.int.is_some_and(|i| i.signed) && most.size.is_some() => {
+                            Known::within(recv.int, arg.bits().max(most.bits()))
+                        }
                         _ => recv.widest(),
                     },
+                    "abs" | "unsigned_abs" => {
+                        let int = match m.method == "abs" {
+                            true => recv.int,
+                            false => recv.int.and_then(|i| Int::named(&format!("u{}", i.width))),
+                        };
+                        let most = match recv.size {
+                            Some(Size::Signed(n)) => Some(1 << (n - 1)),
+                            _ => recv.max(),
+                        };
+                        Known::at_most(int, most)
+                    }
+                    "map_or" if m.args.len() == 2 => self.between(&arg, &self.mapped(m), false),
                     "get" if m.args.first().is_some_and(|a| matches!(bare(a), Expr::Range(_))) => recv.widest(),
-                    "first" | "last" | "get" | "pop" | "next" | "nth" | "next_back" => self.element(&m.receiver),
                     "split_at" => Known {
                         parts: vec![recv.widest(), recv.widest()],
                         ..Known::default()
                     },
                     "split_first" | "split_last" => Known {
-                        parts: vec![self.element(&m.receiver), recv.widest()],
+                        parts: vec![recv.item.as_deref().cloned().unwrap_or_default(), recv.widest()],
                         ..Known::default()
                     },
                     "leading_zeros" | "trailing_zeros" | "count_ones" | "count_zeros" => {
@@ -1302,10 +1432,23 @@ impl Walk<'_> {
             }),
             _ => None,
         };
-        Known {
-            constant,
-            ..Known::at_most(int, max)
-        }
+        // below zero too: how many bits it can take
+        let bits = match (op, l.bits(), r.bits()) {
+            _ if max.is_some() => None,
+            ('+' | '-', Some(a), Some(b)) => Some(a.max(b) + 1),
+            ('*', Some(a), Some(b)) => Some(a + b),
+            ('/', Some(a), _) => Some(a + 1),
+            // of `rem_euclid` too, which can be further from zero than what is divided
+            ('%', _, Some(b)) => Some(b),
+            ('&' | '|' | '^', Some(a), Some(b)) => Some(a.max(b)),
+            ('>', Some(a), _) => Some(a),
+            _ => None,
+        };
+        let known = match bits {
+            Some(_) => Known::within(int, bits),
+            None => Known::at_most(int, max),
+        };
+        Known { constant, ..known }
     }
 
     /// What holds after `cond` came out as `truth`: `x <= MAX`, `x < y`, `x >> 64 == 0`.
