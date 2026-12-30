@@ -67,6 +67,18 @@
       "source": "https://github.com/tickerzhq/tock/blob/main/labs/engine/transfer.mjs",
       "inputs": "https://tickerz.com/rules/catalog.json",
       "methods": "https://labs.tickerz.com/methods#transfer"
+    },
+    {
+      "name": "New publisher",
+      "question": "Does what a forecaster learns carry to a publisher it never learned from?",
+      "data": "https://labs.tickerz.com/virgil-stranger.json",
+      "methods": "https://labs.tickerz.com/methods#new-publisher"
+    },
+    {
+      "name": "Surprises against Virgil",
+      "question": "Does a surprise say anything the next forecast does not already hold?",
+      "data": "https://labs.tickerz.com/virgil-surprise.json",
+      "view": "https://labs.tickerz.com/quant"
     }
   ],
   "more": "https://tock.tickerz.com/agents.txt",
