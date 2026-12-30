@@ -42,6 +42,9 @@ pub struct Declared {
     consts: HashMap<String, Option<(Type, Expr)>>,
     /// The traits the program writes, and for each type the ones it has an `impl` of.
     traits: HashSet<String>,
+    enums: HashSet<String>,
+    /// The names of `static mut`s, which anything can write.
+    changing: HashSet<String>,
     /// The variants of every `enum` the program writes.
     variants: HashSet<String>,
     impls: HashMap<String, HashSet<String>>,
@@ -95,6 +98,14 @@ impl Declared {
                 let new = (again(&*c.ty), again(&*c.expr));
                 keep(&mut self.consts, &c.ident.to_string(), new, |(t, e)| text(t) + &text(e));
             }
+            Item::Static(c) if matches!(c.mutability, syn::StaticMutability::Mut(_)) => {
+                self.changing.insert(c.ident.to_string());
+            }
+            // one nobody can write to is as good as a constant
+            Item::Static(c) if matches!(c.mutability, syn::StaticMutability::None) => {
+                let new = (again(&*c.ty), again(&*c.expr));
+                keep(&mut self.consts, &c.ident.to_string(), new, |(t, e)| text(t) + &text(e));
+            }
             Item::Struct(s) => {
                 let data = s.ident.to_string();
                 self.fields.entry(data.clone()).or_default();
@@ -104,7 +115,10 @@ impl Declared {
                     self.field(&data, &name, again(&f.ty));
                 }
             }
-            Item::Enum(e) => self.variants.extend(e.variants.iter().map(|v| v.ident.to_string())),
+            Item::Enum(e) => {
+                self.enums.insert(e.ident.to_string());
+                self.variants.extend(e.variants.iter().map(|v| v.ident.to_string()));
+            }
             Item::Type(t) => self.alias(&t.ident.to_string(), again(&*t.ty)),
             Item::Trait(t) => {
                 self.traits.insert(t.ident.to_string());
@@ -375,6 +389,20 @@ fn plain(tokens: TokenStream) -> TokenStream {
     out.into_iter().collect()
 }
 
+/// A number as it is written.
+fn literal(l: &Lit) -> Known {
+    match l {
+        Lit::Int(i) => match i.base10_parse::<u128>() {
+            Ok(v) => Known::exactly(v, Int::named(i.suffix())),
+            Err(_) => Known::default(),
+        },
+        Lit::Byte(b) => Known::exactly(b.value().into(), Int::named("u8")),
+        Lit::Bool(b) => Known::exactly(b.value.into(), Int::named("bool")),
+        Lit::Char(c) => Known::exactly(c.value().into(), Int::named("char")),
+        _ => Known::default(),
+    }
+}
+
 struct Walk<'w> {
     world: &'w World<'w>,
     accounts: HashMap<String, Known>,
@@ -466,6 +494,26 @@ impl Walk<'_> {
                 };
                 self.scopes.last_mut().unwrap().insert(i.ident.to_string(), known);
             }
+            // n @ 0..=255
+            Pat::Ident(i) => {
+                let sub = i.subpat.as_ref().map(|(_, p)| &**p);
+                let known = match (sub.and_then(|p| self.at_most(p)), known.max()) {
+                    (Some(m), Some(now)) => Known {
+                        size: Some(Size::UpTo(now.min(m))),
+                        ..known
+                    },
+                    _ => known,
+                };
+                if let Some(p) = sub {
+                    self.bind(p, known.clone());
+                }
+                let known = if i.mutability.is_some() {
+                    known.widest()
+                } else {
+                    Known { fixed: true, ..known }
+                };
+                self.scopes.last_mut().unwrap().insert(i.ident.to_string(), known);
+            }
             Pat::Type(t) => {
                 let said = self.typed(&t.ty);
                 let known = match (said.int, known.size) {
@@ -493,6 +541,19 @@ impl Walk<'_> {
                     self.bind(p, k);
                 }
             }
+            // [a, b, rest @ ..]: what is in the list, and `rest` is a list of the same
+            Pat::Slice(l) => {
+                for p in &l.elems {
+                    match p {
+                        Pat::Rest(_) => {}
+                        Pat::Ident(i) if i.subpat.as_ref().is_some_and(|(_, p)| matches!(**p, Pat::Rest(_))) => {
+                            let rest = known.widest();
+                            self.scopes.last_mut().unwrap().insert(i.ident.to_string(), rest);
+                        }
+                        p => self.bind(p, known.item.as_deref().cloned().unwrap_or_default()),
+                    }
+                }
+            }
             // Byte { v }: each name has its field's type
             Pat::Struct(s) if self.is_of(&s.path, &known) => {
                 for f in &s.fields {
@@ -509,6 +570,63 @@ impl Walk<'_> {
                 let scope = self.scopes.last_mut().unwrap();
                 scope.extend(names.into_iter().map(|(n, _)| (n, Known::default())));
             }
+        }
+    }
+
+    /// The largest number this pattern lets through, when it says.
+    fn at_most(&self, p: &Pat) -> Option<u128> {
+        match p {
+            Pat::Paren(p) => self.at_most(&p.pat),
+            Pat::Lit(l) => literal(&l.lit).exact,
+            Pat::Or(o) => o
+                .cases
+                .iter()
+                .map(|p| self.at_most(p))
+                .reduce(|a, b| Some(a?.max(b?)))?,
+            Pat::Range(r) => {
+                let end = self.known(r.end.as_deref()?).exact?;
+                match r.limits {
+                    syn::RangeLimits::HalfOpen(_) => end.checked_sub(1),
+                    syn::RangeLimits::Closed(_) => Some(end),
+                }
+            }
+            Pat::Ident(i) => self.at_most(&i.subpat.as_ref()?.1),
+            _ => None,
+        }
+    }
+
+    /// What is true in one arm of a `match` on `on`: the names it binds, and how large a value gets there.
+    fn arm(&mut self, a: &syn::Arm, on: &Expr, known: &Known) {
+        let (pat, guard) = match &a.pat {
+            Pat::Guard(g) => (&*g.pat, Some(&*g.guard)),
+            p => (p, None),
+        };
+        if let Some(m) = self.at_most(pat) {
+            self.cap(on, m);
+        }
+        self.bind(pat, known.clone());
+        if let Some(g) = guard {
+            self.expr(g);
+            self.narrow(g, true);
+        }
+    }
+
+    /// The same place, to find out what is true there without saying anything about it.
+    fn aside(&self) -> Walk<'_> {
+        Walk {
+            world: self.world,
+            accounts: self.accounts.clone(),
+            scopes: self.scopes.iter().cloned().chain([HashMap::new()]).collect(),
+            out: vec![],
+            home: self.home.clone(),
+        }
+    }
+
+    /// The smaller of two, or the larger.
+    fn between(&self, a: &Known, b: &Known, least: bool) -> Known {
+        match (a.max(), b.max()) {
+            (Some(x), Some(y)) => Known::at_most(a.int.or(b.int), Some(if least { x.min(y) } else { x.max(y) })),
+            _ => a.widest(),
         }
     }
 
@@ -620,12 +738,62 @@ impl Walk<'_> {
         }
     }
 
+    /// One element of what is gone over, with its place in front when `enumerate` counts them.
+    fn element(&self, over: &Expr) -> Known {
+        let (item, counted) = self.each(over);
+        if !counted {
+            return item;
+        }
+        let place = Int::named("usize").map(Known::of).unwrap_or_default();
+        Known {
+            parts: vec![place, item],
+            ..Known::default()
+        }
+    }
+
+    /// What a closure is called with by the method it is handed to.
+    fn called_with(&self, m: &syn::ExprMethodCall) -> Vec<Known> {
+        let name = m.method.to_string();
+        let recv = self.known(&m.receiver);
+        if self.own(&name, recv.int.is_some()) {
+            return vec![];
+        }
+        let one = || match self.element(&m.receiver) {
+            // an `Option` and what is in it are not told apart
+            k if k == Known::default() => recv.widest(),
+            k => k,
+        };
+        match name.as_str() {
+            "map" | "for_each" | "filter" | "any" | "all" | "inspect" | "map_or" | "map_or_else" | "and_then"
+            | "is_some_and" | "is_ok_and" | "filter_map" | "flat_map" | "find" | "position" | "take_while"
+            | "skip_while" => vec![one()],
+            "fold" => vec![
+                m.args.first().map(|a| self.known(a).widest()).unwrap_or_default(),
+                one(),
+            ],
+            _ => vec![],
+        }
+    }
+
     /// One element of what a loop goes over, and whether `enumerate` counts them.
     fn each(&self, e: &Expr) -> (Known, bool) {
         if let Expr::MethodCall(m) = bare(e) {
             match m.method.to_string().as_str() {
-                own if self.own(own) => return (Known::default(), false),
-                "iter" | "into_iter" | "rev" | "skip" | "take" | "copied" | "cloned" => return self.each(&m.receiver),
+                own if self.own(own, false) => return (Known::default(), false),
+                "iter" | "iter_mut" | "into_iter" | "rev" | "skip" | "take" | "copied" | "cloned" | "filter"
+                | "step_by" | "peekable" | "skip_while" | "take_while" => return self.each(&m.receiver),
+                // each one is a list of the same
+                "chunks" | "chunks_exact" | "windows" => return (self.known(&m.receiver).widest(), false),
+                "zip" if m.args.len() == 1 => {
+                    let parts = vec![self.element(&m.receiver), self.element(&m.args[0])];
+                    let both = Known {
+                        parts,
+                        ..Known::default()
+                    };
+                    return (both, false);
+                }
+                "bytes" => return (Int::named("u8").map(Known::of).unwrap_or_default(), false),
+                "chars" => return (Int::named("char").map(Known::of).unwrap_or_default(), false),
                 "enumerate" => return (self.each(&m.receiver).0, true),
                 _ => {}
             }
@@ -643,18 +811,11 @@ impl Walk<'_> {
 
     fn known(&self, e: &Expr) -> Known {
         match e {
-            Expr::Lit(l) => match &l.lit {
-                Lit::Int(i) => match i.base10_parse::<u128>() {
-                    Ok(v) => Known::exactly(v, Int::named(i.suffix())),
-                    Err(_) => Known::default(),
-                },
-                Lit::Byte(b) => Known::exactly(b.value().into(), Int::named("u8")),
-                Lit::Bool(b) => Known::exactly(b.value.into(), Int::named("bool")),
-                Lit::Char(c) => Known::exactly(c.value().into(), Int::named("char")),
-                _ => Known::default(),
-            },
+            Expr::Lit(l) => literal(&l.lit),
             Expr::Paren(p) => self.known(&p.expr),
             Expr::Group(g) => self.known(&g.expr),
+            // what `&mut` points at can be written again
+            Expr::Reference(r) if r.mutability.is_some() => self.known(&r.expr).widest(),
             Expr::Reference(r) => self.known(&r.expr),
             Expr::Try(t) => self.known(&t.expr),
             Expr::Unary(u) => {
@@ -697,27 +858,45 @@ impl Walk<'_> {
                 parts: t.elems.iter().map(|e| self.known(e)).collect(),
                 ..Known::default()
             },
+            Expr::Repeat(r) => Known {
+                item: Some(Box::new(self.known(&r.expr))),
+                ..Known::default()
+            },
+            Expr::Array(a) => {
+                let each: Vec<Known> = a.elems.iter().map(|e| self.known(e)).collect();
+                let same = each.windows(2).all(|w| w[0] == w[1]);
+                let item = match same {
+                    true => each.into_iter().next(),
+                    false => each.into_iter().reduce(Known::or),
+                };
+                Known {
+                    item: item.map(Box::new),
+                    ..Known::default()
+                }
+            }
             Expr::Block(b) => self.last(&b.block),
             Expr::Unsafe(u) => self.last(&u.block),
-            Expr::If(i) => match &i.else_branch {
-                Some((_, other)) if leaves(&i.then_branch) => self.known(other),
-                Some((_, other)) => match &**other {
-                    Expr::Block(b) if leaves(&b.block) => self.last(&i.then_branch),
-                    other => self.last(&i.then_branch).or(self.known(other)),
-                },
-                None => Known::default(),
-            },
+            Expr::If(i) => {
+                let Some((_, other)) = &i.else_branch else {
+                    return Known::default();
+                };
+                let (mut yes, mut no) = (self.aside(), self.aside());
+                yes.expr(&i.cond);
+                yes.narrow(&i.cond, true);
+                no.narrow(&i.cond, false);
+                match &**other {
+                    other if leaves(&i.then_branch) => no.known(other),
+                    Expr::Block(b) if leaves(&b.block) => yes.last(&i.then_branch),
+                    other => yes.last(&i.then_branch).or(no.known(other)),
+                }
+            }
             Expr::Match(m) => {
+                let on = self.known(&m.expr);
                 let arms = m.arms.iter().filter(|a| !matches!(&*a.body, Expr::Return(_)));
-                // what a pattern binds is not in reach here, so an arm that uses it is unknown
                 let known = arms.map(|a| {
-                    let mut names = vec![];
-                    bound(&a.pat, &mut names);
-                    if names.is_empty() {
-                        self.known(&a.body)
-                    } else {
-                        Known::default()
-                    }
+                    let mut here = self.aside();
+                    here.arm(a, &m.expr, &on);
+                    here.known(&a.body)
                 });
                 known.reduce(Known::or).unwrap_or_default()
             }
@@ -734,6 +913,11 @@ impl Walk<'_> {
                 "bps" | "lamports" | "bonding_curve" => Int::named("u64").map(Known::of).unwrap_or_default(),
                 "or_fail" => macro_args(&m.mac).first().map(|a| self.known(a)).unwrap_or_default(),
                 "matches" => yes_or_no(),
+                "vec" => {
+                    let list = proc_macro2::Group::new(proc_macro2::Delimiter::Bracket, m.mac.tokens.clone());
+                    let list = syn::parse2(proc_macro2::TokenTree::Group(list).into());
+                    list.map(|e: Expr| self.known(&e)).unwrap_or_default()
+                }
                 _ => Known::default(),
             },
             Expr::Binary(b) => {
@@ -759,9 +943,9 @@ impl Walk<'_> {
                 let recv = self.known(&m.receiver);
                 let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
                 match m.method.to_string().as_str() {
-                    own if self.own(own) => self.method_gives(&recv, m),
-                    "unwrap" | "expect" | "ok_or" | "ok_or_else" | "clone" | "to_owned" | "map_err"
-                    | "unwrap_or_default" => recv,
+                    own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
+                    "unwrap" | "expect" | "ok_or" | "ok_or_else" | "clone" | "copied" | "cloned" | "to_owned"
+                    | "map_err" | "unwrap_or_default" => recv,
                     "into" => Known {
                         size: recv.size,
                         ..Known::default()
@@ -772,13 +956,23 @@ impl Walk<'_> {
                     "checked_div" | "saturating_div" | "wrapping_div" => self.math('/', &recv, &arg),
                     "checked_rem" | "wrapping_rem" | "rem_euclid" => self.math('%', &recv, &arg),
                     "checked_shr" => self.math('>', &recv, &arg),
-                    "min" => match (recv.max(), arg.max()) {
-                        (Some(a), Some(b)) => Known::at_most(recv.int.or(arg.int), Some(a.min(b))),
+                    // of a list, not of two numbers
+                    "min" | "max" if m.args.is_empty() => self.element(&m.receiver),
+                    "min" => self.between(&recv, &arg, true),
+                    "max" | "unwrap_or" => self.between(&recv, &arg, false),
+                    "clamp" => match (&arg.size, m.args.get(1).map(|b| self.known(b))) {
+                        (Some(Size::UpTo(_)), Some(most)) => Known::at_most(recv.int, most.max()),
                         _ => recv.widest(),
                     },
-                    "max" | "unwrap_or" => match (recv.max(), arg.max()) {
-                        (Some(a), Some(b)) => Known::at_most(recv.int.or(arg.int), Some(a.max(b))),
-                        _ => recv.widest(),
+                    "get" if m.args.first().is_some_and(|a| matches!(bare(a), Expr::Range(_))) => recv.widest(),
+                    "first" | "last" | "get" | "pop" | "next" | "nth" | "next_back" => self.element(&m.receiver),
+                    "split_at" => Known {
+                        parts: vec![recv.widest(), recv.widest()],
+                        ..Known::default()
+                    },
+                    "split_first" | "split_last" => Known {
+                        parts: vec![self.element(&m.receiver), recv.widest()],
+                        ..Known::default()
                     },
                     "leading_zeros" | "trailing_zeros" | "count_ones" | "count_zeros" => {
                         Known::at_most(Int::named("u32"), Some(128))
@@ -803,6 +997,16 @@ impl Walk<'_> {
                 let arg = || c.args.first().map(|a| self.known(a)).unwrap_or_default();
                 match segs.as_slice() {
                     ["Some" | "Ok"] => arg(),
+                    // core::cmp::min(x, 255), u64::min(x, 255)
+                    [of @ .., name @ ("min" | "max")]
+                        if c.args.len() == 2
+                            && match of.last() {
+                                Some(ty) => (*ty == "cmp" || Int::named(ty).is_some()) && !self.own(name, true),
+                                None => !self.world.returns.contains_key(*name),
+                            } =>
+                    {
+                        self.between(&arg(), &self.known(&c.args[1]), *name == "min")
+                    }
                     [ty, "get"] if self.world.declared.fields.contains_key(*ty) => {
                         self.named_type(ty).unwrap_or_default()
                     }
@@ -811,7 +1015,7 @@ impl Walk<'_> {
                         // a function of that name in a module or on a type of the program's own
                         None => self.call_gives(&path),
                     },
-                    [ty, name] if Int::named(ty).is_some() && !self.own(name) => {
+                    [ty, name] if Int::named(ty).is_some() && !self.own(name, true) => {
                         Int::named(ty).map(Known::of).unwrap_or_default()
                     }
                     // Byte(x)
@@ -846,12 +1050,15 @@ impl Walk<'_> {
         }
     }
 
-    /// Whether the program has a method called `name`, on any type.
-    fn own(&self, name: &str) -> bool {
+    /// Whether the program has a method called `name` that can be the one meant. On a number, one it wrote for a type
+    /// of its own can't be. One from a trait may.
+    fn own(&self, name: &str, number: bool) -> bool {
+        let declared = &self.world.declared;
+        let fits = |t: &String| !number || !(declared.fields.contains_key(t) || declared.enums.contains(t));
         self.world
             .returns
             .get(name)
-            .is_some_and(|all| all.iter().any(|(h, _)| h.ty.is_some()))
+            .is_some_and(|all| all.iter().any(|(h, _)| h.ty.as_ref().is_some_and(fits)))
     }
 
     /// What one of the program's own methods gives. A name is not enough: `.sum()` is the program's only on a value
@@ -933,11 +1140,15 @@ impl Walk<'_> {
             }
         }
         let last = segs.last().map(|s| s.as_str()).unwrap_or_default();
+        if self.world.declared.changing.contains(last) {
+            return Known::default();
+        }
         if let Some(d) = last.strip_suffix("_DECIMALS").and_then(|u| self.world.units.get(u)) {
             return Known::exactly((*d).into(), Int::named("u8"));
         }
         if let Some(Some((ty, value))) = self.world.declared.consts.get(last) {
-            let int = self.typed(ty).int;
+            let said = self.typed(ty);
+            let int = said.int;
             // worked out with no locals in reach, as Rust does
             let alone = Walk {
                 world: self.world,
@@ -948,10 +1159,8 @@ impl Walk<'_> {
             };
             return match self.deeper(|| alone.known(value)).and_then(|k| k.exact) {
                 Some(v) => Known::exactly(v, int),
-                None => Known {
-                    constant: true,
-                    ..int.map(Known::of).unwrap_or_default()
-                },
+                None if int.is_none() => said,
+                None => Known { constant: true, ..said },
             };
         }
         let shouted = last.chars().any(|c| c.is_ascii_uppercase()) && !last.chars().any(|c| c.is_ascii_lowercase());
@@ -1046,6 +1255,18 @@ impl Walk<'_> {
                     _ => {}
                 }
             }
+            // (0..256).contains(&x)
+            Expr::MethodCall(m) if truth && m.method == "contains" && !self.own("contains", true) => {
+                if let (Expr::Range(r), Some(x)) = (bare(&m.receiver), m.args.first()) {
+                    let x = match bare(x) {
+                        Expr::Reference(r) => &r.expr,
+                        x => x,
+                    };
+                    if let Some(end) = &r.end {
+                        self.under(x, end, matches!(r.limits, syn::RangeLimits::HalfOpen(_)));
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -1055,7 +1276,7 @@ impl Walk<'_> {
         let k = self.known(big);
         // 64 <= x.leading_zeros()
         if let (Expr::MethodCall(m), Some(n)) = (bare(big), self.known(small).exact) {
-            if m.method == "leading_zeros" && !self.own("leading_zeros") {
+            if m.method == "leading_zeros" && !self.own("leading_zeros", true) {
                 let zeros = u32::try_from(n + u128::from(less)).unwrap_or(128);
                 if let Some(i) = self.known(&m.receiver).int.filter(|i| !i.signed) {
                     self.cap(&m.receiver, i.max().checked_shr(zeros).unwrap_or(0));
@@ -1219,14 +1440,15 @@ impl Walk<'_> {
             .collect();
         for round in 0..=all.len().min(DEEP as usize) {
             for c in &all {
-                let int = self.typed(&c.ty).int;
+                let said = self.typed(&c.ty);
+                let int = said.int;
                 let exact = if round == 0 { None } else { self.known(&c.expr).exact };
                 let known = match exact {
                     Some(v) => Known::exactly(v, int),
-                    None => int.map(Known::of).unwrap_or_default(),
+                    None => said,
                 };
                 let known = Known {
-                    constant: true,
+                    constant: int.is_some(),
                     ..known
                 };
                 self.scopes.last_mut().unwrap().insert(c.ident.to_string(), known);
@@ -1348,23 +1570,12 @@ impl Walk<'_> {
                 let known = self.known(&m.expr);
                 for a in &m.arms {
                     self.scoped(|me| {
-                        if let Pat::Guard(g) = &a.pat {
-                            me.bind(&g.pat, known.clone());
-                            me.expr(&g.guard);
-                            me.narrow(&g.guard, true);
-                        } else {
-                            me.bind(&a.pat, known.clone());
-                        }
+                        me.arm(a, &m.expr, &known);
                         me.expr(&a.body);
                     });
                 }
             }
-            Expr::Closure(c) => self.scoped(|me| {
-                for p in &c.inputs {
-                    me.bind(p, Known::default());
-                }
-                me.expr(&c.body);
-            }),
+            Expr::Closure(c) => self.closure(c, vec![]),
             Expr::Macro(m) => self.mac(&m.mac),
             // the right side only runs when the left was true, or for `||` false
             Expr::Binary(b) if matches!(b.op, BinOp::And(_) | BinOp::Or(_)) => {
@@ -1385,7 +1596,12 @@ impl Walk<'_> {
             }
             Expr::MethodCall(m) => {
                 self.expr(&m.receiver);
-                self.all(&m.args);
+                for a in &m.args {
+                    match bare(a) {
+                        Expr::Closure(c) => self.closure(c, self.called_with(m)),
+                        a => self.expr(a),
+                    }
+                }
                 let name = m.method.to_string();
                 if let (Some(how), Some(by)) = (shl_method(&name), m.args.first()) {
                     if !self.has(&self.known(&m.receiver), &name) {
@@ -1472,6 +1688,16 @@ impl Walk<'_> {
         on.data.is_some() && all.is_some_and(|all| all.iter().any(|(h, _)| h.ty == on.data))
     }
 
+    fn closure(&mut self, c: &syn::ExprClosure, with: Vec<Known>) {
+        self.scoped(|me| {
+            let mut with = with.into_iter();
+            for p in &c.inputs {
+                me.bind(p, with.next().unwrap_or_default());
+            }
+            me.expr(&c.body);
+        });
+    }
+
     /// The names a condition gives with `let`, which last as long as what it guards.
     fn lets(&mut self, e: &Expr) {
         match e {
@@ -1516,16 +1742,7 @@ impl Walk<'_> {
             };
             return self.bind(pat, known);
         }
-        let (item, counted) = self.each(over);
-        let known = if counted {
-            let place = Int::named("usize").map(Known::of).unwrap_or_default();
-            Known {
-                parts: vec![place, item],
-                ..Known::default()
-            }
-        } else {
-            item
-        };
+        let known = self.element(over);
         self.bind(pat, known);
     }
 

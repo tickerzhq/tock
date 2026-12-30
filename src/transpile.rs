@@ -1184,7 +1184,6 @@ impl<'a> Cx<'a> {
                     // rustc says what is wrong with one that doesn't parse
                     if let Ok(item) = syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
                         declared.item(&item);
-                        own.brought(&item);
                         shift::macros(&item, &[], &mut macros);
                         body::functions(item, &[], &mut funcs);
                     }

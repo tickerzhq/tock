@@ -342,22 +342,45 @@ const KNOWN: [&str; 26] = [
     "unreachable",
 ];
 
+/// Crates whose functions never check a program's own limits.
+const STANDARD: [&str; 6] = ["std", "core", "alloc", "solana_program", "anchor_lang", "anchor_spl"];
+
 /// The macros a program writes, wherever it writes them: each name, with every word in its rules.
 #[derive(Default)]
 pub struct Macros {
     pub own: HashMap<String, HashSet<String>>,
     /// Where one takes a name tock knows.
     pub taken: Vec<(String, Span)>,
+    /// Names a `use` brings in from one of the crates in [`STANDARD`], and from any other. `*` is all of one's names.
+    standard: HashSet<String>,
+    outside: HashSet<String>,
+    /// The modules the program writes.
+    modules: HashSet<String>,
 }
 
 impl Macros {
-    /// Every `macro_rules! name { .. }` in here, at any depth: one can be written in a function, or by another macro.
+    /// Every `macro_rules! name { .. }` and `use` in here, at any depth: one can be written in a function, or by another
+    /// macro.
     pub fn find(&mut self, tokens: &[TokenTree]) {
         for (i, t) in tokens.iter().enumerate() {
             if let TokenTree::Group(g) = t {
                 self.find(&g.stream().into_iter().collect::<Vec<_>>());
             }
             let is = |t: Option<&TokenTree>, c: char| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == c);
+            match (t, tokens.get(i + 1)) {
+                (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "mod" => {
+                    self.modules.insert(name.to_string());
+                }
+                (TokenTree::Ident(k), _) if k == "use" => {
+                    let end = (tokens[i..].iter())
+                        .position(|t| is(Some(t), ';'))
+                        .map_or(tokens.len(), |n| i + n + 1);
+                    if let Ok(u) = syn::parse2::<syn::ItemUse>(tokens[i..end].iter().cloned().collect()) {
+                        self.brought(&u.tree);
+                    }
+                }
+                _ => {}
+            }
             if !matches!(t, TokenTree::Ident(k) if k == "macro_rules") || !is(tokens.get(i + 1), '!') {
                 continue;
             }
@@ -376,30 +399,70 @@ impl Macros {
         }
     }
 
-    /// `use other::require;` brings in a macro of that name. What the program's own modules hold is found above.
-    pub fn brought(&mut self, item: &Item) {
-        match item {
-            Item::Use(u) => match &u.tree {
-                UseTree::Path(p) => {
-                    let known = ["std", "core", "alloc", "anchor_lang", "crate", "self", "super"];
-                    if !known.contains(&p.ident.to_string().as_str()) {
-                        self.leaf(&p.tree);
-                    }
+    /// `use other::require;` brings in a macro of that name, and any other name from another crate. What the program's
+    /// own modules hold is found above.
+    fn brought(&mut self, tree: &UseTree) {
+        match tree {
+            UseTree::Path(p) => {
+                let from = p.ident.to_string();
+                match from.as_str() {
+                    "crate" | "self" | "super" => {}
+                    _ => self.leaf(&p.tree, &p.ident, STANDARD.contains(&from.as_str())),
                 }
-                tree => self.leaf(tree),
-            },
-            Item::Mod(m) => m.content.iter().flat_map(|c| &c.1).for_each(|i| self.brought(i)),
+            }
+            UseTree::Group(g) => g.items.iter().for_each(|t| self.brought(t)),
+            UseTree::Name(n) => self.leaf(tree, &n.ident, STANDARD.contains(&n.ident.to_string().as_str())),
+            UseTree::Rename(r) => self.leaf(tree, &r.ident, STANDARD.contains(&r.ident.to_string().as_str())),
             _ => {}
         }
     }
 
-    fn leaf(&mut self, tree: &UseTree) {
-        match tree {
-            UseTree::Path(p) => self.leaf(&p.tree),
-            UseTree::Group(g) => g.items.iter().for_each(|t| self.leaf(t)),
-            UseTree::Name(n) => self.name(&n.ident),
-            UseTree::Rename(r) => self.name(&r.rename),
-            _ => {}
+    fn leaf(&mut self, tree: &UseTree, up: &Ident, standard: bool) {
+        let name = match tree {
+            UseTree::Path(p) => return self.leaf(&p.tree, &p.ident, standard),
+            UseTree::Group(g) => return g.items.iter().for_each(|t| self.leaf(t, up, standard)),
+            // `use core::hint::{self}`
+            UseTree::Name(n) if n.ident == "self" => up,
+            UseTree::Name(n) => &n.ident,
+            UseTree::Rename(r) => &r.rename,
+            _ if standard => {
+                self.standard.insert("*".into());
+                return;
+            }
+            _ => {
+                self.outside.insert("*".into());
+                return;
+            }
+        };
+        if standard {
+            self.standard.insert(name.to_string());
+        } else {
+            self.outside.insert(name.to_string());
+            self.name(name);
+        }
+    }
+
+    /// Whether a function no one here wrote is from a crate that may know what a limit is. Rust's own library, Solana's
+    /// and Anchor's don't, so an account handed to them is an account nobody checked.
+    pub fn outside(&self, path: &[String]) -> bool {
+        let (Some(first), Some(last)) = (path.first(), path.last()) else {
+            return false;
+        };
+        let known = |n: &String| STANDARD.contains(&n.as_str()) || self.standard.contains(n);
+        if known(first) || known(last) {
+            return false;
+        }
+        if self.outside.contains(first) {
+            return true;
+        }
+        // it came in with everything else in some crate, and can't be told from what `use core::hint::*` brings
+        let glob = self.outside.contains("*") && !self.standard.contains("*");
+        let ours = ["crate", "self", "super"].contains(&first.as_str()) || self.modules.contains(first);
+        let lower = first.starts_with(|c: char| c.is_lowercase());
+        match path.len() > 1 && lower {
+            true if ours => self.outside.contains(last) || !self.standard.contains("*"),
+            true => true,
+            false => glob,
         }
     }
 

@@ -240,6 +240,9 @@ struct Val {
     full: Option<Vec<Test>>,
     /// The call that gave it: a `Result` is only an error of ours when somebody passes it on.
     call: Option<usize>,
+    /// It came from another crate's function that was handed a whole account, which is taken at its word: where its
+    /// answer isn't used it may have stopped the program, and where it is, the answer is about that account.
+    vouched: bool,
 }
 
 impl Val {
@@ -332,6 +335,7 @@ impl Val {
     fn opened(mut self) -> Val {
         self.full = None;
         self.call = None;
+        self.vouched = false;
         self
     }
 
@@ -685,8 +689,6 @@ struct Facts {
     moves: Vec<Move>,
     checks: Vec<Check>,
     steps: Vec<Step>,
-    /// Accounts handed whole to code this can't read.
-    unseen: HashSet<String>,
     /// Too much to read.
     lost: bool,
 }
@@ -900,7 +902,10 @@ impl<'w> Reader<'w> {
             last = match s {
                 Stmt::Local(l) => self.bound_to(l),
                 Stmt::Expr(e, Some(_)) => {
-                    self.eval(e);
+                    let v = self.eval(e);
+                    if v.vouched {
+                        self.check(&v, e.span(), How::Always);
+                    }
                     Val::named(String::new())
                 }
                 Stmt::Expr(e, None) => self.given(e, tail),
@@ -2109,10 +2114,16 @@ impl<'w> Reader<'w> {
         match found.or(mine.first()).map(|m| m.0) {
             Some(i) => self.enter(i, Some(recv), args),
             None => {
-                self.unseen(&args);
                 let mut all = vec![recv];
                 all.extend(args);
-                Val::blur(&all)
+                // `risk.healthy(loan)?`. Without the `?` it may as well be `list.push(loan);`
+                match self.handed(&all[1..]).is_empty() {
+                    true => Val::blur(&all),
+                    false => Val {
+                        vouched: false,
+                        ..self.outside_gives(all, true)
+                    },
+                }
             }
         }
     }
@@ -2223,16 +2234,8 @@ impl<'w> Reader<'w> {
                 }
             }
             _ => {
-                self.unseen(&args);
                 self.written(&path.join("::"), Self::lent(&args), c.span());
-                let v = Val::blur(&args);
-                // `lending::healthy(debt, collateral)?`: another crate's word for it, as when it is handed the account
-                let crates = path.len() > 1 && path[0].starts_with(|c: char| c.is_lowercase());
-                if crates && !["std", "core", "alloc"].contains(&path[0].as_str()) {
-                    let why = vec![v.opaque()];
-                    return done(v.when(why));
-                }
-                v
+                self.outside_gives(args, self.world.macros.outside(&path))
             }
         })
     }
@@ -2250,19 +2253,31 @@ impl<'w> Reader<'w> {
         Val::blur(&args)
     }
 
-    /// Accounts passed whole to a function that isn't in this file: it may check anything.
-    fn unseen(&mut self, args: &[Val]) {
-        for a in args {
-            match &a.thing {
-                Thing::Account(_, data) => {
-                    self.facts.unseen.insert(data.clone());
-                }
-                Thing::Ctx | Thing::Accounts => {
-                    self.facts.unseen.extend(self.world.data_fields.keys().cloned());
-                }
-                Thing::Value | Thing::Closure(_) => {}
+    /// What a function that isn't in this file gives back. One from another crate that is handed a whole account may
+    /// have looked at all of it, as it is at this moment.
+    fn outside_gives(&mut self, mut args: Vec<Val>, outside: bool) -> Val {
+        let whole = |v: &Val| !matches!(v.thing, Thing::Value | Thing::Closure(_));
+        if !outside {
+            // `black_box(loan)` is still the loan
+            return match args.len() {
+                1 if whole(&args[0]) => args.remove(0),
+                _ => Val::blur(&args),
+            };
+        }
+        let mut v = Val::blur(&args);
+        for (account, data) in self.handed(&args) {
+            for name in self.world.data_fields.get(&data).into_iter().flat_map(|f| f.keys()) {
+                let field = Field {
+                    account: account.clone(),
+                    data: data.clone(),
+                    name: name.clone(),
+                };
+                v.reads.insert(field, self.order);
             }
         }
+        let vouched = args.iter().any(whole);
+        let why = vec![v.opaque()];
+        Val { vouched, ..v.when(why) }
     }
 
     /// Read one of the program's own functions where it is called.
@@ -2854,7 +2869,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
     for (f, table, facts) in &read {
         let (mut said, mut handed) = (HashSet::new(), HashSet::new());
         for l in &found {
-            if facts.lost || f.name == l.by.name || facts.unseen.contains(&l.data) {
+            if facts.lost || f.name == l.by.name {
                 continue;
             }
             for (i, m) in facts.moves.iter().enumerate() {

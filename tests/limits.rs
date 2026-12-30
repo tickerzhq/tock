@@ -154,7 +154,7 @@ fn what_makes_a_loan_safer_or_is_no_choice_of_the_callers_is_fine() {
         "add!(loan.locked, amount);",
         "set!(market.reserves = get!(market.reserves) - amount);",
         // handed whole to code tock can't see
-        "other::settle(&mut ctx.accounts.loan, amount)?; set!(loan.collateral = get!(loan.collateral) - amount);",
+        "set!(loan.collateral = get!(loan.collateral) - amount); other::settle(&mut ctx.accounts.loan, amount)?;",
     ] {
         let d = found(&lending(&go(body)));
         assert!(d.is_empty(), "{body}\n{d:?}");
@@ -969,5 +969,83 @@ fn a_function_kept_in_something_is_read_or_refused() {
         ("const RATE: u64 = 9_000; static NAMES: [&str; 2] = [\"a\", \"b\"];", "let _ = RATE + NAMES[0].len() as u64;"),
     ] {
         assert_eq!(count(items, body), 0, "{items} {body}");
+    }
+}
+
+#[test]
+fn an_account_handed_to_other_code_is_checked_only_where_and_if_it_can_be() {
+    let count = |items: &str, body: &str| found(&lending(&format!("{items} {}", go(body)))).len();
+    let low = "ctx.accounts.loan.collateral -= amount;";
+    // nothing in Rust's own library knows what a limit is
+    for (items, seen) in [
+        ("", "core::hint::black_box(&ctx.accounts.loan);"),
+        ("", "std::hint::black_box(&ctx.accounts.loan);"),
+        ("", "::core::hint::black_box(&ctx.accounts.loan);"),
+        ("use core::hint::black_box;", "black_box(&ctx.accounts.loan);"),
+        ("use core::hint;", "hint::black_box(&ctx.accounts.loan);"),
+        ("use core::hint::{self};", "hint::black_box(&ctx.accounts.loan);"),
+        ("use core::hint as h;", "h::black_box(&ctx.accounts.loan);"),
+        ("use core::hint::black_box as healthy;", "healthy(&ctx.accounts.loan);"),
+        ("use core::hint::*;", "black_box(&ctx.accounts.loan);"),
+        ("use core::hint::*; use other::*;", "black_box(&ctx.accounts.loan);"),
+        (
+            "mod m { pub use core::hint::black_box; }",
+            "m::black_box(&ctx.accounts.loan);",
+        ),
+        ("mod m { pub use core::hint::*; }", "m::black_box(&ctx.accounts.loan);"),
+        ("", "use core::hint::black_box; black_box(&ctx.accounts.loan);"),
+        ("", "drop(&ctx.accounts.loan);"),
+        ("", "let _ = Some(&ctx.accounts.loan);"),
+        ("", "let _ = Box::new(&ctx.accounts.loan);"),
+        ("", "let mut all = Vec::new(); all.push(&ctx.accounts.loan);"),
+        ("", "core::hint::black_box(&ctx);"),
+        ("", "core::hint::black_box(&ctx.accounts);"),
+        // another crate's, but its answer is thrown away, or came too soon
+        ("", "let _ = other::healthy(&ctx.accounts.loan);"),
+        ("", "if other::healthy(&ctx.accounts.loan) { log!(\"fine\"); }"),
+        ("", "if amount > 5 { other::healthy(&ctx.accounts.loan)?; }"),
+        ("", "other::healthy(&ctx.accounts.market)?;"),
+    ] {
+        assert_eq!(count(items, &format!("{low} {seen}")), 1, "{items} {seen}");
+        assert_eq!(count(items, &format!("{seen} {low}")), 1, "first: {items} {seen}");
+    }
+    // another crate's word for the whole account, after the move
+    for (items, seen) in [
+        ("", "other::healthy(&ctx.accounts.loan)?;"),
+        ("", "other::assert_healthy(&ctx.accounts.loan);"),
+        ("", "require!(other::healthy(&ctx.accounts.loan));"),
+        ("", "or_fail!(other::healthy(&ctx.accounts.loan), \"no\");"),
+        ("", "if !other::healthy(&ctx.accounts.loan) { fail!(\"no\"); }"),
+        ("", "let fine = other::healthy(&ctx.accounts.loan); require!(fine);"),
+        ("", "other::healthy(&ctx)?;"),
+        ("", "other::healthy(&ctx.accounts)?;"),
+        ("use other::healthy;", "healthy(&ctx.accounts.loan)?;"),
+        ("use other::healthy as fine;", "fine(&ctx.accounts.loan)?;"),
+        ("use other::Risk;", "Risk::healthy(&ctx.accounts.loan)?;"),
+        ("use other::*;", "healthy(&ctx.accounts.loan)?;"),
+        ("", "use other::healthy; healthy(&ctx.accounts.loan)?;"),
+        (
+            "mod risk { pub use other::healthy; }",
+            "risk::healthy(&ctx.accounts.loan)?;",
+        ),
+        ("", "other::risk().healthy(&ctx.accounts.loan)?;"),
+        (
+            "internal fn fine(l: &Loan) -> Result<()> { other::healthy(l) }",
+            "fine(&ctx.accounts.loan)?;",
+        ),
+        (
+            "internal fn fine(l: &Loan) { other::healthy(l); }",
+            "fine(&ctx.accounts.loan);",
+        ),
+    ] {
+        assert_eq!(count(items, &format!("{low} {seen}")), 0, "{items} {seen}");
+        assert_eq!(count(items, &format!("{seen} {low}")), 1, "first: {items} {seen}");
+    }
+    // still the loan, whatever it went through
+    for body in [
+        "core::hint::black_box(&mut ctx.accounts.loan).collateral -= amount;",
+        "let l = core::convert::identity(&mut ctx.accounts.loan); l.collateral -= amount;",
+    ] {
+        assert_eq!(count("", body), 1, "{body}");
     }
 }
