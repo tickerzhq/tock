@@ -16,8 +16,16 @@ fn cost(answer, q) {
 }
 fn error(answer, usual, q) {
   let tenths = cost(answer, q)
-  if tenths * 100 >= usual * 30 { return CAP }
-  return tenths * 1000000000 / (30 * usual)
+  let by = 3 * usual
+  if tenths * 10 >= by { return CAP }
+  let e = 0
+  # tenths * 100000000 / by, a digit at a time: the product alone would pass the largest whole number.
+  for i in range(8) {
+    tenths = tenths * 10
+    e = e * 10 + tenths / by
+    tenths = tenths % by
+  }
+  return e
 }
 fn series(rows) {
   let first = 0

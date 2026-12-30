@@ -20,6 +20,12 @@ test("a miss costs at most ten usual changes", () => {
   assert.deepEqual(interpret({ rows: [[1000000, 1000, 0, 0, 0, 0, 0, 0]] }), [10000000, 10000000, 0]);
 });
 
+test("counts in the millions and billions are scored, not stopped", () => {
+  // Three counts of 0 for an answer of a million cost 15 tenths of it: 1.5 / 3 of a usual change of a million.
+  assert.equal(judge([[[1000000, 1000000000, 0, 0, 0, 1000000, 1000000, 1000000]]]).first, 500000);
+  assert.equal(judge([[[3000000000, 7000000000000, 0, 0, 0, 0, 0, 0]]]).first, 214285);
+});
+
 test("the compiled judge agrees with the interpreter and with decimals, on random forecasts", () => {
   let seed = 7;
   const random = (n) => (seed = (seed * 48271) % 2147483647) % n;
