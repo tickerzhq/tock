@@ -10,6 +10,10 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page.
 - Get started is one page: [install, first program, first count](docs/start.md).
 
+### Spot the hack
+
+- A game on [the exploits page](https://tock.tickerz.com/exploits#spot): eleven real hacks, one line in each that lost the money, three tries. Then the compiler reads the same program in your browser and shows its time beside yours.
+
 ### One model to another in twelve bits
 
 - One frozen model reads a request, a tock program turns its state into 12 bits, and a model from another maker names the topic from those bits and a dictionary it made from 15,000 other requests: 529 of 1,500, where guessing gets 10. Evolving the program did not beat a textbook method, and the page says so ([the study](bench/mind/README.md)).
@@ -55,6 +59,8 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI013` takes an instruction for someone else's (a lender who seizes, an admin who settles) only when a constraint shows that a key kept in the account, or in one it points to, signs. Naming the key was enough before. A limit that several instructions check belongs to all of their signers.
 - The compiler runs with room of its own, so a program with calls or blocks many deep can't make the program that asked run out of stack.
 - `SHI012` knows the type of what `reduce` and `fold` give, of a field in a struct that is given a type (`Byte<u8>`), of what is in a variant of an `enum`, of what stands beside a `..` or on either side of a `|` in a pattern, of what a function handed by its name gives (`.map(byte)`), and of what one with a type of its own gives (`first::<u8>(x)`).
+- `SHI012` knows what an iterator gives when only its type says so (`impl Iterator<Item = u8>`, `Box<dyn Iterator<..>>`, `I: Iterator<Item = u8>`), and what is in a `Cell`, a `RefCell`, a `Mutex` and the others like them.
+- `SHI013` takes `identity`, `black_box`, `min` and `from` for Rust's own only when the path or a `use` says they are. `other::identity((&mut loan.collateral, amount))` compiled before.
 - `SHI013` follows the caller's number into a field and out again: `loan.locked = amount; loan.collateral -= loan.locked` is a withdrawal, in one instruction or in two. It follows it through other accounts too: `market.fees = amount` in one instruction and `loan.collateral -= market.fees` in the next compiled, and so did a request of the caller's own.
 - A `static` that can be written is an error. Solana has nowhere to keep one, and `SHI013` lost the caller's number when it went through one: Euler's loss compiled that way.
 - `SHI013` follows a function handed to a method by its name (`Some(loan).map(take)`) and an account handed beside a closure (`.fold(loan, |loan, n| ..)`). A check in a closure that may never be called doesn't count.

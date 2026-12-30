@@ -54,6 +54,10 @@ its place in the search, the site map, `llms.txt`, `machines.txt` and `library.j
 build stops: a question as its title, its answer in bold, and the day it ran. `scripts/library.test.mjs` fails when a folder of results has no page.
 Numbers and the words about them ("level with", "ahead of") are made from the result files (`bench/compiler/hand/wide/standing.mjs`).
 
+**The game.** `/exploits#spot` asks a reader for the line that lost the money, one hack at a time, shortest program first, and then
+times the compiler on the same program in the same browser. Each line is a button, the arrow keys walk them, and on a phone the
+answer stays at the bottom of the screen. There is no time limit: the clock only counts.
+
 **Old addresses work.** `/scoreboard` is `/benchmarks`, and an old `/#place` goes to where the place is now (`Moved.tsx`).
 
 ## How a page is laid out

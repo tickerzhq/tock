@@ -148,7 +148,7 @@ function bindings(paths, values) {
     LESSON: { Lesson: {} },
     SHARED: { Shared: {} },
     BUILT: { Films: { ...heading, films, source: link }, Source: {}, Flow: {}, Stack: {}, Design: {}, Checks: {}, Open: {} },
-    EXPLOITS: { Fix: heading, Ledger: {}, Limits: {} },
+    EXPLOITS: { Spot: heading, Fix: heading, Ledger: {}, Limits: {} },
     OPINIONS: { Refused: {}, Says: {}, Codes: {} },
     KEYWORDS: { Words: {}, How: {} },
     ROADMAP: { Vision: {}, Horizons: {} },

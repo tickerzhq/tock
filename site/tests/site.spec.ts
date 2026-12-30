@@ -207,6 +207,33 @@ test("the proofs page checks an edited index rule and shows the compiler’s rea
   await expect(page.getByRole("heading", { name: "Proof, not trust." })).toBeVisible();
 });
 
+test("spot the hack: every line it wants is the line the compiler points to, and three wrong ones end a round", async ({ page }) => {
+  const size = (e: (typeof content.exploits)[number]) => e.repair.broken.split("\n").length;
+  const hacks = [...content.exploits].sort((a, b) => size(a) - size(b));
+  await page.goto("/exploits#spot");
+  const game = page.locator("#spot"), code = game.locator("[data-program]");
+  await game.getByRole("button", { name: `Start with ${hacks[0].name}` }).click();
+  for (const [i, h] of hacks.entries()) {
+    const lines = h.repair.broken.split("\n"), bad = h.repair.bad[0];
+    const wrong = lines.map((l, j) => j).filter((j) => lines[j].trim() && !lines[j].startsWith("declare_id!") && j !== bad), line = (j: number) => code.locator(`[data-line="${j}"]`);
+    if (i === 0) {
+      // the arrow keys walk the lines
+      await code.getByRole("button").first().focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(line(wrong[1])).toBeFocused();
+    }
+    for (const j of i === 1 ? wrong.slice(0, 3) : []) await line(j).click();
+    if (i !== 1) await line(bad).click();
+    await expect(game.getByRole("status")).toBeInViewport();
+    await expect(game.getByRole("status")).toContainText(i === 1 ? "It was the marked line." : "Found, in");
+    await expect(game.getByRole("status")).toContainText("tock took", { timeout: 15_000 });
+    await expect(code.locator("[data-bad]")).toHaveText(lines[bad].trim());
+    await game.getByRole("button", { name: i + 1 < hacks.length ? `Next: ${hacks[i + 1].name}` : "Your score" }).click();
+  }
+  await expect(game.getByRole("status")).toContainText(`You found ${hacks.length - 1} of ${hacks.length}, ${hacks.length - 1} on the first try.`);
+  await expect(game.getByRole("link", { name: "Post your score" })).toHaveAttribute("href", /x\.com\/intent\/post\?text=I%20found/);
+});
+
 test("the exploit and opinion pages show the compiler’s own output", async ({ page }) => {
   const top = content.exploits[0];
   await page.goto(`/exploits#${top.id}`);
