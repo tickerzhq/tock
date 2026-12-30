@@ -841,6 +841,8 @@ struct Walk<'w> {
     home: Home,
     /// The loops and named blocks it is in, the innermost last.
     inside: Vec<Inside>,
+    /// It is in what a macro is given, where `b = x` may only name an argument: `msg!("{b}", b = x)`.
+    given: bool,
 }
 
 /// A loop or a named block, and the type of what a `break` takes out of it.
@@ -870,6 +872,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         out: vec![],
         home: home.clone(),
         inside: vec![],
+        given: false,
     };
     for m in &world.macros {
         let mut w = walk(&m.home);
@@ -926,12 +929,18 @@ fn step(e: &Expr) -> u128 {
 /// Which of the `all` there are each pattern is for. Those after a `..` are counted from the end.
 fn places(patterns: &syn::punctuated::Punctuated<Pat, syn::Token![,]>, all: Option<usize>) -> Vec<Option<usize>> {
     let rest = patterns.iter().position(|p| matches!(p, Pat::Rest(_)));
-    let place = |i: usize| match rest {
+    (0..patterns.len())
+        .map(|i| place(i, patterns.len(), rest, all))
+        .collect()
+}
+
+/// Which of the `all` there are the one at `i` is for, of `len` with a `..` at `rest`.
+fn place(i: usize, len: usize, rest: Option<usize>, all: Option<usize>) -> Option<usize> {
+    match rest {
         Some(r) if i == r => None,
-        Some(r) if i > r => (all? + i).checked_sub(patterns.len()),
+        Some(r) if i > r => (all? + i).checked_sub(len),
         _ => Some(i),
-    };
-    (0..patterns.len()).map(place).collect()
+    }
 }
 
 impl Walk<'_> {
@@ -1137,6 +1146,7 @@ impl Walk<'_> {
             out: vec![],
             home: self.home.clone(),
             inside: vec![],
+            given: self.given,
         }
     }
 
@@ -1604,6 +1614,7 @@ impl Walk<'_> {
                 Stmt::Local(l) => here.local_is(l),
                 Stmt::Macro(m) => here.required(&m.mac),
                 Stmt::Expr(Expr::Macro(m), _) => here.required(&m.mac),
+                Stmt::Expr(Expr::Assign(a), _) => here.assigned(a),
                 Stmt::Expr(Expr::If(i), _) if i.else_branch.is_none() && leaves(&i.then_branch) => {
                     here.narrow(&i.cond, false);
                 }
@@ -1645,6 +1656,48 @@ impl Walk<'_> {
     fn local_is(&mut self, l: &syn::Local) {
         let known = l.init.as_ref().map(|i| self.known(&i.expr)).unwrap_or_default();
         self.bind(&l.pat, known);
+    }
+
+    /// `b = x`, `(b, c) = x`: a name is of one type for as long as it lives, so what is put in it later says what
+    /// `let b;` left out.
+    fn assigned(&mut self, a: &syn::ExprAssign) {
+        if !self.given {
+            self.put(&a.left, self.known(&a.right));
+        }
+    }
+
+    /// What `to` is, from a value put in it. How large that value is isn't kept: another branch may put a larger one.
+    fn put(&mut self, to: &Expr, value: Known) {
+        match bare(to) {
+            Expr::Path(p) => {
+                let Some(name) = p.path.get_ident().map(ToString::to_string) else {
+                    return;
+                };
+                let Some(now) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) else {
+                    return;
+                };
+                let fixed = now.fixed;
+                now.fixed = false;
+                if *now == Known::default() {
+                    *now = value.widest();
+                }
+                now.fixed = fixed && !now.loose.0;
+            }
+            Expr::Tuple(t) if !value.parts.is_empty() => {
+                let rest = t.elems.iter().position(|e| matches!(e, Expr::Range(_)));
+                for (i, e) in t.elems.iter().enumerate() {
+                    if let Some(part) = place(i, t.elems.len(), rest, Some(value.parts.len())) {
+                        self.put(e, value.parts.get(part).cloned().unwrap_or_default().part_of(&value));
+                    }
+                }
+            }
+            Expr::Array(l) => {
+                for e in &l.elems {
+                    self.put(e, value.item.as_deref().cloned().unwrap_or_default().part_of(&value));
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Whether it gives one value after another, which [`Reader::each`] can follow: `bytes.iter()`.
@@ -2748,6 +2801,7 @@ impl Walk<'_> {
                 out: vec![],
                 home: Home::default(),
                 inside: vec![],
+                given: false,
             };
             return match self.deeper(|| alone.known(value)).and_then(|k| k.exact) {
                 Some(v) => Known::exactly(v, int),
@@ -3277,7 +3331,10 @@ impl Walk<'_> {
             Expr::Array(a) => self.all(&a.elems),
             Expr::Tuple(t) => self.all(&t.elems),
             Expr::Struct(s) => self.all(s.fields.iter().map(|f| &f.expr).chain(s.rest.as_deref())),
-            Expr::Assign(a) => self.all([&*a.left, &*a.right]),
+            Expr::Assign(a) => {
+                self.all([&*a.left, &*a.right]);
+                self.assigned(a);
+            }
             Expr::Index(i) => self.all([&*i.expr, &*i.index]),
             Expr::Repeat(r) => self.all([&*r.expr, &*r.len]),
             Expr::Range(r) => self.all(r.start.as_deref().into_iter().chain(r.end.as_deref())),
@@ -3392,8 +3449,10 @@ impl Walk<'_> {
 
     fn mac(&mut self, m: &syn::Macro) {
         let (args, rest) = body::macro_parts(m);
+        let outer = std::mem::replace(&mut self.given, true);
         self.all(&args);
         rest.into_iter().for_each(|r| self.unread(r));
+        self.given = outer;
         self.required(m);
     }
 

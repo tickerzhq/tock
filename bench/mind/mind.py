@@ -242,7 +242,7 @@ def main():
     # nothing said about messages means anything unless a model can hear its own state, whole, written into a blank request
     own = {t: json.load(open(f"{WORK}/{t}.read.json")) for t in tags}; say("own state against reading", {t: [o["reads the request, val"][0], max(v[0] for n, v in o.items() if "own state" in n)] for t, o in own.items()})
     json.dump(own, open(f"{OUT}/own.json", "w"), indent=1); assert all(max(v[0] for n, v in o.items() if "own state" in n) >= .5 * o["reads the request, val"][0] for o in own.values()), "a model does not hear its own state"
-    each("near", jobs)
+    each("near", jobs[:-1]); each("near", jobs[-1:])  # the control keeps as often as the checked search did, so that has to be over
     P = {n: json.load(open(f"{WORK}/p-{n}.json")) for n in [f"{j[0]}-{j[1]}-{j[2]}" for j in jobs]}; json.dump(P, open(f"{OUT}/programs.json", "w"))
     codes = {}
     for n, p in P.items(): X = whole(p["sender"], "cpu"); codes[f"{p['sender']}, {p['k']} bits, {'evolved' if p['mode'] == 'checked' else 'changed without the check'}"] = {"k": p["k"], **{s: run_program(p, x) for s, x in X.items()}}
