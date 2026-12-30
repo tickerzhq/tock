@@ -49,10 +49,12 @@ def Expr.size : Expr → Nat
   | isZero a => added (Count.size ([mov rcx rax, movImm rax 1] ++ ifNonzero rcx [movImm rax 0])) a.size
   | cap a c => added (Count.size ([movImm rcx (.ofNat 64 c), alu .sub rcx rax] ++
       ifNegative rcx [movImm rax (.ofNat 64 c)])) a.size
+  | xor a b => added (Count.size [push rax, pop rcx, alu .xor rax rcx]) (added b.size a.size)
+  | get base i => added (Count.size (loadAt base)) i.size
 
 theorem Expr.size_eq (e : Expr) : e.size = Count.size e.code := by
   induction e <;> simp only [size, code, added_eq, List.append_assoc, size_append, *] <;>
-    simp only [size_cons (b := _ :: _)] <;> omega
+    (try simp only [size_cons (b := _ :: _)]) <;> omega
 
 /-- The code of the expression, then `k`. -/
 def Expr.onto : Expr → Code → Code
@@ -65,6 +67,8 @@ def Expr.onto : Expr → Code → Code
   | isZero a, k => a.onto (mov rcx rax :: movImm rax 1 :: (ifNonzero rcx [movImm rax 0] ++ k))
   | cap a c, k => a.onto (movImm rcx (.ofNat 64 c) :: alu .sub rcx rax ::
       (ifNegative rcx [movImm rax (.ofNat 64 c)] ++ k))
+  | xor a b, k => b.onto (push rax :: a.onto (pop rcx :: alu .xor rax rcx :: k))
+  | get base i, k => i.onto (loadAt base ++ k)
 
 theorem Expr.onto_eq (e : Expr) (k : Code) : e.onto k = e.code ++ k := by
   induction e generalizing k <;> simp_all [onto, code]
@@ -80,6 +84,7 @@ def Stmt.size : Stmt → Nat
   | seq a b => added a.size b.size
   | ite e a b => force (added a.size (sizeOver b.size)) fun x =>
       added e.size (added (Count.size [test rax, jump x]) (added x b.size))
+  | setAt base i e => added (added e.size (Count.size [push rax])) (added i.size (Count.size (storeAt base)))
 
 theorem skipOver_eq {code : Code} : [movImm rcx 0, test rcx, jump (size code)] = skipOver code := by
   rw [jump_eq, skipOver]
@@ -97,6 +102,9 @@ theorem Stmt.size_eq (s : Stmt) : s.size = Count.size s.code := by
       code, size_append, size_append, ← ifNonzero_eq, size_append (b := a.code ++ _),
       size_append (a := a.code)]
     omega
+  | setAt base i e =>
+    rw [size, added_eq, added_eq, added_eq, e.size_eq, i.size_eq, code, size_append, size_append, size_append]
+    omega
 
 /-- The code of the statement, then `k`. -/
 def Stmt.onto : Stmt → Code → Code
@@ -105,6 +113,7 @@ def Stmt.onto : Stmt → Code → Code
   | seq a b, k => a.onto (b.onto k)
   | ite e a b, k => e.onto (test rax :: jump (added a.size (sizeOver b.size)) ::
       a.onto (movImm rcx 0 :: test rcx :: jump b.size :: b.onto k))
+  | setAt base i e, k => e.onto (push rax :: i.onto (storeAt base ++ k))
 
 theorem Stmt.onto_eq (s : Stmt) (k : Code) : s.onto k = s.code ++ k := by
   induction s generalizing k with
@@ -118,69 +127,117 @@ theorem Stmt.onto_eq (s : Stmt) (k : Code) : s.onto k = s.code ++ k := by
       rw [added_eq, a.size_eq, b.size_eq, sizeOver, skipOver_eq, size_append]
     rw [onto, e.onto_eq, iha, back, over, code, ← ifNonzero_eq]
     simp
+  | setAt base i e => rw [onto, i.onto_eq, e.onto_eq, code]; simp
 
 /-! ## The file -/
 
 namespace Machine
 variable (p : Machine)
 
-/-- The bytes that the loop skips at the end of the input. -/
-def skipped : Nat := added (size (store rcx 0)) (added p.step.size (size [movImm rax 1]))
+/-- The size of one byte of the inner loop. -/
+def byteSize : Nat := added (size (nextByte ++ store rax 0)) (added p.step.size (size [pop rax, push rax]))
+
+theorem byteSize_eq : p.byteSize = size p.byte := by
+  rw [byteSize, added_eq, added_eq, p.step.size_eq, Machine.byte]
+  simp only [size, assemble, List.flatMap_cons, List.flatMap_append, List.flatMap_nil, List.length_append, List.length_nil, List.append_assoc, List.cons_append, List.nil_append]
+  omega
+
+/-- The jump back of the inner loop. -/
+def backByte : Instr :=
+  force (added p.byteSize (size [test rax])) fun n => jumpIf .notEqual (-(.ofNat 64 n + 6))
+
+theorem backByte_eq : p.backByte = jumpIf .notEqual (-(codeSize (p.byte ++ [test rax]) + 6)) := by
+  rw [backByte, force_eq, added_eq, byteSize_eq, ← size_append]
+  rfl
+
+/-- The bytes that the outer loop skips at the end of the input. -/
+def skipped : Nat :=
+  added (size [push rax]) (added p.byteSize (added (size [test rax, p.backByte]) (size [pop rcx, movImm rax 1])))
+
+theorem skipped_eq : p.skipped = size ([push rax] ++ repeatLong rax p.byte ++ [pop rcx, movImm rax 1]) := by
+  rw [skipped, added_eq, added_eq, added_eq, byteSize_eq, repeatLong, ← p.backByte_eq]
+  simp only [size, assemble, List.flatMap_cons, List.flatMap_append, List.flatMap_nil, List.length_append, List.length_nil, List.append_assoc, List.cons_append, List.nil_append]
+  omega
 
 def back : Instr :=
-  force (added (size (readByte ++ ifNegative rax (exit 1)))
-      (added (size [test rax, jump p.skipped]) (added p.skipped (size [test rax]))))
+  force (added (size (readWord ++ ifNegative rax (exit 1)))
+      (added (size [test rax, jump p.skipped]) (added p.skipped (size [pop rcx, test rax]))))
     fun n => jumpIf .notEqual (-(.ofNat 64 n + 6))
-
-def fastCode : Code :=
-  movImm rsp (.ofNat 64 stackTop) :: (pushStart p.vars ++ (readByte ++ (ifNegative rax (exit 1) ++ (test rax :: jump p.skipped ::
-    (store rcx 0 ++ p.step.onto (movImm rax 1 :: test rax :: p.back :: p.finish.onto (p.minus.onto
-      (push rax :: p.plus.onto (pop rcx :: alu .sub rax rcx :: movImm rsp (.ofNat 64 stackTop) ::
-        (print ++ exit 0))))))))))
-
-theorem skipped_eq : p.skipped = size (store rcx 0 ++ p.step.code ++ [movImm rax 1]) := by
-  rw [Machine.skipped, added_eq, added_eq, p.step.size_eq, size_append, size_append]; omega
 
 theorem back_eq : p.back = jumpIf .notEqual (-(codeSize (p.body ++ [test rax]) + 6)) := by
   have skipped := p.skipped_eq
-  have : added (size (readByte ++ ifNegative rax (exit 1))) (added (size [test rax, jump p.skipped]) (added p.skipped (size [test rax]))) =
+  have : added (size (readWord ++ ifNegative rax (exit 1)))
+      (added (size [test rax, jump p.skipped]) (added p.skipped (size [pop rcx, test rax]))) =
       size (p.body ++ [test rax]) := by
-    rw [added_eq, added_eq, added_eq, Machine.body, ← ifNonzero_eq, ← skipped, size_append (b := [test rax]),
-      size_append (b := _ ++ _), size_append (b := store rcx 0 ++ _ ++ _), ← skipped]
+    rw [added_eq, added_eq, added_eq, Machine.body, ← ifNonzero_eq, skipped]
+    simp only [size, assemble, List.flatMap_cons, List.flatMap_append, List.flatMap_nil, List.length_append, List.length_nil, List.append_assoc, List.cons_append, List.nil_append]
     omega
   rw [Machine.back, force_eq, this]
   rfl
 
+def fastCode : Code :=
+  movImm rsp (.ofNat 64 stackTop) :: (pushStart p.vars ++ (readWord ++ (ifNegative rax (exit 1) ++
+    (test rax :: jump p.skipped :: push rax :: (nextByte ++ (store rax 0 ++ p.step.onto (pop rax :: push rax ::
+      test rax :: p.backByte :: pop rcx :: movImm rax 1 :: pop rcx :: test rax :: p.back ::
+        p.finish.onto (p.minus.onto (push rax :: p.plus.onto (pop rcx :: alu .sub rax rcx ::
+          movImm rsp (.ofNat 64 stackTop) :: (print ++ exit 0)))))))))))
+
 theorem fastCode_eq : p.fastCode = p.code := by
   have skipped := p.skipped_eq
-  have body : p.body ++ [test rax] = readByte ++ (ifNegative rax (exit 1) ++ (test rax ::
-      jump p.skipped :: (store rcx 0 ++ (p.step.code ++ (movImm rax 1 :: test rax :: []))))) := by
-    rw [Machine.body, ← ifNonzero_eq, ← skipped]; simp
+  have body : p.body ++ [test rax] = readWord ++ (ifNegative rax (exit 1) ++ (test rax ::
+      jump p.skipped :: push rax :: (nextByte ++ (store rax 0 ++ (p.step.code ++ (pop rax :: push rax ::
+        test rax :: p.backByte :: pop rcx :: movImm rax 1 :: pop rcx :: test rax :: [])))))) := by
+    rw [Machine.body, ← ifNonzero_eq, ← skipped, repeatLong, ← p.backByte_eq, Machine.byte]; simp
   rw [code, repeatLong, ← p.back_eq, body, fastCode]
   simp [Stmt.onto_eq, Expr.onto_eq]
 
 def fast : Option (List Byte) :=
   let file := elf (assemble p.fastCode)
   if p.ok && (p.fastCode.all (fun i => (encodePortably (Encode.baseline .long64 []) i).isSome) &&
-      Nat.beq (size [p.back]) 6) && base + file.length + stackSize file.length ≤ᵇ stackTop then some file
+      Nat.beq (size [p.back]) 6 && Nat.beq (size [p.backByte]) 6) &&
+      base + file.length + stackSize file.length ≤ᵇ stackTop then some file
   else none
+
+theorem encodable_of {p : Machine} (encodes : p.code.all (fun i => (encodePortably (Encode.baseline .long64 []) i).isSome))
+    (six : Nat.beq (size [p.back]) 6 = true) (sixByte : Nat.beq (size [p.backByte]) 6 = true) :
+    p.encodable = true := by
+  rw [encodable, encodes, Bool.true_and, Bool.and_eq_true, beq_iff_eq, beq_iff_eq, repeatLong, repeatLong,
+    ← p.back_eq, ← p.backByte_eq]
+  constructor
+  · show BitVec.ofNat 64 (size (p.body ++ [test rax] ++ [p.back])) = .ofNat 64 (size _) + 6
+    rw [size_append, Nat.eq_of_beq_eq_true six]
+    exact BitVec.ofNat_add ..
+  · show BitVec.ofNat 64 (size (p.byte ++ [test rax] ++ [p.backByte])) = .ofNat 64 (size _) + 6
+    rw [size_append, Nat.eq_of_beq_eq_true sixByte]
+    exact BitVec.ofNat_add ..
 
 theorem fast_eq {file : List Byte} (made : p.fast = some file) : p.compile = some file := by
   rw [fast] at made
   split at made
   · rename_i checks
     simp only [Bool.and_eq_true] at checks
-    obtain ⟨⟨ok, encodes, six⟩, fits⟩ := checks
-    have encodable : p.encodable = true := by
-      rw [encodable, ← p.fastCode_eq, encodes, Bool.true_and, beq_iff_eq, repeatLong, ← p.back_eq]
-      show BitVec.ofNat 64 (size (p.body ++ [test rax] ++ [p.back])) = .ofNat 64 (size _) + 6
-      rw [size_append, Nat.eq_of_beq_eq_true six]
-      exact BitVec.ofNat_add ..
+    obtain ⟨⟨ok, ⟨encodes, six⟩, sixByte⟩, fits⟩ := checks
+    have encodable : p.encodable = true := encodable_of (p.fastCode_eq ▸ encodes) six sixByte
     rw [p.fastCode_eq] at made fits
     rw [compile]
     rw [if_pos (by simp only [Bool.and_eq_true]; exact ⟨⟨ok, encodable⟩, fits⟩)]
     exact made
   · cases made
+
+/-- As `fast`, for a machine whose checks of its variables, `ok`, are proved apart: the kernel then does
+not run them again when it compiles. -/
+def fastOk : Option (List Byte) :=
+  let file := elf (assemble p.fastCode)
+  if (p.fastCode.all (fun i => (encodePortably (Encode.baseline .long64 []) i).isSome) &&
+      Nat.beq (size [p.back]) 6 && Nat.beq (size [p.backByte]) 6) &&
+      base + file.length + stackSize file.length ≤ᵇ stackTop then some file
+  else none
+
+theorem fastOk_eq {file : List Byte} (ok : p.ok = true) (made : p.fastOk = some file) : p.compile = some file := by
+  apply p.fast_eq
+  rw [fastOk] at made
+  rw [fast, ok, Bool.true_and]
+  exact made
 
 end Machine
 

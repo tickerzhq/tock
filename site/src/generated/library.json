@@ -689,7 +689,7 @@
   "summary": "tock prove turns one day of a counting rule into a small Linux program and a theorem about it. Lean's kernel checks the theorem.",
   "date": null,
   "open": false,
-  "minutes": 4,
+  "minutes": 25,
   "file": "docs/proven.md",
   "data": [],
   "headings": [
@@ -708,6 +708,10 @@
    {
     "id": "where-it-differs-from-tock-count",
     "text": "Where it differs from tock count"
+   },
+   {
+    "id": "a-distance-checker",
+    "text": "A distance checker"
    },
    {
     "id": "who-else-does-this",
