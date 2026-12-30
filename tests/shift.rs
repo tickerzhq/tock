@@ -1501,6 +1501,19 @@ fn what_is_in_a_pair_is_known_however_it_is_taken_out() {
     assert_eq!(seen, [47, 47]);
 }
 
+/// Every line of `held_in.txt` compiles as Rust: what an iterator gives, when only its type says so, and what is in a
+/// cell. The last eleven are wide numbers that look like small ones.
+#[test]
+fn what_an_iterator_or_a_cell_holds_is_what_its_type_says() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/held_in.txt").lines() {
+        let (kind, items) = line.split_once('|').expect(line);
+        assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
+        seen[usize::from(kind == "fits")] += 1;
+    }
+    assert_eq!(seen, [60, 49]);
+}
+
 /// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.
 #[test]
 fn a_long_chain_of_lookups_is_read_once() {

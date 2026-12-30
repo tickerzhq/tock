@@ -1626,7 +1626,7 @@ fn an_account_is_followed_into_whatever_it_is_put_in() {
         assert_eq!(got.is_empty(), kind == "fine", "{line}");
         seen[of] += 1;
     }
-    assert_eq!(seen, [171, 6, 24]);
+    assert_eq!(seen, [184, 6, 30]);
 }
 
 /// A function handed to one of Rust's own methods by its name, a closure handed beside the account, and one that may

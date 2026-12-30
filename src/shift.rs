@@ -375,6 +375,22 @@ const MAPS: [&str; 2] = ["BTreeMap", "HashMap"];
 /// The types of one number, or of anything, that is their only field: `Wrapping(x).0`.
 const AROUND: [&str; 3] = ["Reverse", "Saturating", "Wrapping"];
 
+/// The traits of what gives one after another, and the types some of them have: `vec::IntoIter<u8>`.
+const GOES_OVER: [&str; 4] = ["DoubleEndedIterator", "ExactSizeIterator", "IntoIterator", "Iterator"];
+
+/// The traits that lead to one other thing: `impl AsRef<[u8]>`.
+const LEADS_TO: [&str; 2] = ["AsRef", "Deref"];
+const ITERATORS: [&str; 3] = ["IntoIter", "Iter", "IterMut"];
+
+/// The types that let what is in them be written through a `&`, and what gives it back. It is never known better than
+/// by its type: `RefCell<u8>`.
+const CELLS: [&str; 6] = ["Cell", "Mutex", "OnceCell", "OnceLock", "RefCell", "RwLock"];
+#[rustfmt::skip]
+const GIVES_BACK: [&str; 16] = [
+    "borrow", "borrow_mut", "get", "get_mut", "into_inner", "lock", "read", "replace", "take", "try_borrow",
+    "try_borrow_mut", "try_lock", "try_read", "try_write", "wait", "write",
+];
+
 /// What `NonZeroU8` holds.
 fn nonzero(name: &str) -> Option<Int> {
     let of = name.strip_prefix("NonZero")?;
@@ -851,7 +867,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
             w.scopes[0].insert("self".into(), me);
         }
         for (p, t) in &f.params {
-            let known = w.typed(t);
+            let known = w.handed(t, &f.bounds);
             w.bind(p, known);
         }
         w.block(&f.block);
@@ -1163,18 +1179,7 @@ impl Walk<'_> {
             Type::FnPtr(f) => return self.gives(&f.output),
             Type::ImplTrait(syn::TypeImplTrait { bounds, .. })
             | Type::TraitObject(syn::TypeTraitObject { bounds, .. }) => {
-                let of = bounds.iter().find_map(|b| match b {
-                    syn::TypeParamBound::Trait(t) => t.path.segments.last(),
-                    _ => None,
-                });
-                return match of.map(|s| (s.ident.to_string(), &s.arguments)) {
-                    Some((name, syn::PathArguments::Parenthesized(a)))
-                        if ["Fn", "FnMut", "FnOnce"].contains(&name.as_str()) =>
-                    {
-                        self.gives(&a.output)
-                    }
-                    _ => Known::default(),
-                };
+                return self.promised(bounds);
             }
             _ => {}
         }
@@ -1214,10 +1219,18 @@ impl Walk<'_> {
                 parts: vec![self.typed(inner)],
                 ..Known::default()
             },
+            (name, Some(inner)) if CELLS.contains(&name) => Known {
+                data: Some(name.to_string()),
+                parts: vec![self.typed(inner)],
+                ..Known::default()
+            },
+            // over a map it gives pairs, which only two types say
+            ("IterMut", Some(inner)) if type_args(t).len() == 1 => Self::many(self.typed(inner).behind()),
+            (all, Some(inner)) if ITERATORS.contains(&all) && type_args(t).len() == 1 => Self::many(self.typed(inner)),
             ("Pubkey", None) => Self::many(Int::named("u8").map(Known::of).unwrap_or_default()),
             (
                 "Option" | "Result" | "Box" | "Rc" | "Arc" | "Account" | "AccountLoader" | "InterfaceAccount"
-                | "Sysvar",
+                | "Sysvar" | "Cow" | "Ref" | "RefMut" | "MutexGuard" | "RwLockReadGuard" | "RwLockWriteGuard",
                 Some(_),
             ) => {
                 let args = type_args(t);
@@ -1231,6 +1244,52 @@ impl Walk<'_> {
             }
             _ => Known::default(),
         }
+    }
+
+    /// What a function is handed: by its type, or by what a type it leaves to its caller has to be.
+    fn handed(&self, t: &Type, bounds: &[(String, syn::TypeParamBound)]) -> Known {
+        match t {
+            Type::Reference(r) if r.mutability.is_some() => self.handed(&r.elem, bounds).behind(),
+            Type::Reference(r) => self.handed(&r.elem, bounds).copy(),
+            Type::Path(p) if p.path.get_ident().is_some_and(|i| bounds.iter().any(|(n, _)| i == n)) => {
+                self.promised(bounds.iter().filter(|(n, _)| p.path.is_ident(n)).map(|(_, b)| b))
+            }
+            _ => self.typed(t),
+        }
+    }
+
+    /// What a trait says of whatever has it: what a function gives, or what an iterator gives one after another.
+    fn promised<'b>(&self, bounds: impl IntoIterator<Item = &'b syn::TypeParamBound>) -> Known {
+        let one = bounds.into_iter().find_map(|b| {
+            let syn::TypeParamBound::Trait(t) = b else {
+                return None;
+            };
+            let last = t.path.segments.last()?;
+            match &last.arguments {
+                syn::PathArguments::Parenthesized(a)
+                    if ["Fn", "FnMut", "FnOnce"].contains(&&*last.ident.to_string()) =>
+                {
+                    Some(self.gives(&a.output))
+                }
+                syn::PathArguments::AngleBracketed(a) if GOES_OVER.contains(&&*last.ident.to_string()) => {
+                    let item = a.args.iter().find_map(|a| match a {
+                        syn::GenericArgument::AssocType(a) if a.ident == "Item" => Some(&a.ty),
+                        _ => None,
+                    });
+                    item.map(|t| Self::many(self.typed(t)))
+                }
+                // `x.as_ref()` of an `impl AsRef<[u8]>` is a `[u8]`, and `*x` of an `impl Deref<Target = u8>` is a `u8`
+                syn::PathArguments::AngleBracketed(a) if LEADS_TO.contains(&&*last.ident.to_string()) => {
+                    a.args.iter().find_map(|a| match a {
+                        syn::GenericArgument::AssocType(a) if a.ident == "Target" => Some(self.typed(&a.ty)),
+                        syn::GenericArgument::Type(t) => Some(self.typed(t)),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            }
+        });
+        one.unwrap_or_default()
     }
 
     /// Something that gives this when it is called.
@@ -1614,6 +1673,12 @@ impl Walk<'_> {
                 "get" | "get_mut" | "remove" | "insert" => return pair.1.widest(),
                 "entry" => return pair.1.widest().behind(),
                 _ => {}
+            }
+        }
+        if let (Some(of), [held]) = (&recv.data, recv.parts.as_slice()) {
+            let name = m.method.to_string();
+            if CELLS.contains(&of.as_str()) && GIVES_BACK.contains(&name.as_str()) {
+                return held.widest();
             }
         }
         match m.method.to_string().as_str() {
@@ -2194,6 +2259,12 @@ impl Walk<'_> {
                     _ => arg(0),
                 }
             }
+            // Cell::new(x)
+            [.., of, "new" | "from"] if args == 1 && CELLS.contains(of) && self.named_type(of).is_none() => Known {
+                data: Some(of.to_string()),
+                parts: vec![arg(0).widest()],
+                ..Known::default()
+            },
             // Vec::<u8>::new()
             [.., of, "new" | "with_capacity" | "from" | "from_iter"]
                 if (LISTS.contains(of) || MAPS.contains(of)) && self.named_type(of).is_none() =>
@@ -3234,9 +3305,10 @@ impl Walk<'_> {
     /// A function inside a function sees none of its locals.
     fn inner_fn(&mut self, f: &syn::ItemFn) {
         let outer = std::mem::replace(&mut self.scopes, vec![HashMap::new()]);
+        let bounds = body::bounds(&f.sig.generics);
         for a in &f.sig.inputs {
             if let syn::FnArg::Typed(t) = a {
-                let known = self.typed(&t.ty);
+                let known = self.handed(&t.ty, &bounds);
                 self.bind(&t.pat, known);
             }
         }

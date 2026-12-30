@@ -21,6 +21,8 @@ pub struct Func {
     /// What its types are given, and where it is a method, what its own type is: `T` in `fn first<T>`, and `[T]` in
     /// `impl<T> Byte<T>`.
     pub generics: Vec<String>,
+    /// What each of them has to be: `Iterator<Item = u8>` in `fn pack<I: Iterator<Item = u8>>`.
+    pub bounds: Vec<(String, syn::TypeParamBound)>,
     pub on: Vec<String>,
     pub output: Option<Type>,
     pub block: Block,
@@ -109,6 +111,24 @@ pub fn generics(to: &syn::Generics) -> Vec<String> {
     to.params.iter().filter_map(name).collect()
 }
 
+/// What each type something is given has to be, whether it is said beside its name or after `where`.
+pub fn bounds(of: &syn::Generics) -> Vec<(String, syn::TypeParamBound)> {
+    let beside = of.type_params().map(|t| (t.ident.to_string(), &t.bounds));
+    let after = (of.where_clause.iter().flat_map(|w| &w.predicates)).filter_map(|p| match p {
+        syn::WherePredicate::Type(p) => match &p.bounded_ty {
+            Type::Path(t) => Some((t.path.get_ident()?.to_string(), &p.bounds)),
+            _ => None,
+        },
+        _ => None,
+    });
+    let each = beside.chain(after);
+    let one = |name: &str, b: &syn::TypeParamBound| {
+        Some((name.to_string(), syn::parse2(quote::ToTokens::to_token_stream(b)).ok()?))
+    };
+    each.flat_map(|(name, all)| all.iter().filter_map(move |b| one(&name, b)))
+        .collect()
+}
+
 /// What a path's last name is given, each as it is written: `u8` in `Byte<u8>`.
 pub fn args_of(path: &syn::Path) -> Vec<String> {
     let Some(syn::PathArguments::AngleBracketed(a)) = path.segments.last().map(|s| &s.arguments) else {
@@ -132,6 +152,7 @@ impl Func {
                 .filter(|_| matches!(sig.inputs.first(), Some(FnArg::Receiver(_)))),
             home,
             generics: generics(&sig.generics),
+            bounds: bounds(&sig.generics),
             on: vec![],
             params: sig
                 .inputs
@@ -170,6 +191,7 @@ impl Func {
             self_ty: None,
             home,
             generics: vec![],
+            bounds: vec![],
             on: vec![],
             params: vec![],
             output: gives,
@@ -678,7 +700,9 @@ impl Macros {
             return false;
         };
         let known = |n: &String| STANDARD.contains(&n.as_str()) || self.standard.contains(n);
-        if known(first) || known(last) {
+        let ours = ["crate", "self", "super"].contains(&first.as_str()) || self.modules.contains(first);
+        // `other::identity` is not the `identity` that was brought in from `core`
+        if known(first) || (path.len() == 1 || ours) && known(last) {
             return false;
         }
         if self.outside.contains(first) {
@@ -686,13 +710,19 @@ impl Macros {
         }
         // it came in with everything else in some crate, and can't be told from what `use core::hint::*` brings
         let glob = self.outside.contains("*") && !self.standard.contains("*");
-        let ours = ["crate", "self", "super"].contains(&first.as_str()) || self.modules.contains(first);
         let lower = first.starts_with(|c: char| c.is_lowercase());
         match path.len() > 1 && lower {
             true if ours => self.outside.contains(last) || !self.standard.contains("*"),
             true => true,
             false => glob,
         }
+    }
+
+    /// Whether it is sure to be Rust's own: a name that could also have come in with everything in another crate isn't.
+    pub fn rusts(&self, path: &[String]) -> bool {
+        let either =
+            |n: &String| self.outside.contains("*") && !self.standard.contains(n) && !STANDARD.contains(&n.as_str());
+        !self.outside(path) && !path.first().is_some_and(either)
     }
 
     /// Every word a call of `name` can come to: its rules', and those of each macro they call.

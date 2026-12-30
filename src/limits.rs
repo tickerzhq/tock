@@ -3146,6 +3146,12 @@ impl<'w> Reader<'w> {
         mem: bool,
         mut args: Vec<Val>,
     ) -> Val {
+        // `other::identity((&mut loan.collateral, amount))` can do anything with what it is lent. `Some` can't.
+        let made = path.len() == 1 && ["Some", "Ok", "Err"].contains(&name);
+        let trusted = ["black_box", "identity"].contains(&name) || !Self::lent(&args).is_empty();
+        if trusted && !made && !self.world.macros.rusts(path) {
+            return self.anothers(path, args, span);
+        }
         match (name, args.len()) {
             ("take", 1) if mem => {
                 self.put(&args[0], Val::default(), span);
@@ -3194,12 +3200,15 @@ impl<'w> Reader<'w> {
             }
             // `black_box(loan)` is still the loan
             ("black_box" | "identity", 1) => args.remove(0),
-            _ => {
-                self.written(&path.join("::"), Self::lent(&args), span);
-                self.mixed(&args);
-                self.outside_gives(args, self.world.macros.outside(path))
-            }
+            _ => self.anothers(path, args, span),
         }
+    }
+
+    /// What a function nobody here can read may do with what it is handed, and what it gives.
+    fn anothers(&mut self, path: &[String], args: Vec<Val>, span: Span) -> Val {
+        self.written(&path.join("::"), Self::lent(&args), span);
+        self.mixed(&args);
+        self.outside_gives(args, self.world.macros.outside(path))
     }
 
     /// Something that can't be read is handed all of these, and may put any of them in another: `Vec::push(list, loan)`.

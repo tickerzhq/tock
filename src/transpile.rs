@@ -578,6 +578,7 @@ fn instruction_body(b: &[TokenTree], kw: &str, types: &Types) -> Option<body::Fu
         home: body::Home::default(),
         params: list[1..].iter().filter_map(typed).collect(),
         generics: vec![],
+        bounds: vec![],
         on: vec![],
         output: None,
         block: body::block(block)?,
