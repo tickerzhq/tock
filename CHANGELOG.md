@@ -55,6 +55,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI013` reads a method the program gives to numbers, whatever else has its name (`loan.collateral.borrow_mut(amount)`).
 - `SHI013` holds the instruction that makes the check to it as well. `if !skip { require!(debt <= collateral) }` passed there before.
 - `SHI012` and `SHI013` know every method Rust's integers have (`x.reverse_bits()`, `x.to_be()`, `x.isqrt()`), called on a number or by its path. `u8::cast_signed(x)` was read as a `u8`, and it can be below zero.
+- `SHI012` knows the type of one element however a program gets to it (`get_mut`, `split_first_mut`, `chunks_mut`, `drain`, `first_chunk` and the rest), and of what a closure or a pointer to a function gives (`let f: fn(u8) -> u8`). A check made through a `&mut` no longer counts, because the value can be written after it: `if *v < 4 { *v = x; .. *v << 60 }` compiled.
 - A variant called `None`, `Some`, `Ok` or `Err` is refused only where a `use` brings in that `enum`'s variants, not by any `use helper::*`.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
 - `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.

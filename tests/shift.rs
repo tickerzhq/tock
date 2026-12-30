@@ -1385,3 +1385,53 @@ fn every_method_of_a_number_gives_what_rust_says() {
         assert_eq!(found(items, "").len(), want, "{items}");
     }
 }
+
+/// Every line of `lists.txt` compiles as Rust. `both` has `@` for the type of one element, and fits with a `u8` there
+/// and not with a `u64`: it is how a program gets to one of a list, to what is in an `Option`, or to what a closure or
+/// a pointer to a function gives. In `loses` and `fits` one value is written after it is checked, or isn't.
+#[test]
+fn one_of_a_list_and_what_a_function_gives_keep_their_type() {
+    let mut seen = [0; 3];
+    for line in include_str!("fixtures/lists.txt").lines() {
+        let [kind, params, body] = line.splitn(3, '|').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let fits = |one: &str| {
+            let items = format!("internal fn pack({params}) -> u64 {{ {body} }}").replace('@', one);
+            found(&items, "").is_empty()
+        };
+        match kind {
+            "both" => {
+                assert!(fits("u8"), "refused, and loses nothing: {line}");
+                assert!(!fits("u64"), "passed, and loses bits: {line}");
+                seen[0] += 1;
+            }
+            "loses" => {
+                assert!(!fits(""), "passed, and loses bits: {line}");
+                seen[1] += 1;
+            }
+            "fits" => {
+                assert!(fits(""), "refused, and loses nothing: {line}");
+                seen[2] += 1;
+            }
+            _ => panic!("{line}"),
+        }
+    }
+    assert_eq!(seen, [134, 75, 16]);
+}
+
+#[test]
+fn a_function_kept_under_a_name_gives_what_its_type_says() {
+    for (items, want) in [
+        // the program's own function of that name is not the one called
+        ("internal fn f(v: u8) -> u8 { v } internal fn pack(x: u64, f: fn(u64) -> u64) -> u64 { f(x) << 8 }", 1),
+        ("internal fn f(v: u64) -> u64 { v } internal fn pack(x: u8, f: fn(u8) -> u8) -> u64 { (f(x) as u64) << 56 }", 0),
+        ("internal fn low(v: u64) -> u8 { v as u8 } internal fn pack(x: u64) -> u64 { let f: fn(u64) -> u8 = low; (f(x) as u64) << 56 }", 0),
+        ("struct Ops { pick: fn(u64) -> u8 } internal fn pack(x: u64, o: Ops) -> u64 { ((o.pick)(x) as u64) << 56 }", 0),
+        ("struct Ops { pick: fn(u8) -> u64 } internal fn pack(x: u8, o: Ops) -> u64 { (o.pick)(x) << 8 }", 1),
+        ("type Pick = fn(u64) -> u8; internal fn pack(x: u64, f: Pick) -> u64 { (f(x) as u64) << 56 }", 0),
+        ("type Pick = fn(u8) -> u64; internal fn pack(x: u8, f: Pick) -> u64 { f(x) << 8 }", 1),
+    ] {
+        assert_eq!(found(items, "").len(), want, "{items}");
+    }
+}

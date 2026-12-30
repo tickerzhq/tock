@@ -41,7 +41,7 @@ const names = ways.map((w) => w[0]), at = jobs.map((j) => { const ds = ways.map(
 if (cmd === "time") {
   const best = jobs.map(() => names.map(() => Infinity)), l = loadavg()[0];
   // Three languages in turns, each time starting with another one, so that what slows the machine for a while slows all of them.
-  for (let r = 0; r < ROUNDS; r++) jobs.forEach((j, i) => names.forEach((_, k0) => { const k = (k0 + r) % names.length, d = at[i][k]; sh(d, "./prog", "in.txt", String(REPS), String(REPS / 5)); const ns = ways[k][1] ? JSON.parse(read(d, "out.json")).ns : +read(d, "ns.txt"); best[i][k] = Math.min(best[i][k], ns / REPS / j.xs.length); }));
+  for (let r = 0; r < ROUNDS; r++) jobs.forEach((j, i) => names.forEach((_, k0) => { const k = (k0 + r) % names.length, d = at[i][k]; sh(d, "./prog", "in.txt", String(REPS), String(Math.floor(REPS / 5))); const ns = ways[k][1] ? JSON.parse(read(d, "out.json")).ns : +read(d, "ns.txt"); best[i][k] = Math.min(best[i][k], ns / REPS / j.xs.length); }));
   jobs.forEach((j, i) => { out[j.id] = Object.fromEntries(names.map((n, k) => [n, best[i][k]])); }); console.log(`best of ${ROUNDS} rounds of ${REPS} passes, nanoseconds an input; load ${l.toFixed(2)} before, ${loadavg()[0].toFixed(2)} after`);
 } else if (cmd === "count") {
   // What starting and reading take is the same in both runs, and drops out.
