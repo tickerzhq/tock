@@ -44,6 +44,8 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI013` follows an account wherever a reference to it goes, reads a whole account put in its place (`*loan = Loan { .. }`), and counts a check only on the account that moved. `SHI012` reads blocks with names of their own, iterators and ranges that are named before they are used, what `map` makes of each item, how large a negative number can be, and the type written on a call (`collect::<Vec<u8>>()`).
 - A program can't give one of Rust's own names (`Some`, `Ok`, `u8`, `Option`, `cmp`) to something else: the checks know those by name, so a function called `Some` was read as Rust's.
 - Every check on accounts reads a type however it is written: `Account<'info, Loan>`, `InterfaceAccount<Loan>`, a path, an alias, `use .. as ..`, and accounts written as plain Rust (`#[account] struct`, `#[derive(Accounts)] struct`). Only the bare `Account<Loan>` was read before, so `SHI001` and `SHI013` missed the rest. A list of accounts inside another and a `#[program] mod` in plain Rust are refused, because no check could see into them.
+- `SHI013` follows an account the code opens itself, from `ctx.remaining_accounts` or from its bytes.
+- `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.
 - `SHI003` and `SHI004` see an unchecked account inside `Option<..>` and `Box<..>` too.
 - `SHI004` no longer takes `address = to` as a pin when `to` is an argument of the instruction: the caller sends both.
 

@@ -233,6 +233,11 @@ impl Known {
         }
     }
 
+    /// Whether it is one value that something is known of, and not a list.
+    fn single(&self) -> bool {
+        self.int.is_some() || self.size.is_some() || self.data.is_some() || !self.parts.is_empty()
+    }
+
     /// All that is left once it can be written again: its type.
     fn widest(&self) -> Known {
         Known {
@@ -984,6 +989,14 @@ impl Walk<'_> {
         }
     }
 
+    /// What a function of nothing gives: `|| 0`.
+    fn unasked(&self, f: &Expr) -> Known {
+        match bare(f) {
+            Expr::Closure(c) if c.inputs.is_empty() && !returns(c.body.to_token_stream()) => self.known(&c.body),
+            _ => Known::default(),
+        }
+    }
+
     /// One of what a method hands to a closure. An `Option` and what is in it are not told apart.
     fn one(&self, over: &Expr) -> Known {
         if let Expr::MethodCall(m) = bare(over) {
@@ -1213,6 +1226,12 @@ impl Walk<'_> {
                     "checked_div" | "saturating_div" | "wrapping_div" => self.math('/', &recv, &arg),
                     "checked_rem" | "wrapping_rem" | "rem_euclid" => self.math('%', &recv, &arg),
                     "checked_shr" => self.math('>', &recv, &arg),
+                    // further than the type is wide goes round to a shorter one
+                    "wrapping_shr"
+                        if (arg.exact).is_some_and(|n| recv.int.is_some_and(|i| n < u128::from(i.width))) =>
+                    {
+                        self.math('>', &recv, &arg)
+                    }
                     "min" => self.between(&recv, &arg, true),
                     "max" | "unwrap_or" => self.between(&recv, &arg, false),
                     "clamp" => match (&arg.size, m.args.get(1).map(|b| self.known(b))) {
@@ -1246,6 +1265,16 @@ impl Walk<'_> {
                     "leading_zeros" | "trailing_zeros" | "count_ones" | "count_zeros" => {
                         Known::at_most(Int::named("u32"), Some(128))
                     }
+                    // of an `Option` or a `Result`: what is in it, or was
+                    "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() => recv,
+                    "as_mut" | "as_deref_mut" | "take" | "replace" | "insert" | "get_or_insert"
+                    | "get_or_insert_with" | "or_else" | "unwrap_or_else"
+                        if recv.single() || recv.item.is_some() =>
+                    {
+                        recv.widest()
+                    }
+                    "or" | "xor" => recv.or(arg),
+                    "map_or_else" if m.args.len() == 2 => self.unasked(&m.args[0]).or(self.mapped(m)),
                     "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" | "to_bytes" | "as_bytes" | "as_ref" | "to_vec"
                     | "as_slice" => Known {
                         item: recv.item.or(Int::named("u8").map(|i| Box::new(Known::of(i)))),
@@ -1255,8 +1284,8 @@ impl Walk<'_> {
                     "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
                     "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
                     | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
-                    "is_some" | "is_none" | "is_ok" | "is_err" | "is_empty" | "contains" | "is_power_of_two"
-                    | "is_negative" | "is_positive" => yes_or_no(),
+                    "is_some_and" | "is_none_or" | "is_ok_and" | "is_some" | "is_none" | "is_ok" | "is_err"
+                    | "is_empty" | "contains" | "is_power_of_two" | "is_negative" | "is_positive" => yes_or_no(),
                     _ => Known::default(),
                 }
             }
@@ -1522,11 +1551,20 @@ impl Walk<'_> {
             _ if max.is_some() => None,
             ('+' | '-', Some(a), Some(b)) => Some(a.max(b) + 1),
             ('*', Some(a), Some(b)) => Some(a + b),
-            ('/', Some(a), _) => Some(a + 1),
+            ('/', Some(a), _) => Some(match (r.exact, r.max()) {
+                // halved once for every power of two in it
+                (Some(by), _) if by > 0 => a.saturating_sub(by.ilog2()).max(1),
+                (_, Some(_)) => a,
+                // by -1, which turns the lowest number into one more than the largest
+                _ => a + 1,
+            }),
             // of `rem_euclid` too, which can be further from zero than what is divided
-            ('%', _, Some(b)) => Some(b),
+            ('%', _, Some(b)) => match r.max() {
+                Some(m) => Known::at_most(None, Some(m.saturating_sub(1))).bits(),
+                None => Some(b),
+            },
             ('&' | '|' | '^', Some(a), Some(b)) => Some(a.max(b)),
-            ('>', Some(a), _) => Some(a),
+            ('>', Some(a), _) => Some(a.saturating_sub(r.exact.map_or(0, |by| by.min(127) as u32)).max(1)),
             _ => None,
         };
         let known = match bits {

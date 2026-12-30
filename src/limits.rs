@@ -18,6 +18,7 @@ use crate::body::{
 };
 use crate::diag::Diag;
 use crate::guard::{Account, Table};
+use crate::types::{self, Types};
 use proc_macro2::Span;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -38,6 +39,8 @@ pub struct World<'a> {
     pub units: &'a HashMap<String, u8>,
     /// The macros the program writes itself.
     pub macros: &'a Macros,
+    /// What each name for a type stands for.
+    pub types: &'a Types,
 }
 
 /// One field of one account: `loan.collateral`, where `loan` is a `Loan`.
@@ -51,7 +54,16 @@ struct Field {
 
 impl Field {
     fn shown(&self) -> String {
-        format!("{}.{}", self.account, self.name)
+        format!("{}.{}", shown(&self.account), self.name)
+    }
+}
+
+/// An account by its name in the instruction. One the code opens itself has a mark of its own after it, so that it
+/// isn't taken for another of the same name.
+fn shown(account: &str) -> &str {
+    match account.split('\0').next() {
+        Some("") | None => "this account",
+        Some(name) => name,
     }
 }
 
@@ -252,6 +264,8 @@ struct Val {
     shared: bool,
     /// A copy of an account, as it was at this moment.
     copied: Option<usize>,
+    /// Read out of an account's bytes, with a type that isn't said yet: what to call the account once it is.
+    opened: Option<String>,
     /// The fields of a `Loan { .. }` spelled out right here.
     whole: Option<Box<Whole>>,
 }
@@ -867,6 +881,28 @@ const READS: [&str; 86] = [
     "wrapping_shl", "wrapping_shr",
 ];
 
+/// Every piece of a path by itself: in `Loan::try_deserialize` the type is not the name at the end.
+fn apart(func: &Expr) -> proc_macro2::TokenStream {
+    let Expr::Path(p) = body::bare(func) else {
+        return Default::default();
+    };
+    let (of, all) = (p.qself.iter().map(|q| &q.ty), p.path.segments.iter());
+    quote::quote!(#(#of,)* #(#all,)*)
+}
+
+/// What is in the names of the functions that make an account out of its bytes, in Anchor, borsh and bytemuck.
+const OPENS: [&str; 9] = [
+    "try_from",
+    "deserial",
+    "from_bytes",
+    "from_slice",
+    "unpack",
+    "cast",
+    "transmute",
+    "from_account",
+    "load",
+];
+
 impl<'w> Reader<'w> {
     fn next(&mut self) -> usize {
         self.order += 1;
@@ -891,9 +927,15 @@ impl<'w> Reader<'w> {
                     v.lent.extend(Self::target(&v));
                     (v.copied, v.shared) = (None, false);
                 }
+                if let Thing::Account(name, _) = &mut v.thing {
+                    if name.starts_with('\0') {
+                        name.insert_str(0, &i.ident.to_string());
+                    }
+                }
                 self.scopes.last_mut().unwrap().insert(i.ident.to_string(), v);
             }
             Pat::Type(t) => {
+                let v = self.said(v, &t.ty);
                 let below = v.signed() || signed(&t.ty);
                 self.bind(&t.pat, v.sign(below))
             }
@@ -925,6 +967,40 @@ impl<'w> Reader<'w> {
                 scope.extend(names.into_iter().map(|(n, _)| (n, part.clone())));
             }
         }
+    }
+
+    /// The account of the program's that is named in some tokens: `Loan` in `Account::<'info, Loan>::try_from`.
+    fn data_in(&self, t: proc_macro2::TokenStream) -> Option<String> {
+        let real = self.world.types.real(&t.into_iter().collect::<Vec<_>>(), &[]).ty;
+        let mut all = types::names(&real);
+        all.reverse();
+        all.into_iter().find(|n| self.world.data_fields.contains_key(n))
+    }
+
+    /// `v` with its type written next to it: `let loan: Account<Loan> = Account::try_from(info)?;`
+    fn said(&self, v: Val, ty: &impl quote::ToTokens) -> Val {
+        match v.opened.clone().zip(self.data_in(ty.to_token_stream())) {
+            Some((name, data)) => Val {
+                thing: Thing::Account(name, data),
+                opened: None,
+                ..v
+            },
+            None => v,
+        }
+    }
+
+    /// What a call gives that makes an account out of bytes: one that is not in the instruction's list, whatever
+    /// else is known of it. `with`: where its type would be written, in the call.
+    fn may_open(&self, name: &str, with: &impl quote::ToTokens, at: Span, v: Val) -> Val {
+        if !OPENS.iter().any(|o| name.contains(o)) {
+            return v;
+        }
+        let (at, call) = (at.start(), self.calls.last().map_or(0, |c| c.1));
+        let v = Val {
+            opened: Some(format!("\0{}:{}:{call}", at.line, at.column)),
+            ..v
+        };
+        self.said(v, with)
     }
 
     fn func(&self, i: usize) -> Rc<Func> {
@@ -1682,7 +1758,11 @@ impl<'w> Reader<'w> {
                 self.opens(&v, t.span(), How::Error)
             }
             Expr::Macro(m) => self.mac(&m.mac),
-            Expr::MethodCall(m) => self.method(m),
+            Expr::MethodCall(m) => {
+                let v = self.method(m);
+                // `info.deserialize_data::<Loan>()`
+                self.may_open(&m.method.to_string(), &m.turbofish, m.method.span(), v)
+            }
             Expr::Call(c) => self.call(c),
             Expr::If(i) => self.either_way(i, tail),
             Expr::Let(l) => {
@@ -2513,7 +2593,7 @@ impl<'w> Reader<'w> {
     /// Which function a call is of, or what it gives when there is none to read.
     fn meant(&mut self, c: &syn::ExprCall) -> Meant {
         let done = |v| Meant::Done(Box::new(v));
-        let mut args: Vec<Val> = c.args.iter().map(|a| self.eval(a)).collect();
+        let args: Vec<Val> = c.args.iter().map(|a| self.eval(a)).collect();
         let path = path_of(&c.func);
         if path.is_empty() {
             if let Expr::Closure(k) = body::bare(&c.func) {
@@ -2575,7 +2655,13 @@ impl<'w> Reader<'w> {
             return done(Val::blur(&vals));
         }
         let mem = path.iter().rev().nth(1).is_some_and(|m| m == "mem" || m == "ptr");
-        done(match (name.as_str(), args.len()) {
+        let v = self.elsewhere(c, &path, &name, mem, args);
+        done(self.may_open(&name, &apart(&c.func), c.span(), v))
+    }
+
+    /// What a function that isn't the program's gives.
+    fn elsewhere(&mut self, c: &syn::ExprCall, path: &[String], name: &str, mem: bool, mut args: Vec<Val>) -> Val {
+        match (name, args.len()) {
             ("take", 1) if mem => {
                 self.put(&args[0], Val::default(), c.span());
                 args.remove(0).read()
@@ -2617,9 +2703,9 @@ impl<'w> Reader<'w> {
             }
             _ => {
                 self.written(&path.join("::"), Self::lent(&args), c.span());
-                self.outside_gives(args, self.world.macros.outside(&path))
+                self.outside_gives(args, self.world.macros.outside(path))
             }
-        })
+        }
     }
 
     /// Whether a function found by name is a `static` or a `const` that isn't a closure.
@@ -2719,8 +2805,11 @@ impl<'w> Reader<'w> {
         self.calls.pop();
         self.scopes = outer;
         self.names = names;
-        if f.output.as_ref().is_some_and(signed) {
-            v = v.sign(true);
+        if let Some(t) = &f.output {
+            v = self.said(v, t);
+            if signed(t) {
+                v = v.sign(true);
+            }
         }
         Self::back(v, returned, id)
     }
@@ -3330,7 +3419,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     "never checks it"
                 };
                 let (line, col, width) = m.at;
-                let account = &m.field.account;
+                let account = shown(&m.field.account);
                 if m.over {
                     out.push(
                         Diag::error(

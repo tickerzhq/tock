@@ -1432,6 +1432,7 @@ impl<'a> Cx<'a> {
             owed: &self.owed,
             units: &self.units,
             macros: own,
+            types: &self.types,
         };
         found.extend(limits::check(&funcs, &world));
         found
