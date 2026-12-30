@@ -4,7 +4,8 @@
 # name others): build the program from its sentence, let Lean's kernel check the certificate, compare the
 # hashes with the record, then run the program on the frozen public file and compare what it prints. Last,
 # make its reads fail and see that it prints nothing. Then the distance checker: the kernel checks its
-# certificate, and it is compared with a brute force (Distance/differential.py). Then the witness checker, the same way.
+# certificate, and it is compared with a brute force (Distance/differential.py). Then the witness checker, the same way
+# (Distance/witness.py needs NumPy).
 #   sh check.sh                 perm and quakes
 #   sh check.sh 2026-10-06      one day of October 2026
 #   sh check.sh all             every line of counts.tsv

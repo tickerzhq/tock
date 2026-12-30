@@ -6,7 +6,7 @@ This is a research demo. It stands on a model of the processor from Rattle, whos
 
 ## Check it
 
-On Linux with an x86-64 processor, git, a C compiler, about 5 GB of memory and [elan](https://github.com/leanprover/elan):
+On Linux with an x86-64 processor, git, a C compiler, about 5 GB of memory, [elan](https://github.com/leanprover/elan) and Python 3 with NumPy (the witness search in `Distance/witness.py` uses it):
 
 ```sh
 sh lean/proven/check.sh
