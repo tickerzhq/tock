@@ -917,6 +917,16 @@ const SAME: [&str; 30] = [
     "leak",
 ];
 
+/// The methods of Rust's own that call the last thing they are handed.
+#[rustfmt::skip]
+const CALLS: [&str; 44] = [
+    "all", "and_then", "any", "filter", "filter_map", "find", "find_map", "flat_map", "fold", "for_each", "inspect",
+    "is_none_or", "is_ok_and", "is_some_and", "map", "map_err", "map_or", "map_or_else", "map_while", "max_by",
+    "max_by_key", "min_by", "min_by_key", "or_else", "partition", "position", "reduce", "retain", "rfind", "rfold",
+    "rposition", "scan", "skip_while", "sort_by", "sort_by_key", "sort_unstable_by", "sort_unstable_by_key",
+    "take_while", "then", "try_fold", "try_for_each", "unwrap_or_else", "update", "update_with",
+];
+
 /// The calls that put something else in the place of a whole value.
 const OVER: [&str; 3] = ["set_inner", "clone_from", "clone_into"];
 
@@ -929,6 +939,9 @@ const APART: [&str; 6] = [
     "as_ref",
     "borrow",
 ];
+
+/// How the methods start that every number has from Rust itself, and `known` follows.
+const ARITHMETIC: [&str; 3] = ["checked_", "saturating_", "wrapping_"];
 
 /// The methods Rust's own numbers have that leave the number as it is. The rest of what a number can be asked comes
 /// from a trait, which may write it: `loan.collateral.sub_assign(amount)`.
@@ -2715,6 +2728,9 @@ impl<'w> Reader<'w> {
                     Some(Expr::Closure(c)) if m.args.len() == 1 => {
                         self.aside(|me| me.closure(c, Some(vec![recv.clone().opened()])))
                     }
+                    Some(f @ Expr::Path(_)) if m.args.len() == 1 => {
+                        self.aside(|me| me.called_by(f, vec![recv.clone().opened()], f.span()))
+                    }
                     _ => self.aside(|me| me.all(m.args.iter())),
                 };
                 self.branch(&Val::named(String::new()), vec![steps, vec![]]);
@@ -2731,6 +2747,54 @@ impl<'w> Reader<'w> {
         })
     }
 
+    /// What a method is handed. A function in it is called with what the method is called on and with the rest it is
+    /// handed: `loans.iter_mut().for_each(|loan| ..)`, `parts.iter().fold(loan, take)`.
+    fn args_of(&mut self, recv: &Val, name: &str, m: &syn::ExprMethodCall) -> Vec<Val> {
+        let calls = |me: &Self, i: usize, a: &Expr| match body::bare(a) {
+            Expr::Closure(_) => true,
+            Expr::Path(_) => me.is_function(a) || (i + 1 == m.args.len() && CALLS.contains(&name)),
+            _ => false,
+        };
+        let mut args: Vec<Option<Val>> = vec![];
+        for (i, a) in m.args.iter().enumerate() {
+            args.push(match calls(self, i, a) {
+                true => None,
+                false => Some(self.eval(a)),
+            });
+        }
+        let with: Vec<Val> = [recv].into_iter().chain(args.iter().flatten()).cloned().collect();
+        let reached = with.iter().any(|v| !v.reach().is_empty());
+        let one = Val::blur(with.iter().chain([&Val::named("$".into())]));
+        let each = |(a, v): (&Expr, Option<Val>)| {
+            if let Some(v) = v {
+                return v;
+            }
+            let two = ["fold", "reduce", "scan", "_by"].iter().any(|n| name.contains(n));
+            let (v, steps) = self.aside(|me| match body::bare(a) {
+                Expr::Closure(c) if reached => me.closure(c, Some(vec![one.clone(); c.inputs.len()])),
+                Expr::Closure(_) => me.eval(a),
+                f => me.called_by(f, vec![one.clone(); 1 + usize::from(two)], f.span()),
+            });
+            // it may be called or not
+            self.branch(&Val::named(String::new()), vec![steps, vec![]]);
+            v
+        };
+        m.args.iter().zip(args).map(each).collect()
+    }
+
+    /// Whether this is the name of one of the program's functions, or of a closure it keeps.
+    fn is_function(&self, e: &Expr) -> bool {
+        let path = path_of(e);
+        let Some(name) = path.last() else { return false };
+        if let ([name], Some(v)) = (path.as_slice(), self.local(path.first().unwrap_or(name))) {
+            return !name.is_empty() && matches!(v.thing, Thing::Closure(_));
+        }
+        let all = self
+            .whole()
+            .any(|(i, f)| f.name == *name && !f.instruction && !self.kept(i));
+        all || self.names.iter().any(|n| n.get(name).is_some_and(|i| !self.kept(*i)))
+    }
+
     fn method(&mut self, m: &syn::ExprMethodCall) -> Val {
         let recv = self.eval(&m.receiver);
         let name = m.method.to_string();
@@ -2739,16 +2803,7 @@ impl<'w> Reader<'w> {
                 return v;
             }
         }
-        let args: Vec<Val> = (m.args.iter())
-            .map(|a| match a {
-                // `loans.iter_mut().for_each(|loan| ..)`: it is called with what the method is called on
-                Expr::Closure(c) if !recv.reach().is_empty() => {
-                    let one = Val::blur([&recv, &Val::named("$".into())]);
-                    self.closure(c, Some(vec![one; c.inputs.len()]))
-                }
-                a => self.eval(a),
-            })
-            .collect();
+        let args = self.args_of(&recv, &name, m);
         let data = match &recv.thing {
             Thing::Account(_, d) => Some(d.clone()),
             Thing::Accounts => self.table.map(|t| t.name.clone()),
@@ -2766,8 +2821,10 @@ impl<'w> Reader<'w> {
             return self.somewhere(&format!(".{name}"), all, m.method.span());
         }
         let found = mine.iter().find(|m| m.1);
-        // a method Rust has on every number, unless this is one the program wrote for this very type
-        let number = field.as_ref().is_some_and(|f| self.number_field(f));
+        // Rust's own on a number comes before one the program wrote for numbers. One a trait of Rust's gives, such as
+        // `clone`, and one that numbers don't have, such as `borrow_mut`, does not.
+        let number = field.as_ref().is_some_and(|f| self.number_field(f))
+            && (ARITHMETIC.iter().any(|a| name.starts_with(a)) || matches!(name.as_str(), "min" | "max"));
         if let (Some(mut v), true) = (Self::known(&name, &recv, &args), found.is_none() || number) {
             if !number && !mine.is_empty() {
                 v = v.opened();
@@ -2778,7 +2835,7 @@ impl<'w> Reader<'w> {
                 _ => {}
             }
             // one of that name written for something else, such as a trait, may be the one after all
-            if !number && (recv.given() || args.iter().any(Val::given)) {
+            if !number && (field.is_some() || recv.given() || args.iter().any(Val::given)) {
                 for (i, _) in mine {
                     let (_, steps) = self.aside(|me| me.enter(i, Some(recv.clone()), args.clone()));
                     self.branch(&Val::named(String::new()), vec![steps, vec![]]);
@@ -2787,6 +2844,7 @@ impl<'w> Reader<'w> {
             return v;
         }
         // on a number, a method that isn't Rust's own may write it, and `x.f()` hands `f` a `&mut x` unsaid
+        let number = field.as_ref().is_some_and(|f| self.number_field(f));
         let mut out = Self::lent(&args);
         if !READS.contains(&name.as_str()) {
             out.extend(recv.lent.iter().cloned());
@@ -2810,6 +2868,15 @@ impl<'w> Reader<'w> {
             if let Some(to) = to {
                 self.replaced(to, now.map(|w| *w), m.span());
             }
+        }
+        // any of them may be the one
+        if found.is_none() && mine.len() > 1 {
+            let each = mine
+                .iter()
+                .map(|(i, _)| self.aside(|me| me.enter(*i, Some(recv.clone()), args.clone())));
+            let (vals, ways): (Vec<Val>, Vec<_>) = each.collect::<Vec<_>>().into_iter().unzip();
+            self.branch(&Val::named(String::new()), ways);
+            return Val::blur(&vals);
         }
         match found.or(mine.first()).map(|m| m.0) {
             Some(i) => self.enter(i, Some(recv), args),
@@ -2835,25 +2902,29 @@ impl<'w> Reader<'w> {
 
     fn call(&mut self, c: &syn::ExprCall) -> Val {
         // in two steps, so that what is needed to find the function isn't on the stack while it is read
-        match self.meant(c) {
+        let args = c.args.iter().map(|a| self.eval(a)).collect();
+        self.called_by(&c.func, args, c.span())
+    }
+
+    fn called_by(&mut self, func: &Expr, args: Vec<Val>, at: Span) -> Val {
+        match self.meant(func, args, at) {
             Meant::Done(v) => *v,
             Meant::Enter(i, me, args) => self.enter(i, me.map(|v| *v), args),
         }
     }
 
     /// Which function a call is of, or what it gives when there is none to read.
-    fn meant(&mut self, c: &syn::ExprCall) -> Meant {
+    fn meant(&mut self, func: &Expr, args: Vec<Val>, span: Span) -> Meant {
         let done = |v| Meant::Done(Box::new(v));
-        let args: Vec<Val> = c.args.iter().map(|a| self.eval(a)).collect();
-        let path = path_of(&c.func);
+        let path = path_of(func);
         if path.is_empty() {
-            if let Expr::Closure(k) = body::bare(&c.func) {
+            if let Expr::Closure(k) = body::bare(func) {
                 return done(self.closure(k, Some(args)));
             }
             // `(ops.take)(loan)`, `all[0](loan)`: a function the program keeps somewhere
-            self.eval(&c.func);
-            let who = body::written(&c.func).unwrap_or_else(|| "this function".into());
-            return done(self.somewhere(&who, args, c.span()));
+            self.eval(func);
+            let who = body::written(func).unwrap_or_else(|| "this function".into());
+            return done(self.somewhere(&who, args, span));
         }
         let name = path.last().cloned().unwrap_or_default();
         if let [name] = path.as_slice() {
@@ -2863,11 +2934,11 @@ impl<'w> Reader<'w> {
                     let c = self.closures[i].clone();
                     return done(self.closure(&c, Some(args)));
                 }
-                return done(self.somewhere(name, args, c.span()));
+                return done(self.somewhere(name, args, span));
             }
             if let Some(i) = self.names.iter().rev().find_map(|n| n.get(name)).copied() {
                 return match self.kept(i) {
-                    true => done(self.somewhere(name, args, c.span())),
+                    true => done(self.somewhere(name, args, span)),
                     false => Meant::Enter(i, None, args),
                 };
             }
@@ -2884,7 +2955,7 @@ impl<'w> Reader<'w> {
             found = (0..at.len()).filter(|i| homes[*i].ty.is_some()).collect();
         }
         if found.iter().any(|i| self.kept(at[*i].0)) {
-            return done(self.somewhere(&path.join("::"), args, c.span()));
+            return done(self.somewhere(&path.join("::"), args, span));
         }
         let mut each = vec![];
         for i in &found {
@@ -2906,27 +2977,35 @@ impl<'w> Reader<'w> {
             return done(Val::blur(&vals));
         }
         if self.world.macros.made(&name) {
-            return done(self.somewhere(&path.join("::"), args, c.span()));
+            return done(self.somewhere(&path.join("::"), args, span));
         }
         let mem = path.iter().rev().nth(1).is_some_and(|m| m == "mem" || m == "ptr");
-        let v = self.elsewhere(c, &path, &name, mem, args);
-        done(self.may_open(&name, &apart(&c.func), c.span(), v))
+        let v = self.elsewhere(func, span, &path, &name, mem, args);
+        done(self.may_open(&name, &apart(func), span, v))
     }
 
     /// What a function that isn't the program's gives.
-    fn elsewhere(&mut self, c: &syn::ExprCall, path: &[String], name: &str, mem: bool, mut args: Vec<Val>) -> Val {
+    fn elsewhere(
+        &mut self,
+        func: &Expr,
+        span: Span,
+        path: &[String],
+        name: &str,
+        mem: bool,
+        mut args: Vec<Val>,
+    ) -> Val {
         match (name, args.len()) {
             ("take", 1) if mem => {
-                self.put(&args[0], Val::default(), c.span());
+                self.put(&args[0], Val::default(), span);
                 args.remove(0).read()
             }
             ("replace", 2) if mem => {
-                self.put(&args[0], args[1].clone(), c.span());
+                self.put(&args[0], args[1].clone(), span);
                 args.remove(0).read()
             }
             ("swap", 2) if mem => {
-                self.put(&args[0], args[1].clone().read(), c.span());
-                self.put(&args[1], args[0].clone().read(), c.span());
+                self.put(&args[0], args[1].clone().read(), span);
+                self.put(&args[1], args[0].clone().read(), span);
                 Val::named(String::new())
             }
             ("min" | "max", 2) => {
@@ -2937,7 +3016,7 @@ impl<'w> Reader<'w> {
             ("Err", _) => Val::blur(&args).when(vec![Test::never()]),
             (n, 1) if SAME.contains(&n) => {
                 let mut words = HashSet::new();
-                body::words(quote::ToTokens::to_token_stream(&c.func), &mut words);
+                body::words(quote::ToTokens::to_token_stream(func), &mut words);
                 let v = args.remove(0);
                 let below = v.signed() || words.iter().any(|w| syn::parse_str(w).is_ok_and(|t| signed(&t)));
                 let v = v.sign(below);
@@ -2950,13 +3029,13 @@ impl<'w> Reader<'w> {
                 let (to, now) = if over == "clone_into" { (1, 0) } else { (0, 1) };
                 let whole = args[now].whole.clone().filter(|_| over != "clone_from");
                 match Self::target(&args[to]) {
-                    None if args[to].lent.is_empty() => self.replaced(&args[to], whole.map(|w| *w), c.span()),
-                    _ => self.put(&args[to], args[now].clone(), c.span()),
+                    None if args[to].lent.is_empty() => self.replaced(&args[to], whole.map(|w| *w), span),
+                    _ => self.put(&args[to], args[now].clone(), span),
                 }
                 Val::named(String::new())
             }
             _ => {
-                self.written(&path.join("::"), Self::lent(&args), c.span());
+                self.written(&path.join("::"), Self::lent(&args), span);
                 self.outside_gives(args, self.world.macros.outside(path))
             }
         }

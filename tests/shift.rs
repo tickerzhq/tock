@@ -1245,3 +1245,81 @@ fn what_is_in_a_variant_has_the_type_it_is_declared_with() {
         assert_eq!(found(items, "").len(), 1, "{items}");
     }
 }
+
+/// `(a, ..)` counts from the front and `(.., a)` from the end, and `.map(byte)` gives what `byte` does.
+#[test]
+fn a_rest_and_a_function_by_its_name_keep_their_types() {
+    for items in [
+        "internal fn pack(b: (u8, u8, u8)) -> u64 { let (a, ..) = b; (a as u64) << 56 }",
+        "internal fn pack(b: (u64, u8, u8)) -> u64 { let (.., a) = b; (a as u64) << 56 }",
+        "internal fn pack(b: (u8, u64, u8)) -> u64 { let (a, .., c) = b; ((a as u64) << 56) | ((c as u64) << 48) }",
+        "internal fn pack(b: (u8, u64)) -> u64 { let (a, .., _) = b; (a as u64) << 56 }",
+        "struct Three(u64, u8, u8); internal fn pack(b: Three) -> u64 { let Three(.., c) = b; (c as u64) << 56 }",
+        "struct Three(u8, u64, u64); internal fn pack(b: Three) -> u64 { let Three(a, ..) = b; (a as u64) << 56 }",
+        "enum Of { Three(u64, u64, u8) } internal fn pack(b: Of) -> u64 { match b { Of::Three(.., c) => (c as u64) << 56 } }",
+        "enum Of { Three(u64, u64, u8), Two(u8, u64) } internal fn pack(b: Of) -> u64 { match b { Of::Three(.., c) => (c as u64) << 56, Of::Two(a, ..) => (a as u64) << 56 } }",
+        "internal fn byte(x: u64) -> u8 { x as u8 } internal fn pack(xs: Vec<u64>) -> u64 { let mut t = 0; for b in xs.into_iter().map(byte) { t |= (b as u64) << 56; } t }",
+        "internal fn byte(x: u64) -> u8 { x as u8 } internal fn pack(x: Option<u64>) -> u64 { let b = x.map(byte).unwrap_or(0); (b as u64) << 56 }",
+        "internal fn byte(x: u64) -> u8 { x as u8 } internal fn pack(x: Option<u64>) -> u64 { let b = x.map_or(0, byte); (b as u64) << 56 }",
+        "internal fn byte(x: u64) -> Option<u8> { Some(x as u8) } internal fn pack(xs: Vec<u64>) -> u64 { let mut t = 0; for b in xs.into_iter().filter_map(byte) { t |= (b as u64) << 56; } t }",
+        "mod m { pub fn byte(x: u64) -> u8 { x as u8 } } internal fn pack(x: Option<u64>) -> u64 { let b = x.map(m::byte).unwrap_or(0); (b as u64) << 56 }",
+        "struct Byte(u8); internal fn pack(x: Option<u8>) -> u64 { let b = x.map(Byte).unwrap(); (b.0 as u64) << 56 }",
+        "internal fn zero() -> u8 { 0 } internal fn byte(x: u64) -> u8 { x as u8 } internal fn pack(x: Option<u64>) -> u64 { let b = x.map_or_else(zero, byte); (b as u64) << 56 }",
+        "internal fn pack(xs: [u8; 4]) -> u64 { let mut t = 0; for b in xs.into_iter().map(u64::from) { t |= b << 56; } t }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}: {:?}", found(items, ""));
+    }
+    for items in [
+        "internal fn pack(b: (u8, u8, u64)) -> u64 { let (.., a) = b; a << 56 }",
+        "internal fn pack(b: (u64, u8, u8)) -> u64 { let (a, ..) = b; a << 56 }",
+        "internal fn pack(b: (u8, u64, u8)) -> u64 { let (.., c, _) = b; c << 56 }",
+        "struct Three(u8, u8, u64); internal fn pack(b: Three) -> u64 { let Three(.., c) = b; c << 56 }",
+        "enum Of { Three(u8, u8, u64) } internal fn pack(b: Of) -> u64 { match b { Of::Three(.., c) => c << 56 } }",
+        "enum Of { Three(u8, u8, u64) } internal fn pack(b: Of) -> u64 { match b { Of::Three(.., c, _) => (c as u64) << 56, Of::Three(.., c) => c << 56 } }",
+        "mod a { pub struct T(pub u64, pub u8); } mod b { pub struct T(pub u64); } internal fn pack(t: b::T) -> u64 { let b::T(.., x) = t; x << 56 }",
+        "internal fn wide(x: u8) -> u64 { x as u64 * 1000 } internal fn pack(xs: [u8; 4]) -> u64 { let mut t = 0; for b in xs.into_iter().map(wide) { t |= b << 56; } t }",
+        "internal fn wide(x: u8) -> u64 { x as u64 * 1000 } internal fn pack(x: Option<u8>) -> u64 { let b = x.map_or(0, wide); b << 56 }",
+        "internal fn wide() -> u64 { 1000 } internal fn byte(x: u64) -> u64 { x & 1 } internal fn pack(x: Option<u64>) -> u64 { let b = x.map_or_else(wide, byte); b << 56 }",
+        "internal fn byte(x: u64) -> u8 { x as u8 } internal fn pack(x: Option<u64>) -> u64 { let byte = |x: u64| x; let b = x.map(byte).unwrap_or(0); b << 56 }",
+        "internal fn byte(x: u64) -> u8 { x as u8 } internal fn pack(x: u64) -> u64 { let byte = |x: u64| x; let b = byte(x); b << 56 }",
+        "internal fn byte(x: u64) -> u8 { x as u8 } internal fn pack(x: u64, byte: fn(u64) -> u64) -> u64 { let b = byte(x); b << 56 }",
+        "mod a { pub fn f(x: u64) -> u8 { x as u8 } } mod b { pub fn f(x: u64) -> u64 { x } } internal fn pack(x: Option<u64>) -> u64 { let v = x.map(b::f).unwrap_or(0); v << 56 }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}
+
+/// `A(v) | B(v)` gives `v` once, and what a function or a type is given is put in its place: `T` in `fn first<T>`.
+#[test]
+fn alternatives_and_generics_keep_their_types() {
+    for items in [
+        "enum Byte { A(u8), B(u8) } internal fn pack(x: Byte) -> u64 { match x { Byte::A(v) | Byte::B(v) => (v as u64) << 56 } }",
+        "enum Byte { A(u8), B { v: u8 }, C(u64, u8) } internal fn pack(x: Byte) -> u64 { match x { Byte::A(v) | Byte::B { v } | Byte::C(_, v) => (v as u64) << 56 } }",
+        "internal fn pack(x: (u8, u8)) -> u64 { let ((v, 0) | (_, v)) = x; (v as u64) << 56 }",
+        "mod helper { pub fn identity<T>(v: T) -> T { v } } internal fn pack(x: u8) -> u64 { (helper::identity::<u8>(x) as u64) << 56 }",
+        "internal fn identity<T>(v: T) -> T { v } internal fn pack(x: u8) -> u64 { (identity(x) as u64) << 56 }",
+        "internal fn first<T: Copy>(v: &[T]) -> T { v[0] } internal fn pack(x: [u8; 4]) -> u64 { (first(&x) as u64) << 56 }",
+        "internal fn first<T: Copy>(v: &[T]) -> Option<T> { v.first().copied() } internal fn pack(x: Vec<u8>) -> u64 { (first(&x).unwrap() as u64) << 56 }",
+        "internal fn two<A, B>(a: A, b: B) -> (B, A) { (b, a) } internal fn pack(x: u8, y: u64) -> u64 { let (_, a) = two(x, y); (a as u64) << 56 }",
+        "struct Byte<T> { v: T } impl<T: Copy> Byte<T> { fn get(&self) -> T { self.v } } internal fn pack(b: Byte<u8>) -> u64 { (b.get() as u64) << 56 }",
+        "struct Byte<T> { v: T } impl<U: Copy> Byte<U> { fn get(&self) -> U { self.v } } internal fn pack(b: Byte<u8>) -> u64 { (b.get() as u64) << 56 }",
+        "struct In { n: u8 } internal fn identity<T>(v: T) -> T { v } internal fn pack(x: In) -> u64 { (identity(x).n as u64) << 56 }",
+        "internal fn identity<T>(v: T) -> T { v } internal fn pack(x: Option<u8>) -> u64 { let b = x.map(identity).unwrap(); (b as u64) << 56 }",
+        "struct Two<A, B> { a: A, b: B } impl<B: Copy, A: Copy> Two<A, B> { fn get(&self) -> B { self.b } } internal fn pack(t: Two<u64, u8>) -> u64 { (t.get() as u64) << 56 }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}: {:?}", found(items, ""));
+    }
+    for items in [
+        "enum Byte { A(u8), B(u64) } internal fn pack(x: Byte) -> u64 { match x { Byte::A(v) => 1, Byte::B(v) => v << 56 } }",
+        "enum Byte { A(u64), B(u64) } internal fn pack(x: Byte) -> u64 { match x { Byte::A(v) | Byte::B(v) => v << 56 } }",
+        "enum Byte { A(u8, u64), B(u64, u8) } internal fn pack(x: Byte) -> u64 { match x { Byte::A(_, v) | Byte::B(v, _) => v << 56 } }",
+        "internal fn identity<T>(v: T) -> T { v } internal fn pack(x: u64) -> u64 { identity::<u64>(x) << 56 }",
+        "internal fn identity<T>(v: T) -> T { v } internal fn pack(x: u64) -> u64 { identity(x) << 56 }",
+        "internal fn two<A, B>(a: A, b: B) -> (B, A) { (b, a) } internal fn pack(x: u8, y: u64) -> u64 { let (b, _) = two(x, y); b << 56 }",
+        "internal fn make<T: Default>() -> T { T::default() } internal fn pack() -> u64 { let x: u64 = make(); x << 56 }",
+        "struct Byte<T> { v: T } impl<T: Copy> Byte<T> { fn get(&self) -> T { self.v } } internal fn pack(b: Byte<u64>) -> u64 { b.get() << 56 }",
+        "struct Two<A, B> { a: A, b: B } impl<B: Copy, A: Copy> Two<A, B> { fn get(&self) -> B { self.b } } internal fn pack(t: Two<u8, u64>) -> u64 { t.get() << 56 }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}

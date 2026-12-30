@@ -36,15 +36,6 @@ fn nothing(b: &Block) -> bool {
     matches!(b.stmts.last(), Some(Stmt::Expr(e, None)) if path_of(e).as_slice() == ["None"])
 }
 
-/// Whether `name` is anywhere in some tokens.
-fn mentions(tokens: TokenStream, name: &str) -> bool {
-    tokens.into_iter().any(|t| match t {
-        TokenTree::Group(g) => mentions(g.stream(), name),
-        TokenTree::Ident(i) => i == name,
-        _ => false,
-    })
-}
-
 /// What the program declares, as far as the size of a number goes.
 pub struct World<'a> {
     pub declared: Declared,
@@ -52,8 +43,8 @@ pub struct World<'a> {
     pub units: &'a HashMap<String, u8>,
     /// `accounts` name -> account name -> its type
     pub tables: HashMap<String, HashMap<String, Type>>,
-    /// fn name -> each function called that: where it is written, and what it returns
-    pub returns: HashMap<String, Vec<(&'a Home, Option<&'a Type>)>>,
+    /// fn name -> each function called that
+    pub returns: HashMap<String, Vec<&'a Func>>,
     /// The macros the program writes itself. What one of these does is in its body, whatever its name says.
     pub macros: Vec<MacroDef>,
     /// How many names deep a constant or an alias has been followed: one written in a circle stops.
@@ -70,6 +61,8 @@ pub struct Declared {
     fields: HashMap<String, HashMap<String, Option<Type>>>,
     /// enum -> what is in its variants: `Value.0` of `Value(u8)`
     cases: HashMap<String, HashMap<String, Option<Type>>>,
+    /// struct, or `enum.Variant` -> how many it holds, for a pattern with `..` in it
+    holds: HashMap<String, Option<usize>>,
     /// struct or enum -> what it is given: `T` of `struct Byte<T>`
     params: HashMap<String, Option<Vec<String>>>,
     aliases: HashMap<String, Option<Type>>,
@@ -122,12 +115,7 @@ impl Declared {
     }
 
     fn given(&mut self, data: &str, to: &syn::Generics) {
-        let params = to.params.iter().filter_map(|p| match p {
-            syn::GenericParam::Type(t) => Some(t.ident.to_string()),
-            syn::GenericParam::Const(c) => Some(c.ident.to_string()),
-            syn::GenericParam::Lifetime(_) => None,
-        });
-        keep(&mut self.params, data, params.collect(), |p| p.join(","));
+        keep(&mut self.params, data, body::generics(to), |p| p.join(","));
     }
 
     pub fn alias(&mut self, name: &str, ty: Type) {
@@ -153,6 +141,7 @@ impl Declared {
                 let data = s.ident.to_string();
                 self.fields.entry(data.clone()).or_default();
                 self.given(&data, &s.generics);
+                keep(&mut self.holds, &data, s.fields.len(), usize::to_string);
                 for (i, f) in s.fields.iter().enumerate() {
                     // `struct Byte(u8)` calls its fields 0, 1 and so on
                     let name = f.ident.as_ref().map_or(i.to_string(), |n| n.to_string());
@@ -166,6 +155,12 @@ impl Declared {
                 let data = e.ident.to_string();
                 self.given(&data, &e.generics);
                 for v in &e.variants {
+                    keep(
+                        &mut self.holds,
+                        &format!("{data}.{}", v.ident),
+                        v.fields.len(),
+                        usize::to_string,
+                    );
                     for (i, f) in v.fields.iter().enumerate() {
                         let name = f.ident.as_ref().map_or(i.to_string(), |n| n.to_string());
                         keep(
@@ -269,7 +264,38 @@ struct Known {
     parts: Vec<Known>,
 }
 
+/// Whether any of these names is in a type.
+fn mentions_any<'n>(t: &Type, names: impl IntoIterator<Item = &'n String>) -> bool {
+    let mut all = HashSet::new();
+    body::words(t.to_token_stream(), &mut all);
+    names.into_iter().any(|n| all.contains(n))
+}
+
 impl Known {
+    /// Its type, as it would be written.
+    fn written(&self) -> Option<TokenStream> {
+        if let Some(name) = &self.data {
+            let of = match self.given.is_empty() {
+                true => name.clone(),
+                false => format!("{name}<{}>", self.given.join(",")),
+            };
+            return of.parse().ok();
+        }
+        if let Some(i) = self.int {
+            let name = format!("{}{}", if i.signed { 'i' } else { 'u' }, i.width);
+            return name.parse().ok().filter(|_| Int::named(&name) == Some(i));
+        }
+        if !self.parts.is_empty() {
+            let parts = self
+                .parts
+                .iter()
+                .map(|p| p.written().unwrap_or_else(|| quote::quote!(_)));
+            return Some(quote::quote!((#(#parts,)*)));
+        }
+        let one = self.item.as_ref()?.written()?;
+        Some(quote::quote!(Vec<#one>))
+    }
+
     fn of(int: Int) -> Known {
         let size = if int.signed {
             Size::Signed(int.width)
@@ -594,6 +620,17 @@ fn step(e: &Expr) -> u128 {
     }
 }
 
+/// Which of the `all` there are each pattern is for. Those after a `..` are counted from the end.
+fn places(patterns: &syn::punctuated::Punctuated<Pat, syn::Token![,]>, all: Option<usize>) -> Vec<Option<usize>> {
+    let rest = patterns.iter().position(|p| matches!(p, Pat::Rest(_)));
+    let place = |i: usize| match rest {
+        Some(r) if i == r => None,
+        Some(r) if i > r => (all? + i).checked_sub(patterns.len()),
+        _ => Some(i),
+    };
+    (0..patterns.len()).map(place).collect()
+}
+
 impl Walk<'_> {
     fn bind(&mut self, p: &Pat, known: Known) {
         match p {
@@ -638,32 +675,50 @@ impl Walk<'_> {
             Pat::Paren(x) => self.bind(&x.pat, known),
             Pat::Reference(r) => self.bind(&r.pat, known),
             // Byte(x, y)
-            Pat::TupleStruct(t)
-                if self.is_of(&t.path, &known) && !t.elems.iter().any(|p| matches!(p, Pat::Rest(_))) =>
-            {
-                for (i, p) in t.elems.iter().enumerate() {
-                    self.bind(p, self.field(&known, &i.to_string()));
+            Pat::TupleStruct(t) if self.is_of(&t.path, &known) => {
+                let all = known.data.as_ref().and_then(|d| self.world.declared.holds.get(d));
+                for (p, i) in t.elems.iter().zip(places(&t.elems, all.copied().flatten())) {
+                    let part = i.map(|i| self.field(&known, &i.to_string()));
+                    self.bind(p, part.unwrap_or_default());
                 }
             }
             // Byte::Value(x)
             Pat::TupleStruct(t) if self.case(&t.path, &known).is_some() => {
                 let (of, case) = self.case(&t.path, &known).expect("just seen");
-                let rest = t.elems.iter().any(|p| matches!(p, Pat::Rest(_)));
-                for (i, p) in t.elems.iter().enumerate() {
-                    let part = if rest {
-                        Known::default()
-                    } else {
-                        self.field(&of, &format!("{case}.{i}"))
-                    };
-                    self.bind(p, part);
+                let name = format!("{}.{case}", of.data.as_deref().unwrap_or_default());
+                let all = self.world.declared.holds.get(&name).copied().flatten();
+                for (p, i) in t.elems.iter().zip(places(&t.elems, all)) {
+                    let part = i.map(|i| self.field(&of, &format!("{case}.{i}")));
+                    self.bind(p, part.unwrap_or_default());
                 }
             }
             // Some(x), Ok(x): a value and an `Option` of it are not told apart
             Pat::TupleStruct(t) if t.elems.len() == 1 => self.bind(&t.elems[0], known),
-            Pat::Tuple(t) if t.elems.len() == known.parts.len() => {
-                for (p, k) in t.elems.iter().zip(known.parts) {
-                    self.bind(p, k);
+            Pat::Tuple(t) if !known.parts.is_empty() => {
+                for (p, i) in t.elems.iter().zip(places(&t.elems, Some(known.parts.len()))) {
+                    let part = i.and_then(|i| known.parts.get(i)).cloned();
+                    self.bind(p, part.unwrap_or_default());
                 }
+            }
+            // Byte::A(v) | Byte::B(v): each gives the same names, and which of them it was isn't known
+            Pat::Or(o) => {
+                let mut all: Option<HashMap<String, Known>> = None;
+                for p in &o.cases {
+                    let mut here = self.aside();
+                    here.bind(p, known.clone());
+                    let now = here.scopes.pop().unwrap_or_default();
+                    all = Some(match all {
+                        None => now,
+                        Some(all) => (all.into_iter())
+                            .map(|(n, a)| {
+                                let b = now.get(&n).cloned().unwrap_or_default();
+                                let fixed = a.fixed && b.fixed;
+                                (n, if a == b { a } else { Known { fixed, ..a.or(b) } })
+                            })
+                            .collect(),
+                    });
+                }
+                self.scopes.last_mut().unwrap().extend(all.unwrap_or_default());
             }
             // [a, b, rest @ ..]: what is in the list, and `rest` is a list of the same
             Pat::Slice(l) => {
@@ -946,28 +1001,16 @@ impl Walk<'_> {
             return Known::default();
         };
         let params = params.and_then(Option::as_ref).filter(|p| !p.is_empty());
-        let given = &base.given;
-        let Some(params) = params.filter(|p| p.len() == given.len()) else {
+        let Some(params) = params else {
             return self.typed(ty);
         };
         // `v: T` in a `Byte<u8>` is a `u8`
-        let given: Vec<Vec<TokenTree>> = (given.iter())
-            .map(|g| {
-                g.parse::<TokenStream>()
-                    .map(|t| t.into_iter().collect())
-                    .unwrap_or_default()
-            })
-            .collect();
-        let names = params
-            .iter()
-            .map(String::as_str)
-            .zip(given.iter().map(Vec::as_slice))
-            .collect();
-        let ty: Vec<TokenTree> = ty.to_token_stream().into_iter().collect();
-        match syn::parse2::<Type>(types::filled(&ty, &names).into_iter().collect()) {
-            Ok(ty) => self.deeper(|| self.typed(&ty)).unwrap_or_default(),
-            Err(_) => Known::default(),
-        }
+        let known = params.len() == base.given.len();
+        let given = params.iter().enumerate().map(|(i, p)| {
+            let new = base.given.get(i).filter(|_| known).and_then(|g| g.parse().ok());
+            (p.clone(), new.unwrap_or_else(|| quote::quote!(_)))
+        });
+        self.typed_with(ty, &given.collect())
     }
 
     /// `a.b` where `a` is an account of the instruction, as `get!(a.b)` reads it.
@@ -1254,14 +1297,8 @@ impl Walk<'_> {
                     _ => known,
                 }
             }
-            // `.map(u64::from)`
-            Some(Expr::Path(p)) => match path_of(&Expr::Path(again(p))).as_slice() {
-                [ty, from] if from == "from" => match Int::named(ty) {
-                    Some(to) => self.converted(self.one(&m.receiver), to),
-                    None => Known::default(),
-                },
-                _ => Known::default(),
-            },
+            // `.map(u64::from)`, `.map(byte)`
+            Some(f @ Expr::Path(_)) => self.calling(f, 1, &|_| self.one(&m.receiver)),
             _ => Known::default(),
         }
     }
@@ -1270,6 +1307,7 @@ impl Walk<'_> {
     fn unasked(&self, f: &Expr) -> Known {
         match bare(f) {
             Expr::Closure(c) if c.inputs.is_empty() && !returns(c.body.to_token_stream()) => self.known(&c.body),
+            Expr::Path(_) => self.calling(f, 0, &|_| Known::default()),
             _ => Known::default(),
         }
     }
@@ -1476,45 +1514,50 @@ impl Walk<'_> {
             }
             Expr::MethodCall(m) => self.called_on(m),
             Expr::Call(c) => {
-                let path = path_of(&c.func);
-                let segs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
-                let arg = || c.args.first().map(|a| self.known(a)).unwrap_or_default();
-                match segs.as_slice() {
-                    ["Some" | "Ok"] => arg(),
-                    // Vec::<u8>::new()
-                    [.., "Vec", "new" | "with_capacity" | "from" | "from_iter"] => self.listed(&c.func, &arg()),
-                    // core::cmp::min(x, 255), u64::min(x, 255)
-                    [of @ .., name @ ("min" | "max")]
-                        if c.args.len() == 2
-                            && match of.last() {
-                                Some(ty) => (*ty == "cmp" || Int::named(ty).is_some()) && !self.own(name, true),
-                                None => !self.world.returns.contains_key(*name),
-                            } =>
-                    {
-                        self.between(&arg(), &self.known(&c.args[1]), *name == "min")
-                    }
-                    [ty, "get"] if self.world.declared.fields.contains_key(*ty) => {
-                        self.named_type(ty).unwrap_or_default()
-                    }
-                    [ty, "from" | "try_from"] => match self.named_type(ty).and_then(|k| k.int) {
-                        Some(to) => self.converted(arg(), to),
-                        // a function of that name in a module or on a type of the program's own
-                        None => self.call_gives(&path),
-                    },
-                    [ty, name] if Int::named(ty).is_some() && !self.own(name, true) => {
-                        Int::named(ty).map(Known::of).unwrap_or_default()
-                    }
-                    // Byte(x)
-                    [ty] if self.world.declared.fields.contains_key(*ty) && !self.world.returns.contains_key(*ty) => {
-                        match bare(&c.func) {
-                            Expr::Path(p) => self.made(&p.path),
-                            _ => Known::default(),
-                        }
-                    }
-                    _ => self.call_gives(&path),
-                }
+                let arg = |i: usize| c.args.get(i).map(|a| self.known(a)).unwrap_or_default();
+                self.calling(&c.func, c.args.len(), &arg)
             }
             _ => Known::default(),
+        }
+    }
+
+    /// What a function gives, called by its name, or handed to a method that calls it: `.map(byte)`.
+    fn calling(&self, func: &Expr, args: usize, arg: &dyn Fn(usize) -> Known) -> Known {
+        let path = path_of(func);
+        let segs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
+        match segs.as_slice() {
+            // a closure or a pointer kept under the name of a function
+            [name] if self.scopes.iter().any(|s| s.contains_key(*name)) => Known::default(),
+            ["Some" | "Ok"] => arg(0),
+            // Vec::<u8>::new()
+            [.., "Vec", "new" | "with_capacity" | "from" | "from_iter"] => self.listed(func, &arg(0)),
+            // core::cmp::min(x, 255), u64::min(x, 255)
+            [of @ .., name @ ("min" | "max")]
+                if args == 2
+                    && match of.last() {
+                        Some(ty) => (*ty == "cmp" || Int::named(ty).is_some()) && !self.own(name, true),
+                        None => !self.world.returns.contains_key(*name),
+                    } =>
+            {
+                self.between(&arg(0), &arg(1), *name == "min")
+            }
+            [ty, "get"] if self.world.declared.fields.contains_key(*ty) => self.named_type(ty).unwrap_or_default(),
+            [ty, "from" | "try_from"] => match self.named_type(ty).and_then(|k| k.int) {
+                Some(to) => self.converted(arg(0), to),
+                // a function of that name in a module or on a type of the program's own
+                None => self.call_gives(func, arg),
+            },
+            [ty, name] if Int::named(ty).is_some() && !self.own(name, true) => {
+                Int::named(ty).map(Known::of).unwrap_or_default()
+            }
+            // Byte(x)
+            [ty] if self.world.declared.fields.contains_key(*ty) && !self.world.returns.contains_key(*ty) => {
+                match bare(func) {
+                    Expr::Path(p) => self.made(&p.path),
+                    _ => Known::default(),
+                }
+            }
+            _ => self.call_gives(func, arg),
         }
     }
 
@@ -1563,7 +1606,7 @@ impl Walk<'_> {
         self.world
             .returns
             .get(name)
-            .is_some_and(|all| all.iter().any(|(h, _)| h.ty.as_ref().is_some_and(fits)))
+            .is_some_and(|all| all.iter().any(|f| f.home.ty.as_ref().is_some_and(fits)))
     }
 
     /// What one of the program's own methods gives. A name is not enough: `.sum()` is the program's only on a value
@@ -1577,7 +1620,7 @@ impl Walk<'_> {
             .get(&m.method.to_string())
             .map(|v| v.as_slice())
             .unwrap_or_default();
-        let Some(ty) = on.data.as_ref().filter(|_| m.turbofish.is_none()) else {
+        let Some(ty) = on.data.as_ref() else {
             return Known::default();
         };
         let declared = &self.world.declared;
@@ -1585,42 +1628,139 @@ impl Walk<'_> {
             .impls
             .get(ty)
             .is_some_and(|of| (of.iter()).any(|t| !declared.traits.contains(t) && !PLAIN.contains(&t.as_str())));
-        if elsewhere || !all.iter().any(|(h, _)| h.ty.as_ref() == Some(ty)) {
+        if elsewhere || !all.iter().any(|f| f.home.ty.as_ref() == Some(ty)) {
             return Known::default();
         }
-        let meant = |h: &Home| (h.ty.as_ref()).is_some_and(|t| t == ty || !declared.fields.contains_key(t));
-        self.same(all.iter().filter(|(h, _)| meant(h)).copied())
+        let meant = |f: &&Func| (f.home.ty.as_ref()).is_some_and(|t| t == ty || !declared.fields.contains_key(t));
+        let written = m.turbofish.as_ref().map_or(vec![], |t| {
+            let each = t
+                .args
+                .iter()
+                .filter(|a| !matches!(a, syn::GenericArgument::Lifetime(_)));
+            each.map(text).collect()
+        });
+        let arg = |i: usize| m.args.get(i).map(|a| self.known(a)).unwrap_or_default();
+        let all = all.iter().copied().filter(meant);
+        self.same(all.map(|f| (f, self.given_to(f, &written, &on.given, &arg))))
     }
 
     /// What a call by this path gives.
-    fn call_gives(&self, path: &[String]) -> Known {
+    fn call_gives(&self, func: &Expr, arg: &dyn Fn(usize) -> Known) -> Known {
+        let path = path_of(func);
         let all = path
             .last()
             .and_then(|n| self.world.returns.get(n))
             .map(|v| v.as_slice());
         let all = all.unwrap_or_default();
-        let homes: Vec<&Home> = all.iter().map(|(h, _)| *h).collect();
-        self.same(called(path, &self.home, &homes).into_iter().map(|i| all[i]))
+        let homes: Vec<&Home> = all.iter().map(|f| &f.home).collect();
+        let written = match bare(func) {
+            Expr::Path(p) => body::args_of(&p.path),
+            _ => vec![],
+        };
+        let found = called(&path, &self.home, &homes).into_iter().map(|i| all[i]);
+        self.same(found.map(|f| (f, self.given_to(f, &written, &[], arg))))
+    }
+
+    /// What each type a function is given stands for in a call: as `first::<u8>(x)` says, as the value it is called
+    /// on has it, or as what it is handed has it. `_` where none of them says.
+    fn given_to(
+        &self,
+        f: &Func,
+        written: &[String],
+        on: &[String],
+        arg: &dyn Fn(usize) -> Known,
+    ) -> HashMap<String, TokenStream> {
+        let mut all = HashMap::new();
+        let read = |s: &String| s.parse::<TokenStream>().ok();
+        for (name, new) in f.generics.iter().zip(written) {
+            all.extend(read(new).map(|t| (name.clone(), t)));
+        }
+        if f.on.len() == on.len() {
+            for (name, new) in f.on.iter().zip(on).filter(|(n, _)| f.generics.contains(n)) {
+                all.entry(name.clone()).or_insert(read(new).unwrap_or_default());
+            }
+        }
+        let left = |all: &HashMap<_, _>| f.generics.iter().any(|g| !all.contains_key(g));
+        // a method called by its path is handed what it is called on too
+        for (i, (_, t)) in f
+            .params
+            .iter()
+            .enumerate()
+            .filter(|_| f.self_ty.is_none() || !on.is_empty())
+        {
+            if left(&all) && mentions_any(t, &f.generics) {
+                Self::stands(t, &arg(i), &f.generics, &mut all);
+            }
+        }
+        for g in &f.generics {
+            all.entry(g.clone()).or_insert_with(|| quote::quote!(_));
+        }
+        all
+    }
+
+    /// What the names in a param's type stand for when it is handed this value.
+    fn stands(t: &Type, value: &Known, names: &[String], all: &mut HashMap<String, TokenStream>) {
+        let one = || value.item.as_deref().cloned().unwrap_or_default();
+        match t {
+            Type::Reference(r) => return Self::stands(&r.elem, value, names, all),
+            Type::Paren(p) => return Self::stands(&p.elem, value, names, all),
+            Type::Array(syn::TypeArray { elem, .. }) | Type::Slice(syn::TypeSlice { elem, .. }) => {
+                return Self::stands(elem, &one(), names, all)
+            }
+            Type::Tuple(t) if t.elems.len() == value.parts.len() => {
+                for (t, v) in t.elems.iter().zip(&value.parts) {
+                    Self::stands(t, v, names, all);
+                }
+                return;
+            }
+            _ => {}
+        }
+        match (type_name(t), type_args(t).as_slice()) {
+            (Some(n), []) if names.contains(&n) => {
+                if let Some(t) = value.written() {
+                    all.entry(n).or_insert(t);
+                }
+            }
+            (Some(n), [inner]) if n == "Vec" => Self::stands(inner, &one(), names, all),
+            (Some(n), [inner, ..]) if n == "Option" || n == "Box" => Self::stands(inner, value, names, all),
+            _ => {}
+        }
     }
 
     /// What they all return. Two that differ could be either, so nothing is known, and a shift of it is refused.
-    fn same<'t>(&self, mut types: impl Iterator<Item = (&'t Home, Option<&'t Type>)>) -> Known {
-        let known = |(home, t): (&Home, Option<&Type>)| match (t, &home.ty) {
-            (Some(t), Some(me)) if mentions(t.to_token_stream(), "Self") => {
+    fn same<'t>(&self, mut all: impl Iterator<Item = (&'t Func, HashMap<String, TokenStream>)>) -> Known {
+        let known = |(f, mut given): (&Func, HashMap<String, TokenStream>)| {
+            let Some(t) = &f.output else {
+                return Known::default();
+            };
+            if let Some(me) = &f.home.ty {
                 // of the `impl` it is written in, not of the code that calls it
-                let mut all = HashMap::new();
-                let me = [TokenTree::Ident(proc_macro2::Ident::new(me, Span::call_site()))];
-                all.insert("Self", &me[..]);
-                let t = types::filled(&t.to_token_stream().into_iter().collect::<Vec<_>>(), &all);
-                syn::parse2::<Type>(t.into_iter().collect()).map_or_else(|_| Known::default(), |t| self.typed(&t))
+                let me = proc_macro2::Ident::new(me, Span::call_site());
+                given.insert("Self".into(), quote::quote!(#me));
             }
-            (t, _) => t.map(|t| self.typed(t)).unwrap_or_default(),
+            match given.is_empty() || !mentions_any(t, given.keys()) {
+                true => self.typed(t),
+                false => self.typed_with(t, &given),
+            }
         };
-        let first = types.next().map(known).unwrap_or_default();
-        if types.all(|t| known(t) == first) {
+        let first = all.next().map(known).unwrap_or_default();
+        if all.all(|t| known(t) == first) {
             first
         } else {
             Known::default()
+        }
+    }
+
+    /// A type with what each of these names stands for in its place.
+    fn typed_with(&self, t: &Type, given: &HashMap<String, TokenStream>) -> Known {
+        let given: Vec<(&str, Vec<TokenTree>)> = (given.iter())
+            .map(|(n, t)| (n.as_str(), t.clone().into_iter().collect()))
+            .collect();
+        let names = given.iter().map(|(n, t)| (*n, t.as_slice())).collect();
+        let t = types::filled(&t.to_token_stream().into_iter().collect::<Vec<_>>(), &names);
+        match syn::parse2::<Type>(t.into_iter().collect()) {
+            Ok(t) => self.deeper(|| self.typed(&t)).unwrap_or_default(),
+            Err(_) => Known::default(),
         }
     }
 
@@ -2210,7 +2350,7 @@ impl Walk<'_> {
             return None;
         }
         let homes: Vec<&Home> = (self.world.returns.get(&last.to_string()).into_iter().flatten())
-            .map(|(h, _)| *h)
+            .map(|f| &f.home)
             .collect();
         called(&path, &self.home, &homes)
             .is_empty()
@@ -2220,7 +2360,7 @@ impl Walk<'_> {
     /// Whether a value is of a type the program gave a method of this name.
     fn has(&self, on: &Known, name: &str) -> bool {
         let all = self.world.returns.get(name);
-        on.data.is_some() && all.is_some_and(|all| all.iter().any(|(h, _)| h.ty == on.data))
+        on.data.is_some() && all.is_some_and(|all| all.iter().any(|f| f.home.ty == on.data))
     }
 
     fn closure(&mut self, c: &syn::ExprClosure, with: Vec<Known>) {

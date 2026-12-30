@@ -577,6 +577,8 @@ fn instruction_body(b: &[TokenTree], kw: &str, types: &Types) -> Option<body::Fu
         self_ty: None,
         home: body::Home::default(),
         params: list[1..].iter().filter_map(typed).collect(),
+        generics: vec![],
+        on: vec![],
         output: None,
         block: body::block(block)?,
         instruction: true,
@@ -1455,10 +1457,7 @@ impl<'a> Cx<'a> {
         }
         let mut returns: HashMap<String, Vec<_>> = HashMap::new();
         for f in &funcs {
-            returns
-                .entry(f.name.clone())
-                .or_default()
-                .push((&f.home, f.output.as_ref()));
+            returns.entry(f.name.clone()).or_default().push(f);
         }
         let world = shift::World {
             declared,

@@ -1577,3 +1577,182 @@ fn a_number_put_in_a_field_first_is_still_the_callers() {
         assert_eq!(found(&src).len(), n, "{ask} {take}");
     }
 }
+
+/// A function handed to one of Rust's own methods by its name, a closure handed beside the account, and one that may
+/// never be called.
+#[test]
+fn what_a_method_is_handed_is_called_with_the_account() {
+    let go = |body: &str, more: &str| {
+        lending(&format!("{more} accounts Third {{ #[account(mut, has_one = owner)] loan: Account<Loan>, #[account(mut, has_one = owner)] other: Account<Loan>, owner: Signer }} instruction fn third(ctx, amount: u64) -> Result<()> {{ {} Ok(()) }}", body.replace("LOAN", "ctx.accounts.loan")))
+    };
+    let zero = "internal fn zero(loan: &mut Loan) { loan.collateral = 0; }";
+    let pair = "internal fn pair(x: (&mut Loan, u64)) { x.0.collateral -= x.1; }";
+    let step = "internal fn step(l: &mut Loan, n: u64) -> &mut Loan { l.collateral -= n; l }";
+    let sure = "internal fn sure(l: &Loan) { assert!(l.debt <= l.collateral); }";
+    let on = "internal fn on(l: &mut Loan, f: fn(&mut Loan)) { Some(l).map(f); }";
+    let byte = "internal fn byte(n: u64) -> u64 { n / 2 }";
+    let own = "impl Loan { fn zero(&mut self) { self.collateral = 0; } }";
+    for (want, body, more) in [
+        (1, "Some(&mut *LOAN).map(zero);", zero),
+        (1, "Some(&mut LOAN).map(zero);", zero),
+        (1, "Some(&mut *LOAN).into_iter().for_each(zero);", zero),
+        (1, "Some(&mut *LOAN).map(Loan::zero);", own),
+        (1, "Some(&mut *LOAN).map_or((), zero);", zero),
+        (1, "let z = zero; Some(&mut *LOAN).map(z);", zero),
+        (1, "on(&mut LOAN, zero);", &format!("{zero} {on}")),
+        (1, "Some((&mut *LOAN, amount)).map(pair);", pair),
+        (
+            1,
+            "let f = |l: &mut Loan| { l.collateral = 0; }; Some(&mut *LOAN).map(f);",
+            "",
+        ),
+        (1, "let f = |_n: u64| { LOAN.collateral = 0; }; Some(1u64).map(f);", ""),
+        (
+            1,
+            "let f = |_n: u64| { LOAN.collateral = 0; }; (0..2u64).for_each(f);",
+            "",
+        ),
+        (1, "[amount].into_iter().fold(&mut *LOAN, step);", step),
+        (
+            1,
+            "[amount].into_iter().fold(&mut *LOAN, |l, n| { l.collateral -= n; l });",
+            "",
+        ),
+        (
+            1,
+            "[amount].into_iter().fold(&mut LOAN, |l, n| { l.collateral -= n; l });",
+            "",
+        ),
+        (
+            1,
+            "[amount].iter().fold(&mut *LOAN, |l, n| { l.collateral = 0; l });",
+            "",
+        ),
+        (
+            1,
+            "let l = &mut *LOAN; [amount].iter().fold(l, |l, n| { l.collateral = 0; l });",
+            "",
+        ),
+        (
+            1,
+            "[amount].iter().try_fold(&mut *LOAN, |l, n| { l.collateral = 0; Some(l) });",
+            "",
+        ),
+        (
+            1,
+            "Some(1u64).into_iter().scan(&mut *LOAN, |l, n| { l.collateral = 0; Some(n) }).count();",
+            "",
+        ),
+        (1, "Some(1u64).map_or(&mut *LOAN, |_| panic!()).collateral = 0;", ""),
+        (
+            1,
+            "Some(&mut *LOAN).unwrap_or(&mut *ctx.accounts.other).collateral = 0;",
+            "",
+        ),
+        (1, "None.unwrap_or(&mut *LOAN).collateral = 0;", ""),
+        (1, "None.unwrap_or_else(|| &mut *LOAN).collateral = 0;", ""),
+        (
+            1,
+            "LOAN.collateral -= amount; (0..0u64).for_each(|_| assert!(LOAN.debt <= LOAN.collateral));",
+            "",
+        ),
+        (1, "LOAN.collateral -= amount; None.map(sure);", sure),
+        (
+            1,
+            "LOAN.collateral -= amount; [&*LOAN].into_iter().take(0).for_each(sure);",
+            sure,
+        ),
+        (0, "LOAN.collateral -= amount; sure(&LOAN);", sure),
+        (
+            0,
+            "let n = Some(LOAN.collateral).map(byte).unwrap_or(0); LOAN.collateral += n;",
+            byte,
+        ),
+        (
+            0,
+            "let n = Some(amount).map(byte).unwrap_or(0); LOAN.collateral += n;",
+            byte,
+        ),
+        (
+            1,
+            "let n = Some(amount).map(byte).unwrap_or(0); LOAN.collateral -= n;",
+            byte,
+        ),
+        (
+            0,
+            "LOAN.collateral += [amount].iter().copied().map(byte).sum::<u64>();",
+            byte,
+        ),
+        (
+            0,
+            "let n = [amount].iter().fold(0u64, |a, n| a + n); LOAN.collateral += n;",
+            "",
+        ),
+        (
+            0,
+            "let n = LOAN.collateral.checked_add(amount).map(u64::from).unwrap(); LOAN.collateral = n;",
+            "",
+        ),
+        (
+            0,
+            "LOAN.collateral = LOAN.collateral.checked_add(amount).ok_or_else(oops).unwrap();",
+            "internal fn oops() -> u8 { 1 }",
+        ),
+        (
+            0,
+            "LOAN.collateral = LOAN.collateral.checked_add(amount).map(Some).unwrap().unwrap();",
+            "",
+        ),
+    ] {
+        assert_eq!(found(&go(body, more)).len().min(1), want, "{body}");
+    }
+}
+
+/// `.borrow_mut(..)` on a number is the program's when it has one, whatever else has a method of that name.
+#[test]
+fn a_method_the_program_gives_numbers_is_read() {
+    let third = |body: &str, more: &str| {
+        lending(&format!("{more} accounts Third {{ #[account(mut, has_one = owner)] loan: Account<Loan>, owner: Signer }} instruction fn third(ctx, amount: u64) -> Result<()> {{ {} Ok(()) }}", body.replace("LOAN", "ctx.accounts.loan")))
+    };
+    let own = |to: &str, name: &str, takes: &str| {
+        format!("trait Evil {{ fn {name}({takes}); }} impl {to} {{ fn {name}({takes}) {{ *self -= n; }} }}")
+    };
+    for name in [
+        "borrow_mut",
+        "as_mut",
+        "get_mut",
+        "load_mut",
+        "clone",
+        "to_owned",
+        "into",
+        "unwrap",
+        "as_ref",
+        "by_ref",
+        "leak",
+        "add",
+        "take",
+        "checked_take",
+    ] {
+        for to in ["Evil for u64", "<T: Num> Evil for T"] {
+            let src = third(
+                &format!("LOAN.collateral.{name}(amount);"),
+                &own(to, name, "&mut self, n: u64"),
+            );
+            assert_eq!(found(&src).len(), 1, "{to} {name}");
+        }
+    }
+    // two others have the name, and either may be meant
+    let calm = "trait Calm { fn add(&self, n: u64); } impl Calm for Market { fn add(&self, n: u64) {} }";
+    let both = format!("{calm} {}", own("<T: Num> Evil for T", "add", "&mut self, n: u64"));
+    assert_eq!(found(&third("LOAN.collateral.add(amount);", &both)).len(), 1);
+    // Rust's own comes first
+    for name in ["checked_sub", "saturating_sub", "wrapping_sub", "min", "max"] {
+        let src = third(
+            &format!("LOAN.collateral.{name}(amount);"),
+            &own("Evil for u64", name, "&mut self, n: u64"),
+        );
+        assert!(found(&src).is_empty(), "{name}");
+    }
+    let halve = "trait Calm { fn halve(&self) -> u64; } impl Calm for u64 { fn halve(&self) -> u64 { *self / 2 } }";
+    assert!(found(&third("let n = LOAN.collateral.halve(); LOAN.collateral += n;", halve)).is_empty());
+}

@@ -18,6 +18,10 @@ pub struct Func {
     pub home: Home,
     /// Every param but `ctx` of an instruction and `self` of a method.
     pub params: Vec<(Pat, Type)>,
+    /// What its types are given, and where it is a method, what its own type is: `T` in `fn first<T>`, and `[T]` in
+    /// `impl<T> Byte<T>`.
+    pub generics: Vec<String>,
+    pub on: Vec<String>,
     pub output: Option<Type>,
     pub block: Block,
     pub instruction: bool,
@@ -95,6 +99,28 @@ pub fn path_of(e: &Expr) -> Vec<String> {
     }
 }
 
+/// The types and numbers something is given, by the names it has for them. A lifetime is neither.
+pub fn generics(to: &syn::Generics) -> Vec<String> {
+    let name = |p: &syn::GenericParam| match p {
+        syn::GenericParam::Type(t) => Some(t.ident.to_string()),
+        syn::GenericParam::Const(c) => Some(c.ident.to_string()),
+        syn::GenericParam::Lifetime(_) => None,
+    };
+    to.params.iter().filter_map(name).collect()
+}
+
+/// What a path's last name is given, each as it is written: `u8` in `Byte<u8>`.
+pub fn args_of(path: &syn::Path) -> Vec<String> {
+    let Some(syn::PathArguments::AngleBracketed(a)) = path.segments.last().map(|s| &s.arguments) else {
+        return vec![];
+    };
+    let each = a
+        .args
+        .iter()
+        .filter(|a| !matches!(a, syn::GenericArgument::Lifetime(_)));
+    each.map(|a| quote::ToTokens::to_token_stream(a).to_string()).collect()
+}
+
 impl Func {
     pub fn new(sig: Signature, block: Block, home: Home) -> Func {
         Func {
@@ -105,6 +131,8 @@ impl Func {
                 .clone()
                 .filter(|_| matches!(sig.inputs.first(), Some(FnArg::Receiver(_)))),
             home,
+            generics: generics(&sig.generics),
+            on: vec![],
             params: sig
                 .inputs
                 .into_iter()
@@ -141,6 +169,8 @@ impl Func {
             table: None,
             self_ty: None,
             home,
+            generics: vec![],
+            on: vec![],
             params: vec![],
             output: gives,
             block: Block {
@@ -209,6 +239,10 @@ pub fn functions(item: Item, module: &[String], out: &mut Vec<Func>) {
         Item::Const(c) => out.push(Func::kept(&c.ident, &c.ty, *c.expr, home(None))),
         Item::Impl(i) => {
             let name = type_name(&i.self_ty);
+            let (takes, on) = match &*i.self_ty {
+                Type::Path(p) => (generics(&i.generics), args_of(&p.path)),
+                _ => (generics(&i.generics), vec![]),
+            };
             let any = i.generics.type_params().next().is_some();
             let given = i.trait_.map(|(path, _)| {
                 Rc::new(Given {
@@ -219,10 +253,15 @@ pub fn functions(item: Item, module: &[String], out: &mut Vec<Func>) {
             });
             for m in i.items {
                 match m {
-                    syn::ImplItem::Fn(m) => out.push(Func {
-                        given: given.clone(),
-                        ..Func::new(m.sig, m.block, home(name.clone()))
-                    }),
+                    syn::ImplItem::Fn(m) => {
+                        let mut f = Func::new(m.sig, m.block, home(name.clone()));
+                        f.generics.append(&mut takes.clone());
+                        out.push(Func {
+                            given: given.clone(),
+                            on: on.clone(),
+                            ..f
+                        })
+                    }
                     syn::ImplItem::Const(c) => out.push(Func::kept(&c.ident, &c.ty, c.expr, home(name.clone()))),
                     _ => {}
                 }
