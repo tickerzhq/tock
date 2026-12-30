@@ -1476,6 +1476,19 @@ fn a_map_gives_what_its_type_says_it_holds() {
     assert_eq!(seen, [49, 52]);
 }
 
+/// Every line of `wrapped.txt` compiles as Rust. A type that is left out is the one its `struct` says, where somebody
+/// wrote the type, and is not known where nobody did. A `NonZeroU8` holds a `u8`, a `Wrapping<u8>` too.
+#[test]
+fn a_type_that_is_left_out_is_the_default_only_where_a_type_is_written() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/wrapped.txt").lines() {
+        let (kind, items) = line.split_once('|').expect(line);
+        assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
+        seen[usize::from(kind == "fits")] += 1;
+    }
+    assert_eq!(seen, [53, 36]);
+}
+
 /// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.
 #[test]
 fn a_long_chain_of_lookups_is_read_once() {

@@ -67,6 +67,8 @@ pub struct Declared {
     holds: HashMap<String, Option<usize>>,
     /// struct or enum -> what it is given: `T` of `struct Byte<T>`
     params: HashMap<String, Option<Vec<String>>>,
+    /// And what each of those is when it is left out: `u8` of `struct Byte<T = u8>`.
+    defaults: HashMap<String, Option<Vec<Option<TokenStream>>>>,
     aliases: HashMap<String, Option<Type>>,
     consts: HashMap<String, Option<(Type, Expr)>>,
     /// The traits the program writes, and for each type the ones it has an `impl` of.
@@ -118,6 +120,47 @@ impl Declared {
 
     fn given(&mut self, data: &str, to: &syn::Generics) {
         keep(&mut self.params, data, body::generics(to), |p| p.join(","));
+        let unsaid = |p: &syn::GenericParam| match p {
+            syn::GenericParam::Type(t) => Some(t.default.as_ref().map(|(_, d)| d.to_token_stream())),
+            syn::GenericParam::Const(c) => Some(c.default.as_ref().map(|(_, d)| d.to_token_stream())),
+            syn::GenericParam::Lifetime(_) => None,
+        };
+        let all = to.params.iter().filter_map(unsaid).collect();
+        keep(&mut self.defaults, data, all, |d: &Vec<Option<TokenStream>>| {
+            let each = d
+                .iter()
+                .map(|d| d.as_ref().map_or(String::new(), TokenStream::to_string));
+            each.collect::<Vec<_>>().join(",")
+        });
+    }
+
+    /// `_` for each type `data` is given: which ones isn't known.
+    fn unknown(&self, data: &str) -> Vec<String> {
+        let params = self.params.get(data).and_then(Option::as_ref);
+        vec!["_".to_string(); params.map_or(0, Vec::len)]
+    }
+
+    /// What `data` is given where a type is written, with what is left out as the program says it is then: `Byte` is
+    /// `Byte<u8>` with `struct Byte<T = u8>`. Only for a type somebody wrote. One that isn't known has `_` in it.
+    fn whole(&self, data: &str, mut given: Vec<String>) -> Vec<String> {
+        let all =
+            (self.params.get(data).and_then(Option::as_ref)).zip(self.defaults.get(data).and_then(Option::as_ref));
+        let Some((params, defaults)) = all.filter(|(p, d)| p.len() == d.len()) else {
+            return given;
+        };
+        while given.len() < params.len() {
+            let Some(unsaid) = defaults[given.len()].clone() else {
+                break;
+            };
+            // `B = A` is what `A` is here
+            let before: Vec<Vec<TokenTree>> = (given.iter())
+                .map(|g| g.parse::<TokenStream>().map_or(vec![], |t| t.into_iter().collect()))
+                .collect();
+            let names = params.iter().map(String::as_str).zip(before.iter().map(Vec::as_slice));
+            let unsaid = types::filled(&unsaid.into_iter().collect::<Vec<_>>(), &names.collect());
+            given.push(unsaid.into_iter().collect::<TokenStream>().to_string());
+        }
+        given
     }
 
     pub fn alias(&mut self, name: &str, ty: Type) {
@@ -329,6 +372,15 @@ const IN_TWO: [&str; 9] = [
 const LISTS: [&str; 6] = ["Vec", "VecDeque", "BTreeSet", "BinaryHeap", "HashSet", "LinkedList"];
 const MAPS: [&str; 2] = ["BTreeMap", "HashMap"];
 
+/// The types of one number, or of anything, that is their only field: `Wrapping(x).0`.
+const AROUND: [&str; 3] = ["Reverse", "Saturating", "Wrapping"];
+
+/// What `NonZeroU8` holds.
+fn nonzero(name: &str) -> Option<Int> {
+    let of = name.strip_prefix("NonZero")?;
+    Int::named(&of.to_lowercase()).filter(|_| of.starts_with(char::is_uppercase))
+}
+
 /// Whether a value is reached through a `&mut`, so that it can be written under a name that can't. It takes no part in
 /// what a value is known to be: two that differ only here are the same.
 #[derive(Clone, Copy, Debug, Default)]
@@ -374,14 +426,16 @@ struct Known {
     err: Option<Box<Known>>,
 }
 
-/// What a type is given in two values of it, each as the one that says: `Byte { v: x }` or `Byte { v: 3 }`.
+/// What a type is given in two values of it, each as the one that says: `Byte { v: x }` or `Byte { v: 3 }`. Two that
+/// say something else say nothing.
 fn alike(one: Vec<String>, other: &[String]) -> Vec<String> {
     let both = one.into_iter().zip(other).map(|(a, b)| match (a.as_str(), b.as_str()) {
-        ("_", _) => Some(b.clone()),
-        (_, "_") => Some(a),
-        _ => Some(a).filter(|a| a == b),
+        ("_", _) => b.clone(),
+        (_, "_") => a,
+        _ if a == *b => a,
+        _ => "_".to_string(),
     });
-    both.collect::<Option<_>>().unwrap_or_default()
+    both.collect()
 }
 
 /// Whether any of these names is in a type.
@@ -791,6 +845,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         if let Some(s) = &f.self_ty {
             let me = Known {
                 data: Some(s.clone()),
+                given: world.declared.unknown(s),
                 ..Known::default()
             };
             w.scopes[0].insert("self".into(), me);
@@ -1140,7 +1195,7 @@ impl Walk<'_> {
         }
         if let Some(mut k) = self.named_type(&name) {
             if k.data.as_ref() == Some(&name) {
-                k.given = args(t);
+                k.given = self.world.declared.whole(&name, args(t));
             }
             return k;
         }
@@ -1152,6 +1207,13 @@ impl Walk<'_> {
                 _ => Known::default(),
             },
             ("Range" | "RangeInclusive" | "RangeFrom" | "RangeTo", Some(inner)) => Self::many(self.typed(inner)),
+            // a number that is never 0 is known as the number it is
+            ("NonZero", Some(inner)) => self.typed(inner),
+            (name, None) if nonzero(name).is_some() => nonzero(name).map(Known::of).unwrap_or_default(),
+            (name, Some(inner)) if AROUND.contains(&name) => Known {
+                parts: vec![self.typed(inner)],
+                ..Known::default()
+            },
             ("Pubkey", None) => Self::many(Int::named("u8").map(Known::of).unwrap_or_default()),
             (
                 "Option" | "Result" | "Box" | "Rc" | "Arc" | "Account" | "AccountLoader" | "InterfaceAccount"
@@ -1246,6 +1308,7 @@ impl Walk<'_> {
         if declared.fields.contains_key(name) || declared.cases.contains_key(name) {
             return Some(Known {
                 data: Some(name.to_string()),
+                given: declared.unknown(name),
                 ..Known::default()
             });
         }
@@ -1582,6 +1645,8 @@ impl Walk<'_> {
                 size: recv.size,
                 ..Known::default()
             },
+            // of a `NonZeroU8`
+            "get" if m.args.is_empty() && recv.int.is_some() => recv,
             "map_or" if m.args.len() == 2 => self.between(&arg, &self.mapped(m), false),
             "get" | "get_mut" if m.args.first().is_some_and(|a| self.spans(a)) => recv.widest(),
             // a part of the list, or all of it, is a list of the same
@@ -2110,6 +2175,19 @@ impl Walk<'_> {
             {
                 self.listed(func, MAPS.contains(of), &arg(0))
             }
+            // NonZeroU8::new(x), NonZero::new(x), and `NonZeroU8::get` handed to a method by its name
+            [.., of, name @ ("new" | "new_unchecked" | "get")]
+                if args == 1 && (*of == "NonZero" || nonzero(of).is_some()) && self.named_type(of).is_none() =>
+            {
+                match (nonzero(of), arg(0)) {
+                    (Some(to), known) => self.converted(known, to),
+                    (None, known) if known.int.is_some() => match *name {
+                        "get" => known.copy(),
+                        _ => known.taken_out(),
+                    },
+                    _ => Known::default(),
+                }
+            }
             // core::cmp::min(x, 255), u64::min(x, 255)
             [of @ .., name @ ("min" | "max")]
                 if args == 2
@@ -2150,6 +2228,19 @@ impl Walk<'_> {
                 match bare(func) {
                     Expr::Path(p) => self.made(&p.path, &|name| name.parse().ok().filter(|i| *i < args).map(arg)),
                     _ => Known::default(),
+                }
+            }
+            // Wrapping(x)
+            [.., of]
+                if args == 1
+                    && AROUND.contains(of)
+                    && self.named_type(of).is_none()
+                    && !self.world.declared.variants.contains(*of)
+                    && !self.world.returns.contains_key(*of) =>
+            {
+                Known {
+                    parts: vec![arg(0)],
+                    ..Known::default()
                 }
             }
             // Byte(x)
@@ -2401,7 +2492,12 @@ impl Walk<'_> {
             if let Some(me) = &f.home.ty {
                 // of the `impl` it is written in, not of the code that calls it
                 let me = proc_macro2::Ident::new(me, Span::call_site());
-                given.insert("Self".into(), quote::quote!(#me));
+                let unknown = vec![quote::quote!(_); self.world.declared.unknown(&me.to_string()).len()];
+                let me = match unknown.is_empty() {
+                    true => quote::quote!(#me),
+                    false => quote::quote!(#me<#(#unknown),*>),
+                };
+                given.insert("Self".into(), me);
             }
             match given.is_empty() || !mentions_any(t, given.keys()) {
                 true => self.typed(t),
