@@ -9,6 +9,7 @@ import first from "../public/transfer-first.json" with {type: "json"};
 import inheritance from "../public/inheritance.json" with {type: "json"};
 import quant from "../public/quant.json" with {type: "json"};
 import {persists, noise, listed, ticker} from "./content/quant.ts";
+import * as virgil from "./content/virgil.ts";
 
 export const lab = "https://labs.tickerz.com";
 const pct = (x: number, total: number) => ((x * 100) / total).toFixed(1) + "%";
@@ -157,5 +158,19 @@ export const results: Result[] = [
     data: "/transfer.json",
     figure: {kind: "ticks", hit: claim.transferWins, of: claim.series},
     page: "/#transfer",
+  },
+  {
+    id: "new-publisher",
+    date: "2026-12-29",
+    name: "New publisher",
+    question: "Does what a forecaster learns carry to a publisher it never learned from?",
+    method: virgil.method,
+    value: virgil.lower,
+    unit: "lower error on publishers it never learned from, not enough to pass",
+    compare: virgil.compare,
+    means: "It may carry, but this test does not show it. The rule was set before the scores were read, so those publishers get no forecast from it.",
+    data: "/virgil-stranger.json",
+    figure: {kind: "bars", max: Math.max(...virgil.rows.map(([, x]) => x)), unit: "", rows: virgil.rows},
+    page: "/methods#new-publisher",
   },
 ];

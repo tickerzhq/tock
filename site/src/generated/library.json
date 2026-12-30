@@ -717,6 +717,21 @@
  },
  {
   "section": "docs",
+  "group": "Reference",
+  "order": 50,
+  "slug": "judge",
+  "path": "/docs/judge",
+  "title": "The judge",
+  "summary": "judge.tock scores two forecasters.",
+  "date": null,
+  "open": false,
+  "minutes": 1,
+  "file": "bench/judge/README.md",
+  "data": [],
+  "headings": []
+ },
+ {
+  "section": "docs",
   "group": "Project",
   "order": 60,
   "slug": "changelog",
@@ -1064,6 +1079,31 @@
    {
     "id": "sources",
     "text": "Sources"
+   }
+  ]
+ },
+ {
+  "section": "research",
+  "group": "Labs",
+  "order": 50,
+  "slug": "new-publisher",
+  "path": "/research/new-publisher",
+  "title": "Does what a forecaster learns carry to a publisher it never learned from?",
+  "summary": "9.1% lower error on publishers it never learned from, not enough to pass.",
+  "date": "2026-12-29",
+  "open": false,
+  "minutes": 2,
+  "file": "labs/app/results.ts",
+  "data": [
+   {
+    "file": "labs/public/virgil-stranger.json",
+    "bytes": 691
+   }
+  ],
+  "headings": [
+   {
+    "id": "how-it-was-run",
+    "text": "How it was run"
    }
   ]
  },
@@ -1761,6 +1801,10 @@
     "text": "What did not"
    },
    {
+    "id": "asked-again-of-virgil",
+    "text": "Asked again of Virgil"
+   },
+   {
     "id": "what-runs-now",
     "text": "What runs now"
    }
@@ -1776,7 +1820,7 @@
   "summary": "What happened when two groups mixed in 128 simulated worlds, plus a running test of when to update a dictionary.",
   "date": "2026-12-14",
   "open": false,
-  "minutes": 6,
+  "minutes": 4,
   "file": "labs/app/content/methods.ts",
   "data": [],
   "headings": [
@@ -1787,10 +1831,6 @@
    {
     "id": "can-strangers-understand-each-other",
     "text": "Can strangers understand each other?"
-   },
-   {
-    "id": "forecasting-across-publishers",
-    "text": "Forecasting across publishers"
    },
    {
     "id": "when-good-advice-goes-stale",

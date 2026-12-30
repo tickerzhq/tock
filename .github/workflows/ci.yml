@@ -122,6 +122,8 @@ jobs:
           node --test bench/test/result.test.mjs
           node --test bench/test/quick.test.mjs
           node --test bench/test/film.test.mjs
+          # The second scorer of Tickerz's forecasts, compiled, against the interpreter and against decimals.
+          node --test bench/test/judge.test.mjs
           # The race on the home page: 23 languages, and every table and place follows from what was measured.
           node --test bench/test/wide.test.mjs
           # Suites other people wrote, with tock added: the pages follow from the results, and the programs are right.

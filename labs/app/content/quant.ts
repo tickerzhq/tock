@@ -2,6 +2,7 @@
 // public/quant.json, the study's results.json as committed in tickerz (tests/quant.test.mjs pins its
 // sha256, and checks the bytes against the pinned commit when a tickerz checkout sits beside tock). The paper record that runs forward from it is checked in tock.
 import study from "../../public/quant.json" with {type: "json"};
+import {held} from "./virgil.ts";
 import type {Block} from "./blocks.ts";
 
 type Test = {ticker: string; hits: number; n: number; rate: number; ci95: number[]; null_rate: number; p: number; p_bonferroni: number};
@@ -39,6 +40,7 @@ export const proof: Block[] = [
   {h2: "What did not"},
   {p: `${listed(noise.map((x) => ticker(x.ticker)))} behave like noise: after an extreme reading their next print moves back about as often as chance says it should. After any extreme reading a move back is likely even for independent noise, so the yardstick is each event's own chance under no information, not one half, and p comes from ${format(study.shuffles)} shuffles of each index's first prints.`},
   {p: `The record is too young. ${format(t.timely_first_prints)} of ${format(t.rows)} periods were sealed within one period plus 45 days, ${format(t.scored)} of those had a baseline of earlier sealed prints, and ${format(t.surprises)} were surprises. ${deep} of ${study.indexes} indexes have 60 or more on time prints and ${young} have none. Every result here is in sample: the question was chosen after the data was read.`},
+  ...held,
   {h2: "What runs now"},
   {p: "Two hypotheses are registered before the data exists: after a $YESNO or $TRENCHES surprise the next first print moves back toward normal more often than noise would (H1), and after an $ICE surprise it moves further away (H2). Only surprises sealed on or after December 16, 2026 count. A third rule (X1) explores the other callable indexes and is not registered."},
   {p: "Each surprise opens one simulated stake at its no information price plus costs of 23 thousandths, settled on the next first print. A rule stops opening once it is 10 stakes below its own peak. Nothing is ordered, no venue price is read and no money moves."},
@@ -47,6 +49,7 @@ export const proof: Block[] = [
 
 export const sources: [string, string][] = [
   ["Download the study's results", "/quant.json"],
+  ["Surprises against Virgil's forecasts", "/virgil-surprise.json"],
   ["The live paper record", "https://tickerz.com/data/paper-record.json"],
   ["The study on Tickerz", "https://tickerz.com/research/surprises-persist"],
   ["The rules in tock", "https://github.com/tickerzhq/tock/blob/main/examples/trenches/programs/paper_rules/src/lib.tock"],

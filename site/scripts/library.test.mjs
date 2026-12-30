@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { pages } from "../../labs/app/content/pages.ts";
 import { results } from "../../labs/app/results.ts";
 import { plain, asIndex, collect, dayOf, linker, SECTIONS } from "./library.mjs";
 
@@ -40,6 +41,20 @@ test("the pages, the search, llms.txt, the site map and the Markdown twins all r
   for (const s of SECTIONS) assert.ok(existsSync(join(site, `src/app/${s}/[slug]/page.tsx`)), s);
   for (const file of ["src/app/llms.txt/route.ts", "src/app/search.json/route.ts", "src/app/library.json/route.ts", "src/lib/markdown.ts", "src/lib/library.ts"]) assert.match(read(file), /library/, file);
   assert.match(read("src/lib/publicPages.ts"), /generated\/library\.json/);
+});
+
+test("a Labs result written up in a section of the methods page has that section on its own page, and only there", () => {
+  const rendered = (slug) => JSON.parse(read(`src/generated/library/research/${slug}.json`)).html;
+  const sections = results.filter((r) => r.page.startsWith("/methods#"));
+  assert.ok(sections.length);
+  for (const r of sections) {
+    const { blocks } = pages.find((p) => p.path === "methods"), at = blocks.findIndex((b) => b.id === r.id);
+    assert.ok(at > 0, `the methods page has no section ${r.id}`);
+    assert.match(rendered(r.id), /<table>/);
+    const words = blocks[at + 1].p.split(/[.'&]/)[0];
+    assert.ok(rendered(r.id).includes(words), `${r.id} lost its write-up`);
+    assert.ok(!rendered("labs-methods").includes(words), `${r.id} is written up twice`);
+  }
 });
 
 test("a day is read however it is written, and a link goes to the page when there is one", () => {

@@ -67,16 +67,21 @@ export function short(text) {
 }
 
 const LABS = "https://labs.tickerz.com";
+/** The section of a Labs page a result is written up in, by the id of its heading. */
+const part = (blocks, id) => { const at = blocks.findIndex((b) => b.id === id); if (at < 0) return []; const end = blocks.findIndex((b, i) => i > at && b.h2); return blocks.slice(at, end < 0 ? undefined : end); };
+/** What the methods page says of a result that has a page of its own here. */
+const own = new Set(results.flatMap((r) => part(pages.find((p) => p.path === "methods").blocks, r.id)));
 /** A Labs result as Markdown, by its id. The page `methods` says how all of them were run. */
 const labs = new Map([
   ...results.map((r) => {
+    const [path, id] = r.page.split("#");
     const long = pages.find((p) => "/" + p.path === r.page && p.path);
-    const more = long ? markdown(long.blocks.slice(long.blocks.findIndex((b) => "table" in b), long.blocks.findIndex((b) => b.h2 === "One system"))) : "";
+    const more = long ? markdown(long.blocks.slice(long.blocks.findIndex((b) => "table" in b), long.blocks.findIndex((b) => b.h2 === "One system"))) : id ? markdown(part(pages.find((p) => "/" + p.path === path)?.blocks ?? [], id).slice(1)) : "";
     return [`labs/app/results.ts#${r.id}`, { date: r.date, slug: r.id, data: `labs/public${r.data}`, text: `# ${r.question}\n\n**${r.value} ${r.unit}.** ${r.compare}\n\n${r.means}\n\n## How it was run\n\n${r.method} [How the Labs experiments work](/methods)\n\n${more}\n` }];
   }),
-  ["labs/app/content/methods.ts", { date: "2026-12-14", slug: "labs-methods", data: null, text: (() => { const p = pages.find((x) => x.path === "methods"); return `# ${p.title}\n\n**${p.blocks[0].p}**\n\n${markdown(p.blocks.slice(1, p.blocks.findIndex((b) => b.h2 === "One system")))}\n`; })() }],
+  ["labs/app/content/methods.ts", { date: "2026-12-14", slug: "labs-methods", data: null, text: (() => { const p = pages.find((x) => x.path === "methods"); return `# ${p.title}\n\n**${p.blocks[0].p}**\n\n${markdown(p.blocks.slice(1, p.blocks.findIndex((b) => b.h2 === "One system")).filter((b) => !own.has(b)))}\n`; })() }],
 ]);
-const HERE = new Map([["", "/research"], ["/", "/research"], ["/methods", "/research/labs-methods"], ...results.map((r) => ["/" + r.id, `/research/${r.id}`]), ...results.map((r) => ["/#" + r.id, `/research/${r.id}`])]);
+const HERE = new Map([["", "/research"], ["/", "/research"], ["/methods", "/research/labs-methods"], ...results.map((r) => ["/" + r.id, `/research/${r.id}`]), ...results.map((r) => ["/#" + r.id, `/research/${r.id}`]), ...results.map((r) => ["/methods#" + r.id, `/research/${r.id}`])]);
 /** A write-up's text: a file, or a Labs result made from its data. */
 const source = (file) => labs.get(file)?.text ?? read(file).replace(/^---\n[\s\S]*?\n---\n/, "");
 
