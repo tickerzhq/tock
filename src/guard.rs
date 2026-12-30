@@ -221,17 +221,6 @@ pub fn idents(t: &[TokenTree], out: &mut Vec<String>) {
     }
 }
 
-/// `Vault` for `Account<Vault>` or `Box<Account<Vault>>`.
-pub fn data_of(ty: &[TokenTree]) -> Option<String> {
-    let i = ty
-        .iter()
-        .position(|t| matches!(t, TokenTree::Ident(i) if i == "Account"))?;
-    match (ty.get(i + 1), ty.get(i + 2)) {
-        (Some(TokenTree::Punct(p)), Some(TokenTree::Ident(f))) if p.as_char() == '<' => Some(f.to_string()),
-        _ => None,
-    }
-}
-
 fn at(span: Span) -> (usize, usize) {
     let s = span.start();
     (s.line, s.column)

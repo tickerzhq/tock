@@ -7,6 +7,7 @@
 use crate::diag::Diag;
 use crate::guard;
 use crate::sourcemap::{self, Chunk, SourceMap, Tok};
+use crate::types::{self, Holds, Types};
 use crate::{body, limits, names, shift, worlds};
 use proc_macro2::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -346,6 +347,47 @@ impl RawItem {
         }
     }
 
+    /// `#[derive(Accounts)] struct Name<'info> { }` is `accounts Name { }`, and is read as one.
+    fn anchor_accounts(&mut self) {
+        let is_struct = is_ident(self.after_vis().first(), "struct");
+        let derives = |a: &[TokenTree]| match group_of(a.get(1), Delimiter::Bracket).map(inner) {
+            Some(t) if is_ident(t.first(), "derive") => group_of(t.get(1), Delimiter::Parenthesis).map(inner),
+            _ => None,
+        };
+        let at = (self.attrs.iter())
+            .position(|a| derives(a).is_some_and(|t| t.iter().any(|t| is_ident(Some(t), "Accounts"))));
+        let (true, Some(at)) = (is_struct, at) else { return };
+        let b = self.after_vis().to_vec();
+        // `<'info>` is the only thing `accounts` has no place for
+        let end = match (
+            is_punct(b.get(2), '<'),
+            is_ident(b.get(4), "info"),
+            is_punct(b.get(5), '>'),
+        ) {
+            (true, true, true) => 6,
+            (false, ..) => 2,
+            _ => return,
+        };
+        let (Some(name), Some(TokenTree::Group(g))) = (b.get(1), b.get(end)) else {
+            return;
+        };
+        if g.delimiter() != Delimiter::Brace {
+            return;
+        }
+        let others: Vec<Vec<TokenTree>> = split_commas(&derives(&self.attrs[at]).unwrap_or_default())
+            .into_iter()
+            .filter(|d| !is_ident(d.last(), "Accounts"))
+            .collect();
+        if others.is_empty() {
+            self.attrs.remove(at);
+        } else {
+            let list: Vec<String> = others.iter().map(|d| to_s(d)).collect();
+            self.attrs[at] = toks_of(&format!("#[derive({})]", list.join(", ")));
+        }
+        let kw = proc_macro2::Ident::new("accounts", b[0].span());
+        self.body = vec![TokenTree::Ident(kw), name.clone(), TokenTree::Group(g.clone())];
+    }
+
     /// The word an item starts with; `name!` for a macro call, nothing for a path.
     fn keyword(&self) -> String {
         let b = self.after_vis();
@@ -490,9 +532,14 @@ struct FnCx {
     moves_money: bool,
 }
 
+/// The `accounts` a context is of: `Withdraw` for `Context<'_, '_, '_, 'info, Withdraw<'info>>`.
+fn list_of(ctx: &[TokenTree], types: &Types) -> Option<String> {
+    types::names(&types.real(ctx, &[]).ty).pop().filter(|n| n != "Context")
+}
+
 /// An `instruction` or `entry fn` as a tree, or nothing when it doesn't parse: `gen_instruction` and
 /// rustc say what is wrong with it.
-fn instruction_body(b: &[TokenTree], kw: &str) -> Option<body::Func> {
+fn instruction_body(b: &[TokenTree], kw: &str, types: &Types) -> Option<body::Func> {
     debug_assert!(is_ident(b.first(), kw));
     let name = ident_str(b.get(2)).filter(|_| is_ident(b.get(1), "fn"))?;
     let params = b.iter().find_map(|t| group_of(Some(t), Delimiter::Parenthesis))?;
@@ -501,7 +548,7 @@ fn instruction_body(b: &[TokenTree], kw: &str) -> Option<body::Func> {
     let ctx = list.first()?;
     let table = match ctx.get(2..) {
         None | Some([]) => snake_to_pascal(&name),
-        Some(ty) => ty.iter().filter_map(|t| ident_str(Some(t))).find(|s| s != "Context")?,
+        Some(ty) => list_of(ty, types)?,
     };
     let typed = |p: &Vec<TokenTree>| match syn::parse2(p.iter().cloned().collect()) {
         Ok(syn::FnArg::Typed(t)) => Some((*t.pat, *t.ty)),
@@ -542,7 +589,10 @@ struct Cx<'a> {
     owed: HashSet<(String, String)>,
     /// every account of every `accounts`, for the checks that guard money (src/guard.rs)
     tables: Vec<guard::Table>,
-    rust_structs: HashSet<String>,
+    /// What each name for a type stands for
+    types: Types,
+    /// The names of every `accounts`
+    lists: HashSet<String>,
     uses_bps: bool,
     declares_bps: bool,
     /// `type` aliases, inlined into accounts so `#[derive(InitSpace)]` can size them
@@ -572,7 +622,8 @@ impl<'a> Cx<'a> {
             prices: HashMap::new(),
             owed: HashSet::new(),
             tables: vec![],
-            rust_structs: HashSet::new(),
+            types: Types::default(),
+            lists: HashSet::new(),
             uses_bps: false,
             declares_bps: false,
             aliases: HashMap::new(),
@@ -695,6 +746,37 @@ impl<'a> Cx<'a> {
             items.push(it);
         }
 
+        for it in &mut items {
+            it.anchor_accounts();
+        }
+        // what every name for a type stands for, before any is read
+        for it in &items {
+            let b = it.after_vis();
+            match (it.keyword().as_str(), ident_str(b.get(1))) {
+                ("account", Some(n)) => self.types.account(&n),
+                ("accounts", Some(n)) => {
+                    self.lists.insert(n);
+                }
+                _ => self.types.learn(b),
+            }
+        }
+
+        for it in &items {
+            let whole: Vec<TokenTree> = it
+                .rust_attrs()
+                .into_iter()
+                .chain(it.after_vis().iter().cloned())
+                .collect();
+            if let Some(at) = self.types.programs(&whole) {
+                self.err_at(
+                    at.span(),
+                    3,
+                    "this program is written as plain Rust, where no check reads its instructions.",
+                    "write `program name { instruction fn .. }`",
+                );
+            }
+        }
+
         // pass 2: what exists (accounts, error codes, plain structs)
         for it in &items {
             let b = it.after_vis();
@@ -706,35 +788,7 @@ impl<'a> Cx<'a> {
                         }
                     }
                     if let (Some(n), Some(g)) = (ident_str(b.get(1)), group_of(b.get(2), Delimiter::Brace)) {
-                        let mut types = HashMap::new();
-                        for f in split_fields(&inner(g)) {
-                            let (attrs, rest) = take_attrs(&f);
-                            let rest = strip_vis(&rest);
-                            if let (Some(field), true, Some(ty), 3) = (
-                                ident_str(rest.first()),
-                                is_punct(rest.get(1), ':'),
-                                ident_str(rest.get(2)),
-                                rest.len(),
-                            ) {
-                                if is_owed(&attrs) {
-                                    self.owed.insert((n.clone(), field.clone()));
-                                }
-                                types.insert(field, ty);
-                            }
-                        }
-                        self.data_fields.insert(n.clone(), types);
-                        let keys = split_fields(&inner(g))
-                            .iter()
-                            .filter_map(|f| {
-                                let (_, rest) = take_attrs(f);
-                                let rest = strip_vis(&rest);
-                                match (ident_str(rest.first()), is_punct(rest.get(1), ':'), rest.len()) {
-                                    (Some(field), true, 3) if is_ident(rest.get(2), "Pubkey") => Some(field),
-                                    _ => None,
-                                }
-                            })
-                            .collect();
-                        self.data_keys.insert(n, keys);
+                        self.data(&n, g);
                     }
                 }
                 "errors" => {
@@ -772,7 +826,6 @@ impl<'a> Cx<'a> {
                                 "write `errors { Zero = \"zero\" }` in the program, or give this one another name",
                             );
                         }
-                        self.rust_structs.insert(n);
                     }
                 }
                 "unit" | "price" => match (ident_str(b.get(1)), is_punct(b.get(2), '='), b.get(3)) {
@@ -1145,6 +1198,33 @@ impl<'a> Cx<'a> {
 
     // --- the checks that read bodies (SHI012, SHI013) ----------------------------------------
 
+    /// What the fields of an account are, for the checks that go by them.
+    fn data(&mut self, name: &str, fields: &Group) {
+        let (mut types, mut keys) = (HashMap::new(), vec![]);
+        for f in split_fields(&inner(fields)) {
+            let (attrs, rest) = take_attrs(&f);
+            let rest = strip_vis(&rest);
+            let (Some(field), true) = (ident_str(rest.first()), is_punct(rest.get(1), ':')) else {
+                continue;
+            };
+            let real = self.types.real(&rest[2..], &["Bps"]).ty;
+            if let [TokenTree::Ident(ty)] = &real[..] {
+                types.insert(field.clone(), ty.to_string());
+            }
+            if is_owed(&attrs) {
+                self.owed.insert((name.to_string(), field.clone()));
+            }
+            // `Option<Pubkey>` is an owner that may not be set
+            let named = types::names(&real);
+            let one: Vec<&str> = named.iter().map(|n| n.as_str()).filter(|n| *n != "Option").collect();
+            if let ["Pubkey" | "Address"] = one[..] {
+                keys.push(field.trim_start_matches("r#").to_string());
+            }
+        }
+        self.data_fields.insert(name.to_string(), types);
+        self.data_keys.insert(name.to_string(), keys);
+    }
+
     /// The checks on accounts read one of each name. Where a `#[cfg]` picks between two, the other could run.
     fn check_twice(&mut self, items: &[RawItem]) {
         let mut twice = |seen: &mut HashMap<String, bool>, name: &TokenTree, picked: bool| {
@@ -1279,7 +1359,7 @@ impl<'a> Cx<'a> {
             let b = &built.answered(it.after_vis())[..];
             match it.keyword().as_str() {
                 kw @ ("instruction" | "entry") => {
-                    if let Some(mut f) = instruction_body(b, kw) {
+                    if let Some(mut f) = instruction_body(b, kw, &self.types) {
                         lost.extend(built.block(b, &mut f.block));
                         funcs.push(f);
                     }
@@ -1564,20 +1644,51 @@ impl<'a> Cx<'a> {
             }
             let ty_rw = self.rw(&ty, &mut fx);
             let ty_s = inject_info(&ty_rw);
-            let is_signer = is_ident(ty.first(), "Signer");
+            // the type itself, whatever it is called here
+            let real = self.types.real(&ty, &[]);
+            if let Some(name) = real.torn {
+                self.err_at(
+                    rest[2].span(),
+                    1,
+                    format!("`{name}` is the name of more than one type here."),
+                    "tock's checks go by the account's type, and can't tell which this is",
+                );
+            }
+            let data = match self.types.holds(&real.ty, &self.lists) {
+                Holds::Data(d) => {
+                    if !self.data_fields.contains_key(&d) {
+                        // written as a plain Rust struct
+                        if let Some(g) = self.types.fields(&d).cloned() {
+                            self.data(&d, &g);
+                        }
+                    }
+                    Some(d)
+                }
+                Holds::Nothing => None,
+                Holds::Accounts(list) => {
+                    self.err_at(
+                        rest[2].span(),
+                        list.len(),
+                        format!("`{field_name}` is a list of accounts inside another."),
+                        format!("write the accounts of `{list}` here, so every check sees them"),
+                    );
+                    None
+                }
+            };
+            let is_signer = is_ident(real.ty.first(), "Signer");
             if field_writes && !is_signer {
                 writes = true;
             }
             table.accounts.push(guard::Account {
                 name: field_name.clone(),
                 span: rest[0].span(),
-                data: guard::data_of(&ty),
+                data,
                 signer: is_signer,
                 writes: field_writes && !is_init,
                 public,
                 binds: binds.clone(),
                 address: address.clone(),
-                kind: guard::Kind::of(&ty),
+                kind: guard::Kind::of(&real.ty),
                 constraints: constraints.clone(),
                 reinit,
                 seeds: seeds.clone(),
@@ -1586,7 +1697,7 @@ impl<'a> Cx<'a> {
             // #[immutable] accounts are written once, at init
             if !is_init {
                 if let Some(ms) = mut_span {
-                    let frozen = self.immutable.iter().find(|g| ty_mentions(&ty, g)).cloned();
+                    let frozen = self.immutable.iter().find(|g| ty_mentions(&real.ty, g)).cloned();
                     if let Some(data) = frozen {
                         self.err_at(
                             ms,
@@ -1682,11 +1793,7 @@ impl<'a> Cx<'a> {
             let cap = ident_str(first.get(2)).unwrap_or_default();
             (format!("ctx: Context<{cap}>"), cap)
         } else if is_ident(first.first(), "ctx") && is_punct(first.get(1), ':') {
-            let cap = first[2..]
-                .iter()
-                .filter_map(|t| ident_str(Some(t)))
-                .find(|s| s != "Context")
-                .unwrap_or_default();
+            let cap = list_of(&first[2..], &self.types).unwrap_or_default();
             (to_s(&first), cap)
         } else {
             self.err_at(
@@ -1705,7 +1812,7 @@ impl<'a> Cx<'a> {
                 format!("`{name}` writes no account."),
                 "write `entry fn` for an instruction that only reads",
             ),
-            None if !self.rust_structs.contains(&cap) => self.err_at(
+            None => self.err_at(
                 name_span,
                 name.len(),
                 format!("`{name}` has no `accounts {cap}`."),

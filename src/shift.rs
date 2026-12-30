@@ -202,6 +202,9 @@ struct Known {
     data: Option<String>,
     /// What one element is, for an array or a slice.
     item: Option<Box<Known>>,
+    /// What went into it, for what `collect` gives: its elements once it is written to be a `Vec`, and until then it
+    /// may be anything.
+    from: Option<Box<Known>>,
     /// What each part is, for a tuple.
     parts: Vec<Known>,
 }
@@ -556,7 +559,7 @@ impl Walk<'_> {
                 self.scopes.last_mut().unwrap().insert(i.ident.to_string(), known);
             }
             Pat::Type(t) => {
-                let said = self.typed(&t.ty);
+                let said = self.typed_as(&t.ty, &known);
                 let known = match (said.int, known.size) {
                     // a value that fits what is written: keep how large it can be
                     (Some(_), Some(_)) => Known { int: said.int, ..known },
@@ -724,6 +727,48 @@ impl Walk<'_> {
             }
             _ => Known::default(),
         }
+    }
+
+    /// What a type says, with each `_` in it as it is in the value: `Vec<_>`.
+    fn typed_as(&self, t: &Type, value: &Known) -> Known {
+        let one = || {
+            value
+                .item
+                .as_ref()
+                .or(value.from.as_ref())
+                .map(|i| (**i).clone())
+                .unwrap_or_default()
+        };
+        match t {
+            Type::Infer(_) => value.clone(),
+            Type::Paren(p) => self.typed_as(&p.elem, value),
+            Type::Reference(r) => self.typed_as(&r.elem, value),
+            Type::Tuple(t) if t.elems.len() == value.parts.len() => Known {
+                parts: (t.elems.iter().zip(&value.parts))
+                    .map(|(t, k)| self.typed_as(t, k))
+                    .collect(),
+                ..Known::default()
+            },
+            Type::Array(syn::TypeArray { elem, .. }) | Type::Slice(syn::TypeSlice { elem, .. }) => {
+                Self::many(self.typed_as(elem, &one()))
+            }
+            _ => match (type_name(t).as_deref(), type_args(t).as_slice()) {
+                (Some("Vec"), [inner]) => Self::many(self.typed_as(inner, &one())),
+                (Some("Option" | "Result" | "Box"), [inner, ..]) => self.typed_as(inner, value),
+                _ => self.typed(t),
+            },
+        }
+    }
+
+    /// The type a call is given between `::<` and `>`: `bytes.collect::<Vec<u8>>()`.
+    fn asked(&self, m: &syn::ExprMethodCall, value: &Known) -> Known {
+        let first = m.turbofish.as_ref().and_then(|t| {
+            t.args.iter().find_map(|a| match a {
+                syn::GenericArgument::Type(t) => Some(t),
+                _ => None,
+            })
+        });
+        first.map(|t| self.typed_as(t, value)).unwrap_or_default()
     }
 
     fn named_type(&self, name: &str) -> Option<Known> {
@@ -1139,6 +1184,25 @@ impl Walk<'_> {
                     own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
                     "filter" | "inspect" | "by_ref" | "cycle" | "unwrap" | "expect" | "ok_or" | "ok_or_else"
                     | "clone" | "copied" | "cloned" | "to_owned" | "map_err" | "unwrap_or_default" => recv,
+                    "collect" | "partition" => {
+                        let all = Known {
+                            from: recv.item,
+                            ..Known::default()
+                        };
+                        let given = match m.turbofish {
+                            Some(_) => self.asked(m, &all),
+                            None => all,
+                        };
+                        match m.method == "collect" {
+                            true => given,
+                            false => Known {
+                                parts: vec![given; 2],
+                                ..Known::default()
+                            },
+                        }
+                    }
+                    // the number they give is not one of those gone over
+                    "sum" | "product" | "parse" | "fold" => self.asked(m, &Known::default()),
                     "into" => Known {
                         size: recv.size,
                         ..Known::default()
@@ -1202,6 +1266,8 @@ impl Walk<'_> {
                 let arg = || c.args.first().map(|a| self.known(a)).unwrap_or_default();
                 match segs.as_slice() {
                     ["Some" | "Ok"] => arg(),
+                    // Vec::<u8>::new()
+                    [.., "Vec", "new" | "with_capacity" | "from" | "from_iter"] => self.listed(&c.func, &arg()),
                     // core::cmp::min(x, 255), u64::min(x, 255)
                     [of @ .., name @ ("min" | "max")]
                         if c.args.len() == 2
@@ -1234,6 +1300,25 @@ impl Walk<'_> {
                 }
             }
             _ => Known::default(),
+        }
+    }
+
+    /// The list `Vec::<u8>::new()` makes, by the type written in it.
+    fn listed(&self, func: &Expr, value: &Known) -> Known {
+        let Expr::Path(p) = bare(func) else {
+            return Known::default();
+        };
+        let list = p.path.segments.iter().rev().nth(1).map(|s| &s.arguments);
+        match list {
+            Some(syn::PathArguments::AngleBracketed(a)) => match a.args.first() {
+                Some(syn::GenericArgument::Type(t)) => {
+                    let one = value.item.as_deref().cloned().unwrap_or_default();
+                    Self::many(self.typed_as(t, &one))
+                }
+                _ => Known::default(),
+            },
+            // `Vec::from(bytes)` holds what it is made from
+            _ => Self::many(value.item.as_deref().cloned().unwrap_or_default()),
         }
     }
 
