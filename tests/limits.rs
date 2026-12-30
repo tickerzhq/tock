@@ -1105,3 +1105,112 @@ fn a_jump_goes_where_its_label_says() {
     let deep = format!("{}{take}{}", "loop { ".repeat(17), " break; }".repeat(17));
     assert_eq!(codes(&format!("{deep} SAFE")), 1, "deeper than tock reads");
 }
+
+#[test]
+fn an_account_is_followed_wherever_its_reference_goes() {
+    let items = "internal fn low(l: &mut Loan, n: u64) { l.collateral -= n; }
+        internal fn put(l: &mut Loan, n: Loan) { *l = n; }";
+    let sure = "require!(ctx.accounts.loan.debt <= ctx.accounts.loan.collateral, \"no\");";
+    for body in [
+        "*ctx.accounts.loan = Loan { collateral: get!(loan.collateral) - amount, debt: get!(loan.debt), owner: ctx.accounts.loan.owner, lender: ctx.accounts.loan.lender, locked: 0, at: 0 };",
+        "let l = &mut ctx.accounts.loan; **l = Loan { collateral: l.collateral - amount, ..(**l).clone() };",
+        "ctx.accounts.loan.set_inner(Loan { collateral: 0, ..Loan::default() });",
+        "let mut n = Loan::default(); core::mem::swap(&mut *ctx.accounts.loan, &mut n);",
+        "core::mem::take(&mut *ctx.accounts.loan);",
+        "core::mem::replace(&mut *ctx.accounts.loan, Loan::default());",
+        "let l: &mut Loan = &mut ctx.accounts.loan; *l = Loan::default();",
+        "ctx.accounts.loan.clone_from(&other::x());",
+        "*ctx.accounts.loan.deref_mut() = Loan::default();",
+        "*ctx.accounts.loan.as_mut() = Loan::default();",
+        "let l = ctx.accounts.loan.deref_mut(); l.collateral -= amount;",
+        "let l = ctx.accounts.loan.as_mut(); l.collateral -= amount;",
+        "let l = core::ops::DerefMut::deref_mut(&mut ctx.accounts.loan); l.collateral -= amount;",
+        "put(&mut ctx.accounts.loan, Loan::default());",
+        "low(&mut ctx.accounts.loan, amount);",
+        "let l = if amount > 5 { &mut ctx.accounts.loan } else { &mut ctx.accounts.loan }; l.collateral -= amount;",
+        "let l = if amount > 5 { &mut ctx.accounts.loan } else { &mut ctx.accounts.loan }; **l = Loan::default();",
+        "let t = (&mut ctx.accounts.loan, 1); t.0.collateral -= amount;",
+        "let t = (&mut ctx.accounts.loan, 1); **t.0 = Loan::default();",
+        "for l in [&mut ctx.accounts.loan] { l.collateral -= amount; }",
+        "let l = Some(&mut ctx.accounts.loan).unwrap(); l.collateral -= amount;",
+        "if let Some(l) = Some(&mut ctx.accounts.loan) { l.collateral -= amount; }",
+        "let Loan { collateral, .. } = &mut **ctx.accounts.loan; *collateral -= amount;",
+        "let Loan { collateral: ref mut c, .. } = **ctx.accounts.loan; *c -= amount;",
+        "match &mut **ctx.accounts.loan { Loan { collateral, .. } => { *collateral -= amount; } }",
+        "let a = &mut ctx.accounts; a.loan.collateral -= amount;",
+        "let Go { loan, .. } = ctx.accounts; loan.collateral -= amount;",
+        "let old = ctx.accounts.loan.clone(); set!(loan.collateral = get!(loan.collateral) - amount); require!(old.debt <= old.collateral, \"no\");",
+        "ctx.accounts.loan = other::make();",
+        "(ctx.accounts.loan.collateral, _) = (0, 1);",
+        "(ctx.accounts.loan.collateral, ctx.accounts.loan.locked) = (amount, 1);",
+        "[ctx.accounts.loan.collateral, _] = [0, 1];",
+        "let l = Box::new(&mut ctx.accounts.loan); l.collateral -= amount;",
+        "let l = &raw mut ctx.accounts.loan.collateral; unsafe { *l -= amount; }",
+        "let h = Holder { loan: &mut ctx.accounts.loan, n: 1 }; h.loan.collateral -= amount;",
+        "[&mut ctx.accounts.loan].iter_mut().for_each(|l| l.collateral -= amount);",
+        "let mut l = &mut ctx.accounts.loan; if amount > 5 { l = &mut ctx.accounts.loan; } l.collateral -= amount;",
+        "let v = vec![&mut ctx.accounts.loan]; v[0].collateral -= amount;",
+        "let v = vec![&mut ctx.accounts.loan]; let c = &mut v[0].collateral; *c -= amount;",
+        "let ref mut c = ctx.accounts.loan.collateral; *c -= amount;",
+        "core::ptr::write(&mut *ctx.accounts.loan, Loan::default());",
+        "Loan::default().clone_into(&mut *ctx.accounts.loan);",
+        "let old = ctx.accounts.loan.clone(); ctx.accounts.loan.collateral -= amount; *ctx.accounts.loan = Loan { debt: 0, ..old };",
+        "ctx.accounts.loan.set_inner(Loan { collateral: amount, debt: amount, owner: ctx.accounts.owner.key(), lender: ctx.accounts.owner.key(), locked: 0, at: 0 });",
+        "let mut o = Loan::default(); (*ctx.accounts.loan, o) = (o, 1);",
+    ] {
+        let d = found(&lending(&format!("{items} {}", go(body))));
+        assert_eq!(d.len(), 1, "{body}\n{d:?}");
+        let d = found(&lending(&format!("{items} {}", go(&format!("{body} {sure}")))));
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+    let d = found(&lending(&go("*ctx.accounts.loan = other::make();")));
+    assert!(d[0].msg.contains("writes all of `loan` at once"), "{}", d[0].msg);
+}
+
+#[test]
+fn an_account_that_is_read_or_keeps_its_limit_is_left_alone() {
+    for body in [
+        "**ctx.accounts.loan.to_account_info().try_borrow_mut_lamports()? -= amount;",
+        "let info = ctx.accounts.loan.to_account_info(); **info.try_borrow_mut_lamports()? -= amount;",
+        "ctx.accounts.loan.sub_lamports(amount)?;",
+        "let l = &mut ctx.accounts.loan; **l = Loan { locked: amount, ..(**l).clone() };",
+        "ctx.accounts.loan.set_inner(Loan { locked: amount, ..(**ctx.accounts.loan).clone() });",
+        "*ctx.accounts.loan = Loan { collateral: 0, debt: 0, owner: ctx.accounts.owner.key(), lender: ctx.accounts.owner.key(), locked: 0, at: 0 };",
+        "*ctx.accounts.loan = Loan { collateral: get!(loan.collateral) + amount, ..(**ctx.accounts.loan).clone() };",
+        "let Loan { collateral, debt, .. } = &**ctx.accounts.loan; log!(\"{}\", *collateral + *debt);",
+        "let Loan { collateral, debt, .. } = (**ctx.accounts.loan).clone(); other::show(collateral, debt);",
+        "let mut n = ctx.accounts.loan.collateral; n -= amount; log!(\"{}\", n);",
+        "let mut best = 0; for l in [&ctx.accounts.loan] { if l.collateral > best { best = l.collateral; } } log!(\"{}\", best);",
+        "let mut data = ctx.accounts.loan.try_to_vec()?; data[0] = 1; log!(\"{}\", data[0]);",
+        "let mut c = 5; let n = &mut c; *n = amount; log!(\"{}\", c);",
+        "let mut list = vec![0, 1]; list.swap(0, 1); list[0] = amount;",
+        "let (a, b) = if amount > 5 { (1, 2) } else { (3, 4) }; log!(\"{}\", a + b);",
+        "let mut x = 0; let mut y = 0; (x, y) = (amount, ctx.accounts.loan.collateral); log!(\"{}\", x + y);",
+        "let l = if amount > 5 { &ctx.accounts.loan } else { return err!(ErrorCode::Forbidden); }; log!(\"{}\", l.collateral);",
+        "let k = ctx.accounts.loan.key(); let mut keys = [k, k]; keys[0] = k;",
+        "let old = ctx.accounts.loan.clone(); log!(\"{}\", old.collateral);",
+        "let mut state = State { debt: 0, n: 0 }; state.debt = amount; log!(\"{}\", state.debt);",
+        "let mut total = other::sum(&ctx.accounts.loan); total.debt = amount; log!(\"{}\", total.debt);",
+        "let l = &mut ctx.accounts.loan; let c = &mut l.locked; *c = amount;",
+    ] {
+        let d = found(&lending(&go(body)));
+        assert!(d.is_empty(), "{body}\n{d:?}");
+    }
+}
+
+#[test]
+fn another_account_that_is_healthy_is_no_check() {
+    let two = |check: &str| {
+        lending(&go(&format!(
+            "set!(loan.collateral = get!(loan.collateral) - amount); {check}"
+        )))
+        .replace(
+            "market: Account<Market>,",
+            "market: Account<Market>, #[account(has_one = owner)] other: Account<Loan>,",
+        )
+    };
+    let d = found(&two("require!(get!(other.debt) <= get!(other.collateral), \"no\");"));
+    assert_eq!(d.len(), 1, "{d:?}");
+    let d = found(&two("require!(get!(loan.debt) <= get!(loan.collateral), \"no\");"));
+    assert!(d.is_empty(), "{d:?}");
+}

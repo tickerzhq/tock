@@ -812,6 +812,15 @@ fn everyday_ways_to_pack_bytes_compile() {
         "internal fn p(x: u8, n: u64) -> u64 { let bs = match n { 1 => [x, 1], 2 => [1, x], _ => [0; 2] }; (bs[0] as u64) << 56 }",
         "internal fn p(x: u8, c: bool) -> u64 { let bs = if c { vec![(x, 1u64)] } else { vec![(x, 2u64)] }; (bs[0].0 as u64) << 56 }",
         "internal fn p(p: Pair, q: Pair, c: bool) -> u64 { let r = if c { p } else { q }; (r.a as u64) << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let byte = x as u8; byte }; (y as u64) << 56 }",
+        "internal fn p(x: u64, c: bool) -> u64 { let y = if c { let b = x as u8; b } else { let b = (x >> 8) as u8; b }; (y as u64) << 56 }",
+        "internal fn p(x: u64, n: u64) -> u64 { let y = match n { 1 => { let b = x as u8; b } _ => 0u8 }; (y as u64) << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { require!(x < 256, \"big\"); x }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { if x > 255 { return 0; } x }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { const M: u64 = 0xff; x & M }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let a = { let b = x as u8; b }; a }; (y as u64) << 56 }",
+        "internal fn p(x: u64) -> u64 { ({ let b = x & 0xff; b }) << 56 }",
+        "internal fn p(x: u64) -> u64 { let x = x as u8; let y = { let z = x; z }; (y as u64) << 56 }",
     ] {
         assert!(found(&format!("{BESIDE} {f}"), "").is_empty(), "{f}");
     }
@@ -892,7 +901,33 @@ fn the_same_ways_are_refused_when_something_can_be_lost() {
         "internal fn p(x: u64, c: bool) -> u64 { 'a: { 'b: { if x > 255 { if c { break 'b; } else { break 'a 0; } } } x << 56 } }",
         "internal fn p(x: u64) -> u64 { 'a: { if x > 255 { break 'a; } } x << 56 }",
         "internal fn p(x: u64) -> u64 { loop { if x > 255 { break; } break; } x << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let byte = x as u8; x }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let x = x; x }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let b = x as u8; let y = { let b = x; b }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let mut b = x & 0xff; b = x; b }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let b = x & 0xff; { let b = x; b } }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { if x > 255 { let z = 1; } x }; y << 56 }",
+        "internal fn p(x: u64, c: bool) -> u64 { let y = { if c { require!(x < 256, \"big\"); } x }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { const M: u64 = 0xffff; x & M }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let b = x as u8; let z = (x << 56) as u8; b }; y as u64 }",
+        "internal fn p(x: u64, c: bool) -> u64 { let y = if c { let b = x as u8; b as u64 } else { let b = x; b }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = { let z = { if x > 255 { 1 } else { 2 } }; x }; y << 56 }",
     ] {
         assert_eq!(found(&format!("{BESIDE} {f}"), "").len(), 1, "{f}");
+    }
+}
+
+#[test]
+fn blocks_inside_blocks_are_read_once() {
+    for (open, close) in [
+        ("{ let a = ", "; a }"),
+        ("if { let a = ", "; a > 1 } { 1u64 } else { 2u64 }"),
+        ("match 1u64 { b if { let a = ", "; a > b } => 1u64, _ => 2u64 }"),
+    ] {
+        let deep = format!("{}x{}", open.repeat(24), close.repeat(24));
+        let start = std::time::Instant::now();
+        let p = format!("internal fn p(x: u64) -> u64 {{ let y = {deep}; y << 1 }}");
+        let _ = transpile(&program(&p, ""), &Options::default());
+        assert!(start.elapsed().as_secs() < 5, "{open}");
     }
 }

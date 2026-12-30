@@ -605,7 +605,8 @@ impl Walk<'_> {
     }
 
     /// What is true in one arm of a `match` on `on`: the names it binds, and how large a value gets there.
-    fn arm(&mut self, a: &syn::Arm, on: &Expr, known: &Known) {
+    /// `aloud`: with what is wrong in its guard said.
+    fn arm(&mut self, a: &syn::Arm, on: &Expr, known: &Known, aloud: bool) {
         let (pat, guard) = match &a.pat {
             Pat::Guard(g) => (&*g.pat, Some(&*g.guard)),
             p => (p, None),
@@ -615,7 +616,11 @@ impl Walk<'_> {
         }
         self.bind(pat, known.clone());
         if let Some(g) = guard {
-            self.expr(g);
+            if aloud {
+                self.expr(g);
+            } else {
+                self.lets(g);
+            }
             self.narrow(g, true);
         }
     }
@@ -810,12 +815,34 @@ impl Walk<'_> {
         (self.known(e).item.map(|i| *i).unwrap_or_default(), false)
     }
 
-    /// What a block comes to. One with names of its own is unknown: they are out of reach by now.
+    /// What a block comes to: its last value, with the names it gave on the way and what it made sure of.
     fn last(&self, b: &Block) -> Known {
-        match b.stmts.as_slice() {
-            [Stmt::Expr(e, None)] => self.known(e),
-            _ => Known::default(),
+        let Some((Stmt::Expr(end, None), before)) = b.stmts.split_last() else {
+            return Known::default();
+        };
+        if before.is_empty() {
+            return self.known(end);
         }
+        let mut here = self.aside();
+        here.constants(b);
+        for s in before {
+            match s {
+                Stmt::Local(l) => here.local_is(l),
+                Stmt::Macro(m) => here.required(&m.mac),
+                Stmt::Expr(Expr::Macro(m), _) => here.required(&m.mac),
+                Stmt::Expr(Expr::If(i), _) if i.else_branch.is_none() && leaves(&i.then_branch) => {
+                    here.narrow(&i.cond, false);
+                }
+                _ => {}
+            }
+        }
+        here.known(end)
+    }
+
+    /// The names a `let` gives.
+    fn local_is(&mut self, l: &syn::Local) {
+        let known = l.init.as_ref().map(|i| self.known(&i.expr)).unwrap_or_default();
+        self.bind(&l.pat, known);
     }
 
     fn known(&self, e: &Expr) -> Known {
@@ -891,7 +918,7 @@ impl Walk<'_> {
                     return Known::default();
                 };
                 let (mut yes, mut no) = (self.aside(), self.aside());
-                yes.expr(&i.cond);
+                yes.lets(&i.cond);
                 yes.narrow(&i.cond, true);
                 no.narrow(&i.cond, false);
                 match &**other {
@@ -905,7 +932,7 @@ impl Walk<'_> {
                 let arms = m.arms.iter().filter(|a| !matches!(&*a.body, Expr::Return(_)));
                 let known = arms.map(|a| {
                     let mut here = self.aside();
-                    here.arm(a, &m.expr, &on);
+                    here.arm(a, &m.expr, &on, false);
                     here.known(&a.body)
                 });
                 known.reduce(Known::or).unwrap_or_default()
@@ -1417,15 +1444,13 @@ impl Walk<'_> {
         for s in &b.stmts {
             match s {
                 Stmt::Local(l) => {
-                    let mut known = Known::default();
                     if let Some(i) = &l.init {
                         self.expr(&i.expr);
                         if let Some((_, other)) = &i.diverge {
                             self.expr(other);
                         }
-                        known = self.known(&i.expr);
                     }
-                    self.bind(&l.pat, known);
+                    self.local_is(l);
                 }
                 Stmt::Expr(e, _) => self.expr(e),
                 Stmt::Macro(m) => self.mac(&m.mac),
@@ -1580,7 +1605,7 @@ impl Walk<'_> {
                 let known = self.known(&m.expr);
                 for a in &m.arms {
                     self.scoped(|me| {
-                        me.arm(a, &m.expr, &known);
+                        me.arm(a, &m.expr, &known, true);
                         me.expr(&a.body);
                     });
                 }
@@ -1773,6 +1798,12 @@ impl Walk<'_> {
         let (args, rest) = body::macro_parts(m);
         self.all(&args);
         rest.into_iter().for_each(|r| self.unread(r));
+        self.required(m);
+    }
+
+    /// What is true after a `require!`.
+    fn required(&mut self, m: &syn::Macro) {
+        let (args, _) = body::macro_parts(m);
         let name = macro_name(m);
         // `require!` as the program writes it may check nothing
         if self.world.macros.iter().any(|d| d.name.as_ref() == Some(&name)) {

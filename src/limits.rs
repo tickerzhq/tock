@@ -243,7 +243,21 @@ struct Val {
     /// It came from another crate's function that was handed a whole account, which is taken at its word: where its
     /// answer isn't used it may have stopped the program, and where it is, the answer is about that account.
     vouched: bool,
+    /// The accounts it may be a way to write, as (account, data), when it isn't plainly one of them: one of two, or
+    /// something holding one. [`ALL`] is every account there is.
+    holds: BTreeSet<(String, String)>,
+    /// The fields it may be, for a field of one of those.
+    may: BTreeSet<Field>,
+    /// Behind a `&`: nothing is written through it.
+    shared: bool,
+    /// A copy of an account, as it was at this moment.
+    copied: Option<usize>,
+    /// The fields of a `Loan { .. }` spelled out right here.
+    whole: Option<Box<Whole>>,
 }
+
+/// Every account of the instruction, among the accounts a value holds.
+const ALL: (String, String) = (String::new(), String::new());
 
 impl Val {
     fn named(name: String) -> Val {
@@ -269,7 +283,9 @@ impl Val {
         let mut term = Term::default();
         let mut reads = Reads::new();
         let mut lent = BTreeSet::new();
+        let mut holds = BTreeSet::new();
         for v in all {
+            holds.extend(v.reach());
             for t in &v.terms {
                 term.names.extend(t.names.iter().cloned());
                 term.signed |= t.signed;
@@ -282,8 +298,32 @@ impl Val {
             terms: vec![term],
             reads,
             lent,
+            holds,
             ..Val::default()
         }
+    }
+
+    /// The accounts that can be written through it.
+    fn reach(&self) -> BTreeSet<(String, String)> {
+        if self.shared {
+            return BTreeSet::new();
+        }
+        let mut all = self.holds.clone();
+        match &self.thing {
+            Thing::Account(name, data) => {
+                all.insert((name.clone(), data.clone()));
+            }
+            Thing::Ctx | Thing::Accounts => {
+                all.insert(ALL);
+            }
+            Thing::Value | Thing::Closure(_) => {}
+        }
+        all
+    }
+
+    /// Handed over in a way that lets it be written.
+    fn given(&self) -> bool {
+        self.thing != Thing::Value || !self.lent.is_empty() || !self.holds.is_empty()
     }
 
     fn negated(mut self) -> Val {
@@ -304,6 +344,7 @@ impl Val {
     fn with_reads(mut self, other: &Val) -> Val {
         merge(&mut self.reads, &other.reads);
         self.lent.extend(other.lent.iter().cloned());
+        self.holds.extend(other.holds.iter().cloned());
         self
     }
 
@@ -593,6 +634,10 @@ struct Move {
     /// What was handed the account, or `&mut` one field of it, when that is code tock can't read: `take!`.
     /// It may move anything, so it counts as moving everything.
     unread: Option<String>,
+    /// It is part of a whole account put in the place of this one, whose fields aren't spelled out.
+    over: bool,
+    /// It is set to something that may be more or less than it was.
+    either: bool,
 }
 
 impl Move {
@@ -742,6 +787,13 @@ struct Reader<'w> {
     tail: bool,
 }
 
+/// A whole account spelled out: what each field is set to, and where the others come from.
+#[derive(Clone, Debug)]
+struct Whole {
+    set: Vec<(String, Val)>,
+    from: Option<Val>,
+}
+
 /// What a call comes to: a function to read, with what it is called on and with, or a value already.
 enum Meant {
     Enter(usize, Option<Box<Val>>, Vec<Val>),
@@ -752,7 +804,7 @@ enum Meant {
 type Names = Vec<HashMap<String, usize>>;
 
 /// Methods and calls that give back what they are given.
-const SAME: [&str; 22] = [
+const SAME: [&str; 30] = [
     "unwrap",
     "expect",
     "ok_or",
@@ -775,6 +827,27 @@ const SAME: [&str; 22] = [
     "Ok",
     "Box",
     "new",
+    "deref",
+    "deref_mut",
+    "as_deref",
+    "as_deref_mut",
+    "load_init",
+    "by_ref",
+    "get_mut",
+    "leak",
+];
+
+/// The calls that put something else in the place of a whole value.
+const OVER: [&str; 3] = ["set_inner", "clone_from", "clone_into"];
+
+/// What gives a number, a key or the account Solana holds, through which none of the program's own fields are written.
+const APART: [&str; 6] = [
+    "key",
+    "to_account_info",
+    "to_account_infos",
+    "to_account_metas",
+    "as_ref",
+    "borrow",
 ];
 
 /// The methods Rust's own numbers have that leave the number as it is. The rest of what a number can be asked comes
@@ -813,7 +886,11 @@ impl<'w> Reader<'w> {
     fn bind(&mut self, p: &Pat, v: Val) {
         match p {
             Pat::Ident(i) if i.subpat.is_none() => {
-                let v = if i.mutability.is_some() { v.loose() } else { v };
+                let mut v = if i.mutability.is_some() { v.loose() } else { v };
+                if i.by_ref.is_some() && i.mutability.is_some() {
+                    v.lent.extend(Self::target(&v));
+                    (v.copied, v.shared) = (None, false);
+                }
                 self.scopes.last_mut().unwrap().insert(i.ident.to_string(), v);
             }
             Pat::Type(t) => {
@@ -822,6 +899,24 @@ impl<'w> Reader<'w> {
             }
             Pat::Paren(x) => self.bind(&x.pat, v),
             Pat::Reference(r) => self.bind(&r.pat, v),
+            // Some(loan), Ok(loan)
+            Pat::TupleStruct(t) if t.elems.len() == 1 && matches!(asks(p), Asks::Full) && v.given() => {
+                self.bind(&t.elems[0], v.opened())
+            }
+            // Loan { collateral, .. }, and every account by its name
+            Pat::Struct(s) if v.given() => {
+                for f in &s.fields {
+                    let name = match &f.member {
+                        Member::Named(m) => m.to_string(),
+                        Member::Unnamed(i) => i.index.to_string(),
+                    };
+                    let mut part = self.part(v.clone(), name);
+                    if !v.shared && v.copied.is_none() {
+                        part.lent.extend(Self::target(&part));
+                    }
+                    self.bind(&f.pat, part);
+                }
+            }
             _ => {
                 let mut names = vec![];
                 bound(p, &mut names);
@@ -1185,8 +1280,10 @@ impl<'w> Reader<'w> {
         let lowers = by.terms.first().is_none_or(|t| t.minus);
         if either {
             self.moved(field.clone(), !lowers, by.clone(), at);
+            self.facts.moves.last_mut().expect("just moved").either = true;
         }
         self.moved(field, lowers, by, at);
+        self.facts.moves.last_mut().expect("just moved").either = either;
     }
 
     fn moved(&mut self, field: Field, lowers: bool, by: Val, at: (usize, usize, usize)) {
@@ -1199,6 +1296,8 @@ impl<'w> Reader<'w> {
             by,
             at,
             unread: None,
+            over: false,
+            either: false,
         });
     }
 
@@ -1217,6 +1316,103 @@ impl<'w> Reader<'w> {
         }
     }
 
+    /// The accounts behind a value, each by its name.
+    fn behind(&self, v: &Val) -> BTreeSet<(String, String)> {
+        let mut all = v.reach();
+        if all.remove(&ALL) {
+            all.extend(self.accounts());
+        }
+        all
+    }
+
+    /// Something else is put in the place of a whole account: `*loan = Loan { .. }`. `now` is what its fields are set
+    /// to, where that is spelled out, and what the rest of them come from.
+    fn replaced(&mut self, to: &Val, now: Option<Whole>, at: Span) {
+        let all = self.behind(to);
+        let one = matches!(to.thing, Thing::Account(..)) && all.len() == 1;
+        for (account, data) in all {
+            let field = |name: &String| Field {
+                account: account.clone(),
+                data: data.clone(),
+                name: name.clone(),
+            };
+            let names = self.world.data_fields.get(&data).into_iter().flat_map(|f| f.keys());
+            let mut rest: BTreeSet<Field> = names.map(field).collect();
+            if let (true, Some(Whole { set, from })) = (one, &now) {
+                // `..*loan`: the rest stays as it is
+                let mine = |v: &Val| v.thing == to.thing && v.copied.is_none_or(|then| !self.touched(&account, then));
+                let stays = from.as_ref().is_none_or(mine);
+                for (name, v) in set {
+                    rest.remove(&field(name));
+                    self.write(field(name), v.clone(), body::place(at, at));
+                }
+                if stays {
+                    continue;
+                }
+            }
+            let first = self.facts.moves.len();
+            self.written(&account, rest, at);
+            self.facts.moves[first..].iter_mut().for_each(|m| m.over = true);
+        }
+    }
+
+    /// Whether anything in this account was moved after `then`.
+    fn touched(&self, account: &str, then: usize) -> bool {
+        self.facts
+            .moves
+            .iter()
+            .any(|m| m.order > then && m.field.account == account)
+    }
+
+    /// `Loan { debt: 0, ..old }`, read field by field.
+    fn spelled(&mut self, e: &Expr) -> Option<Whole> {
+        let Expr::Struct(s) = body::bare(e) else { return None };
+        let mut set = vec![];
+        for f in &s.fields {
+            let name = match &f.member {
+                Member::Named(m) => m.to_string(),
+                Member::Unnamed(i) => i.index.to_string(),
+            };
+            set.push((name, self.eval(&f.expr)));
+        }
+        let from = s.rest.as_ref().map(|r| self.eval(r));
+        Some(Whole { set, from })
+    }
+
+    /// `(a, b) = (1, 2)`: each place on the left becomes something. `from` is what stands on the right, and `now` what
+    /// it comes to.
+    fn taken_apart(&mut self, left: &Expr, from: &Expr, now: &Val) {
+        let (places, values) = match left {
+            Expr::Paren(p) => return self.taken_apart(&p.expr, from, now),
+            Expr::Group(g) => return self.taken_apart(&g.expr, from, now),
+            Expr::Infer(_) | Expr::Range(_) => return,
+            Expr::Struct(s) => return (s.fields.iter()).for_each(|f| self.taken_apart(&f.expr, &f.expr, now)),
+            Expr::Tuple(l) => (&l.elems, matches!(from, Expr::Tuple(_)).then_some(from)),
+            Expr::Array(l) => (&l.elems, matches!(from, Expr::Array(_)).then_some(from)),
+            Expr::Call(l) => (&l.args, None),
+            place => {
+                // each side by itself where both are written out: read once already, so with nothing new to say
+                let now = match std::ptr::eq(from, left) {
+                    true => now.clone(),
+                    false => self.aside(|me| me.eval(from)).0,
+                };
+                let target = self.place(place);
+                return self.assign(place, now, &target);
+            }
+        };
+        let values = match values {
+            Some(Expr::Tuple(t)) => Some(&t.elems),
+            Some(Expr::Array(a)) => Some(&a.elems),
+            _ => None,
+        };
+        for (i, p) in places.iter().enumerate() {
+            match values.filter(|v| v.len() == places.len()).and_then(|v| v.get(i)) {
+                Some(v) => self.taken_apart(p, v, now),
+                None => self.taken_apart(p, p, now),
+            }
+        }
+    }
+
     /// `who` can't be read and may write these fields, up or down.
     fn written(&mut self, who: &str, fields: BTreeSet<Field>, at: Span) {
         for field in fields {
@@ -1231,7 +1427,10 @@ impl<'w> Reader<'w> {
     fn put(&mut self, to: &Val, now: Val, at: Span) {
         match Self::target(to) {
             Some(f) => self.write(f, now, body::place(at, at)),
-            None => self.written("this reference", to.lent.clone(), at),
+            None => {
+                self.written("this reference", to.lent.clone(), at);
+                self.replaced(to, None, at);
+            }
         }
     }
 
@@ -1269,7 +1468,7 @@ impl<'w> Reader<'w> {
         body::words(m.tokens.clone(), &mut words);
         let reach = self.world.macros.reach(name).unwrap_or_default();
         let named = |f: &String| reach.contains(f.as_str()) || words.contains(f);
-        let mut all = self.handed(&vals);
+        let mut all: BTreeSet<_> = vals.iter().flat_map(|v| self.behind(v)).collect();
         all.extend(
             self.accounts()
                 .into_iter()
@@ -1342,25 +1541,54 @@ impl<'w> Reader<'w> {
 
     /// One of these, whichever `on` picks.
     fn one_of(on: &Val, all: &[Val]) -> Val {
+        // the same account whichever way it went
+        if let [first, rest @ ..] = all {
+            if matches!(first.thing, Thing::Account(..) | Thing::Accounts | Thing::Ctx)
+                && rest
+                    .iter()
+                    .all(|v| v.thing == first.thing && v.copied == first.copied && v.shared == first.shared)
+            {
+                return first.clone().opened();
+            }
+        }
         if all.iter().any(|v| v.fixed.is_some()) {
             return Val::blur(all.iter().chain([on]));
         }
         Val::blur(all)
     }
 
-    fn assign(&mut self, left: &Expr, now: Val, target: &Val) {
-        if let Some(f) = Self::target(target) {
+    fn assign(&mut self, left: &Expr, mut now: Val, target: &Val) {
+        let mut left = left;
+        while let Expr::Paren(syn::ExprParen { expr, .. }) | Expr::Group(syn::ExprGroup { expr, .. }) = left {
+            left = expr;
+        }
+        // `let mut n = loan.collateral; n -= 1;` leaves the loan alone
+        let own = matches!(left, Expr::Path(_)) && target.lent.is_empty();
+        if let Some(f) = Self::target(target).filter(|_| !own) {
             self.write(f, now, body::place(left.span(), left.span()));
             return;
         }
         // `*r = x`, with `r` one of several fields or part of something that holds one
-        if !target.lent.is_empty() && !matches!(left, Expr::Path(_)) {
+        if !matches!(left, Expr::Path(_)) {
+            let fields: BTreeSet<Field> = target.lent.union(&target.may).cloned().collect();
             let who = body::written(left).unwrap_or_else(|| "this reference".into());
-            return self.written(&who, target.lent.clone(), left.span());
+            self.written(&who, fields, left.span());
+            // `ctx.accounts.loan = x` and `*loan = x`, but not `pair.0 = loan`
+            if target.thing != Thing::Value || matches!(left, Expr::Unary(_)) {
+                self.replaced(target, now.whole.take().map(|w| *w), left.span());
+            }
+            if target.given() || !target.may.is_empty() {
+                return;
+            }
         }
         if let Some(name) = name_of(left) {
             let now = self.picked(now);
             if let Some(v) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&name)) {
+                // another account from here on, or in a branch still the one before
+                if v.thing != now.thing && !v.reach().is_empty() {
+                    *v = Val::blur([&now, &*v]);
+                    return;
+                }
                 // in a branch the old value may be the one that counts, so what it was read from stays
                 *v = now.with_reads(&v.clone()).loose().opened();
             }
@@ -1371,6 +1599,7 @@ impl<'w> Reader<'w> {
     fn lend(&mut self, e: &Expr) -> Val {
         let mut v = self.place(e);
         v.lent.extend(Self::target(&v));
+        v.lent.extend(take(&mut v.may));
         v
     }
 
@@ -1413,14 +1642,17 @@ impl<'w> Reader<'w> {
             Expr::Group(g) => self.given(&g.expr, tail),
             Expr::Reference(r) if r.mutability.is_some() => self.lend(&r.expr),
             Expr::RawAddr(r) => self.lend(&r.expr),
-            Expr::Reference(r) => self.eval(&r.expr),
+            Expr::Reference(r) => Val {
+                shared: true,
+                ..self.eval(&r.expr)
+            },
             Expr::Cast(c) => self.eval(&c.expr).sign(signed(&c.ty)),
             Expr::Unary(u) => {
                 let v = self.eval(&u.expr);
                 match u.op {
                     UnOp::Neg(_) => v.negated(),
                     UnOp::Not(_) => not(&v),
-                    _ => v,
+                    _ => self.copy(v),
                 }
             }
             Expr::Path(p) => self.path(e, p),
@@ -1433,6 +1665,13 @@ impl<'w> Reader<'w> {
             Expr::Binary(b) => self.binary(b),
             Expr::Assign(a) => {
                 let now = self.eval(&a.right);
+                if matches!(
+                    body::bare(&a.left),
+                    Expr::Tuple(_) | Expr::Array(_) | Expr::Struct(_) | Expr::Call(_)
+                ) {
+                    self.taken_apart(&a.left, &a.right, &Val::blur([&now]));
+                    return Val::named(String::new());
+                }
                 let target = self.place(&a.left);
                 self.assign(&a.left, now, &target);
                 Val::named(String::new())
@@ -1491,7 +1730,14 @@ impl<'w> Reader<'w> {
             Expr::Continue(c) => self.jump(c.label.as_ref(), true),
             Expr::Tuple(t) => self.all(t.elems.iter()),
             Expr::Array(a) => self.all(a.elems.iter()),
-            Expr::Struct(s) => self.all(s.fields.iter().map(|f| &f.expr).chain(s.rest.as_deref())),
+            Expr::Struct(_) => {
+                let whole = self.spelled(e).expect("a struct");
+                let v = Val::blur(whole.set.iter().map(|(_, v)| v).chain(&whole.from));
+                Val {
+                    whole: Some(Box::new(whole)),
+                    ..v
+                }
+            }
             Expr::Repeat(r) => self.all([&*r.expr, &*r.len].into_iter()),
             Expr::Const(c) => self.block(&c.block),
             // a `?` in here leaves the block and no more
@@ -1569,6 +1815,23 @@ impl<'w> Reader<'w> {
             Member::Named(m) => m.to_string(),
             Member::Unnamed(i) => i.index.to_string(),
         };
+        self.part(base, name)
+    }
+
+    /// A copy of a whole account stays as it is now.
+    fn copy(&self, v: Val) -> Val {
+        match v.thing {
+            Thing::Account(..) => Val {
+                copied: v.copied.or(Some(self.order)),
+                ..v
+            },
+            _ => v,
+        }
+    }
+
+    /// What is under a name in a value.
+    fn part(&self, base: Val, name: String) -> Val {
+        let held = self.behind(&base);
         match base.thing {
             Thing::Ctx if name == "accounts" => Val::thing(Thing::Accounts),
             Thing::Ctx => Val::named(format!("ctx.{name}")),
@@ -1584,13 +1847,27 @@ impl<'w> Reader<'w> {
                 };
                 Val {
                     terms: vec![term],
-                    reads: Reads::from([(field, self.order)]),
+                    reads: Reads::from([(field, base.copied.unwrap_or(self.order))]),
+                    shared: base.shared,
                     ..Val::default()
                 }
             }
             Thing::Value | Thing::Closure(_) => {
                 // args.amount is one thing the caller picks, args.price another
                 let mut v = Val::blur([&base]);
+                if base.holds.contains(&ALL) {
+                    if let Some(one) = self.account(&name) {
+                        return one;
+                    }
+                }
+                v.may = (held.into_iter())
+                    .filter(|(_, data)| (self.world.data_fields.get(data)).is_some_and(|f| f.contains_key(&name)))
+                    .map(|(account, data)| Field {
+                        account,
+                        data,
+                        name: name.clone(),
+                    })
+                    .collect();
                 for t in &mut v.terms {
                     t.names = t.names.iter().map(|n| format!("{n}.{name}")).collect();
                 }
@@ -1637,7 +1914,12 @@ impl<'w> Reader<'w> {
         no.extend(steps);
         self.branch(&cond, vec![yes, no]);
         let full = Self::full_of([(&holds[..], &a), (&fails(&holds)[..], &b)]);
-        let v = Self::one_of(&cond, &[a, b]);
+        let v = match other.map(|e| &**e) {
+            // the side that leaves gives nothing back
+            Some(_) if leaves(&i.then_branch) && b.given() => b,
+            Some(Expr::Block(e)) if leaves(&e.block) && a.given() => a,
+            _ => Self::one_of(&cond, &[a, b]),
+        };
         if other.is_none() && leaves(&i.then_branch) {
             self.since.push(not(&cond));
         }
@@ -2067,7 +2349,10 @@ impl<'w> Reader<'w> {
             "saturating_sub" | "wrapping_sub" => sum(recv, one().negated()),
             "saturating_mul" | "wrapping_mul" | "min" | "max" => product(recv, one(), false),
             "saturating_div" | "wrapping_div" => product(recv, one(), true),
-            "clone" | "to_owned" => recv.read(),
+            "clone" | "to_owned" => Val {
+                shared: false,
+                ..recv.read()
+            },
             "unwrap" | "expect" | "unwrap_or_default" | "into" => recv.opened(),
             "try_into" => recv.when(vec![]),
             n if SAME.contains(&n) => recv,
@@ -2128,7 +2413,16 @@ impl<'w> Reader<'w> {
                 return v;
             }
         }
-        let args: Vec<Val> = m.args.iter().map(|a| self.eval(a)).collect();
+        let args: Vec<Val> = (m.args.iter())
+            .map(|a| match a {
+                // `loans.iter_mut().for_each(|loan| ..)`: it is called with what the method is called on
+                Expr::Closure(c) if !recv.reach().is_empty() => {
+                    let one = Val::blur([&recv, &Val::named("$".into())]);
+                    self.closure(c, Some(vec![one; c.inputs.len()]))
+                }
+                a => self.eval(a),
+            })
+            .collect();
         let data = match &recv.thing {
             Thing::Account(_, d) => Some(d.clone()),
             Thing::Accounts => self.table.map(|t| t.name.clone()),
@@ -2147,9 +2441,13 @@ impl<'w> Reader<'w> {
             if !number && !mine.is_empty() {
                 v = v.opened();
             }
+            match name.as_str() {
+                "clone" | "to_owned" => v = self.copy(v),
+                "load_mut" | "borrow_mut" | "get_mut" => v.shared = false,
+                _ => {}
+            }
             // one of that name written for something else, such as a trait, may be the one after all
-            let given = |v: &Val| v.thing != Thing::Value || !v.lent.is_empty();
-            if !number && (given(&recv) || args.iter().any(given)) {
+            if !number && (recv.given() || args.iter().any(Val::given)) {
                 for (i, _) in mine {
                     let (_, steps) = self.aside(|me| me.enter(i, Some(recv.clone()), args.clone()));
                     self.branch(&Val::named(String::new()), vec![steps, vec![]]);
@@ -2165,15 +2463,35 @@ impl<'w> Reader<'w> {
         }
         // the program's own method of that name may be on another type than this
         if found.is_none() {
+            out.extend(recv.may.iter().filter(|_| !READS.contains(&name.as_str())).cloned());
             self.written(&format!(".{name}"), out, m.method.span());
+        }
+        if mine.is_empty() && OVER.contains(&name.as_str()) {
+            let to = if name == "clone_into" {
+                args.first()
+            } else {
+                Some(&recv)
+            };
+            let now = args
+                .first()
+                .and_then(|v| v.whole.clone())
+                .filter(|_| name == "set_inner");
+            if let Some(to) = to {
+                self.replaced(to, now.map(|w| *w), m.span());
+            }
         }
         match found.or(mine.first()).map(|m| m.0) {
             Some(i) => self.enter(i, Some(recv), args),
             None => {
                 let mut all = vec![recv];
                 all.extend(args);
+                let apart = all.len() == 1 && APART.contains(&name.as_str());
                 // `risk.healthy(loan)?`. Without the `?` it may as well be `list.push(loan);`
                 match self.handed(&all[1..]).is_empty() {
+                    true if apart => Val {
+                        holds: BTreeSet::new(),
+                        ..Val::blur(&all)
+                    },
                     true => Val::blur(&all),
                     false => Val {
                         vouched: false,
@@ -2230,8 +2548,7 @@ impl<'w> Reader<'w> {
             .unzip();
         let mut found = called(&path, &here, &homes.iter().collect::<Vec<_>>());
         // `Vault::take(loan)` with `take` written in a trait: which types have it isn't followed, so it may be meant
-        let given = |v: &Val| v.thing != Thing::Value || !v.lent.is_empty();
-        let maybe = found.is_empty() && path.len() > 1 && args.iter().any(given);
+        let maybe = found.is_empty() && path.len() > 1 && args.iter().any(Val::given);
         if maybe {
             found = (0..at.len()).filter(|i| homes[*i].ty.is_some()).collect();
         }
@@ -2257,7 +2574,7 @@ impl<'w> Reader<'w> {
             self.branch(&Val::named(String::new()), ways);
             return done(Val::blur(&vals));
         }
-        let mem = path.iter().rev().nth(1).is_some_and(|m| m == "mem");
+        let mem = path.iter().rev().nth(1).is_some_and(|m| m == "mem" || m == "ptr");
         done(match (name.as_str(), args.len()) {
             ("take", 1) if mem => {
                 self.put(&args[0], Val::default(), c.span());
@@ -2289,6 +2606,15 @@ impl<'w> Reader<'w> {
                     _ => v.opened(),
                 }
             }
+            (over, 2) if OVER.contains(&over) || (mem && over.starts_with("write")) => {
+                let (to, now) = if over == "clone_into" { (1, 0) } else { (0, 1) };
+                let whole = args[now].whole.clone().filter(|_| over != "clone_from");
+                match Self::target(&args[to]) {
+                    None if args[to].lent.is_empty() => self.replaced(&args[to], whole.map(|w| *w), c.span()),
+                    _ => self.put(&args[to], args[now].clone(), c.span()),
+                }
+                Val::named(String::new())
+            }
             _ => {
                 self.written(&path.join("::"), Self::lent(&args), c.span());
                 self.outside_gives(args, self.world.macros.outside(&path))
@@ -2303,7 +2629,7 @@ impl<'w> Reader<'w> {
 
     /// A call of a function the program keeps in something: which one it is by now isn't followed.
     fn somewhere(&mut self, who: &str, args: Vec<Val>, at: Span) -> Val {
-        let all = self.handed(&args);
+        let all: BTreeSet<_> = args.iter().flat_map(|v| self.behind(v)).collect();
         self.unread(who, all, at);
         self.written(who, Self::lent(&args), at);
         Val::blur(&args)
@@ -2709,16 +3035,17 @@ impl Follow<'_> {
             };
         }
         let (l, m) = (self.limit, &self.facts.moves[self.i]);
+        // of the very account that moved: another one that is healthy says nothing about it
         let read = |name: &str| {
             (t.reads.iter())
-                .filter(|(f, _)| f.data == l.data && f.name == name)
+                .filter(|(f, _)| f.data == l.data && f.account == m.field.account && f.name == name)
                 .map(|r| *r.1)
                 .max()
         };
         let (Some(need), keep) = (read(&l.need), read(&l.keep)) else {
             return Covers::default();
         };
-        let is_need = |f: &Field| f.data == l.data && f.name == l.need;
+        let is_need = |f: &Field| f.data == l.data && f.account == m.field.account && f.name == l.need;
         // nothing is needed: true before `keep` goes down is true after
         let none = match t.terms.as_slice() {
             [x] => {
@@ -2749,10 +3076,11 @@ impl Follow<'_> {
 
     /// A larger `name` helps the test to hold, or for `Down` makes it harder.
     fn points(&self, t: &Test, name: &str, want: Pull) -> bool {
+        let account = &self.facts.moves[self.i].field.account;
         t.kind == Kind::AtLeast
             && t.terms.iter().all(|x| {
                 (x.fields.iter())
-                    .filter(|(f, _)| f.data == self.limit.data && f.name == name)
+                    .filter(|(f, _)| f.data == self.limit.data && f.account == *account && f.name == name)
                     .all(|(_, p)| (if x.minus { p.turned() } else { *p }) == want)
             })
     }
@@ -2969,11 +3297,13 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     continue;
                 }
                 // both sides move together: a payment out of a held amount, a repayment from collateral
-                let along = facts
-                    .moves
-                    .iter()
-                    .any(|x| x.lowers == m.lowers && x.field.account == m.field.account && x.field.name == *other)
-                    && m.unread.is_none();
+                let along = facts.moves.iter().any(|x| {
+                    !x.either
+                        && !m.either
+                        && x.lowers == m.lowers
+                        && x.field.account == m.field.account
+                        && x.field.name == *other
+                }) && m.unread.is_none();
                 let follow = Follow {
                     limit: l,
                     facts,
@@ -3001,6 +3331,26 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 };
                 let (line, col, width) = m.at;
                 let account = &m.field.account;
+                if m.over {
+                    out.push(
+                        Diag::error(
+                            format!(
+                                "`{}` writes all of `{account}` at once and {how}: `{account}.{}` against `{account}.{}`.",
+                                f.name, l.keep, l.need,
+                            ),
+                            line,
+                            col,
+                            width,
+                            format!("what these become isn't written out here, and `{}` checks them (line {})", l.by.name, l.line),
+                        )
+                        .with_code("SHI013")
+                        .with_help(format!(
+                            "check `{account}.{}` against `{account}.{}` after it, or set the fields one by one",
+                            l.keep, l.need
+                        )),
+                    );
+                    continue;
+                }
                 if let Some(who) = &m.unread {
                     out.push(
                         Diag::error(
