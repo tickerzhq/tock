@@ -1010,6 +1010,67 @@
   "section": "research",
   "group": "Studies",
   "order": 50,
+  "slug": "mind",
+  "path": "/research/mind",
+  "title": "One model to another in twelve bits",
+  "summary": "Qwen reads a request, and a tock program turns its state into 12 bits. Granite, a model from another maker that gets only those bits, names the right topic for 529 of 1,500 requests. Guessing gets 10.",
+  "date": "2026-12-30",
+  "open": false,
+  "minutes": 5,
+  "file": "bench/mind/README.md",
+  "data": [
+   {
+    "file": "bench/mind/heard.json",
+    "bytes": 196952
+   },
+   {
+    "file": "bench/mind/program.json",
+    "bytes": 364053
+   },
+   {
+    "file": "bench/mind/requests.json",
+    "bytes": 278636
+   },
+   {
+    "file": "bench/mind/results.json",
+    "bytes": 14025
+   }
+  ],
+  "headings": [
+   {
+    "id": "read-these-numbers-with-care",
+    "text": "Read these numbers with care"
+   },
+   {
+    "id": "how-it-works",
+    "text": "How it works"
+   },
+   {
+    "id": "all-sizes",
+    "text": "All sizes"
+   },
+   {
+    "id": "check-it",
+    "text": "Check it"
+   },
+   {
+    "id": "what-a-few-bits-can-carry",
+    "text": "What a few bits can carry"
+   },
+   {
+    "id": "what-others-have-done",
+    "text": "What others have done"
+   },
+   {
+    "id": "sources",
+    "text": "Sources"
+   }
+  ]
+ },
+ {
+  "section": "research",
+  "group": "Studies",
+  "order": 50,
   "slug": "grammar",
   "path": "/research/grammar",
   "title": "A grammar nobody writes in",

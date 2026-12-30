@@ -3,6 +3,7 @@
   "note": "Written by scripts/lean-outside.mjs: every theorem in these files, those Lean derives itself included, was accepted by all of these kernels, and a false proof was refused by all of them.",
   "kernels": ["Lean paranoid","lean4lean","nanoda","con-leche","con-ron","Lean default"],
   "checked": [
+    {"path":"bench/mind/Few.lean","sha256":"210f4fa86a5316d9efb96f89297edd0a77930a4037d46a7c268f72abd6c886ae","theorems":10,"axioms":["Classical.choice","Quot.sound","propext"]},
     {"path":"bench/solve/Choice.lean","sha256":"0bc228aa1b27e28d88431d55b246c7d59a703644ec9982e94a7bdf7d11d52052","theorems":6,"axioms":["Quot.sound","propext"]},
     {"path":"compression/Compose.lean","sha256":"b5caf5faae8dc888cefc94efc2b674738e2cf420da58bd54c85e401d786564b5","theorems":1,"axioms":["propext"]},
     {"path":"compression/Converge.lean","sha256":"300cab7c7cd359f757e0ef8c1280319feff578bc1f98685c42ff03e8d56c8ce5","theorems":1,"axioms":["propext"]},
@@ -32,6 +33,6 @@
     {"path":"replays/unemp.lean","sha256":"11796234c52e9a978646573a8c9cc049c85a7eee57f19b8507ffd9d1a6627cb8","theorems":1,"axioms":["Classical.choice","Quot.sound","propext"]},
     {"path":"rules/hours70/Intent.lean","sha256":"92478e0fc85c1d5f082dc0ea6179d55ccbd11b0b867d527e456a063b7ac760c8","theorems":59,"axioms":["Classical.choice","Quot.sound","propext"]},
     {"path":"site/public/recount/october.lean","sha256":"7ef6f1403140c564fe9c1c86450f7a9c3d530ecead142d40c58e696dd81d6d23","theorems":7,"axioms":["Classical.choice","Quot.sound","propext"]},
-    {"path":"site/public/site.lean","sha256":"b5f6fd7f3628135b3c2ff9bfe607b7e3756a31ec45f524fa701b0cc3c8ce8579","theorems":2,"axioms":["Classical.choice","Quot.sound","propext"]}
+    {"path":"site/public/site.lean","sha256":"186fcf5b437e71248c96745ad419400a44f63311f0d39c083167fa3c8b222f69","theorems":2,"axioms":["Classical.choice","Quot.sound","propext"]}
   ]
 }
