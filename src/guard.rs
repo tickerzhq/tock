@@ -30,8 +30,9 @@ pub struct Account {
     pub kind: Kind,
     /// The words of its `#[account(...)]`: `mut`, `seeds`, `address`, `owner`, `init_if_needed`...
     pub constraints: Vec<String>,
-    /// What each `constraint = ..` says, which Anchor stops on before the instruction starts. Not of an account that
-    /// may be left out, when it is about another.
+    /// What Anchor stops on before the instruction starts, each as one condition: `constraint = ..` as it is written,
+    /// `has_one = owner` as `loan.owner == owner.key()`, and `address = x` as `user.key() == x`. Not of an account
+    /// that may be left out, when it is about another.
     pub rules: Vec<Vec<TokenTree>>,
     /// Where `init_if_needed` was written, if it was.
     pub reinit: Option<Span>,

@@ -17,7 +17,7 @@ use crate::body::{
     Func, Given, Home, Macros,
 };
 use crate::diag::Diag;
-use crate::guard::{Account, Table};
+use crate::guard::{self, Account, Table};
 use crate::types::{self, Types};
 use proc_macro2::Span;
 use proc_macro2::TokenTree;
@@ -3103,11 +3103,13 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
                 continue;
             };
             r.scopes.push(HashMap::clone(&scope));
+            r.tail = false;
             let v = r.eval(&rule);
             r.check(&v, a.span, How::Error);
             r.scopes.pop();
         }
     }
+    r.tail = true;
     r.block(&f.block);
     r.facts
 }
@@ -3143,30 +3145,120 @@ fn reader<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Reader<'w> {
     }
 }
 
-/// Whose signature lets someone into `a` here, as (account, field): `(Loan, owner)` for `has_one = owner`
-/// with `owner` signing.
-fn keys(table: &Table, a: &Account, world: &World) -> BTreeSet<(String, String)> {
-    let Some(data) = &a.data else { return BTreeSet::new() };
-    let account = |n: &str| table.accounts.iter().find(|x| x.name == n);
-    let signs = |n: &str| account(n).is_some_and(|x| x.signer);
-    let stored = world.data_keys.get(data).into_iter().flatten();
-    let named: Vec<&String> = stored.filter(|k| a.binds.contains(k)).collect();
-    let mut here: Vec<&String> = named.iter().filter(|k| signs(k)).copied().collect();
-    if here.is_empty() && a.binds.iter().any(|b| signs(b)) {
-        // constraint = loan.owner == user.key(), or seeds with `user` in them
-        here = named.into_iter().filter(|k| account(k).is_none()).collect();
-        if here.is_empty() {
-            here = a.binds.iter().filter(|b| signs(b)).collect();
-        }
-    }
-    here.into_iter().map(|k| (data.clone(), k.clone())).collect()
+/// One side of `loan.lender == bank.key()`.
+#[derive(PartialEq)]
+enum Side {
+    /// The address of an account of the instruction.
+    Of(String),
+    /// A key stored in one.
+    In(String, String),
 }
 
-/// Whether another key signs for this instruction than the one the limit is set for: a lender who
-/// seizes, an admin who settles.
-fn someone_else(l: &Limit, table: &Table, world: &World) -> bool {
-    let all: BTreeSet<_> = table.accounts.iter().flat_map(|a| keys(table, a, world)).collect();
-    !all.is_empty() && !l.keys.is_empty() && all.is_disjoint(&l.keys)
+fn side(e: &Expr) -> Option<Side> {
+    // the account behind `loan`, `*loan` and `loan.load()?`
+    fn who(e: &Expr) -> Option<String> {
+        match body::bare(e) {
+            Expr::Unary(u) if matches!(u.op, UnOp::Deref(_)) => who(&u.expr),
+            Expr::Reference(r) => who(&r.expr),
+            Expr::Try(t) => who(&t.expr),
+            Expr::MethodCall(m) if m.args.is_empty() && matches!(&*m.method.to_string(), "load" | "as_ref") => {
+                who(&m.receiver)
+            }
+            e => name_of(e),
+        }
+    }
+    match body::bare(e) {
+        Expr::Unary(u) if matches!(u.op, UnOp::Deref(_)) => side(&u.expr),
+        Expr::Reference(r) => side(&r.expr),
+        Expr::MethodCall(m) if m.method == "key" && m.args.is_empty() => {
+            side(&m.receiver).or_else(|| who(&m.receiver).map(Side::Of))
+        }
+        Expr::Field(f) => match &f.member {
+            Member::Named(m) => Some(Side::In(who(&f.base)?, m.to_string())),
+            Member::Unnamed(_) => None,
+        },
+        _ => None,
+    }
+}
+
+/// The pairs that have to be equal for `e` to be true.
+fn equals(e: &Expr, out: &mut Vec<(Side, Side)>) {
+    let Expr::Binary(b) = body::bare(e) else { return };
+    match b.op {
+        BinOp::And(_) => {
+            equals(&b.left, out);
+            equals(&b.right, out);
+        }
+        BinOp::Eq(_) => out.extend(side(&b.left).zip(side(&b.right))),
+        _ => {}
+    }
+}
+
+/// Which keys stored in the account are those of someone who signs, and by way of which others: `(Loan, lender)` for
+/// `has_one = lender` with `lender: Signer`, and `(Loan, desk)` with `(Desk, admin)` when the desk's admin signs. Only
+/// what a constraint says is equal. A key in `seeds` may be anyone's, the owner's too, and says nothing here.
+fn keys(table: &Table, account: &str, world: &World) -> BTreeSet<(String, String)> {
+    let find = |n: &str| table.accounts.iter().find(|x| x.name == n);
+    let mut same = vec![];
+    for rule in table.accounts.iter().flat_map(|a| &a.rules) {
+        if let Ok(rule) = syn::parse2::<Expr>(rule.iter().cloned().collect()) {
+            equals(&rule, &mut same);
+        }
+    }
+    // an account there is only one of, whose own key signs: the program's settings, and their admin
+    let fixed = |a: &Account| {
+        let mut words = vec![];
+        guard::free_idents(a.seeds.as_deref().unwrap_or_default(), &mut words);
+        words.extend(a.address.iter().cloned());
+        let named = a.address.is_empty() && a.seeds.as_ref().is_none_or(|s| s.is_empty());
+        let known = |w: &String| w.starts_with(char::is_uppercase) || w == "crate" || w == "self";
+        !named && !a.created && words.iter().all(known)
+    };
+    let mut out = BTreeSet::new();
+    let mut open: Vec<&str> = vec![account];
+    open.extend(table.accounts.iter().filter(|a| fixed(a)).map(|a| a.name.as_str()));
+    let mut seen: HashSet<&str> = open.iter().copied().collect();
+    let mut found: Vec<(&str, &str, &str, String)> = vec![];
+    let mut signed: HashSet<&str> = HashSet::new();
+    while let Some(name) = open.pop() {
+        let Some(data) = find(name).and_then(|a| a.data.as_ref()) else {
+            continue;
+        };
+        let stored = |k: &String| world.data_keys.get(data).is_some_and(|all| all.contains(k));
+        for (l, r) in same.iter().flat_map(|(l, r)| [(l, r), (r, l)]) {
+            let (Side::In(a, k), Side::Of(b)) = (l, r) else {
+                continue;
+            };
+            let Some(b) = find(b).filter(|_| a == name && stored(k)) else {
+                continue;
+            };
+            if b.signer {
+                signed.insert(name);
+                out.insert((data.clone(), k.clone()));
+            } else {
+                found.push((name, &b.name, data, k.clone()));
+                if seen.insert(&b.name) {
+                    open.push(&b.name);
+                }
+            }
+        }
+    }
+    // `loan.desk` counts once the desk's own key signs, however many are between them
+    while let Some(i) = found.iter().position(|(_, b, ..)| signed.contains(b)) {
+        let (a, _, data, k) = found.swap_remove(i);
+        signed.insert(a);
+        out.insert((data.to_string(), k));
+    }
+    out
+}
+
+/// Whether another key signs for this move than the ones the limit is set for: a lender who seizes, an admin who
+/// settles.
+fn someone_else(l: &Limit, account: &str, table: &Table, world: &World) -> bool {
+    let all = keys(table, account, world);
+    // by its name: the owner may be kept in the loan here and in its position there
+    let mut names = all.iter().map(|k| &k.1);
+    !all.is_empty() && !l.anyone && names.all(|n| l.keys.iter().all(|k| k.1 != *n))
 }
 
 /// Two fields one instruction holds together: `keep` has to stay large enough for `need`.
@@ -3176,7 +3268,10 @@ struct Limit<'f> {
     need: String,
     by: &'f Func,
     line: usize,
+    /// The keys that sign where it is checked.
     keys: BTreeSet<(String, String)>,
+    /// It is checked somewhere that no key is shown to sign.
+    anyone: bool,
     /// Every check of the two is one field against the other, so it still holds when both go down by the same.
     down: bool,
     /// And when both go up by the same.
@@ -3238,10 +3333,13 @@ fn limits<'f>(f: &'f Func, table: &Table, facts: &Facts, world: &World, out: &mu
                         one.is_some_and(|x| x.fields.len() == 1) && all.next().is_none()
                     };
                     let (down, up) = (of(keep, false) && of(need, true), of(keep, true) && of(need, true));
+                    let keys = keys(table, &m.field.account, world);
                     let known =
                         (out.iter_mut()).find(|l| l.data == keep.data && l.keep == keep.name && l.need == need.name);
                     if let Some(l) = known {
                         (l.down, l.up) = (l.down && down, l.up && up);
+                        l.anyone |= keys.is_empty();
+                        l.keys.extend(keys);
                     } else {
                         out.push(Limit {
                             data: keep.data.clone(),
@@ -3251,12 +3349,8 @@ fn limits<'f>(f: &'f Func, table: &Table, facts: &Facts, world: &World, out: &mu
                             line: c.line,
                             down,
                             up,
-                            keys: table
-                                .accounts
-                                .iter()
-                                .filter(|a| a.name == m.field.account)
-                                .flat_map(|a| keys(table, a, world))
-                                .collect(),
+                            anyone: keys.is_empty(),
+                            keys,
                         });
                     }
                 }
@@ -3900,7 +3994,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 if m.unread.is_some() && !handed.insert((&m.field.account, &l.keep, &l.need)) {
                     continue;
                 }
-                let fine = someone_else(l, table, world) || follow.held();
+                let fine = someone_else(l, &m.field.account, table, world) || follow.held();
                 if fine || !said.insert(m.field.clone()) {
                     continue;
                 }

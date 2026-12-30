@@ -203,6 +203,11 @@ fn someone_elses_instruction_is_not_a_way_around() {
         // an admin who settles one, by way of the desk the loan belongs to
         "#[account(mut, constraint = loan.lender == desk.key())] loan: Account<Loan>,
          #[account(has_one = admin)] desk: Account<Desk>, admin,",
+        "#[account(mut, constraint = bank.key() == loan.lender && amount > 0)] loan: Account<Loan>, bank: Signer,",
+        "#[account(mut, has_one = owner)] loan: Account<Loan>, owner: SystemAccount, #[account(address = loan.lender)] bank: Signer,",
+        // the program's one desk, and its admin
+        "#[account(mut, constraint = loan.lender != admin.key())] loan: Account<Loan>,
+         #[account(seeds = [b\"desk\"], bump, has_one = admin)] desk: Account<Desk>, admin,",
         // checked where the account is
         "#[account(mut, has_one = owner, constraint = loan.debt == 0)] loan: Account<Loan>, owner: Signer,",
     ] {
@@ -213,6 +218,20 @@ fn someone_elses_instruction_is_not_a_way_around() {
         "#[account(mut, constraint = loan.owner == user.key())] loan: Account<Loan>, user: Signer,",
         // anyone
         "#[account(mut, public)] loan: Account<Loan>, caller,",
+        // the review's: another key is named, and nobody has to have it
+        "#[account(mut, constraint = loan.lender == loan.lender && bank.key() == bank.key())] loan: Account<Loan>, bank: Signer,",
+        "#[account(mut, constraint = loan.lender != bank.key())] loan: Account<Loan>, bank: Signer,",
+        "#[account(mut, constraint = loan.lender == bank.key() || amount > 0)] loan: Account<Loan>, bank: Signer,",
+        "#[account(mut, constraint = loan.lender == loan.lender, has_one = lender)] loan: Account<Loan>, #[account(mut)] lender: SystemAccount, bank: Signer,",
+        "#[account(mut, constraint = keys(loan.lender, bank.key()))] loan: Account<Loan>, bank: Signer,",
+        // a desk is anyone's to make, and this one has nothing to do with the loan
+        "#[account(mut, constraint = loan.lender != desk.key())] loan: Account<Loan>,
+         #[account(has_one = admin)] desk: Account<Desk>, admin,",
+        // the loan's own desk, whose admin doesn't sign
+        "#[account(mut, constraint = loan.lender == desk.key())] loan: Account<Loan>,
+         #[account(constraint = desk.admin == desk.admin)] desk: Account<Desk>, caller,",
+        // found by the key of whoever signs, who can be the owner
+        "#[account(mut, seeds = [b\"loan\", user.key().as_ref()], bump)] loan: Account<Loan>, user: Signer,",
         // the owner, with an admin beside them
         "#[account(mut, has_one = owner)] loan: Account<Loan>, owner: Signer,
          #[account(has_one = admin)] desk: Account<Desk>, admin,",
@@ -1362,6 +1381,16 @@ fn a_constraint_counts_for_what_it_says() {
         let more = format!("ctx.accounts.loan.debt += second; {take}");
         assert_ne!(moves(&lending, &format!(", {says}"), &more), 0, "{says}");
     }
+    // and what the last line gives back is still passed on after one
+    let last = "internal fn covered(l: &Loan) -> Result<()> { require!(l.debt <= l.collateral, \"no\"); Ok(()) }
+        instruction fn go(ctx, amount: u64) -> Result<()> {
+            ctx.accounts.loan.collateral -= amount;
+            covered(&ctx.accounts.loan)
+        }";
+    let src = lending(last);
+    assert!(found(&src).is_empty());
+    let says = "has_one = owner, constraint = loan.locked == 0)]";
+    assert!(found(&src.replace("has_one = owner)]", says)).is_empty());
     for says in [
         // the review's: it names the debt and asks nothing of it
         "constraint = loan.debt == loan.debt",
@@ -1442,5 +1471,43 @@ fn a_number_that_only_looks_the_same_is_another() {
         "DEBT = second; DEBT = 0; DEBT = second; COLL -= amount;",
     ] {
         assert_ne!(moves(&lending, "", &say(body)), 0, "{body}");
+    }
+}
+
+#[test]
+fn whoever_checks_a_limit_anywhere_has_to_check_it_everywhere() {
+    let take = "ctx.accounts.loan.collateral -= amount;";
+    let sure = "require!(ctx.accounts.loan.debt <= ctx.accounts.loan.collateral, \"no\");";
+    let accounts = |name: &str, key: &str| {
+        format!("accounts {name} {{ #[account(mut, {key})] loan: Account<Loan>, who: Signer }}")
+    };
+    let (owner, lender) = (
+        "constraint = loan.owner == who.key()",
+        "constraint = loan.lender == who.key()",
+    );
+    let seeded = "seeds = [b\"loan\", who.key().as_ref()], bump";
+    let write =
+        |name: &str, body: &str| format!("instruction fn {name}(ctx, amount: u64) -> Result<()> {{ {body} Ok(()) }}");
+    for (first, second, go, n) in [
+        (owner, owner, lender, 0),
+        (owner, owner, owner, 1),
+        // both check it, in either order
+        (lender, owner, owner, 1),
+        (owner, lender, owner, 1),
+        (owner, lender, lender, 1),
+        // where it is checked nothing says whose the loan is
+        (seeded, seeded, owner, 1),
+        (owner, seeded, lender, 1),
+    ] {
+        let d = found(&program(&format!(
+            "{} {} {} {} {} {}",
+            accounts("First", first),
+            accounts("Second", second),
+            accounts("Third", go),
+            write("first", &format!("{take} {sure}")),
+            write("second", &format!("{take} {sure}")),
+            write("third", take),
+        )));
+        assert_eq!(d.len(), n, "{first} {second} {go}\n{d:?}");
     }
 }

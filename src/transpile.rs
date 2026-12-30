@@ -1545,7 +1545,7 @@ impl<'a> Cx<'a> {
             let mut binds: Vec<String> = vec![];
             let mut address: Vec<String> = vec![];
             let mut constraints: Vec<String> = vec![];
-            let mut rules: Vec<Vec<TokenTree>> = vec![];
+            let mut rules: Vec<TokenStream> = vec![];
             let mut reinit: Option<Span> = None;
             let mut seeds: Option<Vec<TokenTree>> = None;
             for a in attrs.chunks(2) {
@@ -1575,10 +1575,17 @@ impl<'a> Cx<'a> {
                                 guard::free_idents(&arg[1..], &mut address);
                             }
                             constraints.push(first.clone());
-                            if first == "constraint" && is_punct(arg.get(1), '=') {
+                            if is_punct(arg.get(1), '=') {
                                 // `loan.debt == 0 @ Code::Owed`
                                 let says = arg[2..].iter().take_while(|t| !is_punct(Some(t), '@'));
-                                rules.push(says.cloned().collect());
+                                let says: TokenStream = says.cloned().collect();
+                                let name = rest.first().filter(|t| ident_str(Some(t)).is_some());
+                                match (first.as_str(), name) {
+                                    ("constraint", _) => rules.push(says),
+                                    ("has_one", Some(n)) => rules.push(quote::quote!(#n.#says == #says.key())),
+                                    ("address", Some(n)) => rules.push(quote::quote!(#n.key() == (#says))),
+                                    _ => {}
+                                }
                             }
                             if first == "init_if_needed" {
                                 reinit = arg.first().map(|t| t.span());
@@ -1754,11 +1761,11 @@ impl<'a> Cx<'a> {
                 rules: (rules.iter())
                     .filter(|r| {
                         let mut words = HashSet::new();
-                        body::words(r.iter().cloned().collect(), &mut words);
+                        body::words((*r).clone(), &mut words);
                         let left_out = is_ident(real.ty.first(), "Option");
                         !left_out || names.iter().all(|n| *n == field_name || !words.contains(n))
                     })
-                    .cloned()
+                    .map(|r| r.clone().into_iter().collect())
                     .collect(),
                 reinit,
                 seeds: seeds.clone(),
