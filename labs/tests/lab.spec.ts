@@ -48,7 +48,7 @@ test("navigation and the Tickerz grid",async({page})=>{
 test("results ledger and its Markdown twin",async({page,request})=>{
   await page.goto("/");
   const rows=page.locator(".lab-ledger>.drawer");
-  await expect(rows).toHaveCount(7);
+  await expect(rows).toHaveCount(8);
   for(const width of [390,1440]){
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);

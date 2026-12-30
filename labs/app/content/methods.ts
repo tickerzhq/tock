@@ -1,5 +1,6 @@
 import {rates, percentages} from "../rates.ts";
 import first from "../../public/transfer-first.json" with {type: "json"};
+import {carry} from "./virgil.ts";
 import type {Block} from "./blocks.ts";
 
 const readDay = new Date(first.read_at).toLocaleDateString("en-US", {month: "long", day: "numeric", year: "numeric", timeZone: "UTC"});
@@ -34,6 +35,7 @@ export const blocks: Block[] = [
   {p: `${first.withFirstCounts} daily Tickerz series have first published counts and ${live.series} have enough to score from September to November. Much of their history was recorded weeks late and can include revisions, so we score only days recorded within seven days, forecast only from counts recorded seven days earlier and give the vote the same counts. The vote needs 3 portals with 8 June to August comparisons and found ${first.liveVoters.weekday}, so every forecast kept recent counts.`},
   {p: `Always adding the same weekday lowered loss for ${live.blendWins} of ${live.series} series and gave ${change(live.blendGain)} average loss than recent counts alone over ${live.n} days. Scoring every recorded count, late or not, gives ${change(sealed.blendGain)} average loss over ${sealed.n} days, and the late counts can include revisions.`},
   {links: [["First count scores", "/transfer-first.json"], ["First count code", "https://github.com/tickerzhq/tock/blob/main/labs/engine/first-counts.mjs"], ["Votes and scores", "/transfer.json"], ["Reality Gym", "https://tickerz.com/gym#transfer"], ["Replay code", "https://github.com/tickerzhq/tock/blob/main/labs/engine/transfer.mjs"]]},
+  ...carry,
   {h2: "When good advice goes stale"},
   {p: "Imagine your GPS remembers every road perfectly. Then the city changes which streets are one way. A perfect memory of the old map can get you lost."},
   {p: "We asked whether that happens to agents who evolve their own signals. In our simulation, the old dictionary got them through 87 trips out of 100. After half switched groups and 1,000 generations passed, it got them through 33. With no dictionary they completed 49. A fresh one got them to 92."},
