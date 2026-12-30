@@ -3,7 +3,8 @@
 
     python3 lean/proven/Distance/recount.py [--budget GB] [--jobs N] [--fresh]     writes Distance/records.json
 
-Fetches three CC BY 4.0 records from Zenodo into Distance/out/records (their checksums are pinned below), reads
+Fetches three CC BY 4.0 records from Zenodo and one from GitHub into Distance/out/records (their checksums are
+pinned below), reads
 every code with an odd distance d of 5 or 7, writes the certificate for t = (d - 1) / 2 and streams it into
 Distance/out/checker, hashing it as it goes. A certificate whose size passes --budget (in GB, default 4) is not
 run and keeps its row. A code already in records.json with a verdict, from the same file bytes and the same checker,
@@ -65,16 +66,55 @@ SOURCES = {
         "licence": "CC BY 4.0",
         "files": {"zenodo_release.zip": "99d92470432e369ab29a597541e523a4"},
     },
+    "girard": {
+        "who": "Marin Girard",
+        "title": "192 binary stabilizer codes, n = 53-254, d = 5-13",
+        "record": "https://github.com/MarinAndreGirard/qubit-stabilizer-codes-2026",
+        "commit": "1dfc1a45364bfafeb5226227761ee0c335dce39e",
+        "licence": "CC BY 4.0",
+        # The sha256 of codes.csv at that commit. Each stabilizer file is then checked against codes.csv.
+        "files": {"codes.csv": "c56dc6bb22fae71e3c4cce9f84ba486264bee1519fb76eadebcc6021babf68df"},
+    },
 }
 NAMES = {
     "demin": re.compile(r"(?:.*/)?code_(\d+)_(\d+)_(\d+)\.txt"),
     "turgut": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
     "volokitin": re.compile(r"(?:.*/)?matrices/q2_n(\d+)_k(\d+)_d(\d+)_stabilizer\.txt"),
+    "girard": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
 }
 
 
+def girard_table():
+    """Girard's codes.csv: one row per code, with the file and its sha256."""
+    return list(csv.DictReader((store / "girard" / "codes.csv").read_text().splitlines()))
+
+
+def fetch_girard():
+    """Girard's record is a git repository, not a Zenodo record: its files at the pinned commit, each checked."""
+    info = SOURCES["girard"]
+    folder = store / "girard"
+    folder.mkdir(parents=True, exist_ok=True)
+    raw = info["record"].replace("https://github.com/", "https://raw.githubusercontent.com/") + "/" + info["commit"]
+    table = folder / "codes.csv"
+    if not table.exists():
+        with urllib.request.urlopen(f"{raw}/codes/codes.csv", timeout=120) as got:
+            table.write_bytes(got.read())
+    assert hashlib.sha256(table.read_bytes()).hexdigest() == info["files"]["codes.csv"]
+    for r in girard_table():
+        if int(r["d"]) not in (5, 7):
+            continue
+        path = folder / r["stabilizer_file"].rsplit("/", 1)[-1]
+        if not path.exists():
+            with urllib.request.urlopen(f"{raw}/codes/{r['stabilizer_file']}", timeout=120) as got:
+                path.write_bytes(got.read())
+        assert hashlib.sha256(path.read_bytes()).hexdigest() == r["stabilizer_sha256"], path
+
+
 def fetch():
+    fetch_girard()
     for source, info in SOURCES.items():
+        if source == "girard":
+            continue
         folder = store / source
         folder.mkdir(parents=True, exist_ok=True)
         record = info["record"].replace("/records/", "/api/records/")
@@ -89,6 +129,11 @@ def fetch():
 def codes():
     """Every code of the three records: source, member name, its bytes, n, k, d."""
     out = []
+    for path in sorted((store / "girard").glob("*.txt")):
+        m = NAMES["girard"].fullmatch(path.name)
+        if m:
+            n, k, d = map(int, m.groups())
+            out.append(("girard", path.name, path.read_bytes(), n, k, d))
     for source in SOURCES:
         for path in sorted((store / source).glob("*.zip")):
             with zipfile.ZipFile(path) as z:
@@ -113,7 +158,10 @@ def listed():
                             if len(parts) == 2:
                                 out[(source, parts[1].lstrip("*").rsplit("/", 1)[-1])] = parts[0]
         table = store / source / "codes.csv"
-        if table.exists():
+        if source == "girard":
+            for r in girard_table():
+                out[(source, r["stabilizer_file"].rsplit("/", 1)[-1])] = r["stabilizer_sha256"]
+        elif table.exists():
             for r in csv.DictReader(table.read_text().splitlines()):
                 out[(source, r["file"].rsplit("/", 1)[-1])] = r["sha256"]
     return out
