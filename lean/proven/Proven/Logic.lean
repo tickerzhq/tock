@@ -293,6 +293,109 @@ theorem Holds.replace (m : Holds X (front ++ w :: back) out v) (short : got.leng
   rw [← place] at upper ⊢
   exact stored.append (by rwa [length_toBytes] at upper ⊢)
 
+/-! ## Bytes as a number -/
+
+/-- Bytes as one number, the first lowest. -/
+def lowFirst (bytes : List Byte) : Nat := bytes.foldr (fun b v => b.toNat + 256 * v) 0
+
+theorem byte_lt (b : Byte) : Bits.toNat b < 256 := b.isLt
+
+theorem lowFirst_cons (b : Byte) (bytes : List Byte) :
+    lowFirst (b :: bytes) = Bits.toNat b + 256 * lowFirst bytes := rfl
+
+theorem lowFirst_lt (bytes : List Byte) : lowFirst bytes < 256 ^ bytes.length := by
+  induction bytes with
+  | nil => exact Nat.one_pos
+  | cons b bytes ih =>
+    have := byte_lt b
+    rw [lowFirst_cons, List.length_cons, Nat.pow_succ]
+    have : 256 * lowFirst bytes + 256 ≤ 256 * 256 ^ bytes.length := by
+      rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ ih
+    rw [Nat.mul_comm (256 ^ _)]
+    omega
+
+theorem lowFirst_append (front back : List Byte) :
+    lowFirst (front ++ back) = lowFirst front + 256 ^ front.length * lowFirst back := by
+  induction front with
+  | nil => simp [lowFirst]
+  | cons b front ih =>
+    rw [List.cons_append, lowFirst_cons, ih, lowFirst_cons, List.length_cons, Nat.pow_succ,
+      Nat.mul_add, Nat.add_assoc, ← Nat.mul_assoc, Nat.mul_comm 256 (256 ^ _)]
+
+theorem lowFirst_digit (bytes : List Byte) (i : Nat) (inside : i < bytes.length) :
+    lowFirst bytes / 256 ^ i % 256 = bytes[i].toNat := by
+  induction bytes generalizing i with
+  | nil => cases inside
+  | cons b bytes ih =>
+    have := byte_lt b
+    rw [lowFirst_cons]
+    cases i with
+    | zero => simp only [Nat.pow_zero, Nat.div_one, List.getElem_cons_zero]; omega
+    | succ i =>
+      rw [Nat.pow_succ, Nat.mul_comm (256 ^ i), ← Nat.div_div_eq_div_mul,
+        show (Bits.toNat b + 256 * lowFirst bytes) / 256 = lowFirst bytes by omega, List.getElem_cons_succ]
+      exact ih i (by simp at inside; omega)
+
+theorem zeros : (Bits.toBytes (0 : U64)) = List.replicate 8 0#8 := by decide
+
+theorem lowFirst_zeros (k : Nat) : lowFirst (List.replicate k 0#8) = 0 := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [List.replicate_succ, lowFirst, List.foldr_cons, ← lowFirst, ih]; rfl
+
+/-- Up to eight bytes, read into a slot that held zero, make the number `lowFirst`. -/
+theorem toBytes_lowFirst {got : List Byte} (short : got.length ≤ 8) :
+    (Bits.ofNat 64 (lowFirst got) : U64).toBytes = got ++ (Bits.toBytes (0 : U64)).drop got.length := by
+  rw [zeros, List.drop_replicate]
+  generalize hl : got ++ List.replicate (8 - got.length) 0#8 = l
+  have value : lowFirst got = lowFirst l := by
+    rw [← hl, lowFirst_append, lowFirst_zeros, Nat.mul_zero, Nat.add_zero]
+  have eight : l.length = 8 := by rw [← hl]; simp; omega
+  have small : lowFirst l < 2 ^ 64 := by
+    have := lowFirst_lt l
+    rw [eight] at this
+    exact this
+  rw [value]
+  apply List.ext_getElem
+  · simp [Bits.toBytes, eight]
+  intro i h1 h2
+  simp only [Bits.toBytes, List.getElem_map, List.getElem_range, Bits.lane, Bits.slice, Bits.zext]
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small,
+    Nat.shiftRight_eq_div_pow, Nat.pow_mul]
+  exact lowFirst_digit l i (by omega)
+
+/-! ## Division by 256 -/
+
+open Insn in
+/-- As Rattle's `Computes.divTen`, by 256. -/
+theorem _root_.X86.User.WpEnv.Computes.divByte {s : WpEnv} {a : IntRegs} {x : InstrState} {n Q}
+    (small : n < 2 ^ 64) (rax : a.gpr.get .rax = .ofNat 64 n)
+    (rdx : a.gpr.get .rdx = 0#64) (rcx : a.gpr.get .rcx = 256#64)
+    (k : ∀ f, Q { (a.set .rax (.ofNat 64 (n / 256))).set .rdx (.ofNat 64 (n % 256)) with flags := f }
+      x.mem) :
+    s.Computes (.arithmetic (.div .unsigned .b64 (.reg (.low .rcx)) .set)) a x Q := by
+  rintro r _ rfl
+  refine .bind (.done rfl ?_)
+  have wide : Bits.zext 129 (r.gpr.get .rdx ++ r.gpr.get .rax) = BitVec.ofNat 129 n := by
+    rw [show r.gpr.get .rdx = _ from rdx, show r.gpr.get .rax = _ from rax]
+    refine BitVec.eq_of_toNat_eq ?_
+    rw [Bits.zext, BitVec.toNat_setWidth, BitVec.toNat_append]
+    simp
+    omega
+  have ten : Bits.zext 129 (r.gpr.get .rcx) = 256#129 := congrArg _ rcx
+  have quotient : Bits.zext 64 (.ofNat 129 n / 256#129) = .ofNat 64 (n / 256) :=
+    BitVec.eq_of_toNat_eq (by simp [Bits.zext]; omega)
+  have remainder : Bits.zext 64 (.ofNat 129 n % 256#129) = .ofNat 64 (n % 256) :=
+    BitVec.eq_of_toNat_eq (by simp [Bits.zext])
+  have fits : Sign.overflows .unsigned 64 (.ofNat 129 n / 256#129) = false :=
+    bne_eq_false_iff_eq.2 (BitVec.eq_of_toNat_eq (by simp [Sign.extend, Bits.zext]; omega))
+  rw [← quotient, ← remainder, ← wide, ← ten] at k
+  rw [← wide, ← ten] at fits
+  have ok := Bool.or_eq_false_iff.2 ⟨congrArg (·.toNat == 0) rcx, fits⟩
+  exact .bind (.done rfl (.bind (.done rfl (.bind (.done rfl (.bind (.done (when_false ok)
+    (.bind (.done rfl (.bind (.done rfl (.undefine fun _ => ⟨rfl, _, rfl, k _⟩))))))))))))
+
 /-! ## The rules -/
 
 namespace Ends
@@ -332,6 +435,13 @@ theorem divTen {n} (small : n < 2 ^ 64) (rax : g.get .rax = .ofNat 64 n)
     Ends X (div .rcx :: rest) g stack out :=
   fun here _ v m => m.compute here fun _ _ _ _ _ =>
     .divTen small rax rdx rcx fun f => k here.tail f v m
+
+theorem divByte {n} (small : n < 2 ^ 64) (rax : g.get .rax = .ofNat 64 n)
+    (rdx : g.get .rdx = 0#64) (rcx : g.get .rcx = 256#64)
+    (k : Ends X rest ((g.set .rax (.ofNat 64 (n / 256))).set .rdx (.ofNat 64 (n % 256))) stack out) :
+    Ends X (div .rcx :: rest) g stack out :=
+  fun here _ v m => m.compute here fun _ _ _ _ _ =>
+    WpEnv.Computes.divByte small rax rdx rcx fun f => k here.tail f v m
 
 theorem push (value : g.get r = w) (rsp : g.get .rsp = pointer stack)
     (room : stack.length < X.file.length)
@@ -470,24 +580,21 @@ theorem pushAt {front back w'} (value : g.get r = w') (rsp : g.get .rsp = pointe
         rw [length_toBytes, List.drop_eq_nil_of_le (Nat.le_of_eq (length_toBytes _)),
           List.append_nil])))
 
-theorem byte_first (b : Byte) : (b.zext 64).toBytes = [b] ++ (Bits.toBytes (0 : U64)).drop 1 := by
-  revert b
-  decide +kernel
-
 theorem read {past bytes left : List Byte} (split : X.input = past ++ left)
     (rax : g.get .rax = 0#64) (rdi : g.get .rdi = 0#64)
-    (rsi : g.get .rsi = pointer (0#64 :: stack)) (rdx : g.get .rdx = 1#64)
+    (rsi : g.get .rsi = pointer (0#64 :: stack)) (rdx : g.get .rdx = 8#64)
     (done : left = [] → ∀ g', g'.get .rsp = g.get .rsp → g'.get .rax = 0#64 →
       Ends X rest g' (0#64 :: stack) (Did past bytes))
-    (more : ∀ b tail, left = b :: tail → ∀ g', g'.get .rsp = g.get .rsp → g'.get .rax = 1#64 →
-      Ends X rest g' (b.zext 64 :: stack) (Did (past ++ [b]) bytes))
+    (more : ∀ got tail, got ≠ [] → got.length ≤ 8 → left = got ++ tail → ∀ g', g'.get .rsp = g.get .rsp →
+      g'.get .rax = .ofNat 64 got.length →
+      Ends X rest g' (.ofNat 64 (lowFirst got) :: stack) (Did (past ++ got) bytes))
     (failed : ∀ w g', g'.get .rsp = g.get .rsp → (g'.get .rax).msb = true →
       Ends X rest g' (w :: stack) (Failed bytes)) :
     Ends X (syscall :: rest) g (0#64 :: stack) (Did past bytes) := by
   refine fun here _ v m => Step.halts fun _ _ _ go => ?_
   have ⟨streams, reads, writes, good⟩ := m.trace
   have rest_is {w} (after : (World.streams X.input).Reachable (v.asked 0 (.syscall .read
-      [.value 0#64, .output 1, .value 1#64] false)).trace w) : w = left := by
+      [.value 0#64, .output 8, .value 8#64] false)).trace w) : w = left := by
     have all := World.streams_left after
     rw [show taken 0#64 (v.asked 0 _).trace = past from
       (flatMap_note _ _).trans ((List.append_nil _).trans reads), split] at all
@@ -496,34 +603,36 @@ theorem read {past bytes left : List Byte} (split : X.input = past ++ left)
     rw [toNat_pointer]
     unfold stackTop ELF_ET_DYN_BASE taskSize pageBytes
     omega
-  have unfreed : v.kernel.mm.freedUnder ⟨pointer (0#64 :: stack), (1#64).toNat, .write⟩ = [] := by
+  have unfreed : v.kernel.mm.freedUnder ⟨pointer (0#64 :: stack), (8#64).toNat, .write⟩ = [] := by
     have room := And.intro m.room X.small
     have here := toNat_pointer (stack := 0#64 :: stack)
+    have aligned := (pointer_cons (w := 0#64) m.room).1
     have used := m.kept.used (pointer (0#64 :: stack)).toNat
       (by rw [here]; simp only [List.length_cons]; unfold stackTop ELF_ET_DYN_BASE; omega)
       (by rw [here]; simp only [List.length_cons]; unfold stackTop ELF_ET_DYN_BASE; omega)
-    generalize pointer (0#64 :: stack) = sp at used
-    have pages : pagesFor (sp.toNat % pageBytes + 1) = 1 := by
+    generalize pointer (0#64 :: stack) = sp at used aligned
+    have pages : pagesFor (sp.toNat % pageBytes + 8) = 1 := by
       unfold pagesFor pageBytes
       omega
     refine List.filter_eq_nil_iff.2 fun page held => ?_
     have held := List.mem_range'.1 held
-    rw [show pagesUnder ⟨sp, (1#64).toNat, .write⟩ = ⟨pageOf sp, 1⟩ from
+    rw [show pagesUnder ⟨sp, (8#64).toNat, .write⟩ = ⟨pageOf sp, 1⟩ from
       congrArg (PageRange.mk _) pages] at held
     obtain ⟨n, few, rfl⟩ := held
     have : n = 0 := by simp only at few; omega
     subst this
     exact ne_true_of_eq_false used
-  refine .read (fd := 0#64) (old := [0#8]) (m.fetches here).choose_spec
+  refine .read (fd := 0#64) (old := Bits.toBytes (0 : U64)) (m.fetches here).choose_spec
     ⟨rax, congrArg Param.int.truncate rdi, rsi, rdx, low⟩ m.kept.may unfreed
-    ((m.middle (front := []) (.tail _ (.head _))).take 1) rfl
+    (m.middle (front := []) (.tail _ (.head _))) rfl
     ⟨trivial, fun _ _ => ⟨rfl, .inr rfl⟩, fun w after _ => ?_, ?_⟩
   · obtain rfl := rest_is after
     cases w with
-    | nil => exact ⟨⟨0#64, [[]], none⟩, ⟨⟨_, rfl, by simp, .inr (Nat.le_refl _)⟩, .inr (by decide)⟩, [],
+    | nil => exact ⟨⟨0#64, [[]], none⟩, ⟨⟨_, rfl, by simp, .inr (Nat.zero_le _)⟩,
+        .inr (by rw [length_toBytes]; decide)⟩, [],
         .inl ⟨[], rfl, by simp, rfl, rfl, fun _ => rfl⟩⟩
-    | cons b w => exact ⟨⟨1#64, [[b]], none⟩, ⟨⟨_, rfl, by simp, .inr (Nat.le_refl _)⟩,
-        .inr (Nat.le_refl 1)⟩, w, .inl ⟨[b], rfl, by simp, rfl, rfl, nofun⟩⟩
+    | cons b w => exact ⟨⟨1#64, [[b]], none⟩, ⟨⟨_, rfl, (by decide : 1 ≤ 8), .inr (Nat.le_refl _)⟩,
+        .inr (by decide : 1 ≤ 8)⟩, w, .inl ⟨[b], rfl, by simp, rfl, rfl, nofun⟩⟩
   intro reply _ ⟨w, w', after, allowed⟩
   obtain rfl := rest_is after
   replace allowed : Arrives w w' _ reply ∨ Fails w w' _ reply := allowed
@@ -546,15 +655,10 @@ theorem read {past bytes left : List Byte} (split : X.input = past ++ left)
       rw [BitVec.msb_eq_decide, decide_eq_true_iff]
       simp only [MAX_ERRNO, Bits.toNat] at error
       omega
-    have held {x} (value : x.toBytes = got ++ (Bits.toBytes (0 : U64)).drop got.length) :
-        Holds X (x :: stack) (Failed bytes)
-          (stored (v.answered 0 _ reply) (pointer (0#64 :: stack)) got) :=
-      { m.replace (front := []) (Nat.le_trans short (by simp)) value with trace := did, kept := kept }
     have rax := (congrArg BitVec.msb back.rax).trans below
-    rcases got with _ | ⟨b, _ | ⟨c, more⟩⟩
-    · exact failed 0#64 g' (back.kept rfl rfl) rax here.tail _ _ (by simpa using held (x := 0#64) rfl)
-    · exact failed _ g' (back.kept rfl rfl) rax here.tail _ _ (held (byte_first b))
-    · simp at short
+    have short : got.length ≤ 8 := short
+    exact failed _ g' (back.kept rfl rfl) rax here.tail _ _
+      { m.replace (front := []) short (toBytes_lowFirst short) with trace := did, kept := kept }
   have arrived := taken_arrived (i := 0) rfl allowed
   obtain ⟨got, one, small, result, parts, ends⟩ := allowed
   have fine : isErrno reply.result = false := result ▸ not_errno small
@@ -562,21 +666,20 @@ theorem read {past bytes left : List Byte} (split : X.input = past ++ left)
   cases List.singleton_inj.1 (one.symm.trans same)
   obtain ⟨g', _, _⟩ := b
   cases back.rip
+  have short : got.length ≤ 8 := short
   have did : Did (past ++ got) bytes (v.answered 0 _ reply).trace := ⟨shown,
     (flatMap_note _ _).trans (congr (congrArg _ ((flatMap_note _ _).trans
       ((List.append_nil _).trans reads))) (List.append_cancel_right (parts ▸ arrived).symm)),
     wrote, (all_note ..).trans (Bool.and_eq_true_iff.2 ⟨(all_note ..).trans (good.symm ▸ rfl),
       congrArg not fine⟩)⟩
-  have held {x} (value : x.toBytes = got ++ (Bits.toBytes (0 : U64)).drop got.length) :
-      Holds X (x :: stack) (Did (past ++ got) bytes)
-        (stored (v.answered 0 _ reply) (pointer (0#64 :: stack)) got) :=
-    { m.replace (front := []) (Nat.le_trans short (by simp)) value with trace := did, kept := kept }
-  rcases got with _ | ⟨b, _ | ⟨c, more⟩⟩
-  · exact done (ends rfl) g' (back.kept rfl rfl) (back.rax.trans result) here.tail _ _
-      (by simpa using held (x := 0#64) rfl)
-  · exact more b w' parts g' (back.kept rfl rfl) (back.rax.trans result) here.tail _ _
-      (held (byte_first b))
-  · simp at short
+  have held : Holds X (.ofNat 64 (lowFirst got) :: stack) (Did (past ++ got) bytes)
+      (stored (v.answered 0 _ reply) (pointer (0#64 :: stack)) got) :=
+    { m.replace (front := []) short (toBytes_lowFirst short) with trace := did, kept := kept }
+  by_cases empty : got = []
+  · subst empty
+    exact done (ends rfl) g' (back.kept rfl rfl) (back.rax.trans result) here.tail _ _
+      (by simpa [lowFirst] using held)
+  · exact more got w' empty short parts g' (back.kept rfl rfl) (back.rax.trans result) here.tail _ _ held
 
 theorem exit {status} (good : ∀ trace, out trace →
       (goal X.input X.text).post trace (.exited (status.slice 0 8))) :

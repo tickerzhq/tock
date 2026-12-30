@@ -120,7 +120,7 @@ theorem _root_.X86.User.World.streams_left {input left : List Byte}
 say nothing about a failed read. -/
 theorem read_may_fail (input left : List Byte) (i : Nat) (error : U64) (bad : isErrno error = true) :
     (World.streams input).Replies left i
-      (.syscall .read [.value 0#64, .output 1, .value 1#64] false) ⟨error, [[]], none⟩ left :=
+      (.syscall .read [.value 0#64, .output 8, .value 8#64] false) ⟨error, [[]], none⟩ left :=
   .inr ⟨bad, rfl⟩
 
 end X86.User.Linux
