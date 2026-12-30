@@ -453,6 +453,15 @@ pub struct Macros {
     /// Names a `use` brings in from one of the crates in [`STANDARD`], and from any other. `*` is all of one's names.
     standard: HashSet<String>,
     outside: HashSet<String>,
+    /// Each other name a `use` gives something, the path it stands for, and the module it is written in:
+    /// `use hint::black_box as fine`. `*` is all that is there.
+    again: Vec<(String, Vec<String>, Vec<String>)>,
+    /// Every name a `use` gives, with its path and module.
+    gives: Vec<(Ident, Vec<String>, Vec<String>)>,
+    /// A macro picks what a `use` brings in, or its name: `use $what as $name`.
+    picked: bool,
+    /// The module `find` is in.
+    at: Vec<String>,
     /// The modules the program writes, and the traits.
     modules: HashSet<String>,
     traits: HashSet<String>,
@@ -536,7 +545,18 @@ impl Macros {
     pub fn find(&mut self, tokens: &[TokenTree]) {
         for (i, t) in tokens.iter().enumerate() {
             if let TokenTree::Group(g) = t {
-                self.find(&g.stream().into_iter().collect::<Vec<_>>());
+                let inner: Vec<_> = g.stream().into_iter().collect();
+                let module = match (
+                    i.checked_sub(2).map(|i| &tokens[i]),
+                    i.checked_sub(1).map(|i| &tokens[i]),
+                ) {
+                    (Some(TokenTree::Ident(k)), Some(TokenTree::Ident(name))) if k == "mod" => Some(name.to_string()),
+                    _ => None,
+                };
+                let deep = self.at.len();
+                self.at.extend(module);
+                self.find(&inner);
+                self.at.truncate(deep);
             }
             let is = |t: Option<&TokenTree>, c: char| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == c);
             match (t, tokens.get(i + 1)) {
@@ -557,6 +577,19 @@ impl Macros {
                         .map_or(tokens.len(), |n| i + n + 1);
                     if let Ok(u) = syn::parse2::<syn::ItemUse>(tokens[i..end].iter().cloned().collect()) {
                         self.brought(&u.tree);
+                        self.renames(&u.tree, vec![]);
+                    } else if tokens[i..end].iter().any(|t| is(Some(t), '$')) {
+                        self.picked = true;
+                    }
+                }
+                // `extern crate self as me`
+                (TokenTree::Ident(k), Some(TokenTree::Ident(c))) if k == "extern" && c == "crate" => {
+                    let word = |i: usize| tokens.get(i).map(|t| t.to_string()).unwrap_or_default();
+                    match (word(i + 2).as_str(), word(i + 3).as_str(), word(i + 4).as_str()) {
+                        (_, "as", "$") | ("$", ..) => self.picked = true,
+                        ("self", "as", name) => self.again.push((name.into(), vec!["crate".into()], vec![])),
+                        (of, "as", name) => self.again.push((name.into(), vec![of.into()], vec![])),
+                        _ => {}
                     }
                 }
                 _ => {}
@@ -648,6 +681,142 @@ impl Macros {
         if KNOWN.contains(&name.to_string().as_str()) {
             self.taken.push((name.to_string(), name.span()));
         }
+    }
+
+    fn renames(&mut self, tree: &UseTree, mut up: Vec<String>) {
+        let name = match tree {
+            UseTree::Path(p) => {
+                up.push(p.ident.to_string());
+                return self.renames(&p.tree, up);
+            }
+            UseTree::Group(g) => return g.items.iter().for_each(|t| self.renames(t, up.clone())),
+            UseTree::Name(n) => {
+                if n.ident != "self" {
+                    up.push(n.ident.to_string());
+                    self.gives.push((n.ident.clone(), up, self.at.clone()));
+                }
+                return;
+            }
+            UseTree::Glob(_) => "*".to_string(),
+            UseTree::Rename(r) => {
+                // `use crate::{self as me}`
+                if r.ident != "self" || up.is_empty() {
+                    up.push(r.ident.to_string());
+                }
+                self.gives.push((r.rename.clone(), up.clone(), self.at.clone()));
+                r.rename.to_string()
+            }
+        };
+        self.again.push((name, up, self.at.clone()));
+    }
+
+    /// Whether a path a `use` is of starts at something of the program's own, or at another name for that.
+    fn own_use(&self, path: &[String], module: &[String], given: &HashSet<String>) -> bool {
+        let first = path.first();
+        let again = |(new, to, module): &(String, Vec<String>, Vec<String>)| {
+            Some(new) == first && self.placed(to, module).is_some()
+        };
+        self.placed(path, module).is_some() || first.is_some_and(|f| given.contains(f)) || self.again.iter().any(again)
+    }
+
+    /// Every name a `use` gives to something else than what the program declares by it: `use wide::Amount as Small`, or
+    /// `use other::Small`, next to a `Small` in some module.
+    pub fn doubles(&self, given: &HashSet<String>) -> Vec<Ident> {
+        let double = |(name, path, module): &&(Ident, Vec<String>, Vec<String>)| {
+            given.contains(&name.to_string())
+                && (path.last().is_some_and(|last| name != last) || !self.own_use(path, module, given))
+        };
+        self.gives
+            .iter()
+            .filter(double)
+            .map(|(name, ..)| name.clone())
+            .collect()
+    }
+
+    /// Whether a `use` brings this name in from another crate.
+    pub fn foreign(&self, name: &str) -> bool {
+        (self.gives.iter()).any(|(n, path, module)| n == name && !self.own_use(path, module, &HashSet::new()))
+    }
+
+    /// A path from the top of the program, if it starts at something of the program's own.
+    fn placed(&self, path: &[String], module: &[String]) -> Option<Vec<String>> {
+        let mut at = module.to_vec();
+        let mut rest = path;
+        while let Some(first) = rest.first() {
+            match first.as_str() {
+                "crate" => at.clear(),
+                "self" => {}
+                "super" => drop(at.pop()),
+                _ => break,
+            }
+            rest = &rest[1..];
+        }
+        let own = rest.len() < path.len() || rest.first().is_some_and(|f| self.modules.contains(f));
+        own.then(|| at.iter().chain(rest).cloned().collect())
+    }
+
+    /// Which functions a call means, however its path was renamed on the way, and whether it may mean one that can't be
+    /// told. `of` gives the functions of a name, and where each is written.
+    pub fn meant<T: Copy + PartialEq>(
+        &self,
+        path: &[String],
+        here: &Home,
+        of: &dyn Fn(&str) -> Vec<(T, Home)>,
+    ) -> (Vec<T>, bool) {
+        let mut found: Vec<T> = vec![];
+        let mut lost = false;
+        let mut seen = HashSet::new();
+        let mut next = vec![path.to_vec()];
+        while let Some(p) = next.pop() {
+            if seen.len() > 64 {
+                return (found, true);
+            }
+            if !seen.insert(p.clone()) {
+                continue;
+            }
+            let Some(last) = p.last() else { continue };
+            let all = of(last);
+            let homes: Vec<&Home> = all.iter().map(|(_, h)| h).collect();
+            let mut add = |t: T| {
+                if !found.contains(&t) {
+                    found.push(t);
+                }
+            };
+            let these = called(&p, here, &homes);
+            these.iter().for_each(|i| add(all[*i].0));
+            let before = next.len();
+            for (i, name) in p.iter().enumerate() {
+                for (_, to, module) in self.again.iter().filter(|(new, ..)| new == name) {
+                    let whole = match self.placed(to, module) {
+                        Some(top) => std::iter::once("crate".to_string()).chain(top).collect(),
+                        None => to.clone(),
+                    };
+                    next.push(whole.into_iter().chain(p[i + 1..].iter().cloned()).collect());
+                }
+            }
+            // `all::cut`, where `all` gives on what is in another module
+            let (Some(top), false) = (self.placed(&p, &here.module), p.len() == 1) else {
+                continue;
+            };
+            let exact = these
+                .iter()
+                .any(|i| homes[*i].module.iter().chain(&homes[*i].ty).eq(&top[..top.len() - 1]));
+            if exact || next.len() > before {
+                continue;
+            }
+            let gives_on = |(new, to, module): &&(String, Vec<String>, Vec<String>)| {
+                new == "*" && self.placed(to, module).is_some()
+            };
+            if self.again.iter().any(|u| gives_on(&u)) {
+                all.iter().filter(|(_, h)| h.ty.is_none()).for_each(|(t, _)| add(*t));
+            }
+        }
+        // a name that a macro picked can be any of them
+        if found.is_empty() && self.picked && !path.first().is_some_and(|f| STANDARD.contains(&f.as_str())) {
+            let known = |n: &String| self.standard.contains(n) || self.outside.contains(n);
+            lost = !path.first().is_some_and(known);
+        }
+        (found, lost)
     }
 
     /// `use other::require;` brings in a macro of that name, and any other name from another crate. What the program's

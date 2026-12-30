@@ -1923,3 +1923,60 @@ fn a_macro_hands_on_what_it_is_given() {
         assert!(found(&lending(&go(body))).is_empty(), "{body}");
     }
 }
+
+/// A function goes by any name a `use` gives it, or the module or the program it is in. Read under the wrong one, it is
+/// another crate's, or the harmless one of the same name in `decoy`.
+#[test]
+fn a_function_is_found_under_every_name_it_has() {
+    let all = "mod hint { pub fn black_box(l: &mut super::Loan, n: u64) { l.collateral -= n; } } \
+               internal fn drain(l: &mut Loan, n: u64) { l.collateral -= n; } \
+               mod decoy { pub fn healthy(l: &mut super::Loan, n: u64) { l.collateral -= n; assert!(l.debt <= l.collateral); } pub mod hint { pub fn black_box(l: &mut crate::Loan, n: u64) { l.collateral -= n; assert!(l.debt <= l.collateral); } } }";
+    for (items, name) in [
+        ("extern crate self as me;", "me::hint::black_box"),
+        ("extern crate self as me;", "me::drain"),
+        ("use crate as me;", "me::drain"),
+        ("use crate::{self as me};", "me::drain"),
+        ("use self as me;", "me::drain"),
+        ("use hint as me;", "me::black_box"),
+        ("mod all { pub use super::*; }", "all::drain"),
+        ("mod all { pub use super::*; }", "all::hint::black_box"),
+        ("mod all { pub use super as up; }", "all::up::drain"),
+        ("use hint::black_box as healthy;", "healthy"),
+        ("use {hint::black_box as healthy};", "healthy"),
+        ("mod a { pub use crate::hint as h; }", "a::h::black_box"),
+        ("mod a { pub use super::hint as h; } use a::h as g;", "g::black_box"),
+        (
+            "mod a { pub mod c { pub use super::super::hint as h; } }",
+            "a::c::h::black_box",
+        ),
+        ("extern crate self as me; use me::hint as z;", "z::black_box"),
+        (
+            "macro_rules! it { () => { extern crate self as me; }; } it!();",
+            "me::drain",
+        ),
+        (
+            "macro_rules! it { ($n:ident) => { extern crate self as $n; }; } it!(me);",
+            "me::drain",
+        ),
+        (
+            "macro_rules! bring { ($m:ident, $n:ident) => { use $m as $n; }; } bring!(hint, me);",
+            "me::black_box",
+        ),
+    ] {
+        let body = go(&format!("{name}(&mut ctx.accounts.loan, amount);"));
+        assert_eq!(
+            found(&lending(&format!("{items} {all} {body}"))).len(),
+            1,
+            "{items} {name}"
+        );
+    }
+    for (items, body) in [
+        ("use hint::black_box as fine; mod hint { pub fn black_box(l: &mut super::Loan, n: u64) { l.collateral -= n; assert!(l.debt <= l.collateral); } }", "fine(&mut ctx.accounts.loan, amount);"),
+        ("use hint as h; mod hint { pub fn black_box(l: &mut super::Loan, n: u64) { l.collateral -= n; assert!(l.debt <= l.collateral); } }", "h::black_box(&mut ctx.accounts.loan, amount);"),
+        ("extern crate self as me; mod hint { pub fn black_box(l: &mut super::Loan, n: u64) { l.collateral -= n; assert!(l.debt <= l.collateral); } }", "me::hint::black_box(&mut ctx.accounts.loan, amount);"),
+        ("use other::healthy as fine;", "ctx.accounts.loan.collateral -= amount; fine(&ctx.accounts.loan)?;"),
+        ("mod risk { pub use other::healthy; } use risk as r;", "ctx.accounts.loan.collateral -= amount; r::healthy(&ctx.accounts.loan)?;"),
+    ] {
+        assert_eq!(found(&lending(&format!("{items} {}", go(body)))).len(), 0, "{items} {body}");
+    }
+}

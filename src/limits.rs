@@ -13,8 +13,8 @@
 //! that ends well makes it: one made before the move, or only when the caller asks for it, does not.
 
 use crate::body::{
-    self, again, bound, called, functions, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name,
-    Func, Given, Home, Macros,
+    self, again, bound, functions, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, Func, Given,
+    Home, Macros,
 };
 use crate::diag::Diag;
 use crate::guard::{self, Account, Table};
@@ -3096,22 +3096,31 @@ impl<'w> Reader<'w> {
             }
         }
         let here = self.calls.last().map(|(i, _)| self.home(*i)).unwrap_or_default();
-        let (at, homes): (Vec<(usize, bool)>, Vec<Home>) = (self.whole())
-            .filter(|(_, f)| f.name == name && !f.instruction)
-            .map(|(i, f)| ((i, f.self_ty.is_some()), f.home.clone()))
-            .unzip();
-        let mut found = called(&path, &here, &homes.iter().collect::<Vec<_>>());
+        let of = |name: &str| -> Vec<(usize, Home)> {
+            (self.whole())
+                .filter(|(_, f)| f.name == name && !f.instruction)
+                .map(|(i, f)| (i, f.home.clone()))
+                .collect()
+        };
+        let (mut found, lost) = self.world.macros.meant(&path, &here, &of);
         // `Vault::take(loan)` with `take` written in a trait: which types have it isn't followed, so it may be meant
         let maybe = found.is_empty() && path.len() > 1 && args.iter().any(Val::given);
         if maybe {
-            found = (0..at.len()).filter(|i| homes[*i].ty.is_some()).collect();
+            found = (of(&name).into_iter())
+                .filter(|(_, h)| h.ty.is_some())
+                .map(|(i, _)| i)
+                .collect();
         }
-        if found.iter().any(|i| self.kept(at[*i].0)) {
+        if lost && found.is_empty() {
+            return done(self.somewhere(&path.join("::"), args, span));
+        }
+        if found.iter().any(|i| self.kept(*i)) {
             return done(self.somewhere(&path.join("::"), args, span));
         }
         let mut each = vec![];
         for i in &found {
-            let (i, method) = at[*i];
+            let i = *i;
+            let method = self.whole().any(|(n, f)| n == i && f.self_ty.is_some());
             let mut args = args.clone();
             let me = (method && !args.is_empty()).then(|| args.remove(0));
             if found.len() == 1 && !maybe {

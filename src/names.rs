@@ -7,16 +7,52 @@ use std::collections::HashSet;
 const VALUES: [&str; 4] = ["Some", "None", "Ok", "Err"];
 
 /// Types and modules.
-const TYPES: [&str; 27] = [
-    "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "bool", "char", "str",
-    "String", "Vec", "Box", "Option", "Result", "core", "std", "alloc", "cmp", "mem", "ptr", "ops",
+const TYPES: [&str; 30] = [
+    "u8",
+    "u16",
+    "u32",
+    "u64",
+    "u128",
+    "usize",
+    "i8",
+    "i16",
+    "i32",
+    "i64",
+    "i128",
+    "isize",
+    "bool",
+    "char",
+    "str",
+    "String",
+    "Vec",
+    "Box",
+    "Option",
+    "Result",
+    "core",
+    "std",
+    "alloc",
+    "cmp",
+    "mem",
+    "ptr",
+    "ops",
+    "anchor_lang",
+    "anchor_spl",
+    "solana_program",
 ];
 
 /// Functions known without a path, once `core::cmp::min` is brought in.
 const BROUGHT: [&str; 2] = ["min", "max"];
 
 /// Where Rust's own names come from.
-const HOMES: [&str; 5] = ["core", "std", "alloc", "anchor_lang", "tock"];
+const HOMES: [&str; 7] = [
+    "core",
+    "std",
+    "alloc",
+    "anchor_lang",
+    "anchor_spl",
+    "solana_program",
+    "tock",
+];
 
 /// What gives a name to something.
 const GIVES: [&str; 13] = [
@@ -54,7 +90,8 @@ pub fn taken(items: &[Vec<TokenTree>]) -> Vec<Ident> {
 /// `type Small = u8;`.
 pub fn hidden(items: &[Vec<TokenTree>]) -> Vec<Ident> {
     let mut mine = HashSet::new();
-    items.iter().for_each(|t| declared(t, true, &mut mine));
+    let gives: Vec<&str> = GIVEN.into_iter().chain(["as"]).collect();
+    items.iter().for_each(|t| declared(t, true, &gives, &mut mine));
     let mut out = vec![];
     items.iter().for_each(|t| {
         picked(t, &mut |n| {
@@ -66,15 +103,24 @@ pub fn hidden(items: &[Vec<TokenTree>]) -> Vec<Ident> {
     out
 }
 
+/// Every type and number the program declares.
+pub fn given(items: &[Vec<TokenTree>]) -> HashSet<String> {
+    let mut all = HashSet::new();
+    items.iter().for_each(|t| declared(t, true, &GIVEN, &mut all));
+    all
+}
+
+/// What declares a type or a number.
+const GIVEN: [&str; 8] = [
+    "struct", "enum", "union", "type", "const", "static", "account", "accounts",
+];
+
 /// The names of the types and constants in here. What an `impl` or a `trait` has is only ever `Self::Item`.
-fn declared(tokens: &[TokenTree], outside: bool, out: &mut HashSet<String>) {
-    let gives = [
-        "struct", "enum", "union", "type", "const", "static", "account", "accounts", "as",
-    ];
+fn declared(tokens: &[TokenTree], outside: bool, gives: &[&str], out: &mut HashSet<String>) {
     for (i, t) in tokens.iter().enumerate() {
         if let TokenTree::Group(g) = t {
             let inner: Vec<TokenTree> = g.stream().into_iter().collect();
-            declared(&inner, !within(&tokens[..i]), out);
+            declared(&inner, !within(&tokens[..i]), gives, out);
             continue;
         }
         let before = i.checked_sub(1).and_then(|i| tokens.get(i));
@@ -161,6 +207,16 @@ impl Found {
             }
             match gives.as_str() {
                 "use" => self.brings(&tokens[i + 1..]),
+                // `extern crate other as core`
+                "crate" if i > 0 && word(tokens.get(i - 1)).as_deref() == Some("extern") => {
+                    if let (Some("as"), Some(TokenTree::Ident(name))) =
+                        (word(tokens.get(i + 2)).as_deref(), tokens.get(i + 3))
+                    {
+                        if known(&name.to_string()) {
+                            self.names.push(name.clone());
+                        }
+                    }
+                }
                 "impl" => self.kinds(&tokens[i + 1..]),
                 "macro_rules" if is(tokens.get(i + 1), '!') => self.maker(tokens.get(i + 2), tokens.get(i + 3)),
                 _ if GIVES.contains(&gives.as_str()) => {

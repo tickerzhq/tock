@@ -6,8 +6,8 @@
 //! unless the value is a constant or nothing can be lost.
 
 use crate::body::{
-    self, again, bare, bound, called, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, written,
-    Func, Home,
+    self, again, bare, bound, leaves, macro_args, macro_name, name_of, path_of, type_args, type_name, written, Func,
+    Home,
 };
 use crate::diag::Diag;
 use crate::types::{self, Types};
@@ -53,6 +53,18 @@ pub struct World<'a> {
     pub loops: Cell<(u32, u32)>,
     /// What each name for a type stands for.
     pub types: &'a Types,
+    /// The other names a `use` gives things.
+    pub uses: &'a body::Macros,
+}
+
+/// One of the program's functions, told apart by where it is.
+#[derive(Clone, Copy)]
+struct One<'a>(&'a Func);
+
+impl PartialEq for One<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.0, other.0)
+    }
 }
 
 /// The types and constants a program declares, by name, those in its modules too. Two of one name can be
@@ -678,6 +690,17 @@ fn returns(tokens: proc_macro2::TokenStream) -> bool {
         proc_macro2::TokenTree::Group(g) => returns(g.stream()),
         _ => false,
     })
+}
+
+/// A block that ends in `return b;`, as one that ends in `b`.
+fn last_given(block: &syn::ExprBlock) -> syn::ExprBlock {
+    let mut block: syn::ExprBlock = body::again(block);
+    if let Some(syn::Stmt::Expr(Expr::Return(_), _)) = block.block.stmts.last() {
+        if let Some(syn::Stmt::Expr(Expr::Return(r), _)) = block.block.stmts.pop() {
+            block.block.stmts.extend(r.expr.map(|e| syn::Stmt::Expr(*e, None)));
+        }
+    }
+    block
 }
 
 /// A `bool`: 0 or 1 once it is cast.
@@ -1482,7 +1505,16 @@ impl Walk<'_> {
             "min_by" | "max_by" => vec![one(), one()],
             // the first is what the last round gave
             "reduce" => vec![one().widest(), one()],
-            "fold" => vec![
+            "try_for_each" | "partition" => vec![one()],
+            "scan" if place == 1 => vec![
+                m.args
+                    .first()
+                    .map(|a| self.known(a).widest())
+                    .unwrap_or_default()
+                    .behind(),
+                one(),
+            ],
+            "fold" | "try_fold" | "rfold" | "try_rfold" => vec![
                 m.args.first().map(|a| self.known(a).widest()).unwrap_or_default(),
                 one(),
             ],
@@ -1534,6 +1566,11 @@ impl Walk<'_> {
                 }
                 "flat_map" if m.args.len() == 1 => {
                     return (self.mapped(m).item.map(|i| *i).unwrap_or_default(), false);
+                }
+                "flatten" if m.args.is_empty() => {
+                    let one = self.element(&m.receiver);
+                    let within = one.item.as_ref().map(|i| (**i).clone());
+                    return (within.unwrap_or_else(|| one.taken_out()), false);
                 }
                 _ if self.maps(m) => return (self.mapped(m), false),
                 "enumerate" => return (self.each(&m.receiver).0, true),
@@ -1617,6 +1654,8 @@ impl Walk<'_> {
             "iter" | "iter_mut" | "into_iter" | "rev" | "peekable" | "enumerate" | "bytes" | "chars" | "fuse"
             | "keys" | "into_keys" | "values" | "into_values" | "values_mut" => m.args.is_empty(),
             "drain" => m.args.len() <= 1,
+            // of an `Option` in another it is what is in both
+            "flatten" => m.args.is_empty() && !self.known(&m.receiver).single(),
             // two `Option`s make one of both
             "zip" => m.args.len() == 1 && self.known(&m.receiver).int.is_none(),
             "skip" | "take" | "step_by" | "skip_while" | "take_while" | "chain" | "flat_map" | "range"
@@ -1917,7 +1956,10 @@ impl Walk<'_> {
     /// Whether it makes one of all there are, two at a time.
     fn folds(&self, m: &syn::ExprMethodCall) -> bool {
         let name = m.method.to_string();
-        matches!((name.as_str(), m.args.len()), ("reduce", 1) | ("fold" | "try_fold", 2)) && !self.own(&name, false)
+        matches!(
+            (name.as_str(), m.args.len()),
+            ("reduce", 1) | ("fold" | "try_fold" | "rfold" | "try_rfold", 2)
+        ) && !self.own(&name, false)
     }
 
     /// `reduce` gives one of the type it goes over, and `fold` one of the type it starts with.
@@ -1926,8 +1968,16 @@ impl Walk<'_> {
             1 => self.element(&m.receiver).widest(),
             _ => match (self.known(&m.args[0]).widest(), bare(&m.args[1])) {
                 // `fold(0, |sum: u8, b| ..)`
-                (start, Expr::Closure(c)) if start == Known::default() => match c.inputs.first() {
-                    Some(Pat::Type(t)) => self.typed(&t.ty),
+                (start, Expr::Closure(c)) if start == Known::default() => match c.inputs.iter().collect::<Vec<_>>()[..]
+                {
+                    [Pat::Type(t), ..] => self.typed(&t.ty),
+                    // `fold(0, |_, b| b)` gives what each round gives
+                    [sum, each] => {
+                        let mut here = self.aside();
+                        here.bind(sum, start);
+                        here.bind(each, self.one(&m.receiver));
+                        here.made_by(c).widest()
+                    }
                     _ => start,
                 },
                 (start, _) => start,
@@ -1938,27 +1988,49 @@ impl Walk<'_> {
     /// Whether it gives what a function makes of each: `bytes.iter().map(|b| b >> 4)`, and of an `Option` too.
     fn maps(&self, m: &syn::ExprMethodCall) -> bool {
         let name = m.method.to_string();
-        matches!(name.as_str(), "map" | "filter_map" | "map_while" | "and_then")
-            && m.args.len() == 1
-            && !self.own(&name, false)
+        matches!(
+            (name.as_str(), m.args.len()),
+            ("map" | "filter_map" | "map_while" | "and_then", 1) | ("scan", 2)
+        ) && !self.own(&name, false)
     }
 
     /// What the function handed to it, last of all, makes of one.
     fn mapped(&self, m: &syn::ExprMethodCall) -> Known {
         let to = m.args.last().map(bare);
         match to {
-            Some(Expr::Closure(c)) if c.inputs.len() == 1 && !returns(c.body.to_token_stream()) => {
+            Some(Expr::Closure(c)) => {
                 let mut here = self.aside();
-                here.bind(&c.inputs[0], self.one(&m.receiver));
-                let known = here.known(&c.body);
-                match &c.output {
-                    syn::ReturnType::Type(_, t) if known.size.is_none() => self.typed(t),
-                    _ => known,
+                let mut with = match m.method == "scan" {
+                    true => vec![self.known(&m.args[0]).widest().behind(), self.one(&m.receiver)],
+                    false => vec![self.one(&m.receiver)],
                 }
+                .into_iter();
+                if c.inputs.len() != with.len() {
+                    return Known::default();
+                }
+                c.inputs
+                    .iter()
+                    .for_each(|p| here.bind(p, with.next().unwrap_or_default()));
+                here.made_by(c)
             }
             // `.map(u64::from)`, `.map(byte)`
-            Some(f @ Expr::Path(_)) => self.calling(f, 1, &|_| self.one(&m.receiver)),
+            Some(f @ Expr::Path(_)) => self.calling(f, 1 + usize::from(m.method == "scan"), &|_| self.one(&m.receiver)),
             _ => Known::default(),
+        }
+    }
+
+    /// What a closure gives, once the names of what it is handed are known. One with a `return` in it can give any
+    /// number of the type it gives last.
+    fn made_by(&self, c: &syn::ExprClosure) -> Known {
+        let early = returns(c.body.to_token_stream());
+        let body = match (early, &*c.body) {
+            (true, Expr::Block(b)) => self.known(&Expr::Block(last_given(b))).widest(),
+            (true, _) => Known::default(),
+            (false, body) => self.known(body),
+        };
+        match &c.output {
+            syn::ReturnType::Type(_, t) if body.size.is_none() => self.typed(t),
+            _ => body,
         }
     }
 
@@ -1968,11 +2040,7 @@ impl Walk<'_> {
             Expr::Closure(c) => {
                 let mut here = self.aside();
                 c.inputs.iter().for_each(|p| here.bind(p, Known::default()));
-                match (&c.output, returns(c.body.to_token_stream())) {
-                    (syn::ReturnType::Type(_, t), _) => self.typed(t),
-                    (_, true) => Known::default(),
-                    (_, false) => here.known(&c.body),
-                }
+                here.made_by(c)
             }
             Expr::Path(_) => self.calling(f, 0, &|_| Known::default()),
             _ => Known::default(),
@@ -2489,20 +2557,29 @@ impl Walk<'_> {
         self.same(all.map(|f| (f, self.given_to(f, &written, &on.given, &arg))))
     }
 
+    /// The program's functions a path may name, whatever a `use` calls them.
+    fn meant(&self, path: &[String]) -> Vec<&Func> {
+        let of = |name: &str| -> Vec<(One, Home)> {
+            (self.world.returns.get(name).into_iter().flatten())
+                .map(|f| (One(f), f.home.clone()))
+                .collect()
+        };
+        // `use other::small;` next to a `small` in some module
+        if matches!(path, [name] if self.world.uses.foreign(name)) {
+            return vec![];
+        }
+        let (found, _) = self.world.uses.meant(path, &self.home, &of);
+        found.into_iter().map(|f| f.0).collect()
+    }
+
     /// What a call by this path gives.
     fn call_gives(&self, func: &Expr, arg: &dyn Fn(usize) -> Known) -> Known {
         let path = path_of(func);
-        let all = path
-            .last()
-            .and_then(|n| self.world.returns.get(n))
-            .map(|v| v.as_slice());
-        let all = all.unwrap_or_default();
-        let homes: Vec<&Home> = all.iter().map(|f| &f.home).collect();
         let written = match bare(func) {
             Expr::Path(p) => body::args_of(&p.path),
             _ => vec![],
         };
-        let found = called(&path, &self.home, &homes).into_iter().map(|i| all[i]);
+        let found = self.meant(&path).into_iter();
         self.same(found.map(|f| (f, self.given_to(f, &written, &[], arg))))
     }
 
@@ -3241,12 +3318,7 @@ impl Walk<'_> {
         if p.path.get_ident().is_some() && self.local(&path[0]).is_some() {
             return None;
         }
-        let homes: Vec<&Home> = (self.world.returns.get(&last.to_string()).into_iter().flatten())
-            .map(|f| &f.home)
-            .collect();
-        called(&path, &self.home, &homes)
-            .is_empty()
-            .then(|| (last.clone(), how))
+        self.meant(&path).is_empty().then(|| (last.clone(), how))
     }
 
     /// Whether a value is of a type the program gave a method of this name.

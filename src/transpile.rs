@@ -1377,6 +1377,20 @@ impl<'a> Cx<'a> {
         }
         let mut own = body::Macros::default();
         items.iter().for_each(|it| own.find(it.after_vis()));
+        let after: Vec<Vec<TokenTree>> = items.iter().map(|it| it.after_vis().to_vec()).collect();
+        for name in own.doubles(&names::given(&after)) {
+            let (line, col) = loc(name.span());
+            self.diags.push(
+                Diag::error(
+                    format!("`{name}` is already something in this program, and here it is something else."),
+                    line,
+                    col,
+                    name.to_string().len(),
+                    format!("tock's checks read `{name}` as the other one, wherever it is used"),
+                )
+                .with_help("Give it a name of its own."),
+            );
+        }
         let mut lost = BTreeSet::new();
         let mut found: Vec<(Diag, String, usize)> = vec![];
         let all = worlds::every(&settings);
@@ -1497,6 +1511,7 @@ impl<'a> Cx<'a> {
             depth: Default::default(),
             loops: Default::default(),
             types: &self.types,
+            uses: own,
         };
         let mut found = shift::check(&funcs, &world);
         let world = limits::World {

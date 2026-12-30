@@ -1502,7 +1502,7 @@ fn what_is_in_a_pair_is_known_however_it_is_taken_out() {
 }
 
 /// Every line of `held_in.txt` compiles as Rust: what an iterator gives, when only its type says so, and what is in a
-/// cell. The last eleven are wide numbers that look like small ones.
+/// cell, and what a closure makes of each when it has a `return` in it.
 #[test]
 fn what_an_iterator_or_a_cell_holds_is_what_its_type_says() {
     let mut seen = [0; 2];
@@ -1511,7 +1511,7 @@ fn what_an_iterator_or_a_cell_holds_is_what_its_type_says() {
         assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
         seen[usize::from(kind == "fits")] += 1;
     }
-    assert_eq!(seen, [60, 49]);
+    assert_eq!(seen, [110, 83]);
 }
 
 /// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.
@@ -1544,5 +1544,29 @@ fn a_function_kept_under_a_name_gives_what_its_type_says() {
         ("type Pick = fn(u8) -> u64; internal fn pack(x: u8, f: Pick) -> u64 { f(x) << 8 }", 1),
     ] {
         assert_eq!(found(items, "").len(), want, "{items}");
+    }
+}
+
+/// `small` next to a `small` in some other module: what a `use` brings in is not what the other one is.
+#[test]
+fn a_renamed_function_is_not_the_one_that_had_the_name() {
+    for items in [
+        "mod h { pub fn wide(x: u64) -> u64 { x } } mod d { pub fn small(x: u64) -> u8 { 1 } } use h::wide as small; internal fn pack(y: u64) -> u64 { (small(y) as u64) << 8 }",
+        "extern crate self as me; mod h { pub fn wide(x: u64) -> u64 { x } } mod d { pub mod h { pub fn wide(x: u64) -> u8 { 1 } } } internal fn pack(y: u64) -> u64 { (me::h::wide(y) as u64) << 8 }",
+        "mod o { pub fn small(x: u64) -> u64 { x } } use core::mem::size_of_val as small; mod d { pub fn small(x: u64) -> u8 { 1 } } internal fn pack(y: u64) -> u64 { (small(&y) as u64) << 62 }",
+    ] {
+        assert!(!found(items, "").is_empty(), "{items}");
+    }
+    for items in [
+        "mod h { pub struct N(pub u8); } use h::N; internal fn pack(y: N) -> u64 { (y.0 as u64) << 56 }",
+        "mod h { pub struct N(pub u8); } use h as g; use g::N; internal fn pack(y: N) -> u64 { (y.0 as u64) << 56 }",
+        "mod h { pub struct N(pub u8); } use h::N as M; internal fn pack(y: u8) -> u64 { (y as u64) << 56 }",
+        "mod h { pub const N: u64 = 255; } use crate::h::N; internal fn pack(y: u64) -> u64 { (y & N) << 56 }",
+        "mod h { pub fn small(y: u64) -> u8 { y as u8 } } use h::small as tiny; internal fn pack(y: u64) -> u64 { (tiny(y) as u64) << 56 }",
+        "mod h { pub fn small(y: u64) -> u8 { y as u8 } } use h::small; internal fn pack(y: u64) -> u64 { (small(y) as u64) << 56 }",
+        "enum Kind { A, B } use Kind::A; use Kind::{B as C}; internal fn pack(y: u8) -> u64 { let _ = (A, C); (y as u64) << 56 }",
+        "extern crate self as me; use me::h::N; mod h { pub struct N(pub u8); } internal fn pack(y: N) -> u64 { (y.0 as u64) << 56 }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}");
     }
 }
