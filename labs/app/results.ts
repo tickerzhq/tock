@@ -10,6 +10,7 @@ import inheritance from "../public/inheritance.json" with {type: "json"};
 import quant from "../public/quant.json" with {type: "json"};
 import {persists, noise, listed, ticker} from "./content/quant.ts";
 import * as virgil from "./content/virgil.ts";
+import * as distance from "./content/distance.ts";
 
 export const lab = "https://labs.tickerz.com";
 const pct = (x: number, total: number) => ((x * 100) / total).toFixed(1) + "%";
@@ -144,6 +145,19 @@ export const results: Result[] = [
     data: "/quant.json",
     figure: {kind: "ticks", hit: persists.length, of: quant.reversion_tests.length},
     page: "/quant",
+  },
+  {
+    id: "distance",
+    name: "Distance",
+    question: distance.question,
+    method: `${format(distance.codes.length)} codes with distance 5 or 7 from three collections on Zenodo, ${format(distance.smallest)} to ${format(distance.largest)} qubits. A certificate lists every error on up to t qubits with its syndrome; a Linux program whose machine code Lean has proved correct checks that no two share one.`,
+    value: `${distance.passed.length} of ${distance.codes.length}`,
+    unit: "published quantum codes pass a checker with a proof of its machine code",
+    compare: `${distance.failed.length ? format(distance.failed.length) : "None"} failed. ${distance.size(distance.bytes)} of certificates, streamed and never stored.`,
+    means: "A record found by an unproved search can be checked by a proved program. It shows the distance is at least the published one, not that it is exact.",
+    data: "/distance/records.json",
+    figure: {kind: "ticks", hit: distance.passed.length, of: distance.codes.length},
+    page: "/distance",
   },
   {
     id: "transfer",

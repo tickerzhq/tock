@@ -1,6 +1,6 @@
 // Pages with a Markdown twin: the same path with Accept: text/markdown gets /md/<path>.
 // beforeFiles, because static pages are served before ordinary rewrites are tried.
-const twins = [["/", "/md"], ["/methods", "/md/methods"], ["/inheritance", "/md/inheritance"], ["/quant", "/md/quant"]];
+const twins = [["/", "/md"], ["/methods", "/md/methods"], ["/inheritance", "/md/inheritance"], ["/quant", "/md/quant"], ["/distance", "/md/distance"]];
 const markdown = [{type: "header", key: "accept", value: "(.*)text/markdown(.*)"}];
 // Labs' pages are the Research section of tock.tickerz.com (Dec 29 2026). A reader goes there. A program that asks for Markdown,
 // and every address under /api, every data file, results.md and llms.txt, stays here. Temporary, so one line brings the pages back.

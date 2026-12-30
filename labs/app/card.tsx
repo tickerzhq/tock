@@ -17,6 +17,7 @@ const PLACE:Record<Page,{size:number;left:number;top:number}>={
   "/inheritance":{size:800,left:430,top:-30},
   "/methods":{size:700,left:560,top:-40},
   "/quant":{size:800,left:450,top:-80},
+  "/distance":{size:760,left:470,top:-40},
   "/proven":{size:640,left:580,top:-5},
 };
 const root=(...p:string[])=>join(process.cwd(),...p);

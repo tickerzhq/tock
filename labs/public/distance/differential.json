@@ -1,0 +1,44 @@
+{
+ "note": "Written by Distance/differential.py. The checker's verdict against a brute force on random rows (n 1 to 7, m 1 to 8, t 0 to 2), on random wide rows (n and m 65 to 256, t 1, or 2 up to 90 qubits; a third with two equal columns), on four known codes, on broken certificates of the [[5,1,3]] code, and past the limits of 256 qubits and 256 rows.",
+ "random": {
+  "cases": 600,
+  "agree": 600,
+  "checker said 1": 322
+ },
+ "wide": {
+  "cases": 60,
+  "agree": 60,
+  "checker said 1": 40
+ },
+ "known": {
+  "[[5,1,3]] t=1": 1,
+  "[[5,1,3]] t=2": 0,
+  "Steane [[7,1,3]] t=1": 1,
+  "repetition [[3,1,1]] t=1": 0
+ },
+ "broken": {
+  "control": 1,
+  "one Pauli left out, count lowered to match": 0,
+  "two Paulis swapped": 0,
+  "a claimed syndrome changed": 0,
+  "one bit of a qubit's syndrome flipped": 0,
+  "the count off by one": 0,
+  "half distance raised to 2, same Paulis": 0,
+  "a Pauli of weight 2 in place of one of weight 1": 0,
+  "64 qubits claimed": 0,
+  "no newline at the end": 0,
+  "a byte after the count": 0,
+  "a lower-case letter": 0,
+  "two spaces between words": 0
+ },
+ "past the limits": {
+  "257 qubits": {
+   "brute force": true,
+   "checker": 0
+  },
+  "257 rows": {
+   "brute force": true,
+   "checker": 0
+  }
+ }
+}
