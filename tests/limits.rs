@@ -1154,7 +1154,7 @@ fn an_account_is_followed_wherever_its_reference_goes() {
         "let ref mut c = ctx.accounts.loan.collateral; *c -= amount;",
         "core::ptr::write(&mut *ctx.accounts.loan, Loan::default());",
         "Loan::default().clone_into(&mut *ctx.accounts.loan);",
-        "let old = ctx.accounts.loan.clone(); ctx.accounts.loan.collateral -= amount; *ctx.accounts.loan = Loan { debt: 0, ..old };",
+        "let old = ctx.accounts.loan.clone(); ctx.accounts.loan.collateral -= amount; *ctx.accounts.loan = Loan { locked: 0, ..old };",
         "ctx.accounts.loan.set_inner(Loan { collateral: amount, debt: amount, owner: ctx.accounts.owner.key(), lender: ctx.accounts.owner.key(), locked: 0, at: 0 });",
         "let mut o = Loan::default(); (*ctx.accounts.loan, o) = (o, 1);",
     ] {
@@ -1163,6 +1163,10 @@ fn an_account_is_followed_wherever_its_reference_goes() {
         let d = found(&lending(&format!("{items} {}", go(&format!("{body} {sure}")))));
         assert!(d.is_empty(), "{body}\n{d:?}");
     }
+    // and owes nothing in the end
+    let none = "let old = ctx.accounts.loan.clone(); ctx.accounts.loan.collateral -= amount;
+        *ctx.accounts.loan = Loan { debt: 0, ..old };";
+    assert!(found(&lending(&go(none))).is_empty());
     let d = found(&lending(&go("*ctx.accounts.loan = other::make();")));
     assert!(d[0].msg.contains("writes all of `loan` at once"), "{}", d[0].msg);
 }
@@ -1213,4 +1217,230 @@ fn another_account_that_is_healthy_is_no_check() {
     assert_eq!(d.len(), 1, "{d:?}");
     let d = found(&two("require!(get!(loan.debt) <= get!(loan.collateral), \"no\");"));
     assert!(d.is_empty(), "{d:?}");
+}
+
+/// How many findings an instruction with these accounts and two amounts has.
+fn moves(program: &dyn Fn(&str) -> String, loan: &str, body: &str) -> usize {
+    let src = program(&format!(
+        "accounts Both {{ #[account(mut, has_one = owner{loan})] loan: Account<Loan>, #[account(mut, has_one = owner)] other: Account<Loan>, owner: Signer }}
+        internal fn lower(n: &mut u64, by: u64) {{ *n -= by; }}
+        internal fn next() -> u64 {{ 3 }}
+        internal fn pair(l: &mut Loan, n: u64) -> Result<()> {{ l.collateral -= n; l.debt -= n; Ok(()) }}
+        internal fn one(l: &mut Loan, n: u64) -> Result<()> {{ l.collateral -= n; Ok(()) }}
+        internal fn maybe(l: &mut Loan, n: u64) -> Result<()> {{ require!(n > 9, \"no\"); l.debt -= n; Ok(()) }}
+        internal fn round(l: &mut Loan, n: u64, m: u64) -> Result<()> {{
+            l.collateral -= n;
+            if m > 0 {{ round(l, n, m - 1)?; }} else {{ l.debt -= n; }}
+            Ok(())
+        }}
+        instruction fn both(ctx, amount: u64, second: u64) -> Result<()> {{ {body} Ok(()) }}"
+    ));
+    found(&src).len()
+}
+
+#[test]
+fn two_moves_make_up_for_each_other_only_by_the_same_amount() {
+    let (c, d) = ("ctx.accounts.loan.collateral", "ctx.accounts.loan.debt");
+    let say = |body: &str| body.replace("COLL", c).replace("DEBT", d);
+    for body in [
+        "COLL -= amount; DEBT -= amount;",
+        "DEBT -= amount; COLL -= amount;",
+        "let n = amount; COLL -= n; DEBT -= amount;",
+        "let n = amount.min(DEBT); COLL -= n; DEBT -= n;",
+        "let n = amount / 2; DEBT -= n; COLL -= n;",
+        "COLL = COLL.checked_sub(amount).unwrap(); DEBT = DEBT.checked_sub(amount).unwrap();",
+        "COLL -= amount + second; DEBT -= second + amount;",
+        "if amount > 3 { COLL -= amount; DEBT -= amount; }",
+        "COLL -= amount; DEBT -= amount; COLL -= second; DEBT -= second;",
+        "COLL -= amount; COLL -= second; DEBT -= second; require!(DEBT <= bps!(COLL, 9_000), \"no\");",
+        "lower(&mut COLL, amount); lower(&mut DEBT, amount);",
+        "for _ in 0..3 { COLL -= amount; DEBT -= amount; }",
+        "DEBT = 0; COLL -= amount;",
+        "COLL -= amount; DEBT = 0;",
+    ] {
+        assert_eq!(moves(&lending, "", &say(body)), 0, "{body}");
+    }
+    for body in [
+        // the review's: another amount
+        "COLL -= amount; DEBT -= 1;",
+        "COLL -= amount; DEBT -= second;",
+        "COLL -= amount; DEBT -= amount / 2;",
+        "COLL -= amount * 2; DEBT -= amount;",
+        "COLL -= amount + second; DEBT -= amount;",
+        "COLL -= amount; DEBT -= amount.min(second);",
+        "COLL -= amount; DEBT -= amount as u8 as u64;",
+        "COLL -= amount; DEBT = DEBT.wrapping_sub(amount);",
+        // the name says something else by then
+        "COLL -= amount; let amount = 1; DEBT -= amount;",
+        "let mut n = amount; COLL -= n; n = 1; DEBT -= n;",
+        "let mut n = amount; COLL -= n; n -= 5; DEBT -= n;",
+        // not every time
+        "COLL -= amount; if second > 3 { DEBT -= amount; }",
+        "if second > 3 { DEBT -= amount; } COLL -= amount;",
+        "if second > 3 { COLL -= amount; } else { DEBT -= amount; }",
+        "COLL -= amount; if second > 3 { return Ok(()); } DEBT -= amount;",
+        "COLL -= amount; match second { 0 => {} _ => { DEBT -= amount; } }",
+        "for _ in 0..second { COLL -= amount; } DEBT -= amount;",
+        "DEBT -= amount; for _ in 0..second { COLL -= amount; }",
+        // once for two
+        "COLL -= amount; COLL -= amount; DEBT -= amount;",
+        "DEBT -= amount; COLL -= amount; COLL -= amount;",
+        // another loan, or the other way
+        "COLL -= amount; ctx.accounts.other.debt -= amount;",
+        "COLL -= amount; DEBT += amount;",
+        // what was before is put back over the one that counted
+        "let was = DEBT; COLL -= amount; DEBT -= amount; DEBT = was - amount; COLL -= amount;",
+        // no debt, and then there is again
+        "DEBT = 0; COLL -= amount; DEBT += second;",
+        "if second > 3 { DEBT = 0; } COLL -= amount;",
+    ] {
+        assert_ne!(moves(&lending, "", &say(body)), 0, "{body}");
+    }
+}
+
+#[test]
+fn both_ways_up_or_down_depend_on_what_the_limit_compares() {
+    let limit = |says: &'static str| {
+        move |items: &str| {
+            program(&format!(
+                "instruction fn withdraw(ctx, amount: u64) -> Result<()> {{
+                    ctx.accounts.loan.collateral -= amount;
+                    require!({says}, \"under water\");
+                    Ok(())
+                }}
+                instruction fn borrow(ctx, amount: u64) -> Result<()> {{
+                    ctx.accounts.loan.debt += amount;
+                    require!({says}, \"under water\");
+                    Ok(())
+                }}
+                {items}"
+            ))
+        }
+    };
+    let down = "ctx.accounts.loan.collateral -= amount; ctx.accounts.loan.debt -= amount;";
+    let up = "ctx.accounts.loan.collateral += amount; ctx.accounts.loan.debt += amount;";
+    for (says, falls, rises) in [
+        ("ctx.accounts.loan.debt <= ctx.accounts.loan.collateral", 0, 0),
+        // a part of the collateral: it rises by less than the debt
+        (
+            "ctx.accounts.loan.debt <= bps!(ctx.accounts.loan.collateral, 9_000)",
+            0,
+            1,
+        ),
+        // twice the collateral falls by more than the debt
+        ("ctx.accounts.loan.debt <= ctx.accounts.loan.collateral * 2", 1, 1),
+        (
+            "ctx.accounts.loan.debt <= bps!(ctx.accounts.loan.collateral, 20_000)",
+            1,
+            1,
+        ),
+        ("ctx.accounts.loan.debt * 2 <= ctx.accounts.loan.collateral", 1, 1),
+        (
+            "ctx.accounts.loan.debt <= ctx.accounts.loan.collateral * ctx.accounts.loan.locked",
+            1,
+            1,
+        ),
+    ] {
+        assert_eq!(moves(&limit(says), "", down), falls, "{says}, both down");
+        assert_eq!(moves(&limit(says), "", up), rises, "{says}, both up");
+    }
+}
+
+#[test]
+fn a_constraint_counts_for_what_it_says() {
+    let take = "ctx.accounts.loan.collateral -= amount;";
+    for says in [
+        "constraint = loan.debt == 0",
+        "constraint = loan.debt == 0 @ ErrorCode::OutOfRange",
+        "constraint = 0 == loan.debt",
+        "constraint = loan.debt <= 0",
+        "constraint = loan.debt == 0 && loan.locked == 0",
+        "constraint = !(loan.debt > 0)",
+    ] {
+        assert_eq!(moves(&lending, &format!(", {says}"), take), 0, "{says}");
+        // it said so before the debt went up
+        let more = format!("ctx.accounts.loan.debt += second; {take}");
+        assert_ne!(moves(&lending, &format!(", {says}"), &more), 0, "{says}");
+    }
+    for says in [
+        // the review's: it names the debt and asks nothing of it
+        "constraint = loan.debt == loan.debt",
+        "constraint = loan.debt >= 0",
+        "constraint = loan.debt != 0",
+        "constraint = loan.debt == 1",
+        "constraint = loan.debt <= 100",
+        "constraint = loan.debt == 0 || loan.locked == 0",
+        "constraint = loan.debt == second",
+        // another loan's
+        "constraint = other.debt == 0",
+        // on what is there before the collateral goes
+        "constraint = loan.debt <= loan.collateral",
+    ] {
+        assert_ne!(moves(&lending, &format!(", {says}"), take), 0, "{says}");
+    }
+}
+
+#[test]
+fn a_number_that_only_looks_the_same_is_another() {
+    let say = |body: &str| {
+        body.replace("COLL", "ctx.accounts.loan.collateral")
+            .replace("DEBT", "ctx.accounts.loan.debt")
+    };
+    for body in [
+        "COLL -= amount; DEBT = DEBT.saturating_sub(amount);",
+        "COLL = COLL.saturating_sub(amount); DEBT = DEBT.saturating_sub(amount);",
+        "let d = DEBT; COLL -= amount; DEBT = d - amount;",
+        "let n = amount as u64; COLL -= n; DEBT -= n;",
+        "let l = &mut ctx.accounts.loan; l.collateral -= amount; l.debt -= amount;",
+        "let n = if second > 3 { amount } else { second }; COLL -= n; DEBT -= n;",
+        "let n = match second { 0 => amount, x => x }; COLL -= n; DEBT -= n;",
+        "let n: u64 = amount.checked_div(2).unwrap(); COLL -= n; DEBT -= n;",
+        "pair(&mut ctx.accounts.loan, amount)?;",
+        "if amount > 3 { pair(&mut ctx.accounts.loan, amount)?; }",
+        "one(&mut ctx.accounts.loan, amount)?; DEBT -= amount;",
+        "let paid = second.min(DEBT); let left = amount - paid; COLL -= paid; DEBT -= paid; msg!(\"{}\", left);",
+        "COLL -= next(); DEBT -= next();",
+    ] {
+        assert_eq!(moves(&lending, "", &say(body)), 0, "{body}");
+    }
+    for body in [
+        "let n = std::cell::RefCell::new(amount); COLL -= *n.borrow(); *n.borrow_mut() = 1; DEBT -= *n.borrow();",
+        "let n = std::cell::Cell::new(amount); COLL -= n.get(); n.set(1); DEBT -= n.get();",
+        "let n = std::cell::Cell::new(amount); COLL -= n.replace(1); DEBT -= n.replace(1);",
+        "let mut n = amount; COLL -= n; { let r = &mut n; *r = 1; } DEBT -= n;",
+        "let mut n = amount; { let r = &n; COLL -= *r; } n = 1; DEBT -= n;",
+        "let mut n = amount; COLL -= n; core::mem::swap(&mut n, &mut 1); DEBT -= n;",
+        "let mut n = amount; COLL -= n; lower(&mut n, 5); DEBT -= n;",
+        "let f = |x: u64| x / 2; COLL -= f(amount); DEBT -= f(second);",
+        "COLL -= amount.saturating_sub(second) + 5; DEBT -= amount + 5 - second;",
+        "let v = amount.saturating_sub(second); COLL -= v + 5; DEBT -= amount + 5 - second;",
+        "COLL -= amount + second; DEBT -= amount - second;",
+        "COLL -= amount; if let Ok(d) = DEBT.checked_sub(amount).ok_or(1) { DEBT = d; }",
+        "COLL -= amount; let _ = maybe(&mut ctx.accounts.loan, amount);",
+        "let _ = maybe(&mut ctx.accounts.loan, amount); COLL -= amount;",
+        "COLL -= amount; maybe(&mut ctx.accounts.loan, amount).ok();",
+        "COLL -= amount; DEBT = DEBT.checked_sub(amount).unwrap_or(DEBT);",
+        "COLL -= amount; if DEBT >= amount { DEBT -= amount; }",
+        "COLL -= amount; DEBT -= amount; DEBT += second;",
+        "COLL -= amount; DEBT -= amount; COLL -= second;",
+        "let d = DEBT; DEBT -= amount; COLL -= amount; DEBT = d - second; COLL -= second;",
+        "let d = DEBT; for _ in 0..second { COLL -= amount; DEBT = d - amount; }",
+        "let xs = [amount, second]; COLL -= xs[0]; DEBT -= xs[1];",
+        "let (a, b) = (amount, second); COLL -= a; DEBT -= b;",
+        "let mut it = [amount, second].into_iter(); COLL -= it.next().unwrap(); DEBT -= it.next().unwrap();",
+        "COLL -= !amount; DEBT -= amount;",
+        "COLL -= amount as u128 as u64; DEBT -= amount as u32 as u64;",
+        "COLL -= amount; DEBT -= (amount as u32) as u64;",
+        "let n = amount; COLL -= n; DEBT -= n % 7;",
+        "'a: { COLL -= amount; if second > 3 { break 'a; } DEBT -= amount; }",
+        "for i in 0..second { COLL -= amount; if i > 3 { continue; } DEBT -= amount; }",
+        "for i in 0..second { COLL -= amount; if i > 3 { break; } DEBT -= amount; }",
+        "round(&mut ctx.accounts.loan, amount, second)?;",
+        "let mut go = || { COLL -= amount; }; go(); go(); DEBT -= amount;",
+        "if amount > 3 { DEBT -= amount; } if amount > 3 { COLL -= amount; COLL -= amount; }",
+        "COLL -= amount; DEBT = second; DEBT -= amount;",
+        "DEBT = second; DEBT = 0; DEBT = second; COLL -= amount;",
+    ] {
+        assert_ne!(moves(&lending, "", &say(body)), 0, "{body}");
+    }
 }

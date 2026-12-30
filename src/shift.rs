@@ -18,6 +18,19 @@ use std::collections::{HashMap, HashSet};
 use syn::spanned::Spanned;
 use syn::{BinOp, Block, Expr, Item, Lit, Member, Pat, Stmt, Type, UnOp};
 
+/// What a type is given, as it is written, without lifetimes: `u8` of `Byte<'a, u8>`.
+fn args(t: &Type) -> Vec<String> {
+    let Type::Path(p) = t else { return vec![] };
+    let Some(syn::PathArguments::AngleBracketed(a)) = p.path.segments.last().map(|s| &s.arguments) else {
+        return vec![];
+    };
+    let some = a
+        .args
+        .iter()
+        .filter(|a| !matches!(a, syn::GenericArgument::Lifetime(_)));
+    some.map(text).collect()
+}
+
 /// Whether a block comes to `None`, so what is in the other `Option` is all there can be.
 fn nothing(b: &Block) -> bool {
     matches!(b.stmts.last(), Some(Stmt::Expr(e, None)) if path_of(e).as_slice() == ["None"])
@@ -55,6 +68,8 @@ pub struct World<'a> {
 pub struct Declared {
     /// account or struct -> field -> its type
     fields: HashMap<String, HashMap<String, Option<Type>>>,
+    /// struct -> what it is given: `T` of `struct Byte<T>`
+    params: HashMap<String, Option<Vec<String>>>,
     aliases: HashMap<String, Option<Type>>,
     consts: HashMap<String, Option<(Type, Expr)>>,
     /// The traits the program writes, and for each type the ones it has an `impl` of.
@@ -126,6 +141,12 @@ impl Declared {
             Item::Struct(s) => {
                 let data = s.ident.to_string();
                 self.fields.entry(data.clone()).or_default();
+                let params = s.generics.params.iter().filter_map(|p| match p {
+                    syn::GenericParam::Type(t) => Some(t.ident.to_string()),
+                    syn::GenericParam::Const(c) => Some(c.ident.to_string()),
+                    syn::GenericParam::Lifetime(_) => None,
+                });
+                keep(&mut self.params, &data, params.collect(), |p| p.join(","));
                 for (i, f) in s.fields.iter().enumerate() {
                     // `struct Byte(u8)` calls its fields 0, 1 and so on
                     let name = f.ident.as_ref().map_or(i.to_string(), |n| n.to_string());
@@ -217,6 +238,8 @@ struct Known {
     fixed: bool,
     /// The account or struct it is, for its fields.
     data: Option<String>,
+    /// What its type is given, as it is written: `u8` of `Byte<u8>`.
+    given: Vec<String>,
     /// What one element is, for an array or a slice.
     item: Option<Box<Known>>,
     /// What went into it, for what `collect` gives: its elements once it is written to be a `Vec`, and until then it
@@ -259,6 +282,7 @@ impl Known {
     fn widest(&self) -> Known {
         Known {
             data: self.data.clone(),
+            given: self.given.clone(),
             item: self.item.as_ref().map(|i| Box::new(i.widest())),
             parts: self.parts.iter().map(Known::widest).collect(),
             ..self.int.map(Known::of).unwrap_or_default()
@@ -282,6 +306,7 @@ impl Known {
         };
         Known {
             data: self.data.filter(|d| Some(d) == other.data.as_ref()),
+            given: if self.given == other.given { self.given } else { vec![] },
             item: self.item.zip(other.item).map(|(a, b)| Box::new(a.or(*b))),
             parts,
             ..number
@@ -742,7 +767,10 @@ impl Walk<'_> {
                 _ => Known::default(),
             };
         }
-        if let Some(k) = self.named_type(&name) {
+        if let Some(mut k) = self.named_type(&name) {
+            if k.data.as_ref() == Some(&name) {
+                k.given = args(t);
+            }
             return k;
         }
         match (name.as_str(), type_args(t).last()) {
@@ -839,12 +867,34 @@ impl Walk<'_> {
     }
 
     fn field(&self, base: &Known, name: &str) -> Known {
-        base.data
-            .as_ref()
-            .and_then(|d| self.world.declared.fields.get(d))
-            .and_then(|f| f.get(name)?.as_ref())
-            .map(|ty| self.typed(ty))
-            .unwrap_or_default()
+        let declared = &self.world.declared;
+        let find = |d: &String| Some((declared.fields.get(d)?.get(name)?.as_ref()?, declared.params.get(d)));
+        let Some((ty, params)) = base.data.as_ref().and_then(find) else {
+            return Known::default();
+        };
+        let params = params.and_then(Option::as_ref).filter(|p| !p.is_empty());
+        let given = &base.given;
+        let Some(params) = params.filter(|p| p.len() == given.len()) else {
+            return self.typed(ty);
+        };
+        // `v: T` in a `Byte<u8>` is a `u8`
+        let given: Vec<Vec<TokenTree>> = (given.iter())
+            .map(|g| {
+                g.parse::<TokenStream>()
+                    .map(|t| t.into_iter().collect())
+                    .unwrap_or_default()
+            })
+            .collect();
+        let names = params
+            .iter()
+            .map(String::as_str)
+            .zip(given.iter().map(Vec::as_slice))
+            .collect();
+        let ty: Vec<TokenTree> = ty.to_token_stream().into_iter().collect();
+        match syn::parse2::<Type>(types::filled(&ty, &names).into_iter().collect()) {
+            Ok(ty) => self.deeper(|| self.typed(&ty)).unwrap_or_default(),
+            Err(_) => Known::default(),
+        }
     }
 
     /// `a.b` where `a` is an account of the instruction, as `get!(a.b)` reads it.
@@ -890,6 +940,8 @@ impl Walk<'_> {
             | "is_some_and" | "is_ok_and" | "filter_map" | "find_map" | "flat_map" | "find" | "rfind" | "position"
             | "rposition" | "take_while" | "skip_while" | "min_by_key" | "max_by_key" => vec![one()],
             "min_by" | "max_by" => vec![one(), one()],
+            // the first is what the last round gave
+            "reduce" => vec![one().widest(), one()],
             "fold" => vec![
                 m.args.first().map(|a| self.known(a).widest()).unwrap_or_default(),
                 one(),
@@ -990,6 +1042,124 @@ impl Walk<'_> {
             _ => false,
         };
         fits && !self.own(&name, false)
+    }
+
+    /// What a method gives, from what it is called on. On its own because it is long, and `known` goes deep.
+    fn called_on(&self, m: &syn::ExprMethodCall) -> Known {
+        let recv = self.known(&m.receiver);
+        let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
+        match m.method.to_string().as_str() {
+            own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
+            "filter" | "inspect" | "by_ref" | "cycle" | "unwrap" | "expect" | "ok_or" | "ok_or_else" | "clone"
+            | "copied" | "cloned" | "to_owned" | "map_err" | "unwrap_or_default" => recv,
+            "collect" | "partition" => {
+                let all = Known {
+                    from: recv.item,
+                    ..Known::default()
+                };
+                let given = match m.turbofish {
+                    Some(_) => self.asked(m, &all),
+                    None => all,
+                };
+                match m.method == "collect" {
+                    true => given,
+                    false => Known {
+                        parts: vec![given; 2],
+                        ..Known::default()
+                    },
+                }
+            }
+            // the number they give is not one of those gone over
+            "sum" | "product" | "parse" => self.asked(m, &Known::default()),
+            "into" => Known {
+                size: recv.size,
+                ..Known::default()
+            },
+            "checked_add" | "saturating_add" => self.math('+', &recv, &arg),
+            "checked_sub" | "saturating_sub" => self.math('-', &recv, &arg),
+            "checked_mul" | "saturating_mul" => self.math('*', &recv, &arg),
+            "checked_div" | "saturating_div" | "wrapping_div" => self.math('/', &recv, &arg),
+            "checked_rem" | "wrapping_rem" | "rem_euclid" => self.math('%', &recv, &arg),
+            "checked_shr" => self.math('>', &recv, &arg),
+            // further than the type is wide goes round to a shorter one
+            "wrapping_shr" if (arg.exact).is_some_and(|n| recv.int.is_some_and(|i| n < u128::from(i.width))) => {
+                self.math('>', &recv, &arg)
+            }
+            "min" => self.between(&recv, &arg, true),
+            "max" | "unwrap_or" => self.between(&recv, &arg, false),
+            "clamp" => match (&arg.size, m.args.get(1).map(|b| self.known(b))) {
+                (Some(Size::UpTo(_)), Some(most)) => Known::at_most(recv.int, most.max()),
+                (Some(_), Some(most)) if recv.int.is_some_and(|i| i.signed) && most.size.is_some() => {
+                    Known::within(recv.int, arg.bits().max(most.bits()))
+                }
+                _ => recv.widest(),
+            },
+            "abs" | "unsigned_abs" => {
+                let int = match m.method == "abs" {
+                    true => recv.int,
+                    false => recv.int.and_then(|i| Int::named(&format!("u{}", i.width))),
+                };
+                let most = match recv.size {
+                    Some(Size::Signed(n)) => Some(1 << (n - 1)),
+                    _ => recv.max(),
+                };
+                Known::at_most(int, most)
+            }
+            "map_or" if m.args.len() == 2 => self.between(&arg, &self.mapped(m), false),
+            "get" if m.args.first().is_some_and(|a| matches!(bare(a), Expr::Range(_))) => recv.widest(),
+            "split_at" => Known {
+                parts: vec![recv.widest(), recv.widest()],
+                ..Known::default()
+            },
+            "split_first" | "split_last" => Known {
+                parts: vec![recv.item.as_deref().cloned().unwrap_or_default(), recv.widest()],
+                ..Known::default()
+            },
+            // no more than the bits there are, or than the ones a number this small can have set
+            "leading_zeros" | "trailing_zeros" | "count_zeros" | "leading_ones" | "trailing_ones" | "count_ones" => {
+                let ones = m.method.to_string().ends_with("_ones");
+                let set = recv.max().filter(|_| ones && recv.int.is_some_and(|i| !i.signed));
+                let width = recv.int.map_or(128, |i| i.width);
+                let most = set.map_or(width, |m| width.min(128 - m.leading_zeros()));
+                Known::at_most(Int::named("u32"), Some(u128::from(most)))
+            }
+            // of an `Option` or a `Result`: what is in it, or was
+            "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() => recv,
+            "as_mut" | "as_deref_mut" | "take" | "replace" | "insert" | "get_or_insert" | "get_or_insert_with"
+            | "or_else" | "unwrap_or_else"
+                if recv.single() || recv.item.is_some() =>
+            {
+                recv.widest()
+            }
+            "or" | "xor" => recv.or(arg),
+            "map_or_else" if m.args.len() == 2 => self.unasked(&m.args[0]).or(self.mapped(m)),
+            "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" | "to_bytes" | "as_bytes" | "as_ref" | "to_vec"
+            | "as_slice" => Known {
+                item: recv.item.or(Int::named("u8").map(|i| Box::new(Known::of(i)))),
+                ..Known::default()
+            },
+            "lamports" => Int::named("u64").map(Known::of).unwrap_or_default(),
+            "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
+            "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
+            | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
+            "is_some_and" | "is_none_or" | "is_ok_and" | "is_some" | "is_none" | "is_ok" | "is_err" | "is_empty"
+            | "contains" | "is_power_of_two" | "is_negative" | "is_positive" => yes_or_no(),
+            _ => Known::default(),
+        }
+    }
+
+    /// Whether it makes one of all there are, two at a time.
+    fn folds(&self, m: &syn::ExprMethodCall) -> bool {
+        let name = m.method.to_string();
+        matches!((name.as_str(), m.args.len()), ("reduce", 1) | ("fold", 2)) && !self.own(&name, false)
+    }
+
+    /// `reduce` gives one of the type it goes over, and `fold` one of the type it starts with.
+    fn folded(&self, m: &syn::ExprMethodCall) -> Known {
+        match m.args.len() {
+            1 => self.element(&m.receiver).widest(),
+            _ => self.known(&m.args[0]).widest(),
+        }
     }
 
     /// Whether it gives what a function makes of each: `bytes.iter().map(|b| b >> 4)`, and of an `Option` too.
@@ -1202,6 +1372,7 @@ impl Walk<'_> {
             Expr::MethodCall(m) if m.method == "find_map" && m.args.len() == 1 && !self.own("find_map", false) => {
                 self.mapped(m)
             }
+            Expr::MethodCall(m) if self.folds(m) => self.folded(m),
             // named first and gone over later: `let all = bytes.iter();`
             Expr::MethodCall(m) if self.goes_over(m) => Self::many(self.element(e)),
             // an iterator gives one of these after another, and an `Option` is one
@@ -1230,111 +1401,7 @@ impl Walk<'_> {
                     _ => Known::default(),
                 })
             }
-            Expr::MethodCall(m) => {
-                let recv = self.known(&m.receiver);
-                let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
-                match m.method.to_string().as_str() {
-                    own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
-                    "filter" | "inspect" | "by_ref" | "cycle" | "unwrap" | "expect" | "ok_or" | "ok_or_else"
-                    | "clone" | "copied" | "cloned" | "to_owned" | "map_err" | "unwrap_or_default" => recv,
-                    "collect" | "partition" => {
-                        let all = Known {
-                            from: recv.item,
-                            ..Known::default()
-                        };
-                        let given = match m.turbofish {
-                            Some(_) => self.asked(m, &all),
-                            None => all,
-                        };
-                        match m.method == "collect" {
-                            true => given,
-                            false => Known {
-                                parts: vec![given; 2],
-                                ..Known::default()
-                            },
-                        }
-                    }
-                    // the number they give is not one of those gone over
-                    "sum" | "product" | "parse" | "fold" => self.asked(m, &Known::default()),
-                    "into" => Known {
-                        size: recv.size,
-                        ..Known::default()
-                    },
-                    "checked_add" | "saturating_add" => self.math('+', &recv, &arg),
-                    "checked_sub" | "saturating_sub" => self.math('-', &recv, &arg),
-                    "checked_mul" | "saturating_mul" => self.math('*', &recv, &arg),
-                    "checked_div" | "saturating_div" | "wrapping_div" => self.math('/', &recv, &arg),
-                    "checked_rem" | "wrapping_rem" | "rem_euclid" => self.math('%', &recv, &arg),
-                    "checked_shr" => self.math('>', &recv, &arg),
-                    // further than the type is wide goes round to a shorter one
-                    "wrapping_shr"
-                        if (arg.exact).is_some_and(|n| recv.int.is_some_and(|i| n < u128::from(i.width))) =>
-                    {
-                        self.math('>', &recv, &arg)
-                    }
-                    "min" => self.between(&recv, &arg, true),
-                    "max" | "unwrap_or" => self.between(&recv, &arg, false),
-                    "clamp" => match (&arg.size, m.args.get(1).map(|b| self.known(b))) {
-                        (Some(Size::UpTo(_)), Some(most)) => Known::at_most(recv.int, most.max()),
-                        (Some(_), Some(most)) if recv.int.is_some_and(|i| i.signed) && most.size.is_some() => {
-                            Known::within(recv.int, arg.bits().max(most.bits()))
-                        }
-                        _ => recv.widest(),
-                    },
-                    "abs" | "unsigned_abs" => {
-                        let int = match m.method == "abs" {
-                            true => recv.int,
-                            false => recv.int.and_then(|i| Int::named(&format!("u{}", i.width))),
-                        };
-                        let most = match recv.size {
-                            Some(Size::Signed(n)) => Some(1 << (n - 1)),
-                            _ => recv.max(),
-                        };
-                        Known::at_most(int, most)
-                    }
-                    "map_or" if m.args.len() == 2 => self.between(&arg, &self.mapped(m), false),
-                    "get" if m.args.first().is_some_and(|a| matches!(bare(a), Expr::Range(_))) => recv.widest(),
-                    "split_at" => Known {
-                        parts: vec![recv.widest(), recv.widest()],
-                        ..Known::default()
-                    },
-                    "split_first" | "split_last" => Known {
-                        parts: vec![recv.item.as_deref().cloned().unwrap_or_default(), recv.widest()],
-                        ..Known::default()
-                    },
-                    // no more than the bits there are, or than the ones a number this small can have set
-                    "leading_zeros" | "trailing_zeros" | "count_zeros" | "leading_ones" | "trailing_ones"
-                    | "count_ones" => {
-                        let ones = m.method.to_string().ends_with("_ones");
-                        let set = recv.max().filter(|_| ones && recv.int.is_some_and(|i| !i.signed));
-                        let width = recv.int.map_or(128, |i| i.width);
-                        let most = set.map_or(width, |m| width.min(128 - m.leading_zeros()));
-                        Known::at_most(Int::named("u32"), Some(u128::from(most)))
-                    }
-                    // of an `Option` or a `Result`: what is in it, or was
-                    "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() => recv,
-                    "as_mut" | "as_deref_mut" | "take" | "replace" | "insert" | "get_or_insert"
-                    | "get_or_insert_with" | "or_else" | "unwrap_or_else"
-                        if recv.single() || recv.item.is_some() =>
-                    {
-                        recv.widest()
-                    }
-                    "or" | "xor" => recv.or(arg),
-                    "map_or_else" if m.args.len() == 2 => self.unasked(&m.args[0]).or(self.mapped(m)),
-                    "to_le_bytes" | "to_be_bytes" | "to_ne_bytes" | "to_bytes" | "as_bytes" | "as_ref" | "to_vec"
-                    | "as_slice" => Known {
-                        item: recv.item.or(Int::named("u8").map(|i| Box::new(Known::of(i)))),
-                        ..Known::default()
-                    },
-                    "lamports" => Int::named("u64").map(Known::of).unwrap_or_default(),
-                    "len" => Int::named("usize").map(Known::of).unwrap_or_default(),
-                    "wrapping_add" | "wrapping_sub" | "wrapping_mul" | "wrapping_shl" | "checked_shl" | "pow"
-                    | "checked_pow" | "saturating_pow" | "rotate_left" | "rotate_right" | "swap_bytes" => recv.widest(),
-                    "is_some_and" | "is_none_or" | "is_ok_and" | "is_some" | "is_none" | "is_ok" | "is_err"
-                    | "is_empty" | "contains" | "is_power_of_two" | "is_negative" | "is_positive" => yes_or_no(),
-                    _ => Known::default(),
-                }
-            }
+            Expr::MethodCall(m) => self.called_on(m),
             Expr::Call(c) => {
                 let path = path_of(&c.func);
                 let segs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();

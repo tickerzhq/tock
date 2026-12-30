@@ -1174,3 +1174,40 @@ fn one_picked_out_of_a_list_is_as_large_as_any_in_it() {
         assert_eq!(found(items, "").len(), 1, "{items}");
     }
 }
+
+/// `reduce` and `fold` give a number of the type they work on, and a field of type `T` is what the struct is given.
+#[test]
+fn what_a_fold_gives_and_what_a_struct_is_given_have_a_type() {
+    for items in [
+        "internal fn pack(xs: [u8; 8]) -> u64 { let b = xs.into_iter().reduce(|a, b| a.max(b)).unwrap(); (b as u64) << 56 }",
+        "internal fn pack(xs: [u8; 8]) -> u64 { let b = xs.iter().copied().reduce(|a, b| a ^ b).unwrap_or(0); (b as u64) << 56 }",
+        "internal fn pack(xs: [u8; 8]) -> u64 { let b = xs.iter().fold(0u8, |a, b| a.max(*b)); (b as u64) << 56 }",
+        "struct Byte<T> { v: T } internal fn pack(b: Byte<u8>) -> u64 { (b.v as u64) << 56 }",
+        "struct Byte<T> { v: T } internal fn pack(b: &Byte<u8>) -> u64 { (b.v as u64) << 56 }",
+        "struct Byte<T> { v: Vec<T> } internal fn pack(b: Byte<u8>) -> u64 { (b.v[0] as u64) << 56 }",
+        "struct Byte<const N: usize> { v: [u8; N] } internal fn pack(b: Byte<4>) -> u64 { (b.v[0] as u64) << 56 }",
+        "struct Two<A, B> { a: A, b: B } internal fn pack(t: Two<u64, u8>) -> u64 { (t.b as u64) << 56 }",
+        "struct In<T> { v: T } struct Out<T> { i: In<T> } internal fn pack(o: Out<u8>) -> u64 { (o.i.v as u64) << 56 }",
+        "struct Byte<T>(T); internal fn pack(b: Byte<u8>) -> u64 { (b.0 as u64) << 56 }",
+        "struct Byte<T> { v: T } type B = Byte<u8>; internal fn pack(b: B) -> u64 { (b.v as u64) << 56 }",
+        "struct Byte<T> { v: T } internal fn pack(b: Option<Byte<u8>>) -> u64 { let b = b.unwrap(); (b.v as u64) << 56 }",
+        "struct Byte<T> { v: T } internal fn pack(bs: Vec<Byte<u8>>) -> u64 { let mut n = 0u64; for b in &bs { n = (b.v as u64) << 56; } n }",
+    ] {
+        assert!(found(items, "").is_empty(), "{items}: {:?}", found(items, ""));
+    }
+    for items in [
+        "internal fn pack(xs: [u8; 8]) -> u64 { let b = xs.iter().fold(0u64, |a, b| a + *b as u64); b << 56 }",
+        "internal fn pack(xs: [u8; 8]) -> u64 { let b = xs.iter().fold(0, |a, b| a + *b as u64); b << 56 }",
+        "internal fn pack(xs: [u64; 8]) -> u64 { let b = xs.into_iter().reduce(|a, b| a.max(b)).unwrap(); b << 56 }",
+        "internal fn pack(xs: [u8; 8]) -> u64 { let b = xs.iter().map(|x| *x as u64).reduce(|a, b| a * b).unwrap(); b << 56 }",
+        "internal fn pack(xs: [u8; 8]) -> u64 { let b = xs.iter().map(|x| (*x & 1) as u64).reduce(|a, b| a + b * 9).unwrap(); b << 60 }",
+        "struct Byte<T> { v: T } internal fn pack(b: Byte<u64>) -> u64 { b.v << 56 }",
+        "struct Two<A, B> { a: A, b: B } internal fn pack(t: Two<u64, u8>) -> u64 { t.a << 56 }",
+        "struct In<T> { v: T } struct Out<T> { i: In<T> } internal fn pack(o: Out<u64>) -> u64 { o.i.v << 56 }",
+        "struct Byte<T = u8> { v: T } internal fn pack(b: Byte<u64>) -> u64 { b.v << 56 }",
+        "struct Byte<T> { v: T } internal fn pack<T: Into<u64>>(b: Byte<T>) -> u64 { let n: u64 = b.v.into(); n << 56 }",
+        "struct Byte<T> { v: T } internal fn pack(x: u64) -> u64 { let b = Byte { v: x }; b.v << 56 }",
+    ] {
+        assert_eq!(found(items, "").len(), 1, "{items}");
+    }
+}

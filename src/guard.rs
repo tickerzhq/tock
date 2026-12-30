@@ -30,6 +30,9 @@ pub struct Account {
     pub kind: Kind,
     /// The words of its `#[account(...)]`: `mut`, `seeds`, `address`, `owner`, `init_if_needed`...
     pub constraints: Vec<String>,
+    /// What each `constraint = ..` says, which Anchor stops on before the instruction starts. Not of an account that
+    /// may be left out, when it is about another.
+    pub rules: Vec<Vec<TokenTree>>,
     /// Where `init_if_needed` was written, if it was.
     pub reinit: Option<Span>,
     /// The inside of its `seeds = [...]`, as written, if it is a PDA. `transfer!` signs with it.

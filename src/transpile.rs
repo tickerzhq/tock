@@ -100,13 +100,30 @@ pub struct Output {
 }
 
 pub fn transpile(src: &str, opts: &Options) -> Result<Output, Vec<Diag>> {
-    compile(src, opts, None)
+    deep(|| compile(src, opts, None))
 }
 
 /// [`transpile`] with a dialect table read first: each word of `words` at a place where it
 /// counts becomes its keyword. For trying other words without another compiler.
 pub fn transpile_with(src: &str, opts: &Options, words: &[crate::dialect::Word]) -> Result<Output, Vec<Diag>> {
-    compile(src, opts, Some(words))
+    deep(|| compile(src, opts, Some(words)))
+}
+
+/// How much room the compiler has for calls inside calls. It reads so many deep and refuses what goes deeper, and this
+/// is several times what that takes, so the program it is given can't make it run out.
+#[cfg(not(target_arch = "wasm32"))]
+const STACK: usize = 16 << 20;
+
+/// `f` with room of its own, whatever the thread that asked has left. A page has no threads.
+fn deep<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    #[cfg(target_arch = "wasm32")]
+    return f();
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::scope(|s| {
+        let run = std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, f);
+        let run = run.expect("a thread for the compiler");
+        run.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
 }
 
 fn compile(src: &str, opts: &Options, words: Option<&[crate::dialect::Word]>) -> Result<Output, Vec<Diag>> {
@@ -1528,6 +1545,7 @@ impl<'a> Cx<'a> {
             let mut binds: Vec<String> = vec![];
             let mut address: Vec<String> = vec![];
             let mut constraints: Vec<String> = vec![];
+            let mut rules: Vec<Vec<TokenTree>> = vec![];
             let mut reinit: Option<Span> = None;
             let mut seeds: Option<Vec<TokenTree>> = None;
             for a in attrs.chunks(2) {
@@ -1557,6 +1575,11 @@ impl<'a> Cx<'a> {
                                 guard::free_idents(&arg[1..], &mut address);
                             }
                             constraints.push(first.clone());
+                            if first == "constraint" && is_punct(arg.get(1), '=') {
+                                // `loan.debt == 0 @ Code::Owed`
+                                let says = arg[2..].iter().take_while(|t| !is_punct(Some(t), '@'));
+                                rules.push(says.cloned().collect());
+                            }
                             if first == "init_if_needed" {
                                 reinit = arg.first().map(|t| t.span());
                             }
@@ -1646,6 +1669,7 @@ impl<'a> Cx<'a> {
                     address: address.clone(),
                     kind: guard::Kind::Typed,
                     constraints: constraints.clone(),
+                    rules: vec![],
                     reinit,
                     seeds: seeds.clone(),
                     created: is_init,
@@ -1727,6 +1751,15 @@ impl<'a> Cx<'a> {
                 address: address.clone(),
                 kind: guard::Kind::of(&real.ty),
                 constraints: constraints.clone(),
+                rules: (rules.iter())
+                    .filter(|r| {
+                        let mut words = HashSet::new();
+                        body::words(r.iter().cloned().collect(), &mut words);
+                        let left_out = is_ident(real.ty.first(), "Option");
+                        !left_out || names.iter().all(|n| *n == field_name || !words.contains(n))
+                    })
+                    .cloned()
+                    .collect(),
                 reinit,
                 seeds: seeds.clone(),
                 created: is_init,

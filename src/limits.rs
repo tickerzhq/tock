@@ -98,6 +98,11 @@ struct Term {
     names: BTreeSet<String>,
     /// It is, or was worked out from, a number that can go below zero.
     signed: bool,
+    /// Which value it is, when it is a name's and nothing can change that: two terms with one of these are the same
+    /// number. Empty when it was read into something that can be written since.
+    same: Option<String>,
+    /// The term is its one field, or a part of it: `bps!(loan.collateral, 9_000)`.
+    part: bool,
 }
 
 /// Fields, each with when it was last read, on the clock that counts the moves.
@@ -365,6 +370,18 @@ impl Val {
         self
     }
 
+    /// Some number: which one isn't known from here on. For `written` it is one from before, too.
+    fn some(mut self, written: bool) -> Val {
+        self.unsure(written);
+        self
+    }
+
+    fn unsure(&mut self, written: bool) {
+        for t in &mut self.terms {
+            t.same = (written || t.same.is_some()).then(String::new);
+        }
+    }
+
     /// The number itself, which writes nothing.
     fn read(mut self) -> Val {
         self.lent.clear();
@@ -424,6 +441,18 @@ impl Val {
 /// More terms or conditions than this in one value, and only what it was read from is kept.
 const LONG: usize = 256;
 
+/// A number written out.
+fn number(l: &syn::ExprLit) -> Term {
+    let same = match &l.lit {
+        syn::Lit::Int(i) => Some(format!("#{}", i.base10_digits())),
+        _ => None,
+    };
+    Term {
+        same,
+        ..Term::default()
+    }
+}
+
 fn negate(mut terms: Vec<Term>) -> Vec<Term> {
     terms.iter_mut().for_each(|t| t.minus = !t.minus);
     terms
@@ -454,7 +483,16 @@ fn plain(v: &Val) -> bool {
 /// `l * r`, or `l / r` when `over`. Times or over a plain number, a sum stays a sum.
 fn product(l: Val, r: Val, over: bool) -> Val {
     let scaled = |v: Val| Val {
-        terms: v.terms.into_iter().map(|t| Term { pure: None, ..t }).collect(),
+        terms: v
+            .terms
+            .into_iter()
+            .map(|t| Term {
+                pure: None,
+                same: None,
+                part: false,
+                ..t
+            })
+            .collect(),
         reads: v.reads,
         thing: v.thing,
         fixed: v.fixed,
@@ -493,6 +531,17 @@ fn product(l: Val, r: Val, over: bool) -> Val {
         reads: r.reads,
         ..Val::default()
     })
+}
+
+/// `bps!(whole, rate)`: a part of the whole, when the rate is written out and is no more than all of it.
+fn share(whole: Val, rate: Val) -> Val {
+    let some = matches!(whole.terms.as_slice(), [t] if t.pure.is_some() && !t.minus);
+    let part = some && matches!(rate.fixed, Some(Fixed::Number(0..=10_000)));
+    let mut v = product(whole, rate, false);
+    if let [t] = v.terms.as_mut_slice() {
+        t.part = part;
+    }
+    v
 }
 
 /// `big >= small`, or the two compared some other way.
@@ -655,6 +704,10 @@ struct Move {
     over: bool,
     /// It is set to something that may be more or less than it was.
     either: bool,
+    /// What it was before was read into a name first.
+    old: bool,
+    /// It moved since that was read.
+    late: bool,
 }
 
 impl Move {
@@ -789,6 +842,8 @@ struct Reader<'w> {
     /// loop.
     around: Vec<(Option<String>, bool)>,
     order: usize,
+    /// How many values have been given a name.
+    names_given: usize,
     steps: usize,
     facts: Facts,
     /// Functions written inside a function, after `funcs` in the count, each with the names it can see from there.
@@ -952,7 +1007,18 @@ impl<'w> Reader<'w> {
     fn bind(&mut self, p: &Pat, v: Val) {
         match p {
             Pat::Ident(i) if i.subpat.is_none() => {
-                let mut v = if i.mutability.is_some() { v.loose() } else { v };
+                let mut v = if i.mutability.is_some() {
+                    v.loose().some(true)
+                } else {
+                    v
+                };
+                if v.shared || !v.lent.is_empty() || i.by_ref.is_some() {
+                    v = v.some(true);
+                }
+                for t in &mut v.terms {
+                    self.names_given += 1;
+                    t.same.get_or_insert(format!("{}", self.names_given));
+                }
                 if i.by_ref.is_some() && i.mutability.is_some() {
                     v.lent.extend(Self::target(&v));
                     (v.copied, v.shared) = (None, false);
@@ -1374,11 +1440,12 @@ impl<'w> Reader<'w> {
         let mut by = now.clone();
         // set to zero it goes down, `x = x - n` says which way, and `x = n` can be either
         let mut either = false;
+        let mut old = false;
         if !now.terms.is_empty() {
             let me = |t: &Term| !t.minus && t.pure.as_ref() == Some(&field);
             match by.terms.iter().position(me) {
                 Some(me) => {
-                    by.terms.remove(me);
+                    old = by.terms.remove(me).same.is_some();
                     let Some(down) = by.terms.first().map(|t| t.minus) else {
                         return;
                     };
@@ -1387,6 +1454,10 @@ impl<'w> Reader<'w> {
                 None => either = true,
             }
         }
+        let late = old && {
+            let read = now.reads.get(&field).copied().unwrap_or(0);
+            (self.facts.moves.iter()).any(|m| m.field == field && m.order >= read)
+        };
         by.reads = (by.terms.iter())
             .flat_map(|t| t.fields.keys().map(|f| (f.clone(), self.order)))
             .collect();
@@ -1396,7 +1467,8 @@ impl<'w> Reader<'w> {
             self.facts.moves.last_mut().expect("just moved").either = true;
         }
         self.moved(field, lowers, by, at);
-        self.facts.moves.last_mut().expect("just moved").either = either;
+        let last = self.facts.moves.last_mut().expect("just moved");
+        (last.either, last.old, last.late) = (either, old, late);
     }
 
     fn moved(&mut self, field: Field, lowers: bool, by: Val, at: (usize, usize, usize)) {
@@ -1411,6 +1483,8 @@ impl<'w> Reader<'w> {
             unread: None,
             over: false,
             either: false,
+            old: false,
+            late: false,
         });
     }
 
@@ -1774,7 +1848,7 @@ impl<'w> Reader<'w> {
                     return;
                 }
                 // in a branch the old value may be the one that counts, so what it was read from stays
-                *v = now.with_reads(&v.clone()).loose().opened();
+                *v = now.with_reads(&v.clone()).loose().opened().some(true);
             }
         }
     }
@@ -1784,7 +1858,7 @@ impl<'w> Reader<'w> {
         let mut v = self.place(e);
         v.lent.extend(Self::target(&v));
         v.lent.extend(take(&mut v.may));
-        v
+        v.some(true)
     }
 
     /// What an expression that is written to stands for: `*r` is still what `r` can write.
@@ -1798,19 +1872,31 @@ impl<'w> Reader<'w> {
     }
 
     fn eval(&mut self, e: &Expr) -> Val {
-        let v = self.worth(e);
-        let v = match e {
-            // a number read through a reference is a copy
-            Expr::Unary(_) | Expr::Cast(_) | Expr::Binary(_) => v.read(),
-            _ => v,
-        };
-        match e {
-            Expr::Lit(_) | Expr::Paren(_) | Expr::Group(_) | Expr::Unary(_) | Expr::Path(_) => v,
-            Expr::Binary(_) | Expr::Call(_) | Expr::If(_) | Expr::Match(_) => v,
-            Expr::Reference(r) if r.mutability.is_none() => v,
-            Expr::Block(b) if b.label.is_none() => v,
-            _ => v.loose(),
+        let mut v = self.worth(e);
+        // a number read through a reference is a copy
+        if matches!(e, Expr::Unary(_) | Expr::Cast(_) | Expr::Binary(_)) {
+            v.lent.clear();
         }
+        let same = match e {
+            Expr::Lit(_) | Expr::Paren(_) | Expr::Group(_) | Expr::Path(_) | Expr::Binary(_) => true,
+            Expr::Field(_) | Expr::Cast(_) | Expr::MethodCall(_) | Expr::Try(_) | Expr::Assign(_) => true,
+            Expr::Reference(r) => r.mutability.is_none(),
+            _ => false,
+        };
+        if !same {
+            v.unsure(false);
+        }
+        let fixed = match e {
+            Expr::Lit(_) | Expr::Paren(_) | Expr::Group(_) | Expr::Unary(_) | Expr::Path(_) => true,
+            Expr::Binary(_) | Expr::Call(_) | Expr::If(_) | Expr::Match(_) => true,
+            Expr::Reference(r) => r.mutability.is_none(),
+            Expr::Block(b) => b.label.is_none(),
+            _ => false,
+        };
+        if !fixed {
+            v.fixed = None;
+        }
+        v
     }
 
     fn worth(&mut self, e: &Expr) -> Val {
@@ -1830,7 +1916,10 @@ impl<'w> Reader<'w> {
                 shared: true,
                 ..self.eval(&r.expr)
             },
-            Expr::Cast(c) => self.eval(&c.expr).sign(signed(&c.ty)),
+            Expr::Cast(c) => {
+                let v = self.eval(&c.expr).sign(signed(&c.ty));
+                self.cast(v, &c.ty)
+            }
             Expr::Unary(u) => {
                 let v = self.eval(&u.expr);
                 match u.op {
@@ -1964,7 +2053,7 @@ impl<'w> Reader<'w> {
         let zero = matches!(&l.lit, syn::Lit::Int(i) if i.base10_parse::<u128>().is_ok_and(|v| v == 0));
         Val {
             fixed: Fixed::of(&l.lit),
-            terms: if zero { vec![] } else { vec![Term::default()] },
+            terms: if zero { vec![] } else { vec![number(l)] },
             ..Val::default()
         }
     }
@@ -2007,6 +2096,27 @@ impl<'w> Reader<'w> {
     }
 
     /// A copy of a whole account stays as it is now.
+    /// `v as u32`: what doesn't fit is cut off, so it is not the same number any more.
+    fn cast(&self, mut v: Val, to: &Type) -> Val {
+        let to = type_name(to).unwrap_or_default();
+        if matches!(to.as_str(), "u128" | "i128") {
+            return v;
+        }
+        let width = |t: &str| t.trim_start_matches(['u', 'i']).parse::<u32>().ok();
+        let one = v.terms.len() == 1;
+        for t in &mut v.terms {
+            t.same = t.same.take().map(|s| match one && !s.is_empty() {
+                true => format!("{s} as {to}"),
+                false => String::new(),
+            });
+            let from = |f: &Field| self.typed(f).and_then(width).unwrap_or(64);
+            if one && width(&to).is_some_and(|w| t.pure.as_ref().is_some_and(|f| w < from(f))) {
+                (t.pure, t.part) = (None, false);
+            }
+        }
+        v
+    }
+
     fn copy(&self, v: Val) -> Val {
         match v.thing {
             Thing::Account(..) => Val {
@@ -2042,6 +2152,8 @@ impl<'w> Reader<'w> {
                 let term = Term {
                     signed,
                     pure: Some(field.clone()),
+                    part: true,
+                    same: base.copied.is_some().then(String::new),
                     fields: BTreeMap::from([(field.clone(), Pull::Up)]),
                     ..Term::default()
                 };
@@ -2055,6 +2167,12 @@ impl<'w> Reader<'w> {
             Thing::Value | Thing::Closure(_) => {
                 // args.amount is one thing the caller picks, args.price another
                 let mut v = Val::blur([&base]);
+                if let ([from], [to]) = (base.terms.as_slice(), v.terms.as_mut_slice()) {
+                    to.same = from.same.as_ref().map(|s| match s.as_str() {
+                        "" => String::new(),
+                        s => format!("{s}.{name}"),
+                    });
+                }
                 if base.holds.contains(&ALL) {
                     if let Some(one) = self.account(&name) {
                         return one;
@@ -2469,7 +2587,7 @@ impl<'w> Reader<'w> {
             }
             ("bps", [amount, rate, ..]) => {
                 let (a, r) = (self.eval(amount), self.eval(rate));
-                product(a, r, false)
+                share(a, r)
             }
             ("require" | "assert", [c, ..]) => {
                 let v = self.eval(c);
@@ -2545,8 +2663,10 @@ impl<'w> Reader<'w> {
             "checked_add" => sum(recv, one()).when(vec![]),
             "checked_mul" => product(recv, one(), false).when(vec![]),
             "checked_div" => product(recv, one(), true).when(vec![]),
-            "saturating_add" | "wrapping_add" => sum(recv, one()),
-            "saturating_sub" | "wrapping_sub" => sum(recv, one().negated()),
+            "saturating_sub" => sum(recv, one().negated()),
+            // these may be off by any amount
+            "saturating_add" | "wrapping_add" => sum(recv, one()).some(true),
+            "wrapping_sub" => sum(recv, one().negated()).some(true),
             "saturating_mul" | "wrapping_mul" | "min" | "max" => product(recv, one(), false),
             "saturating_div" | "wrapping_div" => product(recv, one(), true),
             "clone" | "to_owned" => Val {
@@ -2939,7 +3059,7 @@ impl<'w> Reader<'w> {
                 v = v.sign(true);
             }
         }
-        Self::back(v, returned, id)
+        Self::back(v, returned, id).some(false)
     }
 
     /// A param whose type is one of the program's accounts.
@@ -2964,9 +3084,28 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
     for (p, _) in &f.params {
         let mut names = vec![];
         bound(p, &mut names);
+        let fixed = matches!(p, Pat::Ident(i) if i.mutability.is_none() && i.by_ref.is_none());
         for (n, _) in names {
-            let v = Val::named(format!("${n}"));
+            let mut v = Val::named(format!("${n}"));
+            v.terms[0].same = Some(if fixed { format!("${n}") } else { String::new() });
             r.scopes[0].insert(n, v);
+        }
+    }
+    // what Anchor stops on before any of it
+    let accounts = r.table.map(|t| t.accounts.as_slice()).unwrap_or_default();
+    for a in accounts {
+        let all = accounts.iter();
+        let scope = all
+            .filter_map(|a| Some((a.name.clone(), r.account(&a.name)?)))
+            .collect();
+        for rule in &a.rules {
+            let Ok(rule) = syn::parse2::<Expr>(rule.iter().cloned().collect()) else {
+                continue;
+            };
+            r.scopes.push(HashMap::clone(&scope));
+            let v = r.eval(&rule);
+            r.check(&v, a.span, How::Error);
+            r.scopes.pop();
         }
     }
     r.block(&f.block);
@@ -2991,6 +3130,7 @@ fn reader<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Reader<'w> {
         since: vec![],
         around: vec![],
         order: 0,
+        names_given: 0,
         steps: 0,
         facts: Facts::default(),
         inner: vec![],
@@ -3037,6 +3177,10 @@ struct Limit<'f> {
     by: &'f Func,
     line: usize,
     keys: BTreeSet<(String, String)>,
+    /// Every check of the two is one field against the other, so it still holds when both go down by the same.
+    down: bool,
+    /// And when both go up by the same.
+    up: bool,
 }
 
 /// What `f` holds together: a check, on what the move leaves, that a larger `keep` helps to pass
@@ -3085,16 +3229,28 @@ fn limits<'f>(f: &'f Func, table: &Table, facts: &Facts, world: &World, out: &mu
                         continue;
                     }
                     let (keep, need) = if m.lowers { (&m.field, o) } else { (o, &m.field) };
-                    let known = out
-                        .iter()
-                        .any(|l| l.data == keep.data && l.keep == keep.name && l.need == need.name);
-                    if !known {
+                    // `debt <= collateral`, and a part of the collateral falls by less than all of it
+                    let of = |f: &Field, up: bool| {
+                        let mut all = t.terms.iter().filter(|x| x.fields.contains_key(f));
+                        let one = all
+                            .next()
+                            .filter(|x| (if up { x.pure.as_ref() == Some(f) } else { x.part }) && !x.signed);
+                        one.is_some_and(|x| x.fields.len() == 1) && all.next().is_none()
+                    };
+                    let (down, up) = (of(keep, false) && of(need, true), of(keep, true) && of(need, true));
+                    let known =
+                        (out.iter_mut()).find(|l| l.data == keep.data && l.keep == keep.name && l.need == need.name);
+                    if let Some(l) = known {
+                        (l.down, l.up) = (l.down && down, l.up && up);
+                    } else {
                         out.push(Limit {
                             data: keep.data.clone(),
                             keep: keep.name.clone(),
                             need: need.name.clone(),
                             by: f,
                             line: c.line,
+                            down,
+                            up,
                             keys: table
                                 .accounts
                                 .iter()
@@ -3128,10 +3284,108 @@ fn is_err(e: &Expr) -> bool {
     }
 }
 
-/// Whether the account itself says nothing is needed before a move that lowers `keep`: `constraint = loan.debt == 0`.
-fn bound_empty(l: &Limit, table: &Table) -> bool {
-    let named = |a: &Account, f: &String| a.binds.contains(f);
-    (table.accounts.iter()).any(|a| a.data.as_ref() == Some(&l.data) && named(a, &l.need) && !named(a, &l.keep))
+/// The steps around one of the moves, from the outside in, each with its place in the list it is in.
+fn way<'s>(steps: &'s [Step], to: usize, found: &mut Vec<(usize, &'s Step)>) -> bool {
+    for (i, s) in steps.iter().enumerate() {
+        found.push((i, s));
+        let here = match s {
+            Step::Move(m) => *m == to,
+            Step::Branch { ways, .. } => ways.iter().any(|w| way(w, to, found)),
+            Step::Loop { body, .. } | Step::Labelled(_, body) | Step::Call(_, body, _) => way(body, to, found),
+            _ => false,
+        };
+        if here {
+            return true;
+        }
+        found.pop();
+    }
+    false
+}
+
+/// Whether any of these calls itself.
+fn loops_back(steps: &[Step]) -> bool {
+    steps.iter().any(|s| match s {
+        Step::Again(..) => true,
+        Step::Branch { ways, .. } => ways.iter().any(|w| loops_back(w)),
+        Step::Loop { body, .. } | Step::Labelled(_, body) | Step::Call(_, body, _) => loops_back(body),
+        _ => false,
+    })
+}
+
+/// For each move, the one that makes up for it: of the other field, the same way, by the same amount. One makes up for
+/// one, and only when both are made each time round, neither under an `if` the other isn't in.
+fn pairs(l: &Limit, facts: &Facts) -> HashMap<usize, usize> {
+    let mut out = HashMap::new();
+    let mut used = HashSet::new();
+    let of = |m: &Move, name: &String| {
+        m.field.data == l.data && m.field.name == *name && m.unread.is_none() && !m.over && !m.either && !m.late
+    };
+    let by = |m: &Move| -> Option<Vec<(bool, String)>> {
+        let one = |t: &Term| Some((t.minus, t.same.clone().filter(|s| !s.is_empty())?));
+        let mut all: Vec<_> = m.by.terms.iter().map(one).collect::<Option<_>>()?;
+        all.sort();
+        (!all.is_empty()).then_some(all)
+    };
+    let mut ways: HashMap<usize, Vec<(usize, &Step)>> = HashMap::new();
+    let all = |lowers: bool| {
+        if lowers {
+            (&l.keep, &l.need, l.down)
+        } else {
+            (&l.need, &l.keep, l.up)
+        }
+    };
+    for (i, m) in facts.moves.iter().enumerate() {
+        let (mine, other, holds) = all(m.lowers);
+        let Some(amount) = by(m).filter(|_| holds && of(m, mine)) else {
+            continue;
+        };
+        for (j, x) in facts.moves.iter().enumerate() {
+            let fits = of(x, other) && x.lowers == m.lowers && x.field.account == m.field.account;
+            if !fits || used.contains(&j) || by(x).as_ref() != Some(&amount) {
+                continue;
+            }
+            for k in [i, j] {
+                ways.entry(k).or_insert_with(|| {
+                    let mut found = vec![];
+                    way(&facts.steps, k, &mut found);
+                    found
+                });
+            }
+            let (a, b) = (&ways[&i], &ways[&j]);
+            let shared = a.iter().zip(b).take_while(|(a, b)| std::ptr::eq(a.1, b.1)).count();
+            let plain = |w: &[(usize, &Step)]| {
+                (w.iter()).all(|s| matches!(s.1, Step::Move(_) | Step::Call(..) | Step::Labelled(..)))
+            };
+            // under two sides of one `if`, they are never both made
+            let apart = shared > 0 && matches!(a[shared - 1].1, Step::Branch { .. });
+            let round = a[..shared].iter().any(|s| matches!(s.1, Step::Loop { .. }));
+            let same_list = !apart || one_list(a[shared - 1].1, a[shared].1, b[shared].1);
+            if plain(&a[shared..]) && plain(&b[shared..]) && same_list && !(round && (m.old || x.old)) {
+                used.insert(j);
+                out.insert(i, j);
+                break;
+            }
+        }
+    }
+    if !out.is_empty() && loops_back(&facts.steps) {
+        out.clear();
+    }
+    out
+}
+
+/// Whether two steps are on one side of a branch.
+fn one_list(branch: &Step, a: &Step, b: &Step) -> bool {
+    let Step::Branch { ways, .. } = branch else {
+        return false;
+    };
+    let has = |w: &[Step], s: &Step| w.iter().any(|x| std::ptr::eq(x, s));
+    ways.iter().any(|w| has(w, a) && has(w, b))
+}
+
+/// Whether a check was worked out with the move already in it: `debt <= collateral - amount`.
+fn counts(m: &Move, t: &Test) -> bool {
+    !names(&m.by.terms).is_disjoint(&names(&t.terms))
+        || (m.by.reads.keys()).any(|f| *f != m.field && t.reads.contains_key(f))
 }
 
 /// Whether a check covers a move, by when it is made.
@@ -3146,15 +3400,17 @@ struct Covers {
 }
 
 /// Where a move stands on one way through: made or not, covered by a check since, covered by one before,
-/// or free. A [`Set`] of these has one bit for each of the sixteen.
+/// or free. A [`Set`] of these has one bit for each of the thirty-two.
 const MADE: u8 = 1;
 const COVERED: u8 = 2;
 const AHEAD: u8 = 4;
 const FREE: u8 = 8;
-type Set = u16;
+/// Made again with nothing to cover the time before, so one that makes up for it once is not enough.
+const TWICE: u8 = 16;
+type Set = u32;
 
 fn states(set: Set) -> impl Iterator<Item = u8> {
-    (0..16).filter(move |s| set & 1 << s != 0)
+    (0..32).filter(move |s| set & 1 << s != 0)
 }
 
 fn each(set: Set, f: impl Fn(u8) -> u8) -> Set {
@@ -3207,6 +3463,8 @@ struct Follow<'a> {
     far: Cell<usize>,
     /// It is in a call nobody passes the error of on, where an error is one more way back.
     dropped: Cell<bool>,
+    /// The move that makes up for this one, and whether it comes first.
+    pair: Option<(usize, bool)>,
 }
 
 impl Follow<'_> {
@@ -3235,6 +3493,45 @@ impl Follow<'_> {
                 calls.remove(&id);
                 return end;
             }
+        }
+    }
+
+    /// What another move does to where this one stands.
+    fn other(&self, j: usize, from: Set) -> Set {
+        let (l, m, x) = (self.limit, &self.facts.moves[self.i], &self.facts.moves[j]);
+        if x.field.data != l.data || x.field.account != m.field.account {
+            return from;
+        }
+        // no debt left, no limit
+        let none = x.field.name == l.need && x.by.terms.is_empty() && !x.either && !x.over && x.unread.is_none();
+        if none {
+            let free = if m.lowers { FREE } else { 0 };
+            return each(from, |s| s | free);
+        }
+        // what was true before it isn't any more, unless a check had both in it
+        let any = x.unread.is_some() || x.over;
+        let worse = match m.lowers {
+            true => x.field.name == l.need && (any || !x.lowers),
+            false => x.field.name == l.keep && (any || x.lowers),
+        };
+        if worse {
+            let mut tests = self.facts.checks.iter().flat_map(|c| &c.tests);
+            let ahead = if tests.any(|t| counts(m, t) && counts(x, t)) {
+                0
+            } else {
+                AHEAD
+            };
+            return each(from, |s| {
+                let was = if s & MADE != 0 && s & FREE != 0 { COVERED } else { 0 };
+                (s | was) & !(FREE | ahead)
+            });
+        }
+        match self.pair {
+            Some((pair, true)) if pair == j => each(from, |s| s | AHEAD),
+            Some((pair, false)) if pair == j => {
+                each(from, |s| s | if s & MADE != 0 && s & TWICE == 0 { COVERED } else { 0 })
+            }
+            _ => from,
         }
     }
 
@@ -3289,9 +3586,7 @@ impl Follow<'_> {
         if (known || t.aimed) && !(self.points(t, &l.keep, Pull::Up) && self.points(t, &l.need, Pull::Down)) {
             return Covers::default();
         }
-        // worked out with the move already in it: `debt <= collateral - amount`
-        let counts = !names(&m.by.terms).is_disjoint(&names(&t.terms))
-            || (m.by.reads.keys()).any(|f| *f != m.field && t.reads.contains_key(f));
+        let counts = counts(m, t);
         Covers {
             after: counts || if m.lowers { keep } else { need } >= m.order,
             before: counts,
@@ -3397,10 +3692,11 @@ impl Follow<'_> {
                 Step::Move(i) if *i == self.i => {
                     e.on = each(e.on, |s| {
                         let fine = s & AHEAD != 0 && !open(s);
-                        MADE | s & FREE | if fine { COVERED } else { 0 }
+                        let twice = if open(s) { TWICE } else { s & TWICE };
+                        MADE | s & FREE | twice | if fine { COVERED } else { 0 }
                     });
                 }
-                Step::Move(_) => {}
+                Step::Move(j) => e.on = self.other(*j, e.on),
                 Step::Check(i) => {
                     let c = &self.facts.checks[*i];
                     if self.dropped.get() && c.how == How::Error {
@@ -3453,8 +3749,9 @@ impl Follow<'_> {
 
 fn mark(set: Set, c: Covers) -> Set {
     each(set, |s| {
-        let after = if c.after && s & MADE != 0 { COVERED } else { 0 };
-        s | after | if c.before { AHEAD } else { 0 } | if c.free { FREE } else { 0 }
+        let made = c.after && s & MADE != 0;
+        let (after, twice) = if made { (COVERED, TWICE) } else { (0, 0) };
+        s & !twice | after | if c.before { AHEAD } else { 0 } | if c.free { FREE } else { 0 }
     })
 }
 
@@ -3578,6 +3875,8 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
             if facts.lost || (!alone && f.name == l.by.name) {
                 continue;
             }
+            // both sides move together: a payment out of a held amount, a repayment from collateral
+            let pair = pairs(l, facts);
             for (i, m) in facts.moves.iter().enumerate() {
                 let (name, other) = if m.lowers {
                     (&l.keep, &l.need)
@@ -3587,14 +3886,6 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                 if m.field.data != l.data || m.field.name != *name || !m.chosen() || created(table, &m.field.account) {
                     continue;
                 }
-                // both sides move together: a payment out of a held amount, a repayment from collateral
-                let along = facts.moves.iter().any(|x| {
-                    !x.either
-                        && !m.either
-                        && x.lowers == m.lowers
-                        && x.field.account == m.field.account
-                        && x.field.name == *other
-                }) && m.unread.is_none();
                 let follow = Follow {
                     limit: l,
                     facts,
@@ -3603,13 +3894,13 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     again: RefCell::default(),
                     far: Cell::default(),
                     dropped: Cell::default(),
+                    pair: pair.get(&i).map(|j| (*j, *j < i)),
                 };
                 // two moves of one account by the same unread code are one thing to say
                 if m.unread.is_some() && !handed.insert((&m.field.account, &l.keep, &l.need)) {
                     continue;
                 }
-                let fine =
-                    along || someone_else(l, table, world) || (m.lowers && bound_empty(l, table)) || follow.held();
+                let fine = someone_else(l, table, world) || follow.held();
                 if fine || !said.insert(m.field.clone()) {
                     continue;
                 }
