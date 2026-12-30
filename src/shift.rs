@@ -49,6 +49,8 @@ pub struct World<'a> {
     pub macros: Vec<MacroDef>,
     /// How many names deep a constant or an alias has been followed: one written in a circle stops.
     pub depth: Cell<u32>,
+    /// How many loops deep it is in finding out what one gives, and how many it has walked for that.
+    pub loops: Cell<(u32, u32)>,
     /// What each name for a type stands for.
     pub types: &'a Types,
 }
@@ -359,6 +361,9 @@ struct Known {
     parts: Vec<Known>,
     /// What calling it gives, for a closure or a pointer to a function.
     gives: Option<Box<Known>>,
+    /// What `Err` holds, for a `Result`. The rest is what `Ok` holds, and that is never taken for this. Kept only while
+    /// it is sure to be of the outermost `Result`: what is taken out of one, or made by a method, has none.
+    err: Option<Box<Known>>,
 }
 
 /// Whether any of these names is in a type.
@@ -447,6 +452,18 @@ impl Known {
         self
     }
 
+    /// What was in it, or what a method made of it: no longer the `Result` it was.
+    fn taken_out(mut self) -> Known {
+        self.err = None;
+        self
+    }
+
+    /// What its `Err` holds.
+    fn error(&self) -> Known {
+        let err = self.err.as_deref().cloned().unwrap_or_default();
+        err.part_of(self)
+    }
+
     /// All that is left once it can be written again: its type.
     fn widest(&self) -> Known {
         Known {
@@ -455,6 +472,7 @@ impl Known {
             item: self.item.as_ref().map(|i| Box::new(i.widest())),
             parts: self.parts.iter().map(Known::widest).collect(),
             gives: self.gives.as_ref().map(|g| Box::new(g.widest())),
+            err: self.err.as_ref().map(|e| Box::new(e.widest())),
             loose: self.loose,
             ..self.int.map(Known::of).unwrap_or_default()
         }
@@ -481,6 +499,7 @@ impl Known {
             item: self.item.zip(other.item).map(|(a, b)| Box::new(a.or(*b))),
             parts,
             gives: self.gives.zip(other.gives).map(|(a, b)| Box::new(a.or(*b))),
+            err: self.err.zip(other.err).map(|(a, b)| Box::new(a.or(*b))),
             loose: Loose(self.loose.0 || other.loose.0),
             ..number
         }
@@ -674,6 +693,15 @@ struct Walk<'w> {
     out: Vec<Diag>,
     /// Where the function it walks is written.
     home: Home,
+    /// The loops and named blocks it is in, the innermost last.
+    inside: Vec<Inside>,
+}
+
+/// A loop or a named block, and the type of what a `break` takes out of it.
+struct Inside {
+    name: Option<String>,
+    looped: bool,
+    gives: Known,
 }
 
 /// What Solana's and Anchor's own types hold, as far as a program reads them.
@@ -695,6 +723,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         scopes: vec![HashMap::new()],
         out: vec![],
         home: home.clone(),
+        inside: vec![],
     };
     for m in &world.macros {
         let mut w = walk(&m.home);
@@ -799,7 +828,12 @@ impl Walk<'_> {
                 let said = self.typed_as(&t.ty, &known);
                 let known = match (said.int, known.size) {
                     // a value that fits what is written: keep how large it can be
-                    (Some(_), Some(_)) => Known { int: said.int, ..known }.part_of(&said),
+                    (Some(_), Some(_)) => Known {
+                        int: said.int,
+                        err: said.err.clone(),
+                        ..known
+                    }
+                    .part_of(&said),
                     (None, _) if said == Known::default() => known,
                     _ => said,
                 };
@@ -826,7 +860,16 @@ impl Walk<'_> {
                 }
             }
             // Some(x), Ok(x): a value and an `Option` of it are not told apart
-            Pat::TupleStruct(t) if t.elems.len() == 1 => self.bind(&t.elems[0], known),
+            Pat::TupleStruct(t) if t.elems.len() == 1 => {
+                let case = t.path.segments.last().map(|s| s.ident.to_string());
+                let inside = match case.as_deref() {
+                    Some("Some") => known,
+                    Some("Ok") => known.taken_out(),
+                    Some("Err") => known.error(),
+                    _ => Known::default(),
+                };
+                self.bind(&t.elems[0], inside);
+            }
             Pat::Tuple(t) if !known.parts.is_empty() => {
                 for (p, i) in t.elems.iter().zip(places(&t.elems, Some(known.parts.len()))) {
                     let part = i.and_then(|i| known.parts.get(i)).cloned();
@@ -946,6 +989,7 @@ impl Walk<'_> {
             scopes: self.scopes.iter().cloned().chain([HashMap::new()]).collect(),
             out: vec![],
             home: self.home.clone(),
+            inside: vec![],
         }
     }
 
@@ -1055,12 +1099,13 @@ impl Walk<'_> {
             ("Pubkey", None) => Self::many(Int::named("u8").map(Known::of).unwrap_or_default()),
             ("Option" | "Result" | "Box" | "Account" | "AccountLoader" | "InterfaceAccount" | "Sysvar", Some(_)) => {
                 let args = type_args(t);
-                let inner = if name == "Result" {
-                    args[0]
-                } else {
-                    args[args.len() - 1]
-                };
-                self.typed(inner)
+                if name != "Result" {
+                    return self.typed(args[args.len() - 1]);
+                }
+                Known {
+                    err: args.get(1).map(|e| Box::new(self.typed(e))),
+                    ..self.typed(args[0])
+                }
             }
             _ => Known::default(),
         }
@@ -1084,7 +1129,7 @@ impl Walk<'_> {
                 .item
                 .as_ref()
                 .or(value.from.as_ref())
-                .map(|i| (**i).clone())
+                .map(|i| (**i).clone().taken_out())
                 .unwrap_or_default()
         };
         match t {
@@ -1103,7 +1148,11 @@ impl Walk<'_> {
             }
             _ => match (type_name(t).as_deref(), type_args(t).as_slice()) {
                 (Some("Vec"), [inner]) => Self::many(self.typed_as(inner, &one())),
-                (Some("Option" | "Result" | "Box"), [inner, ..]) => self.typed_as(inner, value),
+                (Some("Option" | "Box"), [inner, ..]) => self.typed_as(inner, value),
+                (Some("Result"), [inner, rest @ ..]) => Known {
+                    err: rest.first().map(|e| Box::new(self.typed_as(e, &value.error()))),
+                    ..self.typed_as(inner, &value.clone().taken_out())
+                },
                 _ => self.typed(t),
             },
         }
@@ -1219,8 +1268,8 @@ impl Walk<'_> {
         }
     }
 
-    /// What a closure is called with by the method it is handed to.
-    fn called_with(&self, m: &syn::ExprMethodCall) -> Vec<Known> {
+    /// What a closure is called with by the method it is handed to, as its argument number `place`.
+    fn called_with(&self, m: &syn::ExprMethodCall, place: usize) -> Vec<Known> {
         let name = m.method.to_string();
         let recv = self.known(&m.receiver);
         if self.own(&name, recv.int.is_some()) {
@@ -1228,6 +1277,9 @@ impl Walk<'_> {
         }
         let one = || self.one(&m.receiver);
         match name.as_str() {
+            // of a `Result`: what went wrong
+            "map_or_else" if place == 0 => vec![recv.error().widest()],
+            "unwrap_or_else" | "or_else" | "map_err" | "is_err_and" | "inspect_err" => vec![recv.error().widest()],
             "map" | "for_each" | "filter" | "any" | "all" | "inspect" | "map_or" | "map_or_else" | "and_then"
             | "is_some_and" | "is_ok_and" | "filter_map" | "find_map" | "flat_map" | "find" | "rfind" | "position"
             | "rposition" | "take_while" | "skip_while" | "min_by_key" | "max_by_key" | "map_while"
@@ -1289,7 +1341,7 @@ impl Walk<'_> {
         match all.item {
             Some(one) => (*one, false),
             // nothing goes over a number, so it is an `Option` of one
-            None if all.int.is_some() => (all, false),
+            None if all.int.is_some() => (all.taken_out(), false),
             None => (Known::default(), false),
         }
     }
@@ -1316,6 +1368,34 @@ impl Walk<'_> {
             }
         }
         here.known(end)
+    }
+
+    /// The type of what a `break` takes out of a loop or a named block. Rust has them all be of one type, so the first
+    /// one that is known says it. How large the value is isn't followed.
+    fn taken_from(&self, label: Option<&syn::Label>, looped: bool, b: &Block) -> Known {
+        // each one inside another is walked twice as often, so after this many the rest are left unknown
+        let (deep, so_far) = self.world.loops.get();
+        if so_far >= 64 {
+            return Known::default();
+        }
+        self.world.loops.set((deep + 1, so_far + 1));
+        let mut here = self.aside();
+        here.enter(label, looped, |me| me.block(b));
+        let walked = self.world.loops.get().1;
+        self.world.loops.set((deep, if deep == 0 { 0 } else { walked }));
+        here.inside.pop().map(|i| i.gives).unwrap_or_default()
+    }
+
+    /// Walks a loop or a named block, and leaves what a `break` takes out of it at the end of `inside`.
+    fn enter(&mut self, label: Option<&syn::Label>, looped: bool, walk: impl FnOnce(&mut Self)) {
+        let depth = self.inside.len();
+        self.inside.push(Inside {
+            name: label.map(|l| l.name.ident.to_string()),
+            looped,
+            gives: Known::default(),
+        });
+        walk(self);
+        self.inside.truncate(depth + 1);
     }
 
     /// The names a `let` gives.
@@ -1362,12 +1442,26 @@ impl Walk<'_> {
 
     /// What a method gives, from what it is called on. On its own because it is long, and `known` goes deep.
     fn called_on(&self, m: &syn::ExprMethodCall) -> Known {
+        let name = m.method.to_string();
         let recv = self.known(&m.receiver);
+        match name.as_str() {
+            own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
+            "err" | "unwrap_err" | "expect_err" | "into_err" => recv.error(),
+            // still the `Result` it was
+            "as_ref" | "as_mut" | "clone" | "copied" | "cloned" | "to_owned" | "inspect" | "inspect_err" => Known {
+                err: recv.err.clone(),
+                ..self.made_from(m, recv)
+            },
+            _ => self.made_from(m, recv).taken_out(),
+        }
+    }
+
+    /// What one of Rust's own methods makes of what it is called on.
+    fn made_from(&self, m: &syn::ExprMethodCall, recv: Known) -> Known {
         let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
         match m.method.to_string().as_str() {
-            own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
-            "filter" | "inspect" | "by_ref" | "cycle" | "unwrap" | "expect" | "ok_or" | "ok_or_else" | "map_err"
-            | "unwrap_or_default" => recv,
+            "filter" | "inspect" | "inspect_err" | "by_ref" | "cycle" | "unwrap" | "expect" | "ok_or"
+            | "ok_or_else" | "map_err" | "unwrap_or_default" => recv,
             "clone" | "copied" | "cloned" | "to_owned" => recv.copy(),
             "collect" | "partition" => {
                 let all = Known {
@@ -1642,7 +1736,7 @@ impl Walk<'_> {
         let all = self.known(over);
         match all.item {
             Some(one) if *one != Known::default() => *one,
-            _ => all.widest(),
+            _ => all.widest().taken_out(),
         }
     }
 
@@ -1662,7 +1756,7 @@ impl Walk<'_> {
             // what `&mut` points at can be written again
             Expr::Reference(r) if r.mutability.is_some() => self.known(&r.expr).widest().behind(),
             Expr::Reference(r) => self.known(&r.expr).copy(),
-            Expr::Try(t) => self.known(&t.expr),
+            Expr::Try(t) => self.known(&t.expr).taken_out(),
             Expr::Unary(u) => {
                 let k = self.known(&u.expr);
                 match (&u.op, k.int, k.exact) {
@@ -1729,9 +1823,15 @@ impl Walk<'_> {
                     ..Known::default()
                 }
             }
-            // `'a: { .. }` can come to what a `break 'a` gives it
             Expr::Block(b) if b.label.is_none() => self.last(&b.block),
+            // `'a: { .. }` comes to its last value or to what a `break 'a` takes out, and both are of one type
+            Expr::Block(b) => match self.last(&b.block).widest() {
+                end if end == Known::default() => self.taken_from(b.label.as_ref(), false, &b.block),
+                end => end,
+            },
+            Expr::Loop(l) => self.taken_from(l.label.as_ref(), true, &l.body),
             Expr::Unsafe(u) => self.last(&u.block),
+            Expr::Const(c) => self.last(&c.block),
             Expr::If(i) => {
                 let Some((_, other)) = &i.else_branch else {
                     return Known::default();
@@ -1819,7 +1919,7 @@ impl Walk<'_> {
             Expr::MethodCall(m) if self.goes_over(m) => Self::many(self.element(e)),
             // an iterator gives one of these after another, and an `Option` is one
             Expr::MethodCall(m) if self.maps(m) => {
-                let one = self.mapped(m);
+                let one = self.mapped(m).taken_out();
                 match bare(&m.receiver) {
                     Expr::MethodCall(m) if self.goes_over(m) => Self::many(one),
                     _ => Known {
@@ -1869,7 +1969,8 @@ impl Walk<'_> {
             // a closure or a pointer, kept under the name of a function or not: `f(x)`, `(ops.0)(x)`, `all[i](x)`
             [name] if self.scopes.iter().any(|s| s.contains_key(*name)) => self.called_later(func),
             [] => self.called_later(func),
-            ["Some" | "Ok"] => arg(0),
+            ["Some"] => arg(0),
+            ["Ok"] => arg(0).taken_out(),
             // Vec::<u8>::new()
             [.., "Vec", "new" | "with_capacity" | "from" | "from_iter"] => self.listed(func, &arg(0)),
             // core::cmp::min(x, 255), u64::min(x, 255)
@@ -2170,6 +2271,7 @@ impl Walk<'_> {
                 scopes: vec![],
                 out: vec![],
                 home: Home::default(),
+                inside: vec![],
             };
             return match self.deeper(|| alone.known(value)).and_then(|k| k.exact) {
                 Some(v) => Known::exactly(v, int),
@@ -2577,16 +2679,28 @@ impl Walk<'_> {
 
     fn expr(&mut self, e: &Expr) {
         match e {
+            Expr::Block(b) if b.label.is_some() => {
+                self.enter(b.label.as_ref(), false, |me| me.block(&b.block));
+                self.inside.pop();
+            }
             Expr::Block(b) => self.block(&b.block),
             Expr::Unsafe(b) => self.block(&b.block),
             Expr::Async(b) => self.block(&b.block),
-            Expr::Loop(l) => self.block(&l.body),
+            Expr::Loop(l) => {
+                self.enter(l.label.as_ref(), true, |me| me.block(&l.body));
+                self.inside.pop();
+            }
             Expr::If(i) => self.branch(i),
-            Expr::While(w) => self.scoped(|me| {
-                me.expr(&w.cond);
-                me.narrow(&w.cond, true);
-                me.block(&w.body);
-            }),
+            Expr::While(w) => {
+                self.enter(w.label.as_ref(), true, |me| {
+                    me.scoped(|me| {
+                        me.expr(&w.cond);
+                        me.narrow(&w.cond, true);
+                        me.block(&w.body);
+                    });
+                });
+                self.inside.pop();
+            }
             Expr::Let(l) => {
                 self.expr(&l.expr);
                 let known = self.known(&l.expr);
@@ -2594,10 +2708,13 @@ impl Walk<'_> {
             }
             Expr::ForLoop(f) => {
                 self.expr(&f.expr);
-                self.scoped(|me| {
-                    me.bind_each(&f.pat, &f.expr);
-                    me.block(&f.body);
+                self.enter(f.label.as_ref(), true, |me| {
+                    me.scoped(|me| {
+                        me.bind_each(&f.pat, &f.expr);
+                        me.block(&f.body);
+                    });
                 });
+                self.inside.pop();
             }
             Expr::Match(m) => {
                 self.expr(&m.expr);
@@ -2630,9 +2747,9 @@ impl Walk<'_> {
             }
             Expr::MethodCall(m) => {
                 self.expr(&m.receiver);
-                for a in &m.args {
+                for (place, a) in m.args.iter().enumerate() {
                     match bare(a) {
-                        Expr::Closure(c) => self.closure(c, self.called_with(m)),
+                        Expr::Closure(c) => self.closure(c, self.called_with(m, place)),
                         a => self.expr(a),
                     }
                 }
@@ -2682,7 +2799,19 @@ impl Walk<'_> {
             Expr::Repeat(r) => self.all([&*r.expr, &*r.len]),
             Expr::Range(r) => self.all(r.start.as_deref().into_iter().chain(r.end.as_deref())),
             Expr::Return(r) => self.all(r.expr.as_deref()),
-            Expr::Break(b) => self.all(b.expr.as_deref()),
+            Expr::Break(b) => {
+                self.all(b.expr.as_deref());
+                let name = b.label.as_ref().map(|l| l.ident.to_string());
+                let of = self.inside.iter().rposition(|i| match &name {
+                    Some(_) => i.name == name,
+                    None => i.looped,
+                });
+                if let (Some(of), Some(e)) = (of, &b.expr) {
+                    if self.inside[of].gives == Known::default() {
+                        self.inside[of].gives = self.known(e).widest();
+                    }
+                }
+            }
             Expr::Cast(c) => self.expr(&c.expr),
             Expr::Field(f) => self.expr(&f.base),
             Expr::Group(g) => self.expr(&g.expr),

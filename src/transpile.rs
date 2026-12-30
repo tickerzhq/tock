@@ -8,7 +8,7 @@ use crate::diag::Diag;
 use crate::guard;
 use crate::sourcemap::{self, Chunk, SourceMap, Tok};
 use crate::types::{self, Holds, Types};
-use crate::{body, limits, names, shift, worlds};
+use crate::{body, limits, names, shift, statics, worlds};
 use proc_macro2::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -916,6 +916,7 @@ impl<'a> Cx<'a> {
         self.diags.extend(found);
         self.check_twice(&items);
         self.check_names(&items);
+        self.check_statics(&items);
         self.check_bodies(&items);
 
         // pass 3: generate
@@ -1327,6 +1328,33 @@ impl<'a> Cx<'a> {
         }
     }
 
+    /// Solana has nowhere to keep a `static` that is written, and the checks would lose what goes through one.
+    fn check_statics(&mut self, items: &[RawItem]) {
+        let mut found = vec![];
+        for it in items {
+            statics::changing(it.after_vis(), &self.types, &mut found);
+        }
+        for (name, why) in found {
+            let (line, col) = loc(name.span());
+            let msg = match &why {
+                statics::Why::Written => {
+                    format!("`{name}` can be written, and a Solana program has nowhere to keep it.")
+                }
+                statics::Why::Unseen(ty) => format!("tock can't tell whether `{name}` can be written: it is a {ty}."),
+            };
+            self.diags.push(
+                Diag::error(
+                    msg,
+                    line,
+                    col,
+                    name.to_string().len(),
+                    "a program is shared by everything that runs it, so it can't hold data that changes",
+                )
+                .with_help("Keep it in an account. If it never changes, write `const`."),
+            );
+        }
+    }
+
     /// Reads the bodies of every program these items can be: Rust takes out what a `#[cfg]` turns off, checks too.
     fn check_bodies(&mut self, items: &[RawItem]) {
         let tokens: Vec<TokenTree> = (items.iter())
@@ -1466,6 +1494,7 @@ impl<'a> Cx<'a> {
             returns,
             macros,
             depth: Default::default(),
+            loops: Default::default(),
             types: &self.types,
         };
         let mut found = shift::check(&funcs, &world);

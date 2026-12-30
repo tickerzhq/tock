@@ -947,7 +947,6 @@ fn the_same_ways_are_refused_when_something_can_be_lost() {
         "internal fn p(x: u64) -> u64 { let a: [u64; 1] = [x]; a.iter().map(|v| *v << 56).sum() }",
         "internal fn p(x: u64) -> u64 { let mut y = 0u64; [1u8].iter().for_each(|_| y = x); y << 56 }",
         "internal fn p(x: u64) -> u64 { let mut y = 1u64; let z = if x > 1 { y = x; y } else { 0 }; z << 56 }",
-        "static mut M: u64 = 3; internal fn p() -> u64 { unsafe { M << 62 } }",
         "static M: [u64; 2] = [3, 9000]; internal fn p() -> u64 { M[1] << 56 }",
         "internal fn p(x: Option<u8>) -> u64 { x.map(|a| a as u64 * 1000).map(|b| b << 56).unwrap_or(0) }",
         "internal fn p(b: [u8; 2]) -> u64 { b.iter().map(|a| *a as u64 * 1000).map(|b| b << 56).sum() }",
@@ -1418,6 +1417,37 @@ fn one_of_a_list_and_what_a_function_gives_keep_their_type() {
         }
     }
     assert_eq!(seen, [134, 75, 16]);
+}
+
+/// Every line of `results.txt` compiles as Rust. What `Err` holds has its own type, and is never taken for what `Ok` holds.
+/// What a `break` takes out of a loop or a named block has the type of that value where the `break` is.
+#[test]
+fn what_went_wrong_and_what_a_break_gives_have_their_own_types() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/results.txt").lines() {
+        let [kind, params, body] = line.splitn(3, '|').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let refused = !found(&format!("internal fn pack({params}) -> u64 {{ {body} }}"), "").is_empty();
+        assert_eq!(refused, kind == "loses", "{line}");
+        seen[usize::from(kind == "fits")] += 1;
+    }
+    assert_eq!(seen, [54, 36]);
+    for (items, want) in [
+        ("struct Row { r: Result<u8, u64> } internal fn pack(x: Row) -> u64 { match x.r { Err(b) => (b as u64) << 56, _ => 0 } }", 1),
+        ("struct Row { r: Result<u64, u8> } internal fn pack(x: Row) -> u64 { match x.r { Err(b) => (b as u64) << 56, _ => 0 } }", 0),
+        ("internal fn read(x: u64) -> Result<u8, u64> { Err(x) } internal fn pack(x: u64) -> u64 { match read(x) { Err(b) => (b as u64) << 56, _ => 0 } }", 1),
+        ("internal fn read(x: u8) -> Result<u64, u8> { Err(x) } internal fn pack(x: u8) -> u64 { match read(x) { Err(b) => (b as u64) << 56, _ => 0 } }", 0),
+        ("type Read = Result<u8, u64>; internal fn pack(x: Read) -> u64 { match x { Err(b) => (b as u64) << 56, _ => 0 } }", 1),
+        ("type Read = Result<u64, u8>; internal fn pack(x: Read) -> u64 { match x { Err(b) => (b as u64) << 56, _ => 0 } }", 0),
+        ("type Read<T> = core::result::Result<T, u64>; internal fn pack(x: Read<u8>) -> u64 { match x { Err(b) => (b as u64) << 56, _ => 0 } }", 1),
+        ("type Read<T> = core::result::Result<u64, T>; internal fn pack(x: Read<u8>) -> u64 { match x { Err(b) => (b as u64) << 56, _ => 0 } }", 0),
+        // a type of its own with one of these names
+        ("enum Got { Ok(u8), Err(u64) } internal fn pack(x: Got) -> u64 { match x { Got::Err(b) => (b as u64) << 56, _ => 0 } }", 1),
+        ("enum Got { Ok(u64), Err(u8) } internal fn pack(x: Got) -> u64 { match x { Got::Err(b) => (b as u64) << 56, _ => 0 } }", 0),
+    ] {
+        assert_eq!(found(items, "").len(), want, "{items}");
+    }
 }
 
 #[test]

@@ -43,6 +43,7 @@ pub mod scaffold;
 pub mod seal;
 pub mod shift;
 pub mod sourcemap;
+mod statics;
 pub mod transpile;
 mod types;
 pub mod worlds;
