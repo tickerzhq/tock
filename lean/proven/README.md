@@ -43,6 +43,12 @@ A sentence is `count rows` or `at least 3 rows`, then `where`, then tests joined
 | `Distance/certify.py`, `golay.py` | Write a certificate from check rows (not trusted), and the rows of the Golay [[23,1,7]] code |
 | `Distance/recount.py`, `records.json` | Fetch three published records from Zenodo, recount every code with distance 5 or 7, and keep each verdict with its file and certificate hashes ([docs/proven.md](../../docs/proven.md), Published records) |
 | `Distance/differential.json`, `refusals.json` | The checker against a brute force on random codes and broken certificates, and what Lean says to broken proofs, written by `differential.py` and `refusals.py` |
+| `Proven/Logical.lean` | What the distance is, in core Lean: `InGroup`, `Logical`, `Valid`, `DistanceIs`, and `logical_of_witness`, the upper bound: a Pauli that commutes with every row, with a partner that commutes with every row and not with it, is a logical operator |
+| `Proven/Witness.lean`, `WitnessCorrect.lean`, `WitnessVerdict.lean` | The witness checker as a machine, `witness_correct`, and `witness_pass`: its 1 means the rows commute and some Pauli of weight at most `2 * halfOf input + 1` is a logical operator |
+| `Proven/Exact.lean` | `exact_distance`: a 1 from each checker, on a certificate and a witness with the same header and qubit lines, makes the distance exactly `2t + 1` |
+| `Distance/BuildWitness.lean` | `lake build witness && .lake/build/bin/witness OUT CERT.lean` writes the witness checker and a certificate with both theorems for its bytes |
+| `Distance/witness.py`, `exact.py`, `exact.json` | Find a logical operator of weight `d` (not trusted), and run the witness checker on one for every code of `records.json`: all 126 print 1 |
+| `Distance/witness_differential.json`, `witness_refusals.json` | The witness checker against `witness_check.py` and a brute force, and what Lean says to broken proofs, written by `witness_differential.py` and `witness_refusals.py` |
 | `Distance/IndexTest.lean` | Runs a program that uses `xor`, `get` and `setAt` and compares it with its meaning |
 | `Proven/Fast.lean`, `Certificate.lean` | The same compiler laid out so that the kernel can run it in little memory, proved equal |
 | `Main.lean` | The command. Its programs are not trusted: a wrong one gets a certificate that Lean refuses. Its reading of your sentence is trusted, and the certificate shows the rule it read |
