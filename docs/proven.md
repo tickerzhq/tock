@@ -98,144 +98,146 @@ The quantum Golay code [[23,1,7]], from the cyclic binary Golay code (`Distance/
 
 ### Published records
 
-`Distance/recount.py` fetches three records from Zenodo, each CC BY 4.0, checks their files against pinned checksums, and recounts every code in them whose claimed distance `d` is 5 or 7, at `t = (d - 1) / 2`: Daniil Demin's 77 codes ([10.5281/zenodo.25069087](https://doi.org/10.5281/zenodo.25069087)), version 1.0.0 of Arda Turgut's 112 ([10.5281/zenodo.25108366](https://doi.org/10.5281/zenodo.25108366); a version 1.1.0 with 195 codes came out on December 26 and was not run), and Eugene Volokitin's 10 ([10.5281/zenodo.25095439](https://doi.org/10.5281/zenodo.25095439)). Each file's sha256 is the one its author lists. It writes each certificate, streams it into the checker while hashing it, and keeps the verdict, the certificate's size and sha256 and the seconds in `Distance/records.json`. A 0 would be checked again with the brute force of `differential.py`; none came. From `lean/proven`, `python3 Distance/recount.py --budget 2` runs it again; a code already in `records.json` from the same file bytes keeps its row.
+`Distance/recount.py` fetches three records from Zenodo, each CC BY 4.0, checks their files against pinned checksums, and recounts every code in them whose claimed distance `d` is 5 or 7, at `t = (d - 1) / 2`: Daniil Demin's 77 codes ([10.5281/zenodo.25069087](https://doi.org/10.5281/zenodo.25069087)), version 1.0.0 of Arda Turgut's 112 ([10.5281/zenodo.25108366](https://doi.org/10.5281/zenodo.25108366); a version 1.1.0 with 195 codes came out on December 26 and was not run), and Eugene Volokitin's 10 ([10.5281/zenodo.25095439](https://doi.org/10.5281/zenodo.25095439)). Each file's sha256 is the one its author lists. It writes each certificate, streams it into the checker while hashing it, and keeps the verdict, the certificate's size and sha256 and the seconds in `Distance/records.json`. A 0 would be checked again with the brute force of `differential.py`; none came. From `lean/proven`, `python3 Distance/recount.py --budget 30 --jobs 3` runs it again; a code already in `records.json` from the same file bytes, and recorded in `Distance/out/progress.jsonl`, keeps its row, and `--fresh` runs every code again. Each row names the sha256 of the checker that gave it.
 
 Of the 199 codes, 126 have `d` of 5 or 7. The other 73 have an even `d`, which the checker cannot show, or `d = 9`, whose certificates at `t = 4` run to hundreds of GB.
 
-- **All 79 with `d = 5` print 1**, at `t = 2`, `n` from 133 to 254: certificates of 12.5 to 81.5 MB, 4 to 23 seconds each.
-- **The 18 with `d = 7` and `n` from 83 to 125 print 1**, at `t = 3`: certificates of 0.29 to 1.39 GB, 75 to 353 seconds each. The seconds are with two or three runs at once on four cores.
-- **The 29 with `d = 7` and `n` from 223 to 255 were not run.** Each certificate would take 13 to 22 GB, 526 GB in all, and the checker reads one byte per system call, about 4 MB a second: some 37 hours on one core.
+- **All 79 with `d = 5` print 1**, at `t = 2`, `n` from 133 to 254: certificates of 12.5 to 81.5 MB, 2 to 26 seconds each.
+- **The 18 with `d = 7` and `n` from 83 to 125 print 1**, at `t = 3`: certificates of 0.29 to 1.39 GB, 59 to 249 seconds each.
+- **The 29 with `d = 7` and `n` from 223 to 255 print 1**, at `t = 3`: certificates of 13.0 to 21.9 GB, 526 GB in all, 38 to 59 minutes each. Each certificate was streamed into the checker while being hashed and never kept: its size and sha256 are in `records.json`. The checker reads eight bytes per system call, about 6 MB a second with three runs at once on four cores, and the 126 codes took 8 hours 45 minutes, 24.8 hours of checker time.
+
+So every one of the 126 codes with `d` of 5 or 7 in the three records has a proved verdict, and every verdict is 1.
 
 A 1 proves, for the rows read from that file, that every Pauli of weight at most `t` has its own syndrome, so the pure distance is at least `d`. It says nothing about whether `d` is the exact distance, nor that the rows commute or have rank `n - k`. Demin and Turgut list different codes in the same cells: no two certificates are the same. `python3 Distance/recount.py --table` prints every row, as below. The sha256 is the first 16 hex digits of the code's file; `Distance/records.json` has all of it, and the certificate's.
 
 | source | file | sha256 | n | k | d | t | verdict | certificate | seconds |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| demin | `code_83_52_7.txt` | `09b366b52597ac32` | 83 | 52 | 7 | 3 | 1 | 291.4 MB | 74.8 |
-| demin | `code_101_68_7.txt` | `f0fcfb6f0dff1560` | 101 | 68 | 7 | 3 | 1 | 618.2 MB | 155.1 |
-| demin | `code_104_71_7.txt` | `c1dcb5c43344f614` | 104 | 71 | 7 | 3 | 1 | 690.2 MB | 170.0 |
-| demin | `code_108_75_7.txt` | `d21148d3b1515811` | 108 | 75 | 7 | 3 | 1 | 795.7 MB | 202.5 |
-| demin | `code_109_76_7.txt` | `a4ba7f292751bceb` | 109 | 76 | 7 | 3 | 1 | 823.9 MB | 225.8 |
-| demin | `code_110_77_7.txt` | `7e8f365284d8a4ea` | 110 | 77 | 7 | 3 | 1 | 852.8 MB | 212.4 |
-| demin | `code_111_78_7.txt` | `8c27ba4ac90b7fb7` | 111 | 78 | 7 | 3 | 1 | 882.5 MB | 249.4 |
-| demin | `code_123_89_7.txt` | `e628fa0c86646f21` | 123 | 89 | 7 | 3 | 1 | 1.31 GB | 352.2 |
-| demin | `code_125_91_7.txt` | `54c530622d313aee` | 125 | 91 | 7 | 3 | 1 | 1.39 GB | 344.6 |
-| demin | `code_133_111_5.txt` | `bef1a056d26bb7a2` | 133 | 111 | 5 | 2 | 1 | 12.5 MB | 4.1 |
-| demin | `code_135_113_5.txt` | `fc1bae538df11eea` | 135 | 113 | 5 | 2 | 1 | 13.0 MB | 4.0 |
-| demin | `code_136_114_5.txt` | `e3ddb4d141591226` | 136 | 114 | 5 | 2 | 1 | 13.3 MB | 4.6 |
-| demin | `code_140_117_5.txt` | `30995d869a344193` | 140 | 117 | 5 | 2 | 1 | 14.5 MB | 5.5 |
-| demin | `code_143_120_5.txt` | `813b9787c704f1cb` | 143 | 120 | 5 | 2 | 1 | 15.4 MB | 4.4 |
-| demin | `code_145_122_5.txt` | `86a44a38dc4caf64` | 145 | 122 | 5 | 2 | 1 | 16.1 MB | 4.7 |
-| demin | `code_147_124_5.txt` | `d390fff3f9aa891a` | 147 | 124 | 5 | 2 | 1 | 16.7 MB | 4.5 |
-| demin | `code_149_126_5.txt` | `a698e5496bfc5350` | 149 | 126 | 5 | 2 | 1 | 17.4 MB | 5.4 |
-| demin | `code_150_127_5.txt` | `68530f89f0e16070` | 150 | 127 | 5 | 2 | 1 | 17.7 MB | 5.4 |
-| demin | `code_151_128_5.txt` | `edfe6006c87c4ccc` | 151 | 128 | 5 | 2 | 1 | 18.0 MB | 5.0 |
-| demin | `code_152_129_5.txt` | `1dd880bce7806438` | 152 | 129 | 5 | 2 | 1 | 18.4 MB | 5.1 |
-| demin | `code_153_130_5.txt` | `acac98cfc60dcec0` | 153 | 130 | 5 | 2 | 1 | 18.7 MB | 5.1 |
-| demin | `code_154_131_5.txt` | `917e90fce6a56d52` | 154 | 131 | 5 | 2 | 1 | 19.1 MB | 5.2 |
-| demin | `code_155_132_5.txt` | `033546afa4e3bb05` | 155 | 132 | 5 | 2 | 1 | 19.4 MB | 5.3 |
-| demin | `code_156_133_5.txt` | `c60b040a2ae1aacd` | 156 | 133 | 5 | 2 | 1 | 19.8 MB | 5.7 |
+| demin | `code_83_52_7.txt` | `09b366b52597ac32` | 83 | 52 | 7 | 3 | 1 | 291.4 MB | 59.2 |
+| demin | `code_101_68_7.txt` | `f0fcfb6f0dff1560` | 101 | 68 | 7 | 3 | 1 | 618.2 MB | 119.3 |
+| demin | `code_104_71_7.txt` | `c1dcb5c43344f614` | 104 | 71 | 7 | 3 | 1 | 690.2 MB | 129.6 |
+| demin | `code_108_75_7.txt` | `d21148d3b1515811` | 108 | 75 | 7 | 3 | 1 | 795.7 MB | 149.1 |
+| demin | `code_109_76_7.txt` | `a4ba7f292751bceb` | 109 | 76 | 7 | 3 | 1 | 823.9 MB | 154.3 |
+| demin | `code_110_77_7.txt` | `7e8f365284d8a4ea` | 110 | 77 | 7 | 3 | 1 | 852.8 MB | 156.8 |
+| demin | `code_111_78_7.txt` | `8c27ba4ac90b7fb7` | 111 | 78 | 7 | 3 | 1 | 882.5 MB | 166.0 |
+| demin | `code_123_89_7.txt` | `e628fa0c86646f21` | 123 | 89 | 7 | 3 | 1 | 1.31 GB | 228.6 |
+| demin | `code_125_91_7.txt` | `54c530622d313aee` | 125 | 91 | 7 | 3 | 1 | 1.39 GB | 243.3 |
+| demin | `code_133_111_5.txt` | `bef1a056d26bb7a2` | 133 | 111 | 5 | 2 | 1 | 12.5 MB | 3.7 |
+| demin | `code_135_113_5.txt` | `fc1bae538df11eea` | 135 | 113 | 5 | 2 | 1 | 13.0 MB | 5.6 |
+| demin | `code_136_114_5.txt` | `e3ddb4d141591226` | 136 | 114 | 5 | 2 | 1 | 13.3 MB | 3.9 |
+| demin | `code_140_117_5.txt` | `30995d869a344193` | 140 | 117 | 5 | 2 | 1 | 14.5 MB | 5.4 |
+| demin | `code_143_120_5.txt` | `813b9787c704f1cb` | 143 | 120 | 5 | 2 | 1 | 15.4 MB | 4.6 |
+| demin | `code_145_122_5.txt` | `86a44a38dc4caf64` | 145 | 122 | 5 | 2 | 1 | 16.1 MB | 3.8 |
+| demin | `code_147_124_5.txt` | `d390fff3f9aa891a` | 147 | 124 | 5 | 2 | 1 | 16.7 MB | 3.6 |
+| demin | `code_149_126_5.txt` | `a698e5496bfc5350` | 149 | 126 | 5 | 2 | 1 | 17.4 MB | 4.1 |
+| demin | `code_150_127_5.txt` | `68530f89f0e16070` | 150 | 127 | 5 | 2 | 1 | 17.7 MB | 4.3 |
+| demin | `code_151_128_5.txt` | `edfe6006c87c4ccc` | 151 | 128 | 5 | 2 | 1 | 18.0 MB | 6.0 |
+| demin | `code_152_129_5.txt` | `1dd880bce7806438` | 152 | 129 | 5 | 2 | 1 | 18.4 MB | 5.2 |
+| demin | `code_153_130_5.txt` | `acac98cfc60dcec0` | 153 | 130 | 5 | 2 | 1 | 18.7 MB | 5.2 |
+| demin | `code_154_131_5.txt` | `917e90fce6a56d52` | 154 | 131 | 5 | 2 | 1 | 19.1 MB | 4.7 |
+| demin | `code_155_132_5.txt` | `033546afa4e3bb05` | 155 | 132 | 5 | 2 | 1 | 19.4 MB | 4.5 |
+| demin | `code_156_133_5.txt` | `c60b040a2ae1aacd` | 156 | 133 | 5 | 2 | 1 | 19.8 MB | 4.6 |
 | demin | `code_157_134_5.txt` | `99fb34e6d941a014` | 157 | 134 | 5 | 2 | 1 | 20.2 MB | 5.5 |
-| demin | `code_158_135_5.txt` | `82f5a96b660483fa` | 158 | 135 | 5 | 2 | 1 | 20.5 MB | 5.6 |
-| demin | `code_159_136_5.txt` | `79cb21dc09aae1a7` | 159 | 136 | 5 | 2 | 1 | 20.9 MB | 5.9 |
-| demin | `code_160_137_5.txt` | `905a76cd0c105cef` | 160 | 137 | 5 | 2 | 1 | 21.3 MB | 5.8 |
-| demin | `code_161_138_5.txt` | `bfdf2d53776d93f7` | 161 | 138 | 5 | 2 | 1 | 21.7 MB | 5.9 |
-| demin | `code_162_139_5.txt` | `9cd05556e24d59bc` | 162 | 139 | 5 | 2 | 1 | 22.0 MB | 6.3 |
-| demin | `code_163_140_5.txt` | `e0daeccaaae8cdd1` | 163 | 140 | 5 | 2 | 1 | 22.4 MB | 6.1 |
-| demin | `code_166_143_5.txt` | `3f36ee32c5ac54c2` | 166 | 143 | 5 | 2 | 1 | 23.6 MB | 6.5 |
-| demin | `code_167_144_5.txt` | `884a6688f7902396` | 167 | 144 | 5 | 2 | 1 | 24.1 MB | 6.6 |
-| demin | `code_168_145_5.txt` | `55eba782de104dc5` | 168 | 145 | 5 | 2 | 1 | 24.5 MB | 6.8 |
-| demin | `code_169_146_5.txt` | `73754812c61d1a99` | 169 | 146 | 5 | 2 | 1 | 24.9 MB | 6.8 |
-| demin | `code_176_153_5.txt` | `1cb2d846792f60b8` | 176 | 153 | 5 | 2 | 1 | 28.0 MB | 7.7 |
-| demin | `code_231_192_7.txt` | `62f3088d950dc6c1` | 231 | 192 | 7 | 3 | not run | 14.96 GB (estimated) |  |
-| demin | `code_233_194_7.txt` | `86de398087974fb7` | 233 | 194 | 7 | 3 | not run | 15.46 GB (estimated) |  |
-| demin | `code_235_196_7.txt` | `afd34833d47cfc8e` | 235 | 196 | 7 | 3 | not run | 15.98 GB (estimated) |  |
-| demin | `code_236_197_7.txt` | `1cfbbeed2f7b3167` | 236 | 197 | 7 | 3 | not run | 16.25 GB (estimated) |  |
-| demin | `code_239_200_7.txt` | `2d26f801f2b2e273` | 239 | 200 | 7 | 3 | not run | 17.06 GB (estimated) |  |
-| demin | `code_240_201_7.txt` | `6c17e32e148c39f1` | 240 | 201 | 7 | 3 | not run | 17.34 GB (estimated) |  |
-| demin | `code_242_203_7.txt` | `9bca9d2a58eb3b1a` | 242 | 203 | 7 | 3 | not run | 17.90 GB (estimated) |  |
-| demin | `code_243_218_5.txt` | `1a90c9921624dd00` | 243 | 218 | 5 | 2 | 1 | 71.7 MB | 19.3 |
-| demin | `code_244_205_7.txt` | `1c6317172e278f4e` | 244 | 205 | 7 | 3 | not run | 18.48 GB (estimated) |  |
-| demin | `code_244_219_5.txt` | `fe2233b6f1620925` | 244 | 219 | 5 | 2 | 1 | 72.5 MB | 20.1 |
-| demin | `code_246_207_7.txt` | `9e7556f9cbb806e4` | 246 | 207 | 7 | 3 | not run | 19.07 GB (estimated) |  |
-| demin | `code_246_221_5.txt` | `41ad6ab05c7b71f4` | 246 | 221 | 5 | 2 | 1 | 74.3 MB | 21.2 |
-| demin | `code_248_209_7.txt` | `eebb575ff4342fde` | 248 | 209 | 7 | 3 | not run | 19.68 GB (estimated) |  |
-| demin | `code_248_223_5.txt` | `319bb706154fdafe` | 248 | 223 | 5 | 2 | 1 | 76.0 MB | 21.3 |
-| demin | `code_250_211_7.txt` | `6618a05baad6dc23` | 250 | 211 | 7 | 3 | not run | 20.30 GB (estimated) |  |
-| demin | `code_250_225_5.txt` | `5b454ca3116b95c2` | 250 | 225 | 5 | 2 | 1 | 77.8 MB | 21.5 |
-| demin | `code_252_227_5.txt` | `2d10827d392b3ae4` | 252 | 227 | 5 | 2 | 1 | 79.6 MB | 22.4 |
-| demin | `code_253_214_7.txt` | `bdd56856b1fb35e7` | 253 | 214 | 7 | 3 | not run | 21.26 GB (estimated) |  |
-| demin | `code_254_229_5.txt` | `dea784d49bff4fae` | 254 | 229 | 5 | 2 | 1 | 81.5 MB | 22.4 |
-| demin | `code_255_216_7.txt` | `8909d99026264bc8` | 255 | 216 | 7 | 3 | not run | 21.91 GB (estimated) |  |
-| turgut | `n083_k052_d07.txt` | `4df2a795dedc6a21` | 83 | 52 | 7 | 3 | 1 | 291.4 MB | 75.4 |
-| turgut | `n101_k068_d07.txt` | `420dd6f5162a7591` | 101 | 68 | 7 | 3 | 1 | 618.2 MB | 153.2 |
-| turgut | `n104_k071_d07.txt` | `440f4d02949e7475` | 104 | 71 | 7 | 3 | 1 | 690.2 MB | 172.8 |
-| turgut | `n108_k075_d07.txt` | `a09a76d51d4e1a0f` | 108 | 75 | 7 | 3 | 1 | 795.7 MB | 203.2 |
-| turgut | `n109_k076_d07.txt` | `e92e044a3b2e99f9` | 109 | 76 | 7 | 3 | 1 | 823.9 MB | 226.6 |
-| turgut | `n110_k077_d07.txt` | `1c852f2205815b61` | 110 | 77 | 7 | 3 | 1 | 852.8 MB | 210.8 |
-| turgut | `n111_k078_d07.txt` | `3b649b5c28b961eb` | 111 | 78 | 7 | 3 | 1 | 882.5 MB | 256.0 |
-| turgut | `n123_k089_d07.txt` | `0e5db39d091d47b0` | 123 | 89 | 7 | 3 | 1 | 1.31 GB | 352.8 |
-| turgut | `n125_k091_d07.txt` | `676f0be867f7830c` | 125 | 91 | 7 | 3 | 1 | 1.39 GB | 343.2 |
-| turgut | `n133_k111_d05.txt` | `5bb683932d54748b` | 133 | 111 | 5 | 2 | 1 | 12.5 MB | 4.0 |
-| turgut | `n135_k113_d05.txt` | `66b9c7be2a7808b8` | 135 | 113 | 5 | 2 | 1 | 13.0 MB | 4.3 |
-| turgut | `n136_k114_d05.txt` | `afedf1f8e3784847` | 136 | 114 | 5 | 2 | 1 | 13.3 MB | 4.5 |
+| demin | `code_158_135_5.txt` | `82f5a96b660483fa` | 158 | 135 | 5 | 2 | 1 | 20.5 MB | 5.4 |
+| demin | `code_159_136_5.txt` | `79cb21dc09aae1a7` | 159 | 136 | 5 | 2 | 1 | 20.9 MB | 6.0 |
+| demin | `code_160_137_5.txt` | `905a76cd0c105cef` | 160 | 137 | 5 | 2 | 1 | 21.3 MB | 7.5 |
+| demin | `code_161_138_5.txt` | `bfdf2d53776d93f7` | 161 | 138 | 5 | 2 | 1 | 21.7 MB | 6.4 |
+| demin | `code_162_139_5.txt` | `9cd05556e24d59bc` | 162 | 139 | 5 | 2 | 1 | 22.0 MB | 6.2 |
+| demin | `code_163_140_5.txt` | `e0daeccaaae8cdd1` | 163 | 140 | 5 | 2 | 1 | 22.4 MB | 7.4 |
+| demin | `code_166_143_5.txt` | `3f36ee32c5ac54c2` | 166 | 143 | 5 | 2 | 1 | 23.6 MB | 5.9 |
+| demin | `code_167_144_5.txt` | `884a6688f7902396` | 167 | 144 | 5 | 2 | 1 | 24.1 MB | 5.9 |
+| demin | `code_168_145_5.txt` | `55eba782de104dc5` | 168 | 145 | 5 | 2 | 1 | 24.5 MB | 6.2 |
+| demin | `code_169_146_5.txt` | `73754812c61d1a99` | 169 | 146 | 5 | 2 | 1 | 24.9 MB | 6.3 |
+| demin | `code_176_153_5.txt` | `1cb2d846792f60b8` | 176 | 153 | 5 | 2 | 1 | 28.0 MB | 7.8 |
+| demin | `code_231_192_7.txt` | `62f3088d950dc6c1` | 231 | 192 | 7 | 3 | 1 | 14.96 GB | 2622.4 |
+| demin | `code_233_194_7.txt` | `86de398087974fb7` | 233 | 194 | 7 | 3 | 1 | 15.46 GB | 2736.2 |
+| demin | `code_235_196_7.txt` | `afd34833d47cfc8e` | 235 | 196 | 7 | 3 | 1 | 15.98 GB | 2791.9 |
+| demin | `code_236_197_7.txt` | `1cfbbeed2f7b3167` | 236 | 197 | 7 | 3 | 1 | 16.25 GB | 2805.9 |
+| demin | `code_239_200_7.txt` | `2d26f801f2b2e273` | 239 | 200 | 7 | 3 | 1 | 17.06 GB | 2851.6 |
+| demin | `code_240_201_7.txt` | `6c17e32e148c39f1` | 240 | 201 | 7 | 3 | 1 | 17.34 GB | 2827.7 |
+| demin | `code_242_203_7.txt` | `9bca9d2a58eb3b1a` | 242 | 203 | 7 | 3 | 1 | 17.90 GB | 2818.9 |
+| demin | `code_243_218_5.txt` | `1a90c9921624dd00` | 243 | 218 | 5 | 2 | 1 | 71.7 MB | 17.4 |
+| demin | `code_244_205_7.txt` | `1c6317172e278f4e` | 244 | 205 | 7 | 3 | 1 | 18.48 GB | 2880.1 |
+| demin | `code_244_219_5.txt` | `fe2233b6f1620925` | 244 | 219 | 5 | 2 | 1 | 72.5 MB | 20.9 |
+| demin | `code_246_207_7.txt` | `9e7556f9cbb806e4` | 246 | 207 | 7 | 3 | 1 | 19.07 GB | 2941.0 |
+| demin | `code_246_221_5.txt` | `41ad6ab05c7b71f4` | 246 | 221 | 5 | 2 | 1 | 74.3 MB | 21.9 |
+| demin | `code_248_209_7.txt` | `eebb575ff4342fde` | 248 | 209 | 7 | 3 | 1 | 19.68 GB | 3028.7 |
+| demin | `code_248_223_5.txt` | `319bb706154fdafe` | 248 | 223 | 5 | 2 | 1 | 76.0 MB | 19.2 |
+| demin | `code_250_211_7.txt` | `6618a05baad6dc23` | 250 | 211 | 7 | 3 | 1 | 20.30 GB | 3161.1 |
+| demin | `code_250_225_5.txt` | `5b454ca3116b95c2` | 250 | 225 | 5 | 2 | 1 | 77.8 MB | 17.5 |
+| demin | `code_252_227_5.txt` | `2d10827d392b3ae4` | 252 | 227 | 5 | 2 | 1 | 79.6 MB | 20.1 |
+| demin | `code_253_214_7.txt` | `bdd56856b1fb35e7` | 253 | 214 | 7 | 3 | 1 | 21.26 GB | 3378.0 |
+| demin | `code_254_229_5.txt` | `dea784d49bff4fae` | 254 | 229 | 5 | 2 | 1 | 81.5 MB | 16.3 |
+| demin | `code_255_216_7.txt` | `8909d99026264bc8` | 255 | 216 | 7 | 3 | 1 | 21.91 GB | 3568.0 |
+| turgut | `n083_k052_d07.txt` | `4df2a795dedc6a21` | 83 | 52 | 7 | 3 | 1 | 291.4 MB | 59.7 |
+| turgut | `n101_k068_d07.txt` | `420dd6f5162a7591` | 101 | 68 | 7 | 3 | 1 | 618.2 MB | 118.1 |
+| turgut | `n104_k071_d07.txt` | `440f4d02949e7475` | 104 | 71 | 7 | 3 | 1 | 690.2 MB | 129.0 |
+| turgut | `n108_k075_d07.txt` | `a09a76d51d4e1a0f` | 108 | 75 | 7 | 3 | 1 | 795.7 MB | 146.9 |
+| turgut | `n109_k076_d07.txt` | `e92e044a3b2e99f9` | 109 | 76 | 7 | 3 | 1 | 823.9 MB | 158.5 |
+| turgut | `n110_k077_d07.txt` | `1c852f2205815b61` | 110 | 77 | 7 | 3 | 1 | 852.8 MB | 163.1 |
+| turgut | `n111_k078_d07.txt` | `3b649b5c28b961eb` | 111 | 78 | 7 | 3 | 1 | 882.5 MB | 166.6 |
+| turgut | `n123_k089_d07.txt` | `0e5db39d091d47b0` | 123 | 89 | 7 | 3 | 1 | 1.31 GB | 233.1 |
+| turgut | `n125_k091_d07.txt` | `676f0be867f7830c` | 125 | 91 | 7 | 3 | 1 | 1.39 GB | 248.5 |
+| turgut | `n133_k111_d05.txt` | `5bb683932d54748b` | 133 | 111 | 5 | 2 | 1 | 12.5 MB | 4.4 |
+| turgut | `n135_k113_d05.txt` | `66b9c7be2a7808b8` | 135 | 113 | 5 | 2 | 1 | 13.0 MB | 3.8 |
+| turgut | `n136_k114_d05.txt` | `afedf1f8e3784847` | 136 | 114 | 5 | 2 | 1 | 13.3 MB | 3.5 |
 | turgut | `n139_k117_d05.txt` | `7352c669d4f6b679` | 139 | 117 | 5 | 2 | 1 | 14.1 MB | 5.2 |
-| turgut | `n143_k120_d05.txt` | `914ad05314882ed2` | 143 | 120 | 5 | 2 | 1 | 15.4 MB | 4.4 |
-| turgut | `n145_k122_d05.txt` | `6d15f8b3af429f44` | 145 | 122 | 5 | 2 | 1 | 16.1 MB | 4.4 |
-| turgut | `n147_k124_d05.txt` | `c58c130e7ff67981` | 147 | 124 | 5 | 2 | 1 | 16.7 MB | 5.2 |
-| turgut | `n149_k126_d05.txt` | `a31f051067d16d59` | 149 | 126 | 5 | 2 | 1 | 17.4 MB | 4.9 |
-| turgut | `n150_k127_d05.txt` | `f6d2d64b353a18ed` | 150 | 127 | 5 | 2 | 1 | 17.7 MB | 4.8 |
-| turgut | `n151_k128_d05.txt` | `68ea23793fe0f97f` | 151 | 128 | 5 | 2 | 1 | 18.0 MB | 5.0 |
-| turgut | `n152_k129_d05.txt` | `d330deaeb2c31473` | 152 | 129 | 5 | 2 | 1 | 18.4 MB | 5.0 |
-| turgut | `n153_k130_d05.txt` | `328913197345d358` | 153 | 130 | 5 | 2 | 1 | 18.7 MB | 5.1 |
-| turgut | `n154_k131_d05.txt` | `17a5335dcb25c59f` | 154 | 131 | 5 | 2 | 1 | 19.1 MB | 5.3 |
-| turgut | `n155_k132_d05.txt` | `c8b165554f695479` | 155 | 132 | 5 | 2 | 1 | 19.4 MB | 5.4 |
-| turgut | `n156_k133_d05.txt` | `dfc89a89bf09149e` | 156 | 133 | 5 | 2 | 1 | 19.8 MB | 5.5 |
-| turgut | `n157_k134_d05.txt` | `1b71c9a4f0ae4a91` | 157 | 134 | 5 | 2 | 1 | 20.2 MB | 5.5 |
-| turgut | `n158_k135_d05.txt` | `e7f346ff7e40f91c` | 158 | 135 | 5 | 2 | 1 | 20.5 MB | 5.7 |
-| turgut | `n159_k136_d05.txt` | `3caea4192a28e953` | 159 | 136 | 5 | 2 | 1 | 20.9 MB | 5.7 |
-| turgut | `n160_k137_d05.txt` | `a403c1b6726d07c2` | 160 | 137 | 5 | 2 | 1 | 21.3 MB | 5.8 |
-| turgut | `n161_k138_d05.txt` | `ff6c707361109602` | 161 | 138 | 5 | 2 | 1 | 21.7 MB | 5.8 |
-| turgut | `n162_k139_d05.txt` | `c9e3fef4a7a6ddf8` | 162 | 139 | 5 | 2 | 1 | 22.0 MB | 6.3 |
-| turgut | `n163_k140_d05.txt` | `fb0e0ea035ec8809` | 163 | 140 | 5 | 2 | 1 | 22.4 MB | 6.1 |
-| turgut | `n166_k143_d05.txt` | `60b95e85429f14f9` | 166 | 143 | 5 | 2 | 1 | 23.6 MB | 6.5 |
-| turgut | `n167_k144_d05.txt` | `7f630d28e070a3c8` | 167 | 144 | 5 | 2 | 1 | 24.1 MB | 6.9 |
-| turgut | `n168_k145_d05.txt` | `6c0b33cd061cceb9` | 168 | 145 | 5 | 2 | 1 | 24.5 MB | 6.9 |
-| turgut | `n169_k146_d05.txt` | `ee8a6bebcb09d33f` | 169 | 146 | 5 | 2 | 1 | 24.9 MB | 7.0 |
-| turgut | `n173_k150_d05.txt` | `e1bd89dfa0fae4ec` | 173 | 150 | 5 | 2 | 1 | 26.6 MB | 7.3 |
+| turgut | `n143_k120_d05.txt` | `914ad05314882ed2` | 143 | 120 | 5 | 2 | 1 | 15.4 MB | 3.7 |
+| turgut | `n145_k122_d05.txt` | `6d15f8b3af429f44` | 145 | 122 | 5 | 2 | 1 | 16.1 MB | 4.3 |
+| turgut | `n147_k124_d05.txt` | `c58c130e7ff67981` | 147 | 124 | 5 | 2 | 1 | 16.7 MB | 4.3 |
+| turgut | `n149_k126_d05.txt` | `a31f051067d16d59` | 149 | 126 | 5 | 2 | 1 | 17.4 MB | 4.7 |
+| turgut | `n150_k127_d05.txt` | `f6d2d64b353a18ed` | 150 | 127 | 5 | 2 | 1 | 17.7 MB | 4.2 |
+| turgut | `n151_k128_d05.txt` | `68ea23793fe0f97f` | 151 | 128 | 5 | 2 | 1 | 18.0 MB | 3.3 |
+| turgut | `n152_k129_d05.txt` | `d330deaeb2c31473` | 152 | 129 | 5 | 2 | 1 | 18.4 MB | 4.9 |
+| turgut | `n153_k130_d05.txt` | `328913197345d358` | 153 | 130 | 5 | 2 | 1 | 18.7 MB | 4.7 |
+| turgut | `n154_k131_d05.txt` | `17a5335dcb25c59f` | 154 | 131 | 5 | 2 | 1 | 19.1 MB | 4.5 |
+| turgut | `n155_k132_d05.txt` | `c8b165554f695479` | 155 | 132 | 5 | 2 | 1 | 19.4 MB | 4.5 |
+| turgut | `n156_k133_d05.txt` | `dfc89a89bf09149e` | 156 | 133 | 5 | 2 | 1 | 19.8 MB | 5.8 |
+| turgut | `n157_k134_d05.txt` | `1b71c9a4f0ae4a91` | 157 | 134 | 5 | 2 | 1 | 20.2 MB | 3.9 |
+| turgut | `n158_k135_d05.txt` | `e7f346ff7e40f91c` | 158 | 135 | 5 | 2 | 1 | 20.5 MB | 7.2 |
+| turgut | `n159_k136_d05.txt` | `3caea4192a28e953` | 159 | 136 | 5 | 2 | 1 | 20.9 MB | 5.2 |
+| turgut | `n160_k137_d05.txt` | `a403c1b6726d07c2` | 160 | 137 | 5 | 2 | 1 | 21.3 MB | 5.3 |
+| turgut | `n161_k138_d05.txt` | `ff6c707361109602` | 161 | 138 | 5 | 2 | 1 | 21.7 MB | 5.4 |
+| turgut | `n162_k139_d05.txt` | `c9e3fef4a7a6ddf8` | 162 | 139 | 5 | 2 | 1 | 22.0 MB | 5.5 |
+| turgut | `n163_k140_d05.txt` | `fb0e0ea035ec8809` | 163 | 140 | 5 | 2 | 1 | 22.4 MB | 6.3 |
+| turgut | `n166_k143_d05.txt` | `60b95e85429f14f9` | 166 | 143 | 5 | 2 | 1 | 23.6 MB | 6.3 |
+| turgut | `n167_k144_d05.txt` | `7f630d28e070a3c8` | 167 | 144 | 5 | 2 | 1 | 24.1 MB | 6.5 |
+| turgut | `n168_k145_d05.txt` | `6c0b33cd061cceb9` | 168 | 145 | 5 | 2 | 1 | 24.5 MB | 6.5 |
+| turgut | `n169_k146_d05.txt` | `ee8a6bebcb09d33f` | 169 | 146 | 5 | 2 | 1 | 24.9 MB | 6.1 |
+| turgut | `n173_k150_d05.txt` | `e1bd89dfa0fae4ec` | 173 | 150 | 5 | 2 | 1 | 26.6 MB | 6.5 |
 | turgut | `n174_k151_d05.txt` | `fda443c3d4bb07cf` | 174 | 151 | 5 | 2 | 1 | 27.1 MB | 7.4 |
-| turgut | `n223_k185_d07.txt` | `2ac8a56f127ba02f` | 223 | 185 | 7 | 3 | not run | 13.01 GB (estimated) |  |
-| turgut | `n231_k192_d07.txt` | `96275bc347983cbb` | 231 | 192 | 7 | 3 | not run | 14.96 GB (estimated) |  |
-| turgut | `n233_k194_d07.txt` | `ae96eca318fb95da` | 233 | 194 | 7 | 3 | not run | 15.46 GB (estimated) |  |
-| turgut | `n235_k196_d07.txt` | `47c4242ad6a63c5f` | 235 | 196 | 7 | 3 | not run | 15.98 GB (estimated) |  |
-| turgut | `n236_k197_d07.txt` | `00ddccdf74465eaf` | 236 | 197 | 7 | 3 | not run | 16.25 GB (estimated) |  |
-| turgut | `n239_k200_d07.txt` | `b40b4828538baf77` | 239 | 200 | 7 | 3 | not run | 17.06 GB (estimated) |  |
-| turgut | `n240_k201_d07.txt` | `33d031e8f541e2ff` | 240 | 201 | 7 | 3 | not run | 17.34 GB (estimated) |  |
-| turgut | `n242_k203_d07.txt` | `0e114ae8826b197f` | 242 | 203 | 7 | 3 | not run | 17.90 GB (estimated) |  |
-| turgut | `n243_k218_d05.txt` | `fa16f329e3d95941` | 243 | 218 | 5 | 2 | 1 | 71.7 MB | 21.1 |
-| turgut | `n244_k205_d07.txt` | `3ee4d332936afd21` | 244 | 205 | 7 | 3 | not run | 18.48 GB (estimated) |  |
-| turgut | `n244_k219_d05.txt` | `b989c556a3c07d0d` | 244 | 219 | 5 | 2 | 1 | 72.5 MB | 20.8 |
-| turgut | `n246_k207_d07.txt` | `367f786979339707` | 246 | 207 | 7 | 3 | not run | 19.07 GB (estimated) |  |
-| turgut | `n246_k221_d05.txt` | `b0c0e21fd470c2a9` | 246 | 221 | 5 | 2 | 1 | 74.3 MB | 21.0 |
-| turgut | `n248_k209_d07.txt` | `015c76612df7155f` | 248 | 209 | 7 | 3 | not run | 19.68 GB (estimated) |  |
-| turgut | `n248_k223_d05.txt` | `f1f10e33ed89ce85` | 248 | 223 | 5 | 2 | 1 | 76.0 MB | 21.4 |
-| turgut | `n250_k211_d07.txt` | `c99a673c53467913` | 250 | 211 | 7 | 3 | not run | 20.30 GB (estimated) |  |
-| turgut | `n250_k225_d05.txt` | `1e3ab8bd40a9313b` | 250 | 225 | 5 | 2 | 1 | 77.8 MB | 21.4 |
-| turgut | `n251_k212_d07.txt` | `00a6e0c4fed4c617` | 251 | 212 | 7 | 3 | not run | 20.61 GB (estimated) |  |
-| turgut | `n252_k227_d05.txt` | `685e4395b2bac4a4` | 252 | 227 | 5 | 2 | 1 | 79.6 MB | 22.9 |
-| turgut | `n253_k214_d07.txt` | `1cfffdf6a492bed6` | 253 | 214 | 7 | 3 | not run | 21.26 GB (estimated) |  |
-| turgut | `n253_k228_d05.txt` | `8fa94303ab23deb0` | 253 | 228 | 5 | 2 | 1 | 80.6 MB | 21.9 |
-| turgut | `n254_k215_d07.txt` | `eb55536ab01b217e` | 254 | 215 | 7 | 3 | not run | 21.58 GB (estimated) |  |
-| turgut | `n254_k229_d05.txt` | `e2da9cd0188155d4` | 254 | 229 | 5 | 2 | 1 | 81.5 MB | 19.8 |
-| turgut | `n255_k216_d07.txt` | `33a2fb995f99b39e` | 255 | 216 | 7 | 3 | not run | 21.91 GB (estimated) |  |
-| volokitin | `q2_n140_k118_d5_stabilizer.txt` | `b65a8d9d4345e256` | 140 | 118 | 5 | 2 | 1 | 14.4 MB | 4.1 |
-| volokitin | `q2_n155_k135_d5_stabilizer.txt` | `84e4bab76437a062` | 155 | 135 | 5 | 2 | 1 | 19.1 MB | 5.6 |
-| volokitin | `q2_n161_k139_d5_stabilizer.txt` | `10a7eda2c7935209` | 161 | 139 | 5 | 2 | 1 | 21.5 MB | 5.9 |
-| volokitin | `q2_n164_k144_d5_stabilizer.txt` | `2253cf293a51d2d0` | 164 | 144 | 5 | 2 | 1 | 22.5 MB | 6.2 |
-| volokitin | `q2_n175_k153_d5_stabilizer.txt` | `a3d5bfe0d36e1634` | 175 | 153 | 5 | 2 | 1 | 27.4 MB | 7.5 |
-| volokitin | `q2_n184_k162_d5_stabilizer.txt` | `3a77d2dfe732a124` | 184 | 162 | 5 | 2 | 1 | 31.6 MB | 8.9 |
-| volokitin | `q2_n207_k185_d5_stabilizer.txt` | `980aa2e538f4844c` | 207 | 185 | 5 | 2 | 1 | 44.5 MB | 12.2 |
-| volokitin | `q2_n210_k188_d5_stabilizer.txt` | `f36dc0d406d67ef7` | 210 | 188 | 5 | 2 | 1 | 46.4 MB | 13.3 |
-| volokitin | `q2_n252_k228_d5_stabilizer.txt` | `65eb1b9cce0998c5` | 252 | 228 | 5 | 2 | 1 | 79.4 MB | 21.6 |
+| turgut | `n223_k185_d07.txt` | `2ac8a56f127ba02f` | 223 | 185 | 7 | 3 | 1 | 13.01 GB | 2292.0 |
+| turgut | `n231_k192_d07.txt` | `96275bc347983cbb` | 231 | 192 | 7 | 3 | 1 | 14.96 GB | 2659.7 |
+| turgut | `n233_k194_d07.txt` | `ae96eca318fb95da` | 233 | 194 | 7 | 3 | 1 | 15.46 GB | 2705.9 |
+| turgut | `n235_k196_d07.txt` | `47c4242ad6a63c5f` | 235 | 196 | 7 | 3 | 1 | 15.98 GB | 2781.5 |
+| turgut | `n236_k197_d07.txt` | `00ddccdf74465eaf` | 236 | 197 | 7 | 3 | 1 | 16.25 GB | 2805.8 |
+| turgut | `n239_k200_d07.txt` | `b40b4828538baf77` | 239 | 200 | 7 | 3 | 1 | 17.06 GB | 2825.4 |
+| turgut | `n240_k201_d07.txt` | `33d031e8f541e2ff` | 240 | 201 | 7 | 3 | 1 | 17.34 GB | 2671.0 |
+| turgut | `n242_k203_d07.txt` | `0e114ae8826b197f` | 242 | 203 | 7 | 3 | 1 | 17.90 GB | 2821.1 |
+| turgut | `n243_k218_d05.txt` | `fa16f329e3d95941` | 243 | 218 | 5 | 2 | 1 | 71.7 MB | 18.7 |
+| turgut | `n244_k205_d07.txt` | `3ee4d332936afd21` | 244 | 205 | 7 | 3 | 1 | 18.48 GB | 2863.1 |
+| turgut | `n244_k219_d05.txt` | `b989c556a3c07d0d` | 244 | 219 | 5 | 2 | 1 | 72.5 MB | 18.2 |
+| turgut | `n246_k207_d07.txt` | `367f786979339707` | 246 | 207 | 7 | 3 | 1 | 19.07 GB | 2945.7 |
+| turgut | `n246_k221_d05.txt` | `b0c0e21fd470c2a9` | 246 | 221 | 5 | 2 | 1 | 74.3 MB | 17.4 |
+| turgut | `n248_k209_d07.txt` | `015c76612df7155f` | 248 | 209 | 7 | 3 | 1 | 19.68 GB | 3019.2 |
+| turgut | `n248_k223_d05.txt` | `f1f10e33ed89ce85` | 248 | 223 | 5 | 2 | 1 | 76.0 MB | 24.3 |
+| turgut | `n250_k211_d07.txt` | `c99a673c53467913` | 250 | 211 | 7 | 3 | 1 | 20.30 GB | 3203.8 |
+| turgut | `n250_k225_d05.txt` | `1e3ab8bd40a9313b` | 250 | 225 | 5 | 2 | 1 | 77.8 MB | 17.0 |
+| turgut | `n251_k212_d07.txt` | `00a6e0c4fed4c617` | 251 | 212 | 7 | 3 | 1 | 20.61 GB | 3245.6 |
+| turgut | `n252_k227_d05.txt` | `685e4395b2bac4a4` | 252 | 227 | 5 | 2 | 1 | 79.6 MB | 19.2 |
+| turgut | `n253_k214_d07.txt` | `1cfffdf6a492bed6` | 253 | 214 | 7 | 3 | 1 | 21.26 GB | 3390.1 |
+| turgut | `n253_k228_d05.txt` | `8fa94303ab23deb0` | 253 | 228 | 5 | 2 | 1 | 80.6 MB | 18.8 |
+| turgut | `n254_k215_d07.txt` | `eb55536ab01b217e` | 254 | 215 | 7 | 3 | 1 | 21.58 GB | 3444.2 |
+| turgut | `n254_k229_d05.txt` | `e2da9cd0188155d4` | 254 | 229 | 5 | 2 | 1 | 81.5 MB | 12.9 |
+| turgut | `n255_k216_d07.txt` | `33a2fb995f99b39e` | 255 | 216 | 7 | 3 | 1 | 21.91 GB | 3566.6 |
+| volokitin | `q2_n140_k118_d5_stabilizer.txt` | `b65a8d9d4345e256` | 140 | 118 | 5 | 2 | 1 | 14.4 MB | 2.4 |
+| volokitin | `q2_n155_k135_d5_stabilizer.txt` | `84e4bab76437a062` | 155 | 135 | 5 | 2 | 1 | 19.1 MB | 4.7 |
+| volokitin | `q2_n161_k139_d5_stabilizer.txt` | `10a7eda2c7935209` | 161 | 139 | 5 | 2 | 1 | 21.5 MB | 4.5 |
+| volokitin | `q2_n164_k144_d5_stabilizer.txt` | `2253cf293a51d2d0` | 164 | 144 | 5 | 2 | 1 | 22.5 MB | 6.4 |
+| volokitin | `q2_n175_k153_d5_stabilizer.txt` | `a3d5bfe0d36e1634` | 175 | 153 | 5 | 2 | 1 | 27.4 MB | 7.8 |
+| volokitin | `q2_n184_k162_d5_stabilizer.txt` | `3a77d2dfe732a124` | 184 | 162 | 5 | 2 | 1 | 31.6 MB | 9.1 |
+| volokitin | `q2_n207_k185_d5_stabilizer.txt` | `980aa2e538f4844c` | 207 | 185 | 5 | 2 | 1 | 44.5 MB | 13.0 |
+| volokitin | `q2_n210_k188_d5_stabilizer.txt` | `f36dc0d406d67ef7` | 210 | 188 | 5 | 2 | 1 | 46.4 MB | 14.3 |
+| volokitin | `q2_n252_k228_d5_stabilizer.txt` | `65eb1b9cce0998c5` | 252 | 228 | 5 | 2 | 1 | 79.4 MB | 26.2 |
 
 ### What you still trust
 
