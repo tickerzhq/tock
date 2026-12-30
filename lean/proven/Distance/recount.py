@@ -3,7 +3,7 @@
 
     python3 lean/proven/Distance/recount.py [--budget GB] [--jobs N] [--fresh]     writes Distance/records.json
 
-Fetches three CC BY 4.0 records from Zenodo and one from GitHub into Distance/out/records (their checksums are
+Fetches three CC BY 4.0 records from Zenodo and two from GitHub into Distance/out/records (their checksums are
 pinned below), reads
 every code with an odd distance d of 5 or 7, writes the certificate for t = (d - 1) / 2 and streams it into
 Distance/out/checker, hashing it as it goes. A certificate whose size passes --budget (in GB, default 4) is not
@@ -75,13 +75,58 @@ SOURCES = {
         # The sha256 of codes.csv at that commit. Each stabilizer file is then checked against codes.csv.
         "files": {"codes.csv": "c56dc6bb22fae71e3c4cce9f84ba486264bee1519fb76eadebcc6021babf68df"},
     },
+    "marchesi": {
+        "who": "Marco Marchesi",
+        "title": "Breaking 72 Records in Grassl's Quantum Code Tables on a Laptop via Subset-Exact Expurgation",
+        "record": "https://github.com/marcomarchesi/qecc",
+        "paper": "https://hexagonmath.org/2612.01298v1",
+        "doi": "10.5281/zenodo.25215057",
+        "commit": "8d5c48b02c12ffd3e81a23ae9dbf97bbaac0947e",
+        "licence": "MIT (the code files), CC BY 4.0 (the paper)",
+        # The sha256 of codes/records.json at that commit. It lists, for each code, the sha256 of its generators as
+        # Pauli strings joined by newlines, which each file's rows, as read here, must give.
+        "files": {"records.json": "da46228049daed8e709acd498f6194df9dfcb63b2fa95cf647640971ec06894e"},
+    },
 }
 NAMES = {
     "demin": re.compile(r"(?:.*/)?code_(\d+)_(\d+)_(\d+)\.txt"),
     "turgut": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
     "volokitin": re.compile(r"(?:.*/)?matrices/q2_n(\d+)_k(\d+)_d(\d+)_stabilizer\.txt"),
     "girard": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
+    "marchesi": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
 }
+GIT = ("girard", "marchesi")
+
+
+def marchesi_table():
+    """Marchesi's records.json: one record per code, with the sha256 of its generators."""
+    return json.loads((store / "marchesi" / "records.json").read_text())["records"]
+
+
+def marchesi_name(r):
+    return f"n{r['n']:03d}_k{r['k']:03d}_d{r['d']:02d}.txt"
+
+
+def fetch_marchesi():
+    """Marchesi's codes from his repository at the pinned commit. Each file's rows must hash to his listed sha256."""
+    info = SOURCES["marchesi"]
+    folder = store / "marchesi"
+    folder.mkdir(parents=True, exist_ok=True)
+    raw = info["record"].replace("https://github.com/", "https://raw.githubusercontent.com/") + "/" + info["commit"]
+    table = folder / "records.json"
+    if not table.exists():
+        with urllib.request.urlopen(f"{raw}/codes/records.json", timeout=120) as got:
+            table.write_bytes(got.read())
+    assert hashlib.sha256(table.read_bytes()).hexdigest() == info["files"]["records.json"]
+    for r in marchesi_table():
+        if r["d"] not in (5, 7):
+            continue
+        path = folder / marchesi_name(r)
+        if not path.exists():
+            with urllib.request.urlopen(f"{raw}/codes/stabilizers/{path.name}", timeout=120) as got:
+                path.write_bytes(got.read())
+        rows = rows_of("marchesi", path.read_bytes(), r["n"])
+        assert hashlib.sha256("\n".join(rows).encode()).hexdigest() == r["sha256"], path
 
 
 def girard_table():
@@ -112,8 +157,9 @@ def fetch_girard():
 
 def fetch():
     fetch_girard()
+    fetch_marchesi()
     for source, info in SOURCES.items():
-        if source == "girard":
+        if source in GIT:
             continue
         folder = store / source
         folder.mkdir(parents=True, exist_ok=True)
@@ -129,11 +175,12 @@ def fetch():
 def codes():
     """Every code of the three records: source, member name, its bytes, n, k, d."""
     out = []
-    for path in sorted((store / "girard").glob("*.txt")):
-        m = NAMES["girard"].fullmatch(path.name)
-        if m:
-            n, k, d = map(int, m.groups())
-            out.append(("girard", path.name, path.read_bytes(), n, k, d))
+    for source in GIT:
+        for path in sorted((store / source).glob("*.txt")):
+            m = NAMES[source].fullmatch(path.name)
+            if m:
+                n, k, d = map(int, m.groups())
+                out.append((source, path.name, path.read_bytes(), n, k, d))
     for source in SOURCES:
         for path in sorted((store / source).glob("*.zip")):
             with zipfile.ZipFile(path) as z:
@@ -161,6 +208,13 @@ def listed():
         if source == "girard":
             for r in girard_table():
                 out[(source, r["stabilizer_file"].rsplit("/", 1)[-1])] = r["stabilizer_sha256"]
+        elif source == "marchesi":
+            # He lists the sha256 of the generators, not of the file: a file counts as listed when its rows give it.
+            for r in marchesi_table():
+                path = store / source / marchesi_name(r)
+                if path.exists() and hashlib.sha256("\n".join(rows_of(source, path.read_bytes(), r["n"])).encode()
+                                                    ).hexdigest() == r["sha256"]:
+                    out[(source, path.name)] = hashlib.sha256(path.read_bytes()).hexdigest()
         elif table.exists():
             for r in csv.DictReader(table.read_text().splitlines()):
                 out[(source, r["file"].rsplit("/", 1)[-1])] = r["sha256"]
@@ -179,7 +233,7 @@ def rows_of(source, data, n):
         for line in text.split():
             assert len(line) == 2 * n and set(line) <= set("01")
             rows.append("".join("IXZY"[int(a) + 2 * int(b)] for a, b in zip(line[:n], line[n:])))
-    else:  # comment lines, then `X bits | Z bits`
+    else:  # volokitin, girard, marchesi: comment lines, then `X bits | Z bits`
         rows = []
         for line in text.splitlines():
             m = re.fullmatch(r"\s*([01]+)\s*\|\s*([01]+)\s*", line)
