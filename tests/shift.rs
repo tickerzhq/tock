@@ -821,6 +821,17 @@ fn everyday_ways_to_pack_bytes_compile() {
         "internal fn p(x: u64) -> u64 { let y = { let a = { let b = x as u8; b }; a }; (y as u64) << 56 }",
         "internal fn p(x: u64) -> u64 { ({ let b = x & 0xff; b }) << 56 }",
         "internal fn p(x: u64) -> u64 { let x = x as u8; let y = { let z = x; z }; (y as u64) << 56 }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let all = b.iter(); for x in all { n |= (*x as u64) << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let mut all = b.into_iter().rev(); for x in all { n |= (x as u64) << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let all = b.iter().enumerate(); for (i, x) in all { n |= (*x as u64) << (8 * (i % 8)); } n }",
+        "internal fn p(b: [u8; 8], c: [u16; 8]) -> u64 { let mut n = 0u64; let both = b.iter().zip(c.iter()).skip(1); for (x, y) in both { n |= (*x as u64) << 56 | (*y as u64) << 48; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let two = b.chunks(2); for c in two { n |= (c[0] as u64) << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut all = b.iter(); let x = all.next().copied().unwrap_or(0); (x as u64) << 56 }",
+        "internal fn p(b: [u8; 8]) -> u64 { let all = b.iter(); all.fold(0u64, |n, x| n | (*x as u64) << 56) }",
+        "internal fn p(b: [u8; 8], d: [u8; 8], c: bool) -> u64 { let mut n = 0u64; let all = if c { b.iter() } else { d.iter() }; for x in all { n |= (*x as u64) << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let places = 0..8u64; for i in places { n |= i << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; for i in (0..8u64).rev() { n |= i << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; for i in (0..=255u64).step_by(5) { n |= i << 56; } n }",
     ] {
         assert!(found(&format!("{BESIDE} {f}"), "").is_empty(), "{f}");
     }
@@ -912,6 +923,18 @@ fn the_same_ways_are_refused_when_something_can_be_lost() {
         "internal fn p(x: u64) -> u64 { let y = { let b = x as u8; let z = (x << 56) as u8; b }; y as u64 }",
         "internal fn p(x: u64, c: bool) -> u64 { let y = if c { let b = x as u8; b as u64 } else { let b = x; b }; y << 56 }",
         "internal fn p(x: u64) -> u64 { let y = { let z = { if x > 255 { 1 } else { 2 } }; x }; y << 56 }",
+        "internal fn p(b: [u64; 8]) -> u64 { let mut n = 0u64; let all = b.iter(); for x in all { n |= *x << 56; } n }",
+        "internal fn p(b: [u8; 8], c: [u64; 8]) -> u64 { let mut n = 0u64; let all = b.iter().zip(c.iter()); for (x, y) in all { n |= (*x as u64) << 56 | *y << 48; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let all = b.iter().map(|x| *x as u64 * 1000); for x in all { n |= x << 56; } n }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let all = b.iter().enumerate(); for (i, x) in all { n |= (i as u64) << 56; } n }",
+        "internal fn p(b: [u64; 8], d: [u64; 8], c: bool) -> u64 { let mut n = 0u64; let all = if c { b.iter() } else { d.iter() }; for x in all { n |= *x << 56; } n }",
+        "internal fn p(y: u64) -> u64 { let mut b = [1u64, 2]; let all = b.iter_mut(); for x in all { *x = y; return *x << 56; } 0 }",
+        "internal fn p(y: u64) -> u64 { for x in [1u64, 2].iter_mut() { *x = y; return *x << 56; } 0 }",
+        "internal fn p(y: u64) -> u64 { let all = [y, 1]; let mut all = all.iter(); *all.next().unwrap() << 56 }",
+        "internal fn p(b: [u8; 8]) -> u64 { let mut n = 0u64; let places = 0..=256u64; for i in places { n |= i << 56; } n }",
+        "internal fn p(y: u64) -> u64 { let mut n = 0u64; for i in (0..y).rev() { n |= i << 56; } n }",
+        "internal fn p(y: u64) -> u64 { let all = y..; for i in all { return i << 56; } 0 }",
+        "impl Two { fn iter(&self) -> Vec<u64> { vec![u64::MAX] } } internal fn p(t: Two) -> u64 { let all = t.iter(); for x in all { return x << 56; } 0 }",
     ] {
         assert_eq!(found(&format!("{BESIDE} {f}"), "").len(), 1, "{f}");
     }

@@ -794,8 +794,10 @@ impl Walk<'_> {
         if let Expr::MethodCall(m) = bare(e) {
             match m.method.to_string().as_str() {
                 own if self.own(own, false) => return (Known::default(), false),
-                "iter" | "iter_mut" | "into_iter" | "rev" | "skip" | "take" | "copied" | "cloned" | "filter"
-                | "step_by" | "peekable" | "skip_while" | "take_while" => return self.each(&m.receiver),
+                // what it goes over can be written on the way
+                "iter_mut" => return (self.element(&m.receiver).widest(), false),
+                "iter" | "into_iter" | "rev" | "skip" | "take" | "copied" | "cloned" | "filter" | "step_by"
+                | "peekable" | "skip_while" | "take_while" => return self.each(&m.receiver),
                 // each one is a list of the same
                 "chunks" | "chunks_exact" | "windows" => return (self.known(&m.receiver).widest(), false),
                 "zip" if m.args.len() == 1 => {
@@ -843,6 +845,28 @@ impl Walk<'_> {
     fn local_is(&mut self, l: &syn::Local) {
         let known = l.init.as_ref().map(|i| self.known(&i.expr)).unwrap_or_default();
         self.bind(&l.pat, known);
+    }
+
+    /// Whether it gives one value after another, which [`Reader::each`] can follow: `bytes.iter()`.
+    fn goes_over(&self, m: &syn::ExprMethodCall) -> bool {
+        let name = m.method.to_string();
+        let fits = match name.as_str() {
+            "iter" | "iter_mut" | "into_iter" | "rev" | "peekable" | "enumerate" | "bytes" | "chars" => {
+                m.args.is_empty()
+            }
+            "skip" | "take" | "step_by" | "skip_while" | "take_while" | "chunks" | "chunks_exact" | "windows"
+            | "zip" => m.args.len() == 1,
+            _ => false,
+        };
+        fits && !self.own(&name, false)
+    }
+
+    /// Something that holds or gives values like this one.
+    fn many(one: Known) -> Known {
+        Known {
+            item: Some(Box::new(one)).filter(|i| **i != Known::default()),
+            ..Known::default()
+        }
     }
 
     fn known(&self, e: &Expr) -> Known {
@@ -975,6 +999,20 @@ impl Walk<'_> {
                     BinOp::Lt(_) | BinOp::Le(_) | BinOp::Gt(_) | BinOp::Ge(_) => yes_or_no(),
                     _ => Known::default(),
                 }
+            }
+            // named first and gone over later: `let all = bytes.iter();`
+            Expr::MethodCall(m) if self.goes_over(m) => Self::many(self.element(e)),
+            // `0..8`: each is at most 7
+            Expr::Range(r) => {
+                let end = r.end.as_ref().map(|x| self.known(x)).unwrap_or_default();
+                let start = r.start.as_ref().map(|x| self.known(x)).unwrap_or_default();
+                let open = matches!(r.limits, syn::RangeLimits::HalfOpen(_));
+                Self::many(match (start.max(), end.max()) {
+                    (Some(_), Some(m)) => {
+                        Known::at_most(end.int.or(start.int), Some(m.saturating_sub(u128::from(open))))
+                    }
+                    _ => Known::default(),
+                })
             }
             Expr::MethodCall(m) => {
                 let recv = self.known(&m.receiver);
@@ -1766,17 +1804,6 @@ impl Walk<'_> {
 
     /// The names a `for` binds, going over `over`.
     fn bind_each(&mut self, pat: &Pat, over: &Expr) {
-        if let Expr::Range(r) = bare(over) {
-            // `for i in 0..8`: i is at most 7
-            let end = r.end.as_ref().map(|x| self.known(x)).unwrap_or_default();
-            let start = r.start.as_ref().map(|x| self.known(x)).unwrap_or_default();
-            let open = matches!(r.limits, syn::RangeLimits::HalfOpen(_));
-            let known = match (start.max(), end.max()) {
-                (Some(_), Some(m)) => Known::at_most(end.int.or(start.int), Some(m.saturating_sub(u128::from(open)))),
-                _ => Known::default(),
-            };
-            return self.bind(pat, known);
-        }
         let known = self.element(over);
         self.bind(pat, known);
     }
