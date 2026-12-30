@@ -1450,6 +1450,19 @@ fn what_went_wrong_and_what_a_break_gives_have_their_own_types() {
     }
 }
 
+/// Every line of `literals.txt` compiles as Rust. `Byte { v: x }` and `Value::A(x)` are given what `x` is, and
+/// `bytes[r]` is a list when `r` is a range.
+#[test]
+fn a_literal_is_given_what_is_in_it() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/literals.txt").lines() {
+        let (kind, items) = line.split_once('|').expect(line);
+        assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
+        seen[usize::from(kind == "fits")] += 1;
+    }
+    assert_eq!(seen, [36, 45]);
+}
+
 #[test]
 fn a_function_kept_under_a_name_gives_what_its_type_says() {
     for (items, want) in [

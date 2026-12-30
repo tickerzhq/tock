@@ -62,6 +62,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI012` and `SHI013` know every method Rust's integers have (`x.reverse_bits()`, `x.to_be()`, `x.isqrt()`), called on a number or by its path. `u8::cast_signed(x)` was read as a `u8`, and it can be below zero.
 - `SHI012` knows the type of one element however a program gets to it (`get_mut`, `split_first_mut`, `chunks_mut`, `drain`, `first_chunk` and the rest), and of what a closure or a pointer to a function gives (`let f: fn(u8) -> u8`). A check made through a `&mut` no longer counts, because the value can be written after it: `if *v < 4 { *v = x; .. *v << 60 }` compiled.
 - `SHI012` keeps what `Err` holds apart from what `Ok` holds. In a `Result<u8, u64>` the error was taken for a byte, so a shift that drops 56 bits of it compiled. It also knows the type of what a `break` takes out of a `loop` or a named block, and of a `const { .. }`.
+- `SHI012` knows what a literal is given (`Byte { v: x }` of a `struct Byte<T>`, `Value::A(x)` of an `enum Value<T>`), and that `bytes[r]` is a list when `r` is a range.
 - A variant called `None`, `Some`, `Ok` or `Err` is refused only where a `use` brings in that `enum`'s variants, not by any `use helper::*`.
 - `SHI013` follows a pointer made with `addr_of_mut!`, and takes a macro from another crate to change the account it is given. Both passed unread.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.

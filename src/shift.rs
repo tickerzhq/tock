@@ -357,6 +357,8 @@ struct Known {
     /// What went into it, for what `collect` gives: its elements once it is written to be a `Vec`, and until then it
     /// may be anything.
     from: Option<Box<Known>>,
+    /// A range, whose numbers may be unknown: `..2`.
+    range: bool,
     /// What each part is, for a tuple.
     parts: Vec<Known>,
     /// What calling it gives, for a closure or a pointer to a function.
@@ -364,6 +366,16 @@ struct Known {
     /// What `Err` holds, for a `Result`. The rest is what `Ok` holds, and that is never taken for this. Kept only while
     /// it is sure to be of the outermost `Result`: what is taken out of one, or made by a method, has none.
     err: Option<Box<Known>>,
+}
+
+/// What a type is given in two values of it, each as the one that says: `Byte { v: x }` or `Byte { v: 3 }`.
+fn alike(one: Vec<String>, other: &[String]) -> Vec<String> {
+    let both = one.into_iter().zip(other).map(|(a, b)| match (a.as_str(), b.as_str()) {
+        ("_", _) => Some(b.clone()),
+        (_, "_") => Some(a),
+        _ => Some(a).filter(|a| a == b),
+    });
+    both.collect::<Option<_>>().unwrap_or_default()
 }
 
 /// Whether any of these names is in a type.
@@ -473,6 +485,7 @@ impl Known {
             parts: self.parts.iter().map(Known::widest).collect(),
             gives: self.gives.as_ref().map(|g| Box::new(g.widest())),
             err: self.err.as_ref().map(|e| Box::new(e.widest())),
+            range: self.range,
             loose: self.loose,
             ..self.int.map(Known::of).unwrap_or_default()
         }
@@ -495,11 +508,12 @@ impl Known {
         };
         Known {
             data: self.data.filter(|d| Some(d) == other.data.as_ref()),
-            given: if self.given == other.given { self.given } else { vec![] },
+            given: alike(self.given, &other.given),
             item: self.item.zip(other.item).map(|(a, b)| Box::new(a.or(*b))),
             parts,
             gives: self.gives.zip(other.gives).map(|(a, b)| Box::new(a.or(*b))),
             err: self.err.zip(other.err).map(|(a, b)| Box::new(a.or(*b))),
+            range: self.range && other.range,
             loose: Loose(self.loose.0 || other.loose.0),
             ..number
         }
@@ -1437,7 +1451,8 @@ impl Walk<'_> {
 
     /// Whether it is a range, so that `get` gives a list and not one of it: `0..8`, or a name for one.
     fn spans(&self, e: &Expr) -> bool {
-        matches!(bare(e), Expr::Range(_)) || self.known(e).item.is_some()
+        let known = self.known(e);
+        known.range || known.item.is_some()
     }
 
     /// What a method gives, from what it is called on. On its own because it is long, and `known` goes deep.
@@ -1864,11 +1879,20 @@ impl Walk<'_> {
                 gives: Some(Box::new(self.unasked(e).widest())),
                 ..Known::default()
             },
-            // `bytes[1..]` is still a list
-            Expr::Index(i) if matches!(bare(&i.index), Expr::Range(_)) => self.known(&i.expr).widest(),
+            // `bytes[1..]` is still a list, and so is `bytes[r]` with a range in `r`
+            Expr::Index(i) if self.spans(&i.index) => self.known(&i.expr).widest(),
             Expr::Index(i) => self.known(&i.expr).item.map(|i| *i).unwrap_or_default(),
             // Byte { v: x }: its type is written on it
-            Expr::Struct(s) => self.made(&s.path),
+            Expr::Struct(s) => {
+                let field = |name: &str| {
+                    let own = s.fields.iter().find(|f| match &f.member {
+                        Member::Named(m) => m == name,
+                        Member::Unnamed(i) => i.index.to_string() == name,
+                    });
+                    own.map(|f| self.known(&f.expr))
+                };
+                self.made(&s.path, &field)
+            }
             Expr::Macro(m) => match macro_name(&m.mac).as_str() {
                 "get" => macro_args(&m.mac)
                     .first()
@@ -1933,7 +1957,7 @@ impl Walk<'_> {
                 let end = r.end.as_ref().map(|x| self.known(x)).unwrap_or_default();
                 let start = r.start.as_ref().map(|x| self.known(x)).unwrap_or_default();
                 let open = matches!(r.limits, syn::RangeLimits::HalfOpen(_));
-                Self::many(match (start.max(), end.max()) {
+                let each = match (start.max(), end.max()) {
                     (Some(_), Some(m)) => {
                         Known::at_most(end.int.or(start.int), Some(m.saturating_sub(u128::from(open))))
                     }
@@ -1941,7 +1965,11 @@ impl Walk<'_> {
                         Known::within(end.int.or(start.int), start.bits().max(end.bits()))
                     }
                     _ => Known::default(),
-                })
+                };
+                Known {
+                    range: true,
+                    ..Self::many(each)
+                }
             }
             Expr::MethodCall(m) => {
                 let known = self.called_on(m);
@@ -2005,10 +2033,20 @@ impl Walk<'_> {
                 };
                 self.number(name, &on, &at(1).unwrap_or_default(), &|| at(2))
             }
+            // Value::Byte(x)
+            [.., of, variant]
+                if self.world.declared.holds.contains_key(&format!("{of}.{variant}"))
+                    || (*of == "Self" && self.world.declared.variants.contains(*variant)) =>
+            {
+                match bare(func) {
+                    Expr::Path(p) => self.made(&p.path, &|name| name.parse().ok().filter(|i| *i < args).map(arg)),
+                    _ => Known::default(),
+                }
+            }
             // Byte(x)
             [ty] if self.world.declared.fields.contains_key(*ty) && !self.world.returns.contains_key(*ty) => {
                 match bare(func) {
-                    Expr::Path(p) => self.made(&p.path),
+                    Expr::Path(p) => self.made(&p.path, &|name| name.parse().ok().filter(|i| *i < args).map(arg)),
                     _ => Known::default(),
                 }
             }
@@ -2040,20 +2078,57 @@ impl Walk<'_> {
         }
     }
 
-    /// What a literal of this name is: one of the program's structs, unless a variant of an `enum` has the name too.
-    fn made(&self, path: &syn::Path) -> Known {
-        let Some(last) = path.segments.last().map(|s| s.ident.to_string()) else {
+    /// What a literal of this name is: one of the program's structs, unless a variant of an `enum` has the name too, or
+    /// an `enum`, when its name is there: `Value::Byte(x)`. A `Byte { v: x }` of a `struct Byte<T>` is given what its
+    /// fields are, unless that is written: `Byte::<u8> { v: x }`.
+    fn made(&self, path: &syn::Path, field: &dyn Fn(&str) -> Option<Known>) -> Known {
+        let declared = &self.world.declared;
+        let real = |s: &syn::PathSegment| match s.ident == "Self" {
+            true => self.home.ty.clone(),
+            false => Some(s.ident.to_string()),
+        };
+        let mut from_last = path.segments.iter().rev();
+        let Some(last) = from_last.next() else {
             return Known::default();
         };
-        let name = if last == "Self" {
-            self.home.ty.clone()
-        } else {
-            Some(last)
+        let of = from_last.next().and_then(real).filter(|of| {
+            let variant = last.ident.to_string();
+            declared.holds.contains_key(&format!("{of}.{variant}")) && !self.world.returns.contains_key(&variant)
+        });
+        let own = |n: &String| declared.fields.contains_key(n) && !declared.variants.contains(n);
+        // the fields of a variant are kept as `Byte.0`
+        let (data, fields, before) = match of {
+            Some(of) => (of.clone(), declared.cases.get(&of), format!("{}.", last.ident)),
+            None => match real(last).filter(own) {
+                Some(data) => (data.clone(), declared.fields.get(&data), String::new()),
+                None => return Known::default(),
+            },
         };
-        let declared = &self.world.declared;
-        let data = name.filter(|n| declared.fields.contains_key(n) && !declared.variants.contains(n));
+        let params = declared.params.get(&data).and_then(Option::as_ref);
+        // `Value::<u8>::Byte(x)` or `Value::Byte::<u8>(x)`
+        let mut given = body::args_of(path);
+        if given.is_empty() && !before.is_empty() {
+            let mut of = again(path);
+            of.segments.pop();
+            of.segments.pop_punct();
+            given = body::args_of(&of);
+        }
+        if let Some(params) = params.filter(|p| !p.is_empty() && p.len() != given.len()) {
+            let mut all = HashMap::new();
+            for (name, ty) in fields.into_iter().flatten() {
+                let (Some(name), Some(ty)) = (name.strip_prefix(&before), ty) else {
+                    continue;
+                };
+                if mentions_any(ty, params) {
+                    Self::stands(ty, &field(name).unwrap_or_default(), params, &mut all);
+                }
+            }
+            let one = |p: &String| all.get(p).map_or("_".to_string(), TokenStream::to_string);
+            given = params.iter().map(one).collect();
+        }
         Known {
-            data,
+            data: Some(data),
+            given,
             ..Known::default()
         }
     }
@@ -2278,6 +2353,13 @@ impl Walk<'_> {
                 None if int.is_none() => said,
                 None => Known { constant: true, ..said },
             };
+        }
+        // `Value::Nothing`, which is as much a `Value` as the others
+        if segs.len() > 1 {
+            let whole = self.made(p, &|_| None);
+            if whole.data.is_some() {
+                return whole;
+            }
         }
         let shouted = last.chars().any(|c| c.is_ascii_uppercase()) && !last.chars().any(|c| c.is_ascii_lowercase());
         Known {
