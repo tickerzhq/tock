@@ -242,6 +242,15 @@ def drilled():  # proven: every byte a hole
         for c in range(n):
             q = random.random() < .62; x, y, k = (c+1.25)/(n+1.5)*1800, (r+1.25)/(n+1.5)*1800, 34 if q else 12; d.ellipse((x-k, y-k, x+k, y+k), fill=255)
     h = gaussian_filter(np.asarray(im, np.float32)/255, 4); s = slab(2.4, 2.4, .42, 560, .1, 5, .02); s.data.materials.append(stone("clay", picture("h", h), .14)); s.rotation_euler = (0, 0, .32); daylight(); catcher(-.21); camera((0, -4.4, 7.4), (0, 0, 0), 76)
+def punched():  # distance: a column of holes for each error, no two alike
+    from scipy.ndimage import gaussian_filter
+    W, H, cols, rows = 2400, 1500, 14, 6; im = Image.new("L", (W, H)); d = ImageDraw.Draw(im)
+    pats = [p for p in range(1, 1 << rows) if bin(p).count("1") in (2, 3)]; random.seed(23); random.shuffle(pats)
+    for c in range(cols):
+        for r in range(rows):
+            x, y = (c+1)/(cols+1)*W, (r+1)/(rows+1)*H
+            k = 40 if pats[c] >> r & 1 else 11; d.ellipse((x-k, y-k, x+k, y+k), fill=255)
+    h = gaussian_filter(np.asarray(im, np.float32)/255, 4); s = slab(3.0, 1.88, .36, 560, .08, 11, .02); s.data.materials.append(stone("bone", picture("h", h), .13)); s.rotation_euler = (0, 0, -.26); daylight(); catcher(-.19); camera((0, -4.4, 7.4), (0, 0, 0), 76)
 def weights():  # quant: a set of weights
     x = -1.72
     for i, r in enumerate((.52, .40, .30, .22, .15)):
@@ -257,7 +266,7 @@ def tools():  # methods: the styluses
         add(o, stone(("bone", "basalt", "copper", "clay")[i], picture("k", pressed(500, 1600, marks)), .02)); lump(o, .02, .5, i); o.location = ((i-1.5)*.62, .06*(-1)**i, r); o.rotation_euler = (0, 0, .28+.05*(-1)**i)
     daylight(); catcher(0); camera((0, -3.2, 8.2), (0, 0, 0), 76)
 
-PLATES = {f.__name__.strip("_"): f for f in (bulla, seal, contact, inlay, tally, broken, coin, stamp_seal, tray, arch, horizon, pillars, joint, tiles, circle, line_, drilled, weights, tools, blank)}
+PLATES = {f.__name__.strip("_"): f for f in (bulla, seal, contact, inlay, tally, broken, coin, stamp_seal, tray, arch, horizon, pillars, joint, tiles, circle, line_, drilled, punched, weights, tools, blank)}
 if __name__ == "__main__":
     names, out = sys.argv[1].split(","), sys.argv[2]; size = int(sys.argv[3]) if len(sys.argv) > 3 else 1500; samples = int(sys.argv[4]) if len(sys.argv) > 4 else 72
     for n in (PLATES if names == ["all"] else names):

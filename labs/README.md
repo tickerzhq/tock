@@ -80,3 +80,10 @@ homepage component rules. To refresh those rules (last on Dec 15 2026), build ti
 `.next/server/app/index.html` links, in order, into `public/tickerz.css` without the `@font-face` rules (Labs loads
 its own fonts), run `npm run tokens`, and check that every class Labs uses is still defined. `npm test` fails when `app/style.css` sets a color, spacing or type size by hand, and when
 the copy no longer matches the checkout.
+
+## Quantum code distances
+
+`public/distance/records.json`, `differential.json` and `refusals.json` are byte copies of the files of the same names in
+`lean/proven/Distance`, written by its `recount.py`, `differential.py` and `refusals.py`. `/distance` reads every number
+from them. `tests/distance.test.mjs` pins their sha256 and compares them with the originals when those are in the
+checkout. To refresh, copy the three files again and update the hashes in the test.

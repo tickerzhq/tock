@@ -24,8 +24,8 @@ export default function Blocks({blocks}: {blocks: Block[]}) {
         : "p" in b ? <p><Text s={b.p}/></p>
         : "command" in b ? <Command text={b.command}/>
         : "links" in b ? b.links.map(([label, url]) => <a key={url} href={url}>{label} <Glyph name="out"/></a>)
-        : <table aria-label={b.table.label}><thead><tr>{b.table.head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
-            <tbody>{b.table.rows.map(([first, ...rest]) => <tr key={first}><th>{first}</th>{rest.map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody></table>}
+        : <div className="table-scroll" role="region" aria-label={b.table.label} tabIndex={0}><table aria-label={b.table.label}><thead><tr>{b.table.head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <tbody>{b.table.rows.map(([first, ...rest]) => <tr key={first}><th>{first}</th>{rest.map((v, j) => <td key={j}>{v}</td>)}</tr>)}</tbody></table></div>}
     </Fragment>
   ));
 }

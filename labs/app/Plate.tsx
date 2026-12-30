@@ -12,10 +12,11 @@ export const things={
   "/inheritance":["line","Inheritance","Five stones, one mark, a little lost on each","What does the next one inherit?"],
   "/methods":["tools","Methods","Four pointed tools for pressing marks","How we know."],
   "/quant":["weights","Quant","Five stone weights, large to small","Can it predict?"],
+  "/distance":["punched","Distance","A bone tablet punched in columns, no two alike","Does the code catch every error?"],
   "/proven":["drilled","Proven","A clay tablet drilled with holes","A count that brings its proof."],
 } as const;
 type Page=keyof typeof things;
-const order:Page[]=["/","/inheritance","/methods","/quant"];
+const order:Page[]=["/","/inheritance","/methods","/quant","/distance"];
 
 export function Carving({of,first=false}:{of:Page;first?:boolean}){
   const [object,,about]=things[of];
@@ -44,7 +45,7 @@ export function Bar(){
 }
 export function End({from}:{from:Page}){
   const next=order[(order.indexOf(from)+1)%order.length],name=things[next][1];
-  const links=[["Research","Methods","/methods","Inheritance","/inheritance","Quant","/quant","Results as Markdown","/results.md","Source","https://github.com/tickerzhq/tock/tree/main/labs"],["Agents","Research index","/research.json","API","/openapi.json","Challenge","/api/challenge"],["Machine text","llms.txt","/llms.txt","Full text","/llms-full.txt","agents.txt","/agents.txt"],["Tickerz","Indexes","https://tickerz.com/x","Developers","https://tickerz.com/docs","tock","https://tock.tickerz.com"]];
+  const links=[["Research","Methods","/methods","Inheritance","/inheritance","Quant","/quant","Distance","/distance","Results as Markdown","/results.md","Source","https://github.com/tickerzhq/tock/tree/main/labs"],["Agents","Research index","/research.json","API","/openapi.json","Challenge","/api/challenge"],["Machine text","llms.txt","/llms.txt","Full text","/llms-full.txt","agents.txt","/agents.txt"],["Tickerz","Indexes","https://tickerz.com/x","Developers","https://tickerz.com/docs","tock","https://tock.tickerz.com"]];
   return <>
     <a className="onward" href={next}><Carving of={next}/><span style={{"--n":name.length} as React.CSSProperties}>{name}</span></a>
     <footer id="site-footer" className="drawers"><nav aria-label="Footer"><Drawer title="Everything"><div className="lab-all">{links.map(([label,...pairs])=><div key={label}><span>{label}</span>{pairs.map((p,i)=>i%2?null:<a key={p} href={pairs[i+1]}>{p}</a>)}</div>)}</div></Drawer></nav>

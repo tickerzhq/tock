@@ -62,6 +62,14 @@
       "execution": "browser-local"
     },
     {
+      "name": "Quantum code distances, checked by a proved program",
+      "question": "Can a published quantum code record be checked by a program whose own machine code is proved correct?",
+      "data": "https://labs.tickerz.com/distance/records.json",
+      "view": "https://labs.tickerz.com/distance",
+      "source": "https://github.com/tickerzhq/tock/tree/main/lean/proven/Distance",
+      "licence": "Codes CC BY 4.0, from their authors on Zenodo; see sources in the data"
+    },
+    {
       "name": "Forecast transfer",
       "data": "https://labs.tickerz.com/transfer.json",
       "source": "https://github.com/tickerzhq/tock/blob/main/labs/engine/transfer.mjs",
