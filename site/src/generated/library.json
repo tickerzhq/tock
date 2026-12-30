@@ -593,7 +593,7 @@
   "summary": "A loan's collateral has to cover its debt, so withdraw lowers the collateral and then checks it against the debt. The next instruction that lowers the collateral needs the same check.",
   "date": null,
   "open": false,
-  "minutes": 7,
+  "minutes": 8,
   "file": "docs/checks/SHI013.md",
   "data": [],
   "headings": [

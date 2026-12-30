@@ -272,6 +272,8 @@ struct Val {
     /// The accounts it may be a way to write, as (account, data), when it isn't plainly one of them: one of two, or
     /// something holding one. [`ALL`] is every account there is.
     holds: BTreeSet<(String, String)>,
+    /// How many more `&mut` are around a `&mut`: one for `&mut &mut loan.collateral`.
+    deep: usize,
     /// The fields it may be, for a field of one of those.
     may: BTreeSet<Field>,
     /// Behind a `&`: nothing is written through it.
@@ -401,6 +403,14 @@ impl Val {
     fn unsure(&mut self, written: bool) {
         for t in &mut self.terms {
             t.same = (written || t.same.is_some()).then(String::new);
+        }
+    }
+
+    /// How many `&mut` it is behind.
+    fn refs(&self) -> usize {
+        match self.lent.is_empty() {
+            true => 0,
+            false => self.deep + 1,
         }
     }
 
@@ -998,6 +1008,48 @@ const READS: [&str; 86] = [
     "wrapping_shl", "wrapping_shr",
 ];
 
+/// Names a number doesn't have from Rust until a trait is brought in, or that only its type has. A trait from anywhere
+/// can give a number a method of one of these, which may write it.
+#[rustfmt::skip]
+const LOOSE: [&str; 32] = [
+    "as_bytes", "as_str", "div_floor", "eq_ignore_ascii_case", "fmt", "hash", "is_ascii", "is_ascii_alphabetic",
+    "is_ascii_alphanumeric", "is_ascii_control", "is_ascii_digit", "is_ascii_graphic", "is_ascii_hexdigit",
+    "is_ascii_lowercase", "is_ascii_punctuation", "is_ascii_uppercase", "is_ascii_whitespace", "to_ascii_lowercase",
+    "to_ascii_uppercase", "to_bits", "add", "bitand", "bitor", "bitxor", "div", "mul", "neg", "not", "rem", "shl",
+    "shr", "sub",
+];
+
+/// The traits of the last twelve, in that order. Once one is brought in, it comes first.
+const OPS: [&str; 12] = [
+    "Add", "BitAnd", "BitOr", "BitXor", "Div", "Mul", "Neg", "Not", "Rem", "Shl", "Shr", "Sub",
+];
+
+/// Those only a number that can go below zero has, and those only one that can't.
+#[rustfmt::skip]
+const SIGNED: [&str; 23] = [
+    "abs", "cast_unsigned", "checked_abs", "checked_add_unsigned", "checked_isqrt", "checked_sub_unsigned",
+    "is_negative", "is_positive", "overflowing_abs", "overflowing_add_unsigned", "overflowing_sub_unsigned",
+    "saturating_abs", "saturating_add_unsigned", "saturating_neg", "saturating_sub_unsigned", "signum", "strict_abs",
+    "strict_add_unsigned", "strict_sub_unsigned", "unsigned_abs", "wrapping_abs", "wrapping_add_unsigned",
+    "wrapping_sub_unsigned",
+];
+#[rustfmt::skip]
+const UNSIGNED: [&str; 24] = [
+    "bit_width", "borrowing_sub", "carrying_add", "carrying_mul", "carrying_mul_add", "cast_signed",
+    "checked_add_signed", "checked_next_multiple_of", "checked_next_power_of_two", "checked_signed_diff",
+    "checked_sub_signed", "div_ceil", "is_multiple_of", "is_power_of_two", "next_multiple_of", "next_power_of_two",
+    "overflowing_add_signed", "overflowing_sub_signed", "saturating_add_signed", "saturating_sub_signed",
+    "strict_add_signed", "strict_sub_signed", "wrapping_add_signed", "wrapping_sub_signed",
+];
+
+/// What `known` follows of those every number has.
+#[rustfmt::skip]
+const FOLLOWED: [&str; 18] = [
+    "checked_add", "checked_sub", "checked_mul", "checked_div", "saturating_add", "saturating_sub", "saturating_mul",
+    "saturating_div", "wrapping_add", "wrapping_sub", "wrapping_mul", "wrapping_div", "min", "max", "clone", "into",
+    "try_into", "to_owned",
+];
+
 /// A value by its name and its type, in a function that Rust runs by itself.
 #[derive(Debug)]
 struct Typed {
@@ -1234,6 +1286,39 @@ impl<'w> Reader<'w> {
             let whole = digits.is_some_and(|n| matches!(n, "8" | "16" | "32" | "64" | "128" | "size"));
             whole || t == "Bps" || self.world.units.contains_key(t)
         })
+    }
+
+    /// Whether a method of this name on a number is Rust's own whatever other traits there are. That is so on the number
+    /// itself, where Rust looks for one that takes it by value first. On a `&mut` to it, a trait's `&mut self` comes
+    /// before all of Rust's.
+    fn rusts_on(&self, f: &Field, name: &str) -> bool {
+        let signed = self.typed(f).is_some_and(|t| t.starts_with('i'));
+        let op = LOOSE.iter().position(|n| *n == name);
+        let trait_of = op
+            .and_then(|i| (i + OPS.len()).checked_sub(LOOSE.len()))
+            .map(|i| OPS[i]);
+        let has = match op {
+            Some(_) => trait_of.is_some_and(|t| self.world.macros.from_standard(t)),
+            None if signed => !UNSIGNED.contains(&name),
+            None => !SIGNED.contains(&name),
+        };
+        let all = [&READS[..], &FOLLOWED].iter().any(|l| l.contains(&name)) || shift::of_numbers(name);
+        has && all
+    }
+
+    /// Whether an expression is the field itself, and not a `&mut` to it that is kept under some name.
+    fn is_place(&mut self, f: &Field, e: &Expr) -> bool {
+        match e {
+            Expr::Paren(p) => self.is_place(f, &p.expr),
+            Expr::Group(g) => self.is_place(f, &g.expr),
+            Expr::Macro(m) => macro_name(&m.mac) == "get",
+            Expr::Field(m) => {
+                let named = matches!(&m.member, syn::Member::Named(n) if *n == f.name);
+                let (of, _) = self.aside(|me| me.eval(&m.base));
+                named && matches!(&of.thing, Thing::Account(_, d) if *d == f.data)
+            }
+            _ => false,
+        }
     }
 
     /// Every function a path or a method call can mean: the program's, and what a block's `impl` and `mod` hold.
@@ -1977,6 +2062,7 @@ impl<'w> Reader<'w> {
     /// `&mut e`.
     fn lend(&mut self, e: &Expr) -> Val {
         let mut v = self.place(e);
+        v.deep = v.refs().saturating_sub(stars(e));
         v.lent.extend(Self::target(&v));
         v.lent.extend(take(&mut v.may));
         v.names.extend(self.starts(e).and_then(|v| v.at));
@@ -2937,7 +3023,7 @@ impl<'w> Reader<'w> {
             let all = [vec![recv], args].concat();
             return self.somewhere(&format!(".{name}"), all, m.method.span());
         }
-        let found = mine.iter().find(|m| m.1);
+        let found = mine.iter().find(|m| m.1).copied();
         // an account takes no other in, but an `Option` of one does
         if found.is_none() && (matches!(recv.thing, Thing::Value) || PUTS.contains(&name.as_str())) {
             self.stored(Some(&m.receiver), &recv, &args.iter().collect::<Vec<_>>());
@@ -2945,12 +3031,31 @@ impl<'w> Reader<'w> {
         if let (Some(v), true) = (self.made_from(&name, &recv), mine.is_empty()) {
             return v;
         }
-        // Rust's own on a number comes before one the program wrote for numbers. One a trait of Rust's gives, such as
-        // `clone`, and one that numbers don't have, such as `borrow_mut`, does not.
-        let number = field.as_ref().is_some_and(|f| self.number_field(f))
-            && (ARITHMETIC.iter().any(|a| name.starts_with(a)) || matches!(name.as_str(), "min" | "max"));
-        if let (Some(mut v), true) = (Self::known(&name, &recv, &args), found.is_none() || number) {
-            if !number && !mine.is_empty() {
+        // Rust's own on a number comes before one a trait gives it
+        let on_number = field.as_ref().is_some_and(|f| self.number_field(f));
+        // `*c` is what `c` lends, and is the number itself when every `&mut` is taken off
+        let off = stars(&m.receiver);
+        let lent = match off {
+            0 => recv.clone(),
+            _ => self.aside(|me| me.place(&m.receiver)).0,
+        };
+        let itself = off > 0 && lent.refs() > 0 && off >= lent.refs();
+        let place = on_number && (itself || field.as_ref().is_some_and(|f| self.is_place(f, &m.receiver)));
+        let number = place && field.as_ref().is_some_and(|f| self.rusts_on(f, &name));
+        let same = number && !matches!(name.as_str(), "clone" | "to_owned" | "into" | "try_into");
+        let mine = if same { vec![] } else { mine };
+        let found = found.filter(|_| !same);
+        // one of a trait that isn't read may be the one, on the number itself or on a `&mut` to it
+        if !number && mine.is_empty() && matches!(recv.thing, Thing::Value) && self.world.macros.strange_traits() {
+            let mut out: BTreeSet<Field> = lent.lent.iter().chain(&lent.may).cloned().collect();
+            out.extend(field.iter().filter(|_| place).cloned());
+            out.retain(|f| self.number_field(f));
+            if !out.is_empty() {
+                self.written(&format!(".{name}"), out, m.method.span());
+            }
+        }
+        if let (Some(mut v), true) = (Self::known(&name, &recv, &args), found.is_none() || same) {
+            if !mine.is_empty() {
                 v = v.opened();
             }
             match name.as_str() {
@@ -2959,7 +3064,7 @@ impl<'w> Reader<'w> {
                 _ => {}
             }
             // one of that name written for something else, such as a trait, may be the one after all
-            if !number && (field.is_some() || recv.given() || args.iter().any(Val::given)) {
+            if !same && (field.is_some() || recv.given() || args.iter().any(Val::given)) {
                 for (i, _) in mine {
                     let (_, steps) = self.aside(|me| me.enter(i, Some(recv.clone()), args.clone()));
                     self.branch(&Val::named(String::new()), vec![steps, vec![]]);
@@ -2968,12 +3073,11 @@ impl<'w> Reader<'w> {
             return v;
         }
         // on a number, a method that isn't Rust's own may write it, and `x.f()` hands `f` a `&mut x` unsaid
-        let number = field.as_ref().is_some_and(|f| self.number_field(f));
         let mut out = Self::lent(&args);
-        let reads = READS.contains(&name.as_str()) || (number && shift::of_numbers(&name));
+        let reads = READS.contains(&name.as_str()) || (on_number && shift::of_numbers(&name));
         if !reads {
             out.extend(recv.lent.iter().cloned());
-            out.extend(field.filter(|_| number || name.ends_with("_assign")));
+            out.extend(field.filter(|_| on_number || name.ends_with("_assign")));
         }
         // the program's own method of that name may be on another type than this
         if found.is_none() {
@@ -3003,7 +3107,7 @@ impl<'w> Reader<'w> {
             self.branch(&Val::named(String::new()), ways);
             return Val::blur(&vals);
         }
-        match found.or(mine.first()).map(|m| m.0) {
+        match found.or(mine.first().copied()).map(|m| m.0) {
             Some(i) => self.enter(i, Some(recv), args),
             None => {
                 let mut all = vec![recv];
@@ -3483,6 +3587,27 @@ fn side(e: &Expr) -> Option<Side> {
             Member::Unnamed(_) => None,
         },
         _ => None,
+    }
+}
+
+/// How to write something that isn't read so that it is. `x.checked_add(n)` on a `&mut` may be a trait's.
+fn followed(who: &str) -> String {
+    match who.strip_prefix('.') {
+        Some(n) if FOLLOWED.contains(&n) || READS.contains(&n) && !LOOSE.contains(&n) => format!(
+            "a trait from code tock hasn't read can have a `{who}` of its own, which comes first on a `&mut`: write \
+             `(*x){who}(..)` for Rust's own"
+        ),
+        _ => format!("write `{who}` as a fn, which tock follows"),
+    }
+}
+
+/// How many `*` are in front of `e`.
+fn stars(e: &Expr) -> usize {
+    match e {
+        Expr::Paren(p) => stars(&p.expr),
+        Expr::Group(g) => stars(&g.expr),
+        Expr::Unary(u) if matches!(u.op, UnOp::Deref(_)) => 1 + stars(&u.expr),
+        _ => 0,
     }
 }
 
@@ -4452,8 +4577,10 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                         )
                         .with_code("SHI013")
                         .with_help(format!(
-                            "write `{who}` as a fn, which tock follows, or check `{account}.{}` against `{account}.{}` after it",
-                            l.keep, l.need
+                            "{}, or check `{account}.{}` against `{account}.{}` after it",
+                            followed(who),
+                            l.keep,
+                            l.need
                         )),
                     );
                     continue;

@@ -1926,6 +1926,84 @@ fn a_macro_hands_on_what_it_is_given() {
 
 /// A function goes by any name a `use` gives it, or the module or the program it is in. Read under the wrong one, it is
 /// another crate's, or the harmless one of the same name in `decoy`.
+/// A trait that isn't read can give a number a method of its own. Rust takes a method by value before one by `&mut`, so
+/// one every number has is Rust's on the number itself and the trait's on a `&mut` to it. Both were run with rustc.
+#[test]
+fn a_method_on_a_number_is_rusts_own_only_when_it_has_to_be() {
+    let at = "ctx.accounts.loan.collateral";
+    let strange = [
+        "use helper::Evil;",
+        "use helper::*;",
+        "use helper::Evil as _;",
+        "mod helper; use crate::helper::Evil;",
+        "use super::Evil;",
+        "extern crate other; use other::Evil;",
+        "#[macro_use] extern crate other;",
+        "#[macro_use] mod helper;",
+        "other::bring!();",
+        "mod m { pub use helper::Evil; } use m::*;",
+        "macro_rules! b { ($t:ident) => { use helper::$t; }; } b!(Evil);",
+    ];
+    for items in strange {
+        for body in [
+            format!("{at}.borrow_mut(amount);"),
+            format!("let x = &mut {at}; x.checked_sub(amount);"),
+        ] {
+            let src = lending(&format!("{items} {}", go(&body)));
+            assert_eq!(found(&src).len(), 1, "{items} {body}");
+        }
+    }
+    for body in [
+        "AT.borrow_mut(amount);",
+        "AT.unwrap(amount);",
+        "AT.get_mut();",
+        "AT.sub(amount);",
+        "AT.neg();",
+        "AT.abs();",
+        "AT.checked_abs();",
+        "AT.fmt(amount);",
+        "AT.checked_drain(amount);",
+        "(&mut AT).checked_sub(amount);",
+        "let x = &mut AT; x.clone();",
+        "let x = &mut AT; let y = &mut *x; y.checked_sub(amount);",
+        "let x = &mut &mut AT; (*x).checked_sub(amount);",
+        "let x = &mut &mut AT; (**x).borrow_mut(amount);",
+        "let w = Wrap { it: &mut AT }; w.it.borrow_mut(amount);",
+        "if let Some(x) = Some(&mut AT) { x.checked_sub(amount); }",
+    ] {
+        let src = lending(&format!("use helper::Evil; {}", go(&body.replace("AT", at))));
+        assert_eq!(found(&src).len(), 1, "{body}");
+    }
+    for body in [
+        "AT = AT.checked_add(amount).unwrap();",
+        "let l = &mut ctx.accounts.loan; l.collateral = l.collateral.saturating_add(amount);",
+        "let x = &mut AT; *x = (*x).checked_add(amount).unwrap();",
+        "let x = &mut &mut AT; **x = (**x).checked_add(amount).unwrap();",
+        "let x = AT; let _ = x.checked_sub(amount);",
+        "let x = &AT; let _ = x.checked_sub(amount);",
+        "let _ = AT.min(amount);",
+        "let _ = AT.pow(2).to_le_bytes();",
+    ] {
+        let src = lending(&format!("use helper::Evil; {}", go(&body.replace("AT", at))));
+        assert_eq!(found(&src).len(), 0, "{body}");
+    }
+    // with nothing in reach that isn't read, it is Rust's
+    for items in [
+        "",
+        "use core::ops::Add;",
+        "use anchor_spl::token::Mint;",
+        "use crate::Loan as Debt;",
+    ] {
+        let body = go(&format!("let x = &mut {at}; *x = x.checked_add(amount).unwrap();"));
+        assert_eq!(found(&lending(&format!("{items} {body}"))).len(), 0, "{items}");
+    }
+    let src = lending(&format!(
+        "use helper::Evil; {}",
+        go(&format!("let x = &mut {at}; x.checked_sub(amount);"))
+    ));
+    assert!(found(&src)[0].help.as_ref().unwrap().contains("(*x).checked_sub(..)"));
+}
+
 #[test]
 fn a_function_is_found_under_every_name_it_has() {
     let all = "mod hint { pub fn black_box(l: &mut super::Loan, n: u64) { l.collateral -= n; } } \

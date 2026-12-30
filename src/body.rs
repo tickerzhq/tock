@@ -460,6 +460,10 @@ pub struct Macros {
     gives: Vec<(Ident, Vec<String>, Vec<String>)>,
     /// A macro picks what a `use` brings in, or its name: `use $what as $name`.
     picked: bool,
+    /// The modules that are in a file of their own: `mod helper;`.
+    unread: HashSet<String>,
+    /// A macro of another crate is called by its path, and may write anything, a `use` too.
+    others: bool,
     /// The module `find` is in.
     at: Vec<String>,
     /// The modules the program writes, and the traits.
@@ -562,12 +566,22 @@ impl Macros {
             match (t, tokens.get(i + 1)) {
                 (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "mod" => {
                     self.modules.insert(name.to_string());
+                    if is(tokens.get(i + 2), ';') {
+                        self.unread.insert(name.to_string());
+                    }
                 }
                 (TokenTree::Ident(k), Some(TokenTree::Ident(name))) if k == "trait" => {
                     self.traits.insert(name.to_string());
                 }
                 (TokenTree::Ident(name), Some(TokenTree::Punct(p))) if p.as_char() == '!' && name != "macro_rules" => {
                     if let Some(TokenTree::Group(g)) = tokens.get(i + 2) {
+                        // `other::bring!()`
+                        let from = i
+                            .checked_sub(3)
+                            .filter(|_| is(tokens.get(i - 1), ':'))
+                            .map(|i| tokens[i].to_string());
+                        let ours = |f: &str| STANDARD.contains(&f) || ["crate", "self", "super", "tock"].contains(&f);
+                        self.others |= from.is_some_and(|f| !ours(&f));
                         self.says(name, g.stream());
                     }
                 }
@@ -581,6 +595,12 @@ impl Macros {
                     } else if tokens[i..end].iter().any(|t| is(Some(t), '$')) {
                         self.picked = true;
                     }
+                }
+                // `#[macro_use]` brings in every macro of a crate or a file, by its name alone
+                (TokenTree::Punct(p), Some(TokenTree::Group(g))) if p.as_char() == '#' => {
+                    let read = |t: &TokenTree| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace);
+                    let of = tokens[i + 1..].iter().find(|t| read(t) || is(Some(t), ';'));
+                    self.others |= g.stream().to_string().contains("macro_use") && !of.is_some_and(read);
                 }
                 // `extern crate self as me`
                 (TokenTree::Ident(k), Some(TokenTree::Ident(c))) if k == "extern" && c == "crate" => {
@@ -731,6 +751,31 @@ impl Macros {
             .filter(double)
             .map(|(name, ..)| name.clone())
             .collect()
+    }
+
+    /// Whether a trait that isn't read may be in reach, whose methods every number has: one of another crate, or of a
+    /// module in a file of its own.
+    pub fn strange_traits(&self) -> bool {
+        let strange = |path: &[String], module: &[String]| {
+            let from = path.iter().find(|p| !["crate", "self", "super"].contains(&p.as_str()));
+            let above = path.iter().filter(|p| *p == "super").count() > module.len();
+            from.is_some_and(|f| {
+                let own = self.modules.contains(f) || f.starts_with(char::is_uppercase);
+                let own = own || STANDARD.contains(&f.as_str()) || f == "tock";
+                !own || above || path.iter().any(|p| self.unread.contains(p))
+            })
+        };
+        // a module that is brought in brings in no trait by itself
+        let module = |n: &Ident| self.modules.contains(&n.to_string());
+        self.others
+            || self.picked
+            || (self.gives.iter()).any(|(name, path, at)| !module(name) && strange(path, at))
+            || (self.again.iter()).any(|(name, path, at)| name == "*" && strange(path, at))
+    }
+
+    /// Whether a `use` brings this name in from one of Rust's own crates, or Anchor's.
+    pub fn from_standard(&self, name: &str) -> bool {
+        self.standard.contains(name)
     }
 
     /// Whether a `use` brings this name in from another crate.

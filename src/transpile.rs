@@ -1376,7 +1376,12 @@ impl<'a> Cx<'a> {
             return;
         }
         let mut own = body::Macros::default();
-        items.iter().for_each(|it| own.find(it.after_vis()));
+        for it in items {
+            own.find(it.after_vis());
+            if it.attrs.iter().flatten().any(|t| t.to_string().contains("macro_use")) {
+                own.find(&[&it.attrs.concat(), it.after_vis()].concat());
+            }
+        }
         let after: Vec<Vec<TokenTree>> = items.iter().map(|it| it.after_vis().to_vec()).collect();
         for name in own.doubles(&names::given(&after)) {
             let (line, col) = loc(name.span());
