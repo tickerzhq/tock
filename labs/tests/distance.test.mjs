@@ -6,12 +6,16 @@ import {results} from "../app/results.ts";
 import {page} from "../app/content/pages.ts";
 import * as distance from "../app/content/distance.ts";
 
-// public/distance/*.json are lean/proven/Distance/*.json, byte for byte, as written by recount.py, differential.py
-// and refusals.py. To refresh, copy the three files again and update these lines.
+// public/distance/*.json are lean/proven/Distance/*.json, byte for byte, as written by recount.py, differential.py,
+// refusals.py, exact.py, witness_differential.py and witness_refusals.py. To refresh, copy the six files again and
+// update these lines.
 const SHA256 = {
   records: "59bb5256fbc21ae091f95a48634b5baea4605bda676d28ddb4a31ae40324567d",
   differential: "59a11ae06877baa5f3ff30e28f9619bcc1171b6ac26e5e429599a05ee86727f1",
   refusals: "b468482f383be13317ccf9f971eba43a22f037c52775aff90e2fd90960d09349",
+  exact: "66a07c6a663614ab133755fc1f3d649002c30decb4962d18cc200c5c04fef4bb",
+  witness_differential: "3f3608712a80eb82316ed3f183bada5d6efc02ae48fbfcf6321a70fec229471d",
+  witness_refusals: "ecf05513fee920b67022fac8089a63e8e00e32fdc82ef22438219a7318264746",
 };
 const read = (name) => readFileSync(new URL(`../public/distance/${name}.json`, import.meta.url));
 const records = JSON.parse(read("records"));
@@ -45,6 +49,43 @@ test("the numbers the page states are the recount's", () => {
   assert.equal(r.data, "/distance/records.json");
 });
 
+test("the exact distance the page states is the witness checker's", () => {
+  const exact = JSON.parse(read("exact"));
+  assert.equal(exact.codes.length, 126);
+  assert.deepEqual(exact.summary, {codes: 126, exact: 126, "no witness found": 0, "certificate written again and matched": 79});
+  assert.equal(distance.exactCodes.length, 126);
+  assert.equal(distance.noWitness.length, 0);
+  assert.equal(distance.rewritten, 79);
+  assert.equal(distance.witnessCheckers.length, 1);
+  for (const [i, w] of exact.codes.entries()) {
+    const c = records.codes[i];
+    assert.deepEqual([w.source, w.file, w.sha256, w.n, w.k, w.d, w.t], [c.source, c.file, c.sha256, c.n, c.k, c.d, c.t]);
+    assert.equal(w.verdict, 1);
+    assert.equal(w.independent, true);
+    assert.equal(w.weight, w.d);
+    assert.equal([...w.P].filter((x) => x !== "I").length, w.d);
+    assert.equal(w.P.length, w.n);
+    assert.equal(w.Q.length, w.n);
+    if (w.t === 2) assert.equal(w.certificate_matches, true);
+  }
+  const rows = distance.exactTable.table.rows;
+  assert.equal(rows.length, 126);
+  for (const [i, w] of exact.codes.entries()) assert.deepEqual(rows[i].slice(1), [String(w.n), String(w.k), String(w.d), String(w.d), "pass", w.witness_sha256.slice(0, 16)]);
+  const md = page("distance");
+  for (const words of [
+    "## The exact distance",
+    "A search found a P of weight exactly d for all 126 codes, and the witness checker printed 1 for each",
+    "So for 126 codes the distance is exactly the published one: 79 of distance 5 and 47 of distance 7. No code was left without a witness.",
+    "For the 79 codes of distance 5 the certificate was written again",
+    "On 1,220 cases from small random codes",
+    "Each of 12 broken witnesses",
+    "4 of 4 broken proofs are refused",
+    "[Data: distance/exact.json](https://labs.tickerz.com/distance/exact.json)",
+    "every distance is exactly the published one",
+  ]) assert.ok(md.includes(words), words);
+  assert.ok(!md.includes("A pass says the distance is at least the published one, not that it is no more"));
+});
+
 test("the table has a row for every code, with its source, size, verdict, certificate and hash", () => {
   const rows = distance.table.table.rows;
   assert.equal(rows.length, records.codes.length);
@@ -70,7 +111,6 @@ test("the page says what is trusted, what is not covered, cites each source and 
     "Lean's own kernel",
     "The reader",
     "That the rows in each file are the published code",
-    "The exact distance",
     "Even distances",
     "Distance 9",
     "Version 1.1.0 of Turgut",

@@ -1,0 +1,41 @@
+{
+ "lean": "4.33.1",
+ "recorded": "December 30, 2026",
+ "breaks": [
+  {
+   "name": "control",
+   "what": "Nothing is changed.",
+   "accepted": true,
+   "exit": 0,
+   "said": "'program_witnesses' depends on axioms: [propext, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "program",
+   "what": "One bit of the witness checker is flipped, in the middle of its 26,517 bytes.",
+   "accepted": false,
+   "exit": 1,
+   "said": "Witness.lean:564:70: error: (kernel) application type mismatch\n[176,513 characters cut here, most of them the program’s bytes]\n            witness.fastOk =\n          true) =\n      true\n'program_witnesses' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "weight",
+   "what": "The theorem now claims a logical operator of weight at most 2t, one less, a distance of at most 2t.",
+   "accepted": false,
+   "exit": 1,
+   "said": "Witness.lean:572:2: error: Type mismatch\n  witness_file_verdict program made input\nhas type\n  AnswersWhenRun program input (toString (witness.run input) ++ toString \"\\n\") ∧\n    (witness.run input = 1 → Valid (rowsOf input) ∧ ∃ p, Logical (rowsOf input) p ∧ p.weight ≤ 2 * halfOf input + 1)\nbut is expected to have type\n  AnswersWhenRun program input (toString (witness.run input) ++ toString \"\\n\") ∧\n    (witness.run input = 1 → Valid (rowsOf input) ∧ ∃ p, Logical (rowsOf input) p ∧ p.weight ≤ 2 * halfOf input)\n'program_witnesses' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "anyone",
+   "what": "The theorem now claims the logical operator for any input, not only for one the checker prints 1 for.",
+   "accepted": false,
+   "exit": 1,
+   "said": "Witness.lean:572:2: error: Type mismatch\n  witness_file_verdict program made input\nhas type\n  AnswersWhenRun program input (toString (witness.run input) ++ toString \"\\n\") ∧\n    (witness.run input = 1 → Valid (rowsOf input) ∧ ∃ p, Logical (rowsOf input) p ∧ p.weight ≤ 2 * halfOf input + 1)\nbut is expected to have type\n  AnswersWhenRun program input (toString (witness.run input) ++ toString \"\\n\") ∧\n    (True → Valid (rowsOf input) ∧ ∃ p, Logical (rowsOf input) p ∧ p.weight ≤ 2 * halfOf input + 1)\n'program_witnesses' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  },
+  {
+   "name": "hole",
+   "what": "The proof that the witness checker compiles to these bytes is replaced by a promise.",
+   "accepted": false,
+   "exit": 0,
+   "said": "Witness.lean:564:8: warning: declaration uses `sorry`\n'program_witnesses' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]"
+  }
+ ]
+}
