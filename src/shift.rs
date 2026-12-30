@@ -325,6 +325,10 @@ const IN_TWO: [&str; 9] = [
     "split_first_chunk_mut", "split_last_chunk", "split_last_chunk_mut",
 ];
 
+/// The types that hold many of one type, and those that hold a value for each key.
+const LISTS: [&str; 6] = ["Vec", "VecDeque", "BTreeSet", "BinaryHeap", "HashSet", "LinkedList"];
+const MAPS: [&str; 2] = ["BTreeMap", "HashMap"];
+
 /// Whether a value is reached through a `&mut`, so that it can be written under a name that can't. It takes no part in
 /// what a value is known to be: two that differ only here are the same.
 #[derive(Clone, Copy, Debug, Default)]
@@ -354,6 +358,8 @@ struct Known {
     given: Vec<String>,
     /// What one element is, for an array or a slice.
     item: Option<Box<Known>>,
+    /// What a key is and what is kept under it, for a map. Apart from `item`, so that no map is taken for a list.
+    map: Option<Box<(Known, Known)>>,
     /// What went into it, for what `collect` gives: its elements once it is written to be a `Vec`, and until then it
     /// may be anything.
     from: Option<Box<Known>>,
@@ -406,6 +412,10 @@ impl Known {
                 .map(|p| p.written().unwrap_or_else(|| quote::quote!(_)));
             return Some(quote::quote!((#(#parts,)*)));
         }
+        if let Some(pair) = &self.map {
+            let [key, value] = [&pair.0, &pair.1].map(|k| k.written().unwrap_or_else(|| quote::quote!(_)));
+            return Some(quote::quote!(HashMap<#key, #value>));
+        }
         let one = self.item.as_ref()?.written()?;
         Some(quote::quote!(Vec<#one>))
     }
@@ -420,6 +430,33 @@ impl Known {
             int: Some(int),
             size: Some(size),
             ..Known::default()
+        }
+    }
+
+    /// A map from keys like the one to values like the other.
+    fn pairs(key: Known, value: Known) -> Known {
+        let pair = Some(Box::new((key, value)));
+        Known {
+            map: pair.filter(|p| **p != Default::default()),
+            ..Known::default()
+        }
+    }
+
+    /// One of a map as going over it gives it: `(key, value)`.
+    fn pair(&self) -> Option<Known> {
+        let (key, value) = self.map.as_deref()?.clone();
+        Some(Known {
+            parts: vec![key, value],
+            ..Known::default()
+        })
+    }
+
+    /// The key and the value of a map, or of what one is made from: a list of pairs.
+    fn both(&self) -> [Known; 2] {
+        let from = || self.item.as_ref().or(self.from.as_ref()).map(|i| (**i).clone());
+        match self.pair().or_else(from).map(|p| p.parts).as_deref() {
+            Some([key, value]) => [key.clone(), value.clone()],
+            _ => Default::default(),
         }
     }
 
@@ -482,6 +519,7 @@ impl Known {
             data: self.data.clone(),
             given: self.given.clone(),
             item: self.item.as_ref().map(|i| Box::new(i.widest())),
+            map: self.map.as_ref().map(|p| Box::new((p.0.widest(), p.1.widest()))),
             parts: self.parts.iter().map(Known::widest).collect(),
             gives: self.gives.as_ref().map(|g| Box::new(g.widest())),
             err: self.err.as_ref().map(|e| Box::new(e.widest())),
@@ -510,6 +548,7 @@ impl Known {
             data: self.data.filter(|d| Some(d) == other.data.as_ref()),
             given: alike(self.given, &other.given),
             item: self.item.zip(other.item).map(|(a, b)| Box::new(a.or(*b))),
+            map: (self.map.zip(other.map)).map(|(a, b)| Box::new((a.0.or(b.0), a.1.or(b.1)))),
             parts,
             gives: self.gives.zip(other.gives).map(|(a, b)| Box::new(a.or(*b))),
             err: self.err.zip(other.err).map(|(a, b)| Box::new(a.or(*b))),
@@ -1107,11 +1146,18 @@ impl Walk<'_> {
         }
         match (name.as_str(), type_args(t).last()) {
             // a range gives one after another, and `Pubkey` is 32 bytes to whoever reads it
-            ("Vec" | "VecDeque" | "Range" | "RangeInclusive" | "RangeFrom" | "RangeTo", Some(inner)) => {
-                Self::many(self.typed(inner))
-            }
+            (list, Some(_)) if LISTS.contains(&list) => Self::many(self.typed(type_args(t)[0])),
+            (map, Some(_)) if MAPS.contains(&map) => match type_args(t).as_slice() {
+                [key, value, ..] => Known::pairs(self.typed(key), self.typed(value)),
+                _ => Known::default(),
+            },
+            ("Range" | "RangeInclusive" | "RangeFrom" | "RangeTo", Some(inner)) => Self::many(self.typed(inner)),
             ("Pubkey", None) => Self::many(Int::named("u8").map(Known::of).unwrap_or_default()),
-            ("Option" | "Result" | "Box" | "Account" | "AccountLoader" | "InterfaceAccount" | "Sysvar", Some(_)) => {
+            (
+                "Option" | "Result" | "Box" | "Rc" | "Arc" | "Account" | "AccountLoader" | "InterfaceAccount"
+                | "Sysvar",
+                Some(_),
+            ) => {
                 let args = type_args(t);
                 if name != "Result" {
                     return self.typed(args[args.len() - 1]);
@@ -1161,8 +1207,14 @@ impl Walk<'_> {
                 Self::many(self.typed_as(elem, &one()))
             }
             _ => match (type_name(t).as_deref(), type_args(t).as_slice()) {
-                (Some("Vec"), [inner]) => Self::many(self.typed_as(inner, &one())),
-                (Some("Option" | "Box"), [inner, ..]) => self.typed_as(inner, value),
+                (Some(list), [inner, ..]) if LISTS.contains(&list) && self.named_type(list).is_none() => {
+                    Self::many(self.typed_as(inner, &one()))
+                }
+                (Some(map), [key, of, ..]) if MAPS.contains(&map) && self.named_type(map).is_none() => {
+                    let [k, v] = value.both();
+                    Known::pairs(self.typed_as(key, &k), self.typed_as(of, &v))
+                }
+                (Some("Option" | "Box" | "Rc" | "Arc"), [inner, ..]) => self.typed_as(inner, value),
                 (Some("Result"), [inner, rest @ ..]) => Known {
                     err: rest.first().map(|e| Box::new(self.typed_as(e, &value.error()))),
                     ..self.typed_as(inner, &value.clone().taken_out())
@@ -1291,6 +1343,11 @@ impl Walk<'_> {
         }
         let one = || self.one(&m.receiver);
         match name.as_str() {
+            "retain" if recv.map.is_some() => {
+                let [key, value] = recv.widest().both();
+                vec![key, value.behind()]
+            }
+            "and_modify" => vec![recv.widest().behind()],
             // of a `Result`: what went wrong
             "map_or_else" if place == 0 => vec![recv.error().widest()],
             "unwrap_or_else" | "or_else" | "map_err" | "is_err_and" | "inspect_err" => vec![recv.error().widest()],
@@ -1319,12 +1376,22 @@ impl Walk<'_> {
                 // what it goes over can be written on the way
                 "iter_mut" => return (self.element(&m.receiver).widest().behind(), false),
                 "into_iter" => return (self.gone_over(&m.receiver), false),
+                "keys" | "into_keys" | "values" | "into_values" | "values_mut" => {
+                    let [key, value] = self.known(&m.receiver).both();
+                    let one = match m.method.to_string().as_str() {
+                        "keys" | "into_keys" => key,
+                        "values_mut" => value.widest().behind(),
+                        _ => value,
+                    };
+                    return (one, false);
+                }
+                "range_mut" => return (self.element(&m.receiver).widest().behind(), false),
                 "copied" | "cloned" => {
                     let (one, counted) = self.each(&m.receiver);
                     return (one.copy(), counted);
                 }
                 "iter" | "rev" | "skip" | "take" | "filter" | "step_by" | "peekable" | "skip_while" | "take_while"
-                | "fuse" | "drain" | "inspect" | "cycle" | "by_ref" => return self.each(&m.receiver),
+                | "fuse" | "drain" | "range" | "inspect" | "cycle" | "by_ref" => return self.each(&m.receiver),
                 // each one is a list of the same
                 name if PIECES.contains(&name) => {
                     let one = self.known(&m.receiver).widest();
@@ -1352,6 +1419,9 @@ impl Walk<'_> {
             }
         }
         let all = self.known(e);
+        if let Some(pair) = all.pair() {
+            return (pair, false);
+        }
         match all.item {
             Some(one) => (*one, false),
             // nothing goes over a number, so it is an `Option` of one
@@ -1422,14 +1492,13 @@ impl Walk<'_> {
     fn goes_over(&self, m: &syn::ExprMethodCall) -> bool {
         let name = m.method.to_string();
         let fits = match name.as_str() {
-            "iter" | "iter_mut" | "into_iter" | "rev" | "peekable" | "enumerate" | "bytes" | "chars" | "fuse" => {
-                m.args.is_empty()
-            }
+            "iter" | "iter_mut" | "into_iter" | "rev" | "peekable" | "enumerate" | "bytes" | "chars" | "fuse"
+            | "keys" | "into_keys" | "values" | "into_values" | "values_mut" => m.args.is_empty(),
+            "drain" => m.args.len() <= 1,
             // two `Option`s make one of both
             "zip" => m.args.len() == 1 && self.known(&m.receiver).int.is_none(),
-            "skip" | "take" | "step_by" | "skip_while" | "take_while" | "chain" | "flat_map" | "drain" => {
-                m.args.len() == 1
-            }
+            "skip" | "take" | "step_by" | "skip_while" | "take_while" | "chain" | "flat_map" | "range"
+            | "range_mut" => m.args.len() == 1,
             name => PIECES.contains(&name),
         };
         fits && !self.own(&name, false)
@@ -1440,9 +1509,12 @@ impl Walk<'_> {
         let name = m.method.to_string();
         let fits = match name.as_str() {
             "min" | "max" | "first" | "last" | "first_mut" | "last_mut" | "pop" | "next" | "next_back" | "peek"
-            | "peek_mut" | "pop_front" | "pop_back" | "front" | "back" | "front_mut" | "back_mut" => m.args.is_empty(),
+            | "peek_mut" | "pop_front" | "pop_back" | "front" | "back" | "front_mut" | "back_mut" | "pop_first"
+            | "pop_last" | "first_key_value" | "last_key_value" => m.args.is_empty(),
             "find" | "rfind" | "min_by" | "max_by" | "min_by_key" | "max_by_key" | "nth" | "nth_back" | "remove"
-            | "swap_remove" | "pop_if" | "next_if" | "next_if_eq" => m.args.len() == 1,
+            | "swap_remove" | "get_key_value" | "remove_entry" | "pop_if" | "next_if" | "next_if_eq" => {
+                m.args.len() == 1
+            }
             "get" | "get_mut" => m.args.first().is_some_and(|a| !self.spans(a)),
             _ => false,
         };
@@ -1474,7 +1546,16 @@ impl Walk<'_> {
     /// What one of Rust's own methods makes of what it is called on.
     fn made_from(&self, m: &syn::ExprMethodCall, recv: Known) -> Known {
         let arg = m.args.first().map(|a| self.known(a)).unwrap_or_default();
+        if let Some(pair) = &recv.map {
+            match m.method.to_string().as_str() {
+                "get" | "get_mut" | "remove" | "insert" => return pair.1.widest(),
+                "entry" => return pair.1.widest().behind(),
+                _ => {}
+            }
+        }
         match m.method.to_string().as_str() {
+            // what is kept under a key, by its `entry`
+            "or_insert" | "or_insert_with" | "or_insert_with_key" | "or_default" | "and_modify" => recv.widest(),
             "filter" | "inspect" | "inspect_err" | "by_ref" | "cycle" | "unwrap" | "expect" | "ok_or"
             | "ok_or_else" | "map_err" | "unwrap_or_default" => recv,
             "clone" | "copied" | "cloned" | "to_owned" => recv.copy(),
@@ -1531,7 +1612,9 @@ impl Walk<'_> {
                 ..Known::default()
             },
             // of an `Option` or a `Result`: what is in it, or was
-            "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() => recv,
+            "as_ref" | "as_deref" | "ok" | "flatten" | "unwrap_unchecked" if recv.single() || recv.map.is_some() => {
+                recv
+            }
             "as_mut"
             | "as_deref_mut"
             | "take"
@@ -1543,7 +1626,7 @@ impl Walk<'_> {
             | "unwrap_or_else"
             | "take_if"
             | "get_or_insert_default"
-                if recv.single() || recv.item.is_some() =>
+                if recv.single() || recv.item.is_some() || recv.map.is_some() =>
             {
                 recv.widest()
             }
@@ -1880,8 +1963,11 @@ impl Walk<'_> {
                 ..Known::default()
             },
             // `bytes[1..]` is still a list, and so is `bytes[r]` with a range in `r`
-            Expr::Index(i) if self.spans(&i.index) => self.known(&i.expr).widest(),
-            Expr::Index(i) => self.known(&i.expr).item.map(|i| *i).unwrap_or_default(),
+            Expr::Index(i) => match self.known(&i.expr) {
+                Known { map: Some(pair), .. } => pair.1,
+                list if self.spans(&i.index) => list.widest(),
+                list => list.item.map(|i| *i).unwrap_or_default(),
+            },
             // Byte { v: x }: its type is written on it
             Expr::Struct(s) => {
                 let field = |name: &str| {
@@ -1929,10 +2015,20 @@ impl Walk<'_> {
             }
             // one of what a list or an iterator has, which is read once: `bytes.iter().max()`
             Expr::MethodCall(m) if self.picks(m) => {
-                let one = self.element(&m.receiver);
-                match m.method.to_string().ends_with("_mut") {
-                    true => one.widest().behind(),
-                    false => one,
+                let one = match m.method.to_string().as_str() {
+                    // read once: in `m.get(a).get(b).get(c)` twice at each step would be eight times. Under a key is a
+                    // value, and not the pair of them
+                    "get" | "get_mut" | "remove" => match self.known(&m.receiver) {
+                        Known { map: Some(pair), .. } => pair.1.taken_out(),
+                        list => list.item.map(|i| *i).unwrap_or_default(),
+                    },
+                    _ => self.element(&m.receiver),
+                };
+                match m.method.to_string().as_str() {
+                    name if name.ends_with("_mut") => one.widest().behind(),
+                    // of a set it only says whether it was there, and no type holds less than that
+                    "remove" => one.widest(),
+                    _ => one,
                 }
             }
             Expr::MethodCall(m) if m.method == "find_map" && m.args.len() == 1 && !self.own("find_map", false) => {
@@ -1999,8 +2095,21 @@ impl Walk<'_> {
             [] => self.called_later(func),
             ["Some"] => arg(0),
             ["Ok"] => arg(0).taken_out(),
+            // a box is what is in it: `Box::new(x)`, `Box::<u8>::new(x)`
+            [.., of @ ("Box" | "Rc" | "Arc"), name @ ("new" | "from" | "clone")]
+                if args == 1 && self.named_type(of).is_none() =>
+            {
+                match *name {
+                    "clone" => arg(0).copy(),
+                    _ => arg(0),
+                }
+            }
             // Vec::<u8>::new()
-            [.., "Vec", "new" | "with_capacity" | "from" | "from_iter"] => self.listed(func, &arg(0)),
+            [.., of, "new" | "with_capacity" | "from" | "from_iter"]
+                if (LISTS.contains(of) || MAPS.contains(of)) && self.named_type(of).is_none() =>
+            {
+                self.listed(func, MAPS.contains(of), &arg(0))
+            }
             // core::cmp::min(x, 255), u64::min(x, 255)
             [of @ .., name @ ("min" | "max")]
                 if args == 2
@@ -2059,22 +2168,36 @@ impl Walk<'_> {
         self.known(f).gives.map(|g| *g).unwrap_or_default()
     }
 
-    /// The list `Vec::<u8>::new()` makes, by the type written in it.
-    fn listed(&self, func: &Expr, value: &Known) -> Known {
+    /// The list `Vec::<u8>::new()` makes, or the map `HashMap::<u8, u8>::new()` does, by the types written in it.
+    fn listed(&self, func: &Expr, map: bool, value: &Known) -> Known {
         let Expr::Path(p) = bare(func) else {
             return Known::default();
         };
-        let list = p.path.segments.iter().rev().nth(1).map(|s| &s.arguments);
-        match list {
-            Some(syn::PathArguments::AngleBracketed(a)) => match a.args.first() {
-                Some(syn::GenericArgument::Type(t)) => {
-                    let one = value.item.as_deref().cloned().unwrap_or_default();
-                    Self::many(self.typed_as(t, &one))
-                }
-                _ => Known::default(),
-            },
+        let written: Option<Vec<&Type>> = match p.path.segments.iter().rev().nth(1).map(|s| &s.arguments) {
+            Some(syn::PathArguments::AngleBracketed(a)) => Some(
+                (a.args.iter())
+                    .filter_map(|a| match a {
+                        syn::GenericArgument::Type(t) => Some(t),
+                        _ => None,
+                    })
+                    .collect(),
+            ),
+            _ => None,
+        };
+        let one = || value.item.as_deref().cloned().unwrap_or_default();
+        match (map, written.as_deref()) {
+            (true, Some([key, of, ..])) => {
+                let [k, v] = value.both();
+                Known::pairs(self.typed_as(key, &k), self.typed_as(of, &v))
+            }
+            (false, Some([t, ..])) => Self::many(self.typed_as(t, &one())),
+            (_, Some(_)) => Known::default(),
             // `Vec::from(bytes)` holds what it is made from
-            _ => Self::many(value.item.as_deref().cloned().unwrap_or_default()),
+            (true, None) => {
+                let [k, v] = value.both();
+                Known::pairs(k, v)
+            }
+            (false, None) => Self::many(one()),
         }
     }
 
@@ -2256,8 +2379,15 @@ impl Walk<'_> {
                     all.entry(n).or_insert(t);
                 }
             }
-            (Some(n), [inner]) if n == "Vec" => Self::stands(inner, &one(), names, all),
-            (Some(n), [inner, ..]) if n == "Option" || n == "Box" => Self::stands(inner, value, names, all),
+            (Some(n), [inner, ..]) if LISTS.contains(&n.as_str()) => Self::stands(inner, &one(), names, all),
+            (Some(n), [key, of, ..]) if MAPS.contains(&n.as_str()) => {
+                let [k, v] = value.both();
+                Self::stands(key, &k, names, all);
+                Self::stands(of, &v, names, all);
+            }
+            (Some(n), [inner, ..]) if ["Option", "Box", "Rc", "Arc"].contains(&n.as_str()) => {
+                Self::stands(inner, value, names, all)
+            }
             _ => {}
         }
     }

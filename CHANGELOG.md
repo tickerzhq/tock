@@ -18,6 +18,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 - Programs end in `.tock`. A `.shi` file still opens in every command and in the editor, and builds to the same Rust. A folder that holds the same program under both names is an error, because both would write one `.rs`.
 - A file of the experimental language, which has the same ending, is passed over in a folder and named when it is asked for.
+- What stands in a raw string (`r##".."##`) or in a comment inside a comment does not decide which of the two languages a file is in. A program with a line that begins with `let` in one was passed over.
 - No rule's hash changed. The two published rules answer at their old addresses too.
 
 ### Speed
@@ -54,7 +55,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI013` takes an instruction for someone else's (a lender who seizes, an admin who settles) only when a constraint shows that a key kept in the account, or in one it points to, signs. Naming the key was enough before. A limit that several instructions check belongs to all of their signers.
 - The compiler runs with room of its own, so a program with calls or blocks many deep can't make the program that asked run out of stack.
 - `SHI012` knows the type of what `reduce` and `fold` give, of a field in a struct that is given a type (`Byte<u8>`), of what is in a variant of an `enum`, of what stands beside a `..` or on either side of a `|` in a pattern, of what a function handed by its name gives (`.map(byte)`), and of what one with a type of its own gives (`first::<u8>(x)`).
-- `SHI013` follows the caller's number into a field and out again: `loan.locked = amount; loan.collateral -= loan.locked` is a withdrawal, in one instruction or in two.
+- `SHI013` follows the caller's number into a field and out again: `loan.locked = amount; loan.collateral -= loan.locked` is a withdrawal, in one instruction or in two. It follows it through other accounts too: `market.fees = amount` in one instruction and `loan.collateral -= market.fees` in the next compiled, and so did a request of the caller's own.
 - A `static` that can be written is an error. Solana has nowhere to keep one, and `SHI013` lost the caller's number when it went through one: Euler's loss compiled that way.
 - `SHI013` follows a function handed to a method by its name (`Some(loan).map(take)`) and an account handed beside a closure (`.fold(loan, |loan, n| ..)`). A check in a closure that may never be called doesn't count.
 - `SHI013` reads a method the program gives to numbers, whatever else has its name (`loan.collateral.borrow_mut(amount)`).
@@ -62,7 +63,8 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `SHI012` and `SHI013` know every method Rust's integers have (`x.reverse_bits()`, `x.to_be()`, `x.isqrt()`), called on a number or by its path. `u8::cast_signed(x)` was read as a `u8`, and it can be below zero.
 - `SHI012` knows the type of one element however a program gets to it (`get_mut`, `split_first_mut`, `chunks_mut`, `drain`, `first_chunk` and the rest), and of what a closure or a pointer to a function gives (`let f: fn(u8) -> u8`). A check made through a `&mut` no longer counts, because the value can be written after it: `if *v < 4 { *v = x; .. *v << 60 }` compiled.
 - `SHI012` keeps what `Err` holds apart from what `Ok` holds. In a `Result<u8, u64>` the error was taken for a byte, so a shift that drops 56 bits of it compiled. It also knows the type of what a `break` takes out of a `loop` or a named block, and of a `const { .. }`.
-- `SHI012` knows what a literal is given (`Byte { v: x }` of a `struct Byte<T>`, `Value::A(x)` of an `enum Value<T>`), and that `bytes[r]` is a list when `r` is a range.
+- `SHI012` knows what a literal is given (`Byte { v: x }` of a `struct Byte<T>`, `Value::A(x)` of an `enum Value<T>`), that `bytes[r]` is a list when `r` is a range, and that a `Box`, an `Rc` or an `Arc` is what is in it.
+- `SHI012` knows what a map holds (`HashMap<u64, u8>`, `BTreeMap<u64, u8>`): the value under a key, and the key and the value when a loop goes over it. It knows what is in a set, a heap and a linked list too.
 - A variant called `None`, `Some`, `Ok` or `Err` is refused only where a `use` brings in that `enum`'s variants, not by any `use helper::*`.
 - `SHI013` follows a pointer made with `addr_of_mut!`, and takes a macro from another crate to change the account it is given. Both passed unread.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.

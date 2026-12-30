@@ -79,3 +79,18 @@ fits|struct Byte<T> { v: T } internal fn pack(x: u8, c: bool) -> u64 { let b = i
 fits|internal fn pack(bs: [u8; 8], n: usize) -> u64 { let r = n..; (bs[r][0] as u64) << 56 }
 fits|internal fn pack(bs: [u8; 8], n: usize, c: bool) -> u64 { let r = if c { 0..n } else { 1..n }; (bs[r][0] as u64) << 56 }
 fits|internal fn pack(bs: [u8; 8]) -> u64 { let r = ..2; let b = bs.get(r).unwrap(); (b[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let b = Box::new(x); *b << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = Box::new(3u64); *b = x; *b << 62 }
+loses|internal fn pack(x: u64) -> u64 { let r = Box::leak(Box::new(3u64)); *r = x; *r << 62 }
+loses|internal fn pack(x: Result<u8, u64>) -> u64 { let b = Box::new(x); b.unwrap_err() << 56 }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let b = Box::new((x, y)); b.1 << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = Box::new(x); (*b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { (*Box::new(x) as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = Box::<u8>::new(x); (*b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = Box::from(x); (*b as u64) << 56 }
+fits|internal fn pack(x: [u8; 4]) -> u64 { let b = Box::new(x); (b[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = std::rc::Rc::new(x); (*b as u64) << 56 }
+fits|internal fn pack(x: std::rc::Rc<u8>) -> u64 { let b = std::rc::Rc::clone(&x); (*b as u64) << 56 }
+fits|internal fn pack(x: std::sync::Arc<u8>) -> u64 { (*x as u64) << 56 }
+fits|internal fn pack(x: u8, y: u64) -> u64 { let b = Box::new((x, y)); (b.0 as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let b = Byte { v: Box::new(x) }; (*b.v as u64) << 56 }

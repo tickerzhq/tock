@@ -1033,7 +1033,7 @@ fn the_same_ways_are_refused_when_something_can_be_lost() {
         "trait Take { fn collect<T>(self) -> u64; } impl Take for [u8; 8] { fn collect<T>(self) -> u64 { u64::MAX } } internal fn p(xs: [u8; 8]) -> u64 { xs.collect::<u8>() << 8 }",
         "internal fn p(x: u64) -> u64 { let mut v = Vec::<u64>::new(); v.push(x); v[0] << 8 }",
         "internal fn p(xs: [u64; 8]) -> u64 { let bs = xs.iter().map(|x| x & 15).collect::<Vec<u64>>(); let mut c = bs.clone(); c[0] = u64::MAX; c[0] << 60 }",
-        "internal fn p(xs: [u8; 8]) -> u64 { let m = xs.iter().enumerate().collect::<BTreeMap<_, _>>(); (*m[&0] as u64) << 56 }",
+        "internal fn p(xs: [u16; 8]) -> u64 { let m = xs.iter().enumerate().collect::<BTreeMap<_, _>>(); (*m[&0] as u64) << 56 }",
         "internal fn p(xs: [u8; 8]) -> u64 { let v = xs.iter().map(|x| (*x, *x as u64)).collect::<Vec<(_, u64)>>(); v[0].1 << 57 }",
         "internal fn p(xs: [u64; 8]) -> u64 { let v = Vec::from(xs); v[0] << 8 }",
         "internal fn p(xs: [u64; 8]) -> u64 { let v = xs.iter().map(|x| x & 1).collect::<Vec<_>>(); (v.iter().fold::<u64, _>(0, |a, b| a + b)) << 63 }",
@@ -1460,7 +1460,37 @@ fn a_literal_is_given_what_is_in_it() {
         assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
         seen[usize::from(kind == "fits")] += 1;
     }
-    assert_eq!(seen, [36, 45]);
+    assert_eq!(seen, [41, 55]);
+}
+
+/// Every line of `maps.txt` compiles as Rust. What is kept under a key is of the type the map names second, a key of the
+/// first, and going over one gives both.
+#[test]
+fn a_map_gives_what_its_type_says_it_holds() {
+    let mut seen = [0; 2];
+    for line in include_str!("fixtures/maps.txt").lines() {
+        let (kind, items) = line.split_once('|').expect(line);
+        assert_eq!(!found(items, "").is_empty(), kind == "loses", "{line}");
+        seen[usize::from(kind == "fits")] += 1;
+    }
+    assert_eq!(seen, [49, 52]);
+}
+
+/// Each step of a chain is read once. Twice would be 2^40 times here, and no test would end.
+#[test]
+fn a_long_chain_of_lookups_is_read_once() {
+    for (of, step) in [
+        ("std::collections::HashMap<u8, ", ".get(&1).unwrap()"),
+        ("std::collections::BTreeMap<u8, ", "[&1]"),
+        ("Vec<", ".get(1).unwrap()"),
+    ] {
+        for (last, want) in [("u8", 0), ("u64", 1)] {
+            let ty = format!("{}{last}{}", of.repeat(40), ">".repeat(40));
+            let body = format!("(m{} as u64) << 56", step.repeat(40));
+            let items = format!("internal fn pack(m: {ty}) -> u64 {{ {body} }}");
+            assert_eq!(found(&items, "").len(), want, "{step} {last}");
+        }
+    }
 }
 
 #[test]

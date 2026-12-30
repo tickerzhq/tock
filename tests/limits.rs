@@ -1578,6 +1578,31 @@ fn a_number_put_in_a_field_first_is_still_the_callers() {
     }
 }
 
+/// The same by way of another account: put in a market anyone writes or in a request of the caller's own, and taken from
+/// there in the next instruction. A fee the admin sets stays the program's.
+#[test]
+fn a_number_put_in_another_account_is_still_the_callers() {
+    let mut lines = include_str!("fixtures/staged.txt").lines();
+    let start = lines
+        .next()
+        .and_then(|l| l.strip_prefix("start|"))
+        .expect("the start of each");
+    let mut seen = [0; 2];
+    for line in lines {
+        let [kind, name, rest] = line.splitn(3, '|').collect::<Vec<_>>()[..] else {
+            panic!("{line}");
+        };
+        let refused = kind == "refused";
+        assert_eq!(
+            found(&format!("{start} {rest} }}")).len(),
+            usize::from(refused),
+            "{name}"
+        );
+        seen[usize::from(refused)] += 1;
+    }
+    assert_eq!(seen, [13, 16]);
+}
+
 /// A function handed to one of Rust's own methods by its name, a closure handed beside the account, and one that may
 /// never be called.
 #[test]

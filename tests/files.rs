@@ -129,6 +129,13 @@ fn a_let_inside_a_program_is_not_the_other_language() {
         "/*\nlet me explain\n*/\nprogram p { }",
         "program p {\nconst OPEN: char = '{'; const TEXT: &str = \"}\";\nfn f() {\nlet n = 1;\n}\n}",
         "#[cfg(test)] mod t {\nlet x = 1;\n}",
+        "program p {\n}\nconst HELP: &str = r##\"\nlet x = 1;\n\"##;",
+        "const HELP: &str = r#\"\nsay \"hi\"\nlet x = 1;\nfn add(a, b)\n\"#;\nprogram p { }",
+        "const HELP: &str = r\"\\\";\nprogram p {\nlet x = 1;\n}",
+        "const HELP: &[u8] = br##\"\n\"#\nlet x = 1;\n\"##;",
+        "program p {\nfn r#type() {\nlet x = 1;\n}\n}",
+        "/* a /* b */\nlet me explain\n*/\nprogram p { }",
+        "make!(\nlet x = 1;\n);",
     ] {
         assert!(!is_experimental(src), "{src}");
     }
@@ -138,6 +145,9 @@ fn a_let_inside_a_program_is_not_the_other_language() {
         "# { a note\nlet x = 1",
         "fn f(a) {\n  a\n}\nlet x = f(1)",
         "print(\"{\")\nlet x = 1",
+        "fn f() {\n  let r = 1 # a note {\n}\nlet x = 1",
+        "# r\"\nlet x = 1",
+        "const HELP: &str = r##\"\n{\n\"##;\nlet x = 1",
     ] {
         assert!(is_experimental(src), "{src}");
     }

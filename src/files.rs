@@ -20,7 +20,7 @@ pub fn is_program(path: &Path) -> bool {
 pub fn is_experimental(src: &str) -> bool {
     let mut inside = Inside::default();
     src.lines().any(|line| {
-        let outside = inside.depth == 0 && !inside.text && !inside.comment;
+        let outside = inside.depth == 0 && !inside.text && inside.comment == 0;
         inside.line(line);
         outside
             && (line.starts_with("let ")
@@ -34,33 +34,65 @@ pub fn is_experimental(src: &str) -> bool {
     })
 }
 
-/// How deep in `{ }` a line starts, and whether in a text or a comment. Both languages are read with the same eyes: `#` begins a
+/// How deep in brackets a line starts, and whether in a text or a comment. Both languages are read with the same eyes: `#` begins a
 /// comment in one and an attribute in the other, so what follows it on the line counts only after a `[` or a `!`.
 #[derive(Default)]
 struct Inside {
     depth: usize,
     text: bool,
-    comment: bool,
+    /// How many `#` end the text, when it is a raw one: `r##"  "##`.
+    raw: Option<usize>,
+    /// How many `/*` are open. One can be inside another.
+    comment: usize,
 }
 
 impl Inside {
     fn line(&mut self, line: &str) {
         let mut rest = line.chars().peekable();
+        // the name that ends here, for the `r` of `r"\"`
+        let mut name = String::new();
         while let Some(c) = rest.next() {
             let next = rest.peek().copied();
+            let before = std::mem::take(&mut name);
             match c {
-                '*' if self.comment && next == Some('/') => {
+                '*' if self.comment > 0 && next == Some('/') => {
                     rest.next();
-                    self.comment = false;
+                    self.comment -= 1;
                 }
-                _ if self.comment => {}
-                '\\' if self.text => {
+                '/' if !self.text && next == Some('*') => {
+                    rest.next();
+                    self.comment += 1;
+                }
+                _ if self.comment > 0 => {}
+                '"' if self.text => {
+                    let ends = self.raw.unwrap_or(0);
+                    if rest.clone().take_while(|c| *c == '#').count() >= ends {
+                        rest.by_ref().take(ends).for_each(drop);
+                        self.text = false;
+                        self.raw = None;
+                    }
+                }
+                '\\' if self.text && self.raw.is_none() => {
                     rest.next();
                 }
-                '"' => self.text = !self.text,
                 _ if self.text => {}
+                c if c.is_alphanumeric() || c == '_' => name = before + c.encode_utf8(&mut [0; 4]),
+                '"' | '#' if ["r", "br", "cr"].contains(&before.as_str()) => {
+                    let more = rest.clone().take_while(|c| *c == '#').count();
+                    let hashes = more + usize::from(c == '#');
+                    if c == '"' {
+                        self.text = true;
+                        self.raw = Some(0);
+                    } else if rest.clone().nth(more) == Some('"') {
+                        rest.by_ref().take(more + 1).for_each(drop);
+                        self.text = true;
+                        self.raw = Some(hashes);
+                    } else if !next.is_some_and(|c| c.is_alphabetic() || c == '_') {
+                        return;
+                    }
+                }
+                '"' => self.text = true,
                 '/' if next == Some('/') => return,
-                '/' if next == Some('*') => self.comment = true,
                 '#' if !matches!(next, Some('[' | '!' | '"')) => return,
                 '\'' => {
                     // '{' and '"' are characters, 'a is a lifetime
@@ -73,8 +105,8 @@ impl Inside {
                         rest.next();
                     }
                 }
-                '{' => self.depth += 1,
-                '}' => self.depth = self.depth.saturating_sub(1),
+                '{' | '(' | '[' => self.depth += 1,
+                '}' | ')' | ']' => self.depth = self.depth.saturating_sub(1),
                 _ => {}
             }
         }

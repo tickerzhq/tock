@@ -3366,6 +3366,75 @@ fn someone_else(l: &Limit, account: &str, table: &Table, world: &World) -> bool 
     !all.is_empty() && !l.anyone && names.all(|n| l.keys.iter().all(|k| k.1 != *n))
 }
 
+/// Whether a key written in the program signs, as in `#[account(address = ADMIN)] admin: Signer`.
+fn fixed_key_signs(table: &Table) -> bool {
+    let known = |w: &String| w.starts_with(char::is_uppercase) || w == "crate" || w == "self";
+    let fixed = |a: &Account| !a.address.is_empty() && a.address.iter().all(known);
+    table.accounts.iter().any(|a| a.signer && fixed(a))
+}
+
+/// Whether an account is found by the key of someone who signs: `seeds = [b"ask", owner.key().as_ref()]`.
+fn found_by_a_signer(table: &Table, account: &str) -> bool {
+    let mut words = vec![];
+    let seeds = table.accounts.iter().find(|a| a.name == account);
+    guard::free_idents(seeds.and_then(|a| a.seeds.as_deref()).unwrap_or_default(), &mut words);
+    table.accounts.iter().any(|a| a.signer && words.contains(&a.name))
+}
+
+/// The fields, of any account, that an instruction puts a number in which was picked by whoever the limit is set for:
+/// `market.fees = amount`, and `loan.collateral -= market.fees` in the next one.
+struct Picked<'l> {
+    limit: &'l Limit<'l>,
+    /// By account type and name, and whether it is ever put in an account that was there before.
+    fields: HashMap<(String, String), bool>,
+}
+
+impl<'l> Picked<'l> {
+    fn by(limit: &'l Limit<'l>, all: &[(&Table, &Facts)], world: &World) -> Picked<'l> {
+        let fields = HashMap::new();
+        let mut picked = Picked { limit, fields };
+        // what goes from one account to another takes one more round for each
+        loop {
+            let mut more = picked.fields.clone();
+            for (table, facts) in all {
+                for (f, _) in staged(facts, &|t| picked.gives(t, table, world)) {
+                    // what other code did to a field in another instruction says nothing about who picked it
+                    let known = facts.moves.iter().any(|m| m.field == *f && m.unread.is_none());
+                    let there = !created(table, &f.account);
+                    let theirs = there && (someone_else(limit, &f.account, table, world) || fixed_key_signs(table));
+                    if known && !theirs {
+                        *more.entry((f.data.clone(), f.name.clone())).or_default() |= there;
+                    }
+                }
+            }
+            if more == picked.fields {
+                return picked;
+            }
+            picked.fields = more;
+        }
+    }
+
+    /// Whether an amount is what one of these fields holds. One that is only set where its account is made is the
+    /// caller's when that account is theirs: a request, and not the program's settings. In the account the limit is on
+    /// it is what was agreed at the start.
+    fn gives(&self, t: &Term, table: &Table, world: &World) -> bool {
+        let l = self.limit;
+        let Some(f) = &t.pure else { return false };
+        if f.data == l.data && (f.name == l.keep || f.name == l.need) {
+            return false;
+        }
+        let own = || {
+            let named = |k: &(String, String)| l.keys.iter().any(|x| x.1 == k.1);
+            keys(table, &f.account, world).iter().any(named) || found_by_a_signer(table, &f.account)
+        };
+        match self.fields.get(&(f.data.clone(), f.name.clone())) {
+            Some(true) => true,
+            Some(false) => f.data != l.data && own(),
+            None => false,
+        }
+    }
+}
+
 /// Two fields one instruction holds together: `keep` has to stay large enough for `need`.
 struct Limit<'f> {
     data: String,
@@ -3582,13 +3651,13 @@ fn one_list(branch: &Step, a: &Step, b: &Step) -> bool {
 }
 
 /// The fields that hold a number the caller picked, and from which move on: `loan.staged = amount`. One that is worked
-/// out from another of them does too.
-fn staged(facts: &Facts) -> Vec<(&Field, usize)> {
+/// out from another of them does too, and one that is given a number `from` another instruction.
+fn staged<'x>(facts: &'x Facts, from: &dyn Fn(&Term) -> bool) -> Vec<(&'x Field, usize)> {
     let mut out: Vec<(&Field, usize)> = vec![];
     loop {
         let before = out.len();
         for m in &facts.moves {
-            let picked = m.unread.is_some() || m.by.terms.iter().any(|t| t.said() || holds_one(t, m, &out));
+            let picked = m.unread.is_some() || m.by.terms.iter().any(|t| t.said() || holds_one(t, m, &out) || from(t));
             if picked && !out.iter().any(|(f, _)| *f == &m.field) {
                 out.push((&m.field, m.order));
             }
@@ -4067,13 +4136,8 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
         all.extend(inside.apart.iter().map(|(f, x)| (&**f, &nothing, x, true)));
         n += 1;
     }
-    // what other code did to a field in another instruction says nothing about who picked it
-    let known = |f: &Field, x: &Facts| x.moves.iter().any(|m| m.field == *f && m.unread.is_none());
-    let mut put: Vec<(&Table, &Field)> = vec![];
-    for (_, t, x, _) in &all {
-        let some = staged(x).into_iter().map(|(f, _)| f);
-        put.extend(some.filter(|f| known(f, x) && !created(t, &f.account)).map(|f| (*t, f)));
-    }
+    let written: Vec<(&Table, &Facts)> = all.iter().map(|(_, t, x, _)| (*t, *x)).collect();
+    let picked: Vec<Picked> = found.iter().map(|l| Picked::by(l, &written, world)).collect();
     let mut places = HashSet::new();
     for (f, table, facts, alone) in all {
         let start = f.block.span().start();
@@ -4100,8 +4164,8 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
             );
         }
         let (mut said, mut handed) = (HashSet::new(), HashSet::new());
-        let here = staged(facts);
-        for l in &found {
+        let here = staged(facts, &|_| false);
+        for (l, picked) in found.iter().zip(&picked) {
             if facts.lost {
                 continue;
             }
@@ -4117,17 +4181,7 @@ pub fn check(funcs: &[Func], world: &World) -> Vec<Diag> {
                     continue;
                 }
                 // the caller's number, or a field one was put in: here, or in another instruction of the same signer
-                let kept = |t: &Term| {
-                    let of = t
-                        .pure
-                        .as_ref()
-                        .filter(|f| f.data == l.data && f.name != l.keep && f.name != l.need);
-                    of.is_some_and(|f| {
-                        (put.iter()).any(|(t, x)| {
-                            x.data == f.data && x.name == f.name && !someone_else(l, &x.account, t, world)
-                        })
-                    })
-                };
+                let kept = |t: &Term| picked.gives(t, table, world);
                 if !m.chosen() && !m.by.terms.iter().any(|t| holds_one(t, m, &here) || kept(t)) {
                     continue;
                 }
