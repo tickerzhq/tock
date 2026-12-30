@@ -1,10 +1,14 @@
 // Can a published quantum code record be checked by a program whose own machine code is proved correct?
 // Every number here is read from public/distance/records.json, a byte copy of lean/proven/Distance/records.json
-// (written by lean/proven/Distance/recount.py), and from the differential and refusal records beside it.
+// (written by lean/proven/Distance/recount.py), from exact.json (written by exact.py), and from the differential and
+// refusal records beside them.
 // tests/distance.test.mjs pins their sha256 and, when the originals are in the checkout, their bytes.
 import records from "../../public/distance/records.json" with {type: "json"};
 import differential from "../../public/distance/differential.json" with {type: "json"};
 import refusals from "../../public/distance/refusals.json" with {type: "json"};
+import exact from "../../public/distance/exact.json" with {type: "json"};
+import witnessDifferential from "../../public/distance/witness_differential.json" with {type: "json"};
+import witnessRefusals from "../../public/distance/witness_refusals.json" with {type: "json"};
 import type {Block} from "./blocks.ts";
 
 const repo = "https://github.com/tickerzhq/tock";
@@ -40,9 +44,28 @@ const breaks = refusals.breaks.filter((b) => b.name !== "control");
 const refused = breaks.filter((b) => !b.accepted).length;
 const control = refusals.breaks.find((b) => b.name === "control")!;
 
+/** The upper bound: a logical operator of weight d for each code, checked by the proved witness checker. */
+export type Exact = (typeof exact.codes)[number];
+export const witnesses: Exact[] = exact.codes;
+export const exactCodes = witnesses.filter((w) => w.verdict === 1 && w.weight === w.d && w.lower_bound_verdict === 1);
+export const noWitness = witnesses.filter((w) => w.verdict !== 1);
+export const rewritten = witnesses.filter((w) => "certificate_matches" in w && w.certificate_matches).length;
+export const witnessCheckers = [...new Set(witnesses.map((w) => w.checker_sha256))];
+const exactWithD = (d: number) => exactCodes.filter((c) => c.d === d).length;
+const slowest = Math.max(...witnesses.map((w) => w.seconds ?? 0));
+const wBroken = Object.entries(witnessDifferential.broken).filter(([k]) => k !== "control");
+const wBreaks = witnessRefusals.breaks.filter((b) => b.name !== "control");
+const wRefused = wBreaks.filter((b) => !b.accepted).length;
+
+export const exactTable: Block = {table: {
+  label: "Every code, exact distance",
+  head: ["Code", "n", "k", "d", "Weight of P", "Verdict", "sha256 of the witness"],
+  rows: witnesses.map((w) => [short(w.file), String(w.n), String(w.k), String(w.d), String(w.weight ?? ""), w.verdict === 1 ? "pass" : "no witness", (w.witness_sha256 ?? "").slice(0, 16)]),
+}};
+
 export const title = "A distance checker that brings its proof";
 export const question = "Can a published quantum code record be checked by a program whose own machine code is proved correct?";
-export const answer = `Yes, for the ${format(codes.length)} records it could reach. A small Linux program, whose machine code Lean has proved correct, read the ${format(codes.length)} published codes with distance 5 or 7 from three public collections and passed ${passed.length === codes.length ? "every one" : `${format(passed.length)} of them`}.`;
+export const answer = `Yes, for the ${format(codes.length)} records it could reach. A small Linux program, whose machine code Lean has proved correct, read the ${format(codes.length)} published codes with distance 5 or 7 from three public collections and passed ${passed.length === codes.length ? "every one" : `${format(passed.length)} of them`}. A second proved program then checked a logical operator of weight d for ${exactCodes.length === codes.length ? "each" : `${format(exactCodes.length)} of them`}, so ${exactCodes.length === codes.length ? "every" : "each such"} distance is exactly the published one.`;
 export const description = `${format(passed.length)} of ${format(codes.length)} published quantum codes with distance 5 or 7 pass a checker whose own machine code is proved correct in Lean.`;
 
 export const table: Block = {table: {
@@ -68,16 +91,25 @@ export const blocks: Block[] = [
   table,
   {p: "The table shows the first 16 hex digits of each file's sha256. The full hashes, the certificate hashes and the run times are in the data file."},
   {links: [["Data: distance/records.json", "/distance/records.json"], ["The brute force comparison", "/distance/differential.json"], ["The refused proofs", "/distance/refusals.json"]]},
+  {h2: "The exact distance", id: "exact"},
+  {p: "A pass gives a lower bound. To show the distance is no more, one logical operator of weight d is enough: an error that every check misses and that is not a product of the checks, so it changes the encoded state."},
+  {p: "The witness checker. A second Linux program, of about 27 KB, reads the same header and qubit lines as the certificate, then three more things: a Pauli P, a Pauli Q, and the checks written out. It checks that the checks commute with one another, that P and Q commute with every check and not with each other, and that P has weight at most 2t + 1. Lean has proved that when these bytes print 1, P is a logical operator: every product of checks commutes with Q, and P does not, so P is not one of them. With a pass from the first checker on the same rows, a third theorem, exact_distance, makes the distance exactly 2t + 1. The proof uses only Lean's three usual axioms."},
+  {p: `What we found. A search found a P of weight exactly d for ${exactCodes.length === witnesses.length ? `all ${format(witnesses.length)} codes` : `${format(exactCodes.length)} of ${format(witnesses.length)} codes`}, and the witness checker printed 1 for each, in under ${Math.ceil(slowest)} seconds. So for ${format(exactCodes.length)} codes the distance is exactly the published one: ${format(exactWithD(5))} of distance 5 and ${format(exactWithD(7))} of distance 7. ${noWitness.length ? `${format(noWitness.length)} have no witness yet.` : "No code was left without a witness."} The search is not trusted; the checker checks what it finds.`},
+  {p: `The same rows. The witness and the certificate start with the same header and qubit lines. For the ${format(rewritten)} codes of distance 5 the certificate was written again: each has the sha256 the recount recorded and starts with the witness's lines, byte for byte. For the ${format(exactWithD(7))} of distance 7, whose certificates ran to 21.9 GB, both take those lines from the same function on the same rows.`},
+  {p: `Tested. On ${format(witnessDifferential.cases)} cases from small random codes, the witness checker's verdict equals an independent check that shares no code with it, and each 1 comes with a logical operator that a brute force over every Pauli finds. Each of ${wBroken.length} broken witnesses of a [[62,33,7]] code gets 0. With Lean ${witnessRefusals.lean}, ${wRefused} of ${wBreaks.length} broken proofs are refused: ${listed(wBreaks.map((b) => b.what.replace(/\.$/, "").replace(/^./, (x) => x.toLowerCase())))}.`},
+  exactTable,
+  {p: "The table shows the first 16 hex digits of each witness's sha256. P and Q themselves, the sha256 of the shared lines and the run times are in the data file."},
+  {links: [["Data: distance/exact.json", "/distance/exact.json"], ["The witness comparison", "/distance/witness_differential.json"], ["The refused witness proofs", "/distance/witness_refusals.json"]]},
   {h2: "What you still trust", id: "trusted"},
   {p: "The model of the x86 processor and of Linux, from Rattle, at a pinned commit. Lean's own kernel."},
   {p: "The reader: about 40 lines of Lean that say how the certificate's text becomes rows, and the short script that turns each author's file into rows. That the rows in each file are the published code."},
-  {p: "The textbook step from distinct syndromes to distance. Lean proves that no error on up to 2t qubits goes unnoticed. That this is what distance means is the definition, and is not stated in Lean."},
+  {p: "The definition of distance. Lean states it: the least weight of a Pauli that commutes with every check and is not a product of checks, up to phases. That this is what distance means is the textbook definition, about 15 lines to read."},
+  {p: "That the witness and the certificate share their first lines. For distance 5 they were compared byte for byte. For distance 7 both come from the same function on the same rows, and the certificates were not kept."},
   {h2: "What it does not cover", id: "limits"},
-  {p: "The exact distance. A pass says the distance is at least the published one, not that it is no more."},
   {p: "Even distances. The certificate shows 2t + 1, so a distance of 6 can only be shown as 5. It is the pure distance, so a degenerate code cannot pass."},
   {p: "Distance 9. At t = 4 the certificates of these codes would run to hundreds of gigabytes each."},
   {p: `Version 1.1.0 of Turgut's collection, published December 26, 2026 with 195 codes. Only version 1.0.0 was run.`},
-  {p: "A pass does not say the rows commute or how many logical qubits the code holds."},
+  {p: "How many logical qubits a code holds. k is read from the file's name; neither checker counts it."},
   {h2: "Check it yourself", id: "check"},
   {p: `On Linux with elan, Lean's installer, in a copy of [tock](${repo}). The first line builds the checker and has Lean check its proof. The second fetches the three records from Zenodo and recounts them. With a budget of ${format(records.budget_gb)} GB a certificate it reaches every code. That takes hours.`},
   {command: "sh lean/proven/check.sh\npython3 lean/proven/Distance/recount.py --fresh --budget " + records.budget_gb},
