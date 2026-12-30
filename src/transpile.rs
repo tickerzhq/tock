@@ -7,7 +7,7 @@
 use crate::diag::Diag;
 use crate::guard;
 use crate::sourcemap::{self, Chunk, SourceMap, Tok};
-use crate::{body, limits, shift};
+use crate::{body, limits, shift, worlds};
 use proc_macro2::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -841,6 +841,7 @@ impl<'a> Cx<'a> {
         }
         let found = guard::check(&self.tables, &self.data_keys);
         self.diags.extend(found);
+        self.check_twice(&items);
         self.check_bodies(&items);
 
         // pass 3: generate
@@ -1143,30 +1144,148 @@ impl<'a> Cx<'a> {
 
     // --- the checks that read bodies (SHI012, SHI013) ----------------------------------------
 
+    /// The checks on accounts read one of each name. Where a `#[cfg]` picks between two, the other could run.
+    fn check_twice(&mut self, items: &[RawItem]) {
+        let mut twice = |seen: &mut HashMap<String, bool>, name: &TokenTree, picked: bool| {
+            let first = seen.insert(name.to_string(), picked);
+            if first.is_some_and(|p| p || picked) {
+                let (line, col) = loc(name.span());
+                self.diags.push(
+                    Diag::error(
+                        format!("`{name}` is written twice, and a `#[cfg]` picks one."),
+                        line,
+                        col,
+                        name.to_string().len(),
+                        "tock checks one of the two, and the other may be the one that runs",
+                    )
+                    .with_help("Write it once, or give the two different names."),
+                );
+            }
+        };
+        let mut named = HashMap::new();
+        for it in items {
+            let b = it.after_vis();
+            if !matches!(it.keyword().as_str(), "account" | "accounts") {
+                continue;
+            }
+            let (Some(name), Some(g)) = (b.get(1), group_of(b.get(2), Delimiter::Brace)) else {
+                continue;
+            };
+            twice(&mut named, name, worlds::has(&it.rust_attrs()));
+            let mut fields = HashMap::new();
+            for f in split_fields(&inner(g)) {
+                let (attrs, rest) = take_attrs(&f);
+                if let Some(name) = strip_vis(&rest).first() {
+                    twice(&mut fields, name, worlds::has(&attrs));
+                }
+            }
+        }
+    }
+
+    /// Reads the bodies of every program these items can be: Rust takes out what a `#[cfg]` turns off, checks too.
     fn check_bodies(&mut self, items: &[RawItem]) {
+        let tokens: Vec<TokenTree> = (items.iter())
+            .flat_map(|it| it.rust_attrs().into_iter().chain(it.after_vis().iter().cloned()))
+            .collect();
+        let settings = worlds::settings(&tokens);
+        if settings.len() > worlds::MOST {
+            let (line, col) = worlds::first(&tokens).unwrap_or_default();
+            let msg = format!(
+                "This program can be built more ways than tock reads: its `#[cfg]`s ask about {} settings.",
+                settings.len()
+            );
+            let most = format!("{} settings at most", worlds::MOST);
+            self.diags.push(Diag::error(msg, line, col, 1, most).with_help(
+                "Each `#[cfg]` can take a check away, so tock reads every program Rust can build from the file. \
+                 Use fewer settings, or move some of the code to a crate of its own.",
+            ));
+            return;
+        }
+        let mut own = body::Macros::default();
+        items.iter().for_each(|it| own.find(it.after_vis()));
+        let mut lost = BTreeSet::new();
+        let mut found: Vec<(Diag, String, usize)> = vec![];
+        let all = worlds::every(&settings);
+        for world in &all {
+            for d in self.read_bodies(items, world, &own, &mut lost) {
+                let same = |o: &Diag| (o.line, o.col, o.code) == (d.line, d.col, d.code);
+                match found.iter_mut().find(|(o, ..)| same(o)) {
+                    Some((.., times)) => *times += 1,
+                    None => found.push((d, world.said(), 1)),
+                }
+            }
+        }
+        for (line, col) in lost {
+            self.diags.push(
+                Diag::error(
+                    "tock can't follow a `#[cfg]` here.",
+                    line,
+                    col,
+                    1,
+                    "Rust may take this away, and a check with it",
+                )
+                .with_help("Put it on a statement, a match arm, a field or a whole function."),
+            );
+        }
+        found.sort_by_key(|(d, ..)| (d.line, d.col));
+        self.diags.extend(found.into_iter().map(|(mut d, when, times)| {
+            if times < all.len() {
+                let help = d.help.take().map(|h| h + " ").unwrap_or_default();
+                d.help = Some(format!("{help}This is the program Rust builds when {when}."));
+            }
+            d
+        }));
+    }
+
+    fn read_bodies(
+        &self,
+        items: &[RawItem],
+        built: &worlds::World,
+        own: &body::Macros,
+        lost: &mut BTreeSet<worlds::At>,
+    ) -> Vec<Diag> {
         let mut funcs = vec![];
         let mut tables: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
         let mut declared = shift::Declared::default();
         let mut macros = vec![];
-        let mut own = body::Macros::default();
+        let mut units = self.units.clone();
         for (data, field, ty) in shift::BUILT_IN {
             declared.field(data, field, syn::parse_str(ty).expect("a type's name"));
         }
-        for (n, t) in &self.aliases {
-            if let Ok(ty) = syn::parse2(t.iter().cloned().collect()) {
-                declared.alias(n, ty);
-            }
-        }
         for it in items {
-            let b = it.after_vis();
-            own.find(b);
+            let attrs = it.rust_attrs();
+            if !built.keeps(&attrs) {
+                continue;
+            }
+            let b = &built.answered(it.after_vis())[..];
             match it.keyword().as_str() {
-                kw @ ("instruction" | "entry") => funcs.extend(instruction_body(b, kw)),
-                "event" | "errors" | "unit" | "price" | "type" => {}
+                kw @ ("instruction" | "entry") => {
+                    if let Some(mut f) = instruction_body(b, kw) {
+                        lost.extend(built.block(b, &mut f.block));
+                        funcs.push(f);
+                    }
+                }
+                "type" => {
+                    if let (Some(n), true) = (ident_str(b.get(1)), is_punct(b.get(2), '=')) {
+                        let end = if is_punct(b.last(), ';') { b.len() - 1 } else { b.len() };
+                        if let Ok(ty) = syn::parse2(b[3..end.max(3)].iter().cloned().collect()) {
+                            declared.alias(&n, ty);
+                        }
+                    }
+                }
+                // one that may be something else, or not there, has no size tock knows
+                "unit" | "price" if worlds::has(&attrs) => {
+                    ident_str(b.get(1)).and_then(|n| units.remove(&n));
+                }
+                "event" | "errors" | "unit" | "price" => {}
                 kw @ ("account" | "accounts") => {
                     if let (Some(n), Some(g)) = (ident_str(b.get(1)), group_of(b.get(2), Delimiter::Brace)) {
                         for f in split_fields(&inner(g)) {
-                            let rest = strip_vis(&take_attrs(&f).1);
+                            let (attrs, rest) = take_attrs(&f);
+                            if !built.keeps(&attrs) {
+                                continue;
+                            }
+                            let rest = strip_vis(&rest);
                             if let (Some(name), true) = (ident_str(rest.first()), is_punct(rest.get(1), ':')) {
                                 if let Ok(ty) = syn::parse2(rest[2..].iter().cloned().collect()) {
                                     if kw == "account" {
@@ -1182,7 +1301,8 @@ impl<'a> Cx<'a> {
                 kw => {
                     let from = if kw == "internal" { &b[1..] } else { b };
                     // rustc says what is wrong with one that doesn't parse
-                    if let Ok(item) = syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
+                    if let Ok(mut item) = syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
+                        lost.extend(built.item(&mut item));
                         declared.item(&item);
                         shift::macros(&item, &[], &mut macros);
                         body::functions(item, &[], &mut funcs);
@@ -1199,7 +1319,7 @@ impl<'a> Cx<'a> {
         }
         let world = shift::World {
             declared,
-            units: &self.units,
+            units: &units,
             tables,
             returns,
             macros,
@@ -1212,11 +1332,10 @@ impl<'a> Cx<'a> {
             data_keys: &self.data_keys,
             owed: &self.owed,
             units: &self.units,
-            macros: &own,
+            macros: own,
         };
         found.extend(limits::check(&funcs, &world));
-        found.sort_by_key(|d| (d.line, d.col));
-        self.diags.extend(found);
+        found
     }
 
     // --- an instruction's accounts ---------------------------------------------------------

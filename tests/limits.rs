@@ -1049,3 +1049,59 @@ fn an_account_handed_to_other_code_is_checked_only_where_and_if_it_can_be() {
         assert_eq!(count("", body), 1, "{body}");
     }
 }
+
+#[test]
+fn a_jump_goes_where_its_label_says() {
+    let take = "set!(loan.collateral = get!(loan.collateral) - amount);";
+    let safe = "require!(get!(loan.debt) <= get!(loan.collateral), \"under water\");";
+    let codes = |body: &str| -> usize {
+        let body = body.replace("TAKE", take).replace("SAFE", safe);
+        found(&lending(&go(&body))).len()
+    };
+    // the check is jumped over
+    for body in [
+        "'a: loop { loop { TAKE break 'a; } SAFE break; }",
+        "'a: loop { loop { TAKE if amount > 3 { break 'a; } break; } SAFE break; }",
+        "'a: for _ in 0..2 { for _ in 0..2 { TAKE continue 'a; } SAFE }",
+        "'a: for i in 0..2 { loop { TAKE if amount > i { continue 'a; } break; } SAFE }",
+        "'a: while amount > 1 { loop { TAKE break 'a; } SAFE }",
+        "'a: { TAKE if amount > 3 { break 'a; } SAFE }",
+        "'a: { loop { TAKE break 'a; } SAFE }",
+        "'a: { 'b: { TAKE break 'a; } SAFE }",
+        "'a: { TAKE match amount { 3 => break 'a, _ => {} } SAFE }",
+        "'a: loop { 'a: loop { TAKE break 'a; } break; }",
+        "loop { TAKE if amount > 3 { break; } SAFE break; }",
+        "loop { TAKE if amount > 3 { continue; } SAFE break; } TAKE",
+        "for _ in 0..2 { TAKE if amount > 3 { continue; } SAFE }",
+        "loop { SAFE if amount > 3 { break; } TAKE continue; }",
+    ] {
+        assert_eq!(codes(body), 1, "{body}");
+    }
+    // every way out passes it
+    for body in [
+        "'a: loop { loop { TAKE break 'a; } } SAFE",
+        "'a: loop { loop { TAKE if amount > 3 { break 'a; } break; } SAFE break; } SAFE",
+        "'a: loop { loop { TAKE break; } SAFE break 'a; }",
+        "'a: { TAKE if amount > 3 { break 'a; } } SAFE",
+        "'a: { 'b: { TAKE break 'b; } SAFE }",
+        "'a: { loop { TAKE break; } SAFE break 'a; }",
+        "'a: loop { 'a: loop { TAKE break 'a; } SAFE break; }",
+        "'a: { TAKE SAFE }",
+        "for _ in 0..2 { TAKE if amount > 3 { SAFE continue; } SAFE }",
+        "'a: for _ in 0..2 { for _ in 0..2 { TAKE SAFE continue 'a; } }",
+        "loop { TAKE SAFE if amount > 3 { continue; } break; }",
+        "'a: { if amount > 3 { break 'a; } TAKE SAFE }",
+    ] {
+        assert_eq!(codes(body), 0, "{body}");
+    }
+    // what a block came to says nothing about the way it was left
+    for body in [
+        "TAKE 'a: { if get!(loan.debt) > get!(loan.collateral) { break 'a; } }",
+        "TAKE 'a: { if amount > 3 { break 'a; } SAFE }",
+        "TAKE loop { if get!(loan.debt) > get!(loan.collateral) { break; } SAFE break; }",
+    ] {
+        assert_eq!(codes(body), 1, "{body}");
+    }
+    let deep = format!("{}{take}{}", "loop { ".repeat(17), " break; }".repeat(17));
+    assert_eq!(codes(&format!("{deep} SAFE")), 1, "deeper than tock reads");
+}

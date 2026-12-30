@@ -646,7 +646,11 @@ enum Step {
         asked: bool,
         /// `loop`: only a `break` ends it.
         endless: bool,
+        /// How many loops and labels are around it, in its function.
+        at: usize,
     },
+    /// `'a: { .. }`, which a `break 'a` ends.
+    Labelled(usize, Vec<Step>),
     /// A function's own steps, with a number to know this call by: a `return` in it ends it and no more. Whether
     /// its error is passed on, with `?` or as what the function around it gives back: `let _ = healthy(loan);`
     /// checks nothing.
@@ -654,7 +658,8 @@ enum Step {
     /// The call of this number, made again from inside itself, and whether its error is passed on.
     Again(usize, bool),
     Return,
-    Break,
+    /// `break` out of the loop or the block with this many around it, or `continue` with its next time round.
+    Jump(usize, bool),
     /// It ends in an error, and with it the function it is in.
     Fail,
     /// The whole transaction fails, whoever called.
@@ -668,7 +673,7 @@ impl Step {
             Step::Check(_) | Step::Known(_) => true,
             Step::Call(_, inside, _) => !moves(inside),
             Step::Branch { ways, .. } => ways.iter().flatten().all(Step::still),
-            Step::Loop { body, .. } => body.iter().all(Step::still),
+            Step::Loop { body, .. } | Step::Labelled(_, body) => body.iter().all(Step::still),
             _ => false,
         }
     }
@@ -677,7 +682,7 @@ impl Step {
 fn moves(steps: &[Step]) -> bool {
     steps.iter().any(|s| match s {
         Step::Move(_) | Step::Again(..) => true,
-        Step::Call(_, s, _) | Step::Loop { body: s, .. } => moves(s),
+        Step::Call(_, s, _) | Step::Loop { body: s, .. } | Step::Labelled(_, s) => moves(s),
         Step::Branch { ways, .. } => ways.iter().any(|w| moves(w)),
         _ => false,
     })
@@ -698,6 +703,8 @@ struct Facts {
 const DEEP: usize = 64;
 const MANY: usize = 100_000;
 const FAR: usize = 10_000_000;
+/// How many loops and labelled blocks may stand inside each other in one function.
+const NESTED: usize = 16;
 
 struct Reader<'w> {
     world: &'w World<'w>,
@@ -714,6 +721,9 @@ struct Reader<'w> {
     under: Vec<Val>,
     /// What holds in the rest of a block after `if .. { return None; }`, in the function being read.
     since: Vec<Val>,
+    /// The loops and the labelled blocks around it in the function being read: each one's label, and whether it is a
+    /// loop.
+    around: Vec<(Option<String>, bool)>,
     order: usize,
     steps: usize,
     facts: Facts,
@@ -1064,7 +1074,12 @@ impl<'w> Reader<'w> {
                 }
                 Step::Loop { body, .. } if !body.iter().all(Step::still) => return (Some(all), false),
                 Step::Loop { .. } | Step::Move(_) | Step::Again(..) | Step::Call(_, _, false) => {}
-                Step::Return | Step::Break => return (Some(all), false),
+                Step::Labelled(_, body) => match self.held(body) {
+                    (Some(t), true) => all.extend(t),
+                    (Some(_), false) => return (Some(all), false),
+                    (None, _) => return (None, false),
+                },
+                Step::Return | Step::Jump(..) => return (Some(all), false),
                 Step::Fail | Step::Panic => return (None, false),
             }
             if size(&all) > LONG {
@@ -1438,20 +1453,28 @@ impl<'w> Reader<'w> {
                 some
             }
             Expr::Match(m) => self.arms(m, tail),
-            Expr::Block(b) => {
-                self.tail = tail && b.label.is_none();
-                self.block(&b.block)
-            }
+            Expr::Block(b) => match &b.label {
+                None => {
+                    self.tail = tail;
+                    self.block(&b.block)
+                }
+                Some(l) => {
+                    let (at, v, body) = self.nested(Some(l), false, |me| me.block(&b.block));
+                    self.facts.steps.push(Step::Labelled(at, body));
+                    v
+                }
+            },
             Expr::Unsafe(u) => {
                 self.tail = tail;
                 self.block(&u.block)
             }
             Expr::Loop(l) => {
-                let (_, body) = self.aside(|me| me.block(&l.body));
+                let (at, _, body) = self.nested(l.label.as_ref(), true, |me| me.block(&l.body));
                 self.facts.steps.push(Step::Loop {
                     body,
                     asked: false,
                     endless: true,
+                    at,
                 });
                 Val::named(String::new())
             }
@@ -1463,13 +1486,9 @@ impl<'w> Reader<'w> {
                 if let Some(e) = &b.expr {
                     self.eval(e);
                 }
-                self.facts.steps.push(Step::Break);
-                Val::named(String::new())
+                self.jump(b.label.as_ref(), false)
             }
-            Expr::Continue(_) => {
-                self.facts.steps.push(Step::Break);
-                Val::named(String::new())
-            }
+            Expr::Continue(c) => self.jump(c.label.as_ref(), true),
             Expr::Tuple(t) => self.all(t.elems.iter()),
             Expr::Array(a) => self.all(a.elems.iter()),
             Expr::Struct(s) => self.all(s.fields.iter().map(|f| &f.expr).chain(s.rest.as_deref())),
@@ -1478,7 +1497,10 @@ impl<'w> Reader<'w> {
             // a `?` in here leaves the block and no more
             Expr::TryBlock(t) => {
                 self.tail = true;
+                // a `break` can't be followed out of one
+                let around = take(&mut self.around);
                 let (v, steps) = self.aside(|me| me.block(&t.block));
+                self.around = around;
                 self.called += 1;
                 self.facts.steps.push(Step::Call(self.called, steps, false));
                 Val::blur([&v])
@@ -1629,12 +1651,13 @@ impl<'w> Reader<'w> {
             self.scopes.pop();
             return Val::named(String::new());
         }
-        let (_, body) = self.aside(|me| me.block(&w.body));
+        let (at, _, body) = self.nested(w.label.as_ref(), true, |me| me.block(&w.body));
         self.scopes.pop();
         self.facts.steps.push(Step::Loop {
             body,
             asked: cond.open(),
             endless: cond.fixed == Some(Fixed::Is(true)),
+            at,
         });
         Val::named(String::new())
     }
@@ -1647,13 +1670,44 @@ impl<'w> Reader<'w> {
         }
         self.scopes.push(HashMap::new());
         self.bind(&f.pat, Val::blur([&over]));
-        let (_, body) = self.aside(|me| me.block(&f.body));
+        let (at, _, body) = self.nested(f.label.as_ref(), true, |me| me.block(&f.body));
         self.scopes.pop();
         self.facts.steps.push(Step::Loop {
             body,
             asked: times.is_none() && over.open(),
             endless: false,
+            at,
         });
+        Val::named(String::new())
+    }
+
+    /// What a loop or a labelled block has in it, and how many are around it.
+    fn nested<T>(
+        &mut self,
+        label: Option<&syn::Label>,
+        is_loop: bool,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> (usize, T, Vec<Step>) {
+        let at = self.around.len();
+        if at >= NESTED {
+            self.facts.lost = true;
+        }
+        self.around.push((label.map(|l| l.name.ident.to_string()), is_loop));
+        let (v, steps) = self.aside(f);
+        self.around.truncate(at);
+        (at, v, steps)
+    }
+
+    /// `break` and `continue` end the loop closest by, or what their label names.
+    fn jump(&mut self, label: Option<&syn::Lifetime>, again: bool) -> Val {
+        let to = match label.map(|l| l.ident.to_string()) {
+            Some(l) => self.around.iter().rposition(|(name, _)| name.as_ref() == Some(&l)),
+            None => self.around.iter().rposition(|(_, is_loop)| *is_loop),
+        };
+        match to {
+            Some(at) if at < NESTED => self.facts.steps.push(Step::Jump(at, again)),
+            _ => self.facts.lost = true,
+        }
         Val::named(String::new())
     }
 
@@ -1685,9 +1739,11 @@ impl<'w> Reader<'w> {
         // a `return` in here leaves the closure
         let outer = take(&mut self.returned);
         let since = take(&mut self.since);
+        let around = take(&mut self.around);
         self.open += 1;
         let (v, steps) = self.aside(|me| me.given(&c.body, true));
         self.since = since;
+        self.around = around;
         self.open -= 1;
         self.called += 1;
         self.facts.steps.push(Step::Call(self.called, steps, false));
@@ -2323,9 +2379,11 @@ impl<'w> Reader<'w> {
         self.calls.push((i, id));
         let before = take(&mut self.returned);
         let (under, since) = (take(&mut self.under), take(&mut self.since));
+        let around = take(&mut self.around);
         self.tail = true;
         let (mut v, steps) = self.aside(|me| me.block(&f.block));
         (self.under, self.since) = (under, since);
+        self.around = around;
         self.facts.steps.push(Step::Call(id, steps, false));
         let mut returned = replace(&mut self.returned, before);
         // `return x;` as the last line is `x`
@@ -2370,6 +2428,7 @@ fn read<'w>(i: usize, funcs: &'w [Func], world: &'w World<'w>) -> Facts {
         returned: vec![],
         under: vec![],
         since: vec![],
+        around: vec![],
         order: 0,
         steps: 0,
         facts: Facts::default(),
@@ -2556,12 +2615,31 @@ fn open(state: u8) -> bool {
     state & MADE != 0 && state & (COVERED | FREE) == 0
 }
 
-/// Where the ways through some steps end: at their end, at a `return`, at a `break`.
+/// Where the ways through some steps end: at their end, at a `return`, and at a `break` or a `continue` of each loop
+/// or labelled block around them.
 #[derive(Clone, Copy, Default)]
 struct Ends {
     on: Set,
     back: Set,
-    out: Set,
+    out: [Set; NESTED],
+    next: [Set; NESTED],
+}
+
+impl Ends {
+    /// The ways that left before the end, as well.
+    fn left(&mut self, other: &Ends) {
+        self.back |= other.back;
+        for (mine, more) in [(&mut self.out, &other.out), (&mut self.next, &other.next)] {
+            mine.iter_mut().zip(more).for_each(|(a, b)| *a |= b);
+        }
+    }
+
+    fn all(&self) -> Set {
+        self.out
+            .iter()
+            .chain(&self.next)
+            .fold(self.on | self.back, |a, b| a | b)
+    }
 }
 
 /// One move, followed through its instruction with one limit in mind.
@@ -2584,7 +2662,7 @@ impl Follow<'_> {
     /// Every way through that ends well checks what the move leaves.
     fn held(&self) -> bool {
         let e = self.run(&self.facts.steps, 1);
-        self.far.get() <= FAR && !states(e.on | e.back | e.out).any(open)
+        self.far.get() <= FAR && !states(e.all()).any(open)
     }
 
     /// Where a call ends. One that calls itself is followed until nothing new comes out: at first the call inside
@@ -2596,7 +2674,7 @@ impl Follow<'_> {
             let w = self.run(inside, from);
             let mut calls = self.again.borrow_mut();
             let now = calls.get_mut(&id).expect("the call being followed");
-            now.1 |= w.on | w.back | w.out;
+            now.1 |= w.all();
             let (to, end, itself) = *now;
             if itself {
                 // what was worked out on the way holds only for what was known then
@@ -2694,7 +2772,8 @@ impl Follow<'_> {
                 for s in states(from) {
                     let ends: Vec<Ends> = ways.iter().map(|w| self.run(w, 1 << s)).collect();
                     let mut on = ends.iter().fold(0, |all, w| all | w.on);
-                    let mut back = ends.iter().fold(0, |all, w| all | w.back);
+                    let mut all = Ends::default();
+                    ends.iter().for_each(|w| all.left(w));
                     // the program's own state picks the way, and one of them checks: that is its business
                     let good = |s: u8| {
                         if s & MADE != 0 {
@@ -2709,31 +2788,41 @@ impl Follow<'_> {
                             on &= !(1 << s);
                         }
                         if open(s) {
-                            back &= !(1 << s);
+                            all.back &= !(1 << s);
                         }
                     }
                     e.on |= on;
-                    e.back |= back;
-                    e.out |= ends.iter().fold(0, |all, w| all | w.out);
+                    e.left(&all);
                 }
             }
-            Step::Loop { body, asked, endless } => {
-                let (from, mut seen, mut ran, mut out) = (from, from, 0, 0);
+            Step::Loop {
+                body,
+                asked,
+                endless,
+                at,
+            } => {
+                let (mut seen, mut ran, mut out) = (from, 0, 0);
                 loop {
-                    let w = self.run(body, seen);
-                    ran |= w.on;
-                    out |= w.out;
-                    e.back |= w.back;
-                    if seen | w.on == seen {
+                    let mut w = self.run(body, seen);
+                    let round = w.on | take(&mut w.next[*at]);
+                    ran |= round;
+                    out |= take(&mut w.out[*at]);
+                    e.left(&w);
+                    if seen | round == seen {
                         break;
                     }
-                    seen |= w.on;
+                    seen |= round;
                 }
                 e.on = match (endless, asked) {
                     (true, _) => out,
                     (_, true) => from | ran | out,
                     _ => ran | out,
                 };
+            }
+            Step::Labelled(at, body) => {
+                let mut w = self.run(body, from);
+                w.on |= take(&mut w.out[*at]);
+                e = w;
             }
             _ => {}
         }
@@ -2767,13 +2856,10 @@ impl Follow<'_> {
                     e.on = mark(e.on, self.covers(&c.tests, false));
                 }
                 Step::Known(tests) => e.on = mark(e.on, self.covers(tests, true)),
-                Step::Branch { .. } | Step::Loop { .. } => {
+                Step::Branch { .. } | Step::Loop { .. } | Step::Labelled(..) => {
                     let w = self.fork(s, e.on);
-                    e = Ends {
-                        on: w.on,
-                        back: e.back | w.back,
-                        out: e.out | w.out,
-                    };
+                    e.left(&w);
+                    e.on = w.on;
                 }
                 Step::Call(id, inside, passed) => {
                     let around = self.dropped.get();
@@ -2794,8 +2880,9 @@ impl Follow<'_> {
                     e.back |= e.on;
                     e.on = 0;
                 }
-                Step::Break => {
-                    e.out |= e.on;
+                Step::Jump(to, again) => {
+                    let all = if *again { &mut e.next } else { &mut e.out };
+                    all[*to] |= e.on;
                     e.on = 0;
                 }
                 Step::Fail => {

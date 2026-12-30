@@ -43,6 +43,7 @@ pub mod seal;
 pub mod shift;
 pub mod sourcemap;
 pub mod transpile;
+pub mod worlds;
 
 pub use diag::{Diag, Level};
 pub use sourcemap::{Pos, SourceMap};

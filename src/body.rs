@@ -313,12 +313,14 @@ pub fn macro_name(m: &Macro) -> String {
 
 /// The macros tock reads a meaning into. A program that writes one of its own by the same name would have its
 /// checks read as something they are not.
-const KNOWN: [&str; 26] = [
+const KNOWN: [&str; 28] = [
     "add",
     "assert",
     "assert_eq",
     "assert_ne",
     "bps",
+    "cfg",
+    "cfg_select",
     "debug_assert",
     "debug_assert_eq",
     "debug_assert_ne",

@@ -242,13 +242,22 @@ impl Known {
 
     /// One or the other, whichever branch ran.
     fn or(self, other: Known) -> Known {
-        if self.data.is_some() && self.data == other.data {
-            return self;
-        }
-        match (self.max(), other.max(), self.int.or(other.int)) {
+        let number = match (self.max(), other.max(), self.int.or(other.int)) {
             (Some(a), Some(b), int) => Known::at_most(int, Some(a.max(b))),
             (_, _, Some(int)) if self.size.is_some() && other.size.is_some() => Known::of(int),
             _ => Known::default(),
+        };
+        let parts = match self.parts.len() == other.parts.len() {
+            true => (self.parts.into_iter().zip(other.parts))
+                .map(|(a, b)| a.or(b))
+                .collect(),
+            false => vec![],
+        };
+        Known {
+            data: self.data.filter(|d| Some(d) == other.data.as_ref()),
+            item: self.item.zip(other.item).map(|(a, b)| Box::new(a.or(*b))),
+            parts,
+            ..number
         }
     }
 
@@ -874,7 +883,8 @@ impl Walk<'_> {
                     ..Known::default()
                 }
             }
-            Expr::Block(b) => self.last(&b.block),
+            // `'a: { .. }` can come to what a `break 'a` gives it
+            Expr::Block(b) if b.label.is_none() => self.last(&b.block),
             Expr::Unsafe(u) => self.last(&u.block),
             Expr::If(i) => {
                 let Some((_, other)) = &i.else_branch else {

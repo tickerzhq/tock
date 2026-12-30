@@ -807,6 +807,11 @@ fn everyday_ways_to_pack_bytes_compile() {
         "internal fn p(x: u64) -> u64 { let a = core::cmp::min(x, 255); a << 56 }",
         "static M: u64 = 3; internal fn p() -> u64 { M << 56 }",
         "internal fn p(b: Vec<(u8, u64)>) -> u64 { b.iter().map(|(x, _)| (*x as u64) << 56).sum() }",
+        "internal fn p(x: u8, c: bool) -> u64 { let bs = if c { [x; 2] } else { [x; 2] }; (bs[0] as u64) << 56 }",
+        "internal fn p(x: u8, c: bool) -> u64 { let bs = if c { (x, 1u8) } else { (2u8, x) }; (bs.1 as u64) << 56 }",
+        "internal fn p(x: u8, n: u64) -> u64 { let bs = match n { 1 => [x, 1], 2 => [1, x], _ => [0; 2] }; (bs[0] as u64) << 56 }",
+        "internal fn p(x: u8, c: bool) -> u64 { let bs = if c { vec![(x, 1u64)] } else { vec![(x, 2u64)] }; (bs[0].0 as u64) << 56 }",
+        "internal fn p(p: Pair, q: Pair, c: bool) -> u64 { let r = if c { p } else { q }; (r.a as u64) << 56 }",
     ] {
         assert!(found(&format!("{BESIDE} {f}"), "").is_empty(), "{f}");
     }
@@ -879,6 +884,14 @@ fn the_same_ways_are_refused_when_something_can_be_lost() {
         "internal fn p(x: i64) -> i64 { core::cmp::min(x, 5) << 56 }",
         "internal fn p(x: i8) -> u64 { (x as u64) << 8 }",
         "internal fn p(b: [i8; 2]) -> u64 { b.iter().fold(0u64, |n, x| n | (*x as u64) << 56) }",
+        "internal fn p(x: u8, y: u64, c: bool) -> u64 { let bs = if c { [x as u64; 2] } else { [y; 2] }; bs[0] << 56 }",
+        "internal fn p(x: u8, y: u64, c: bool) -> u64 { let bs = if c { (x, y) } else { (x, 1) }; bs.1 << 56 }",
+        "internal fn p(x: u8, y: u64, c: bool) -> u64 { let bs = if c { (x as u64, 1) } else { (y, 1) }; bs.0 << 56 }",
+        "internal fn p(x: u64, c: bool) -> u64 { let y = 'a: { if c { break 'a x; } else { 1 } }; y << 56 }",
+        "internal fn p(x: u64) -> u64 { let y = 'a: { if x > 255 { break 'a x; } x }; y << 56 }",
+        "internal fn p(x: u64, c: bool) -> u64 { 'a: { 'b: { if x > 255 { if c { break 'b; } else { break 'a 0; } } } x << 56 } }",
+        "internal fn p(x: u64) -> u64 { 'a: { if x > 255 { break 'a; } } x << 56 }",
+        "internal fn p(x: u64) -> u64 { loop { if x > 255 { break; } break; } x << 56 }",
     ] {
         assert_eq!(found(&format!("{BESIDE} {f}"), "").len(), 1, "{f}");
     }
