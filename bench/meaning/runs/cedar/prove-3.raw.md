@@ -1,0 +1,23 @@
+```lean
+-- None of the 12 theorems is included, because none can be proved as stated.
+--
+-- `go` and `parseTest` are declared with `partial def`. Lean's logic sees such
+-- a function only as an opaque constant: there are no unfolding equations, and
+-- `simp`, `unfold`, `rfl` and `decide` cannot look inside it.
+--
+-- `run p l` is by definition `go p.toList l`, so each theorem would need a fact
+-- about what `go` returns. The logic has no such fact: everything it knows about
+-- `go` is equally consistent with `go` being the function that always returns [].
+-- Under that reading each of q1 to q12 is false for some list `l`:
+--   q1, q4, q5, q7, q10, q12: the right side is always a one-element list
+--   q2, q8: take l = [1]
+--   q3, q6, q11: take l = [1, 2]
+--   q9: take l = [2]
+-- So no proof of any of them exists from these definitions.
+--
+-- This says nothing against the programs themselves: it is a limit of how the
+-- interpreter is defined. To make the theorems approachable, define `parseTest`
+-- and `go` without `partial`, either by structural recursion on a fuel argument
+-- (for example the length of the program) or with `termination_by cs.length` and
+-- lemmas showing that `number` and `parseTest` never lengthen their input.
+```

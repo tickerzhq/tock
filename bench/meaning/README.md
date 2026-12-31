@@ -23,7 +23,27 @@ null to every question and one tried four, so the 0 shows there was nothing to l
 control, below, broke and stays on record. Next: a learner's program proved equal to the asked behaviour on every list,
 with its rules written before it runs.
 
-## The proof step, fixed before it ran (2026-12-31)
+## The proof step: it did not work, and why (2026-12-31)
+
+| invention | `partial def` | proved, of 12 | rounds |
+|---|---|---|---|
+| `ash` | none | **12** | 1 |
+| `birch` | 1 | 0 | 4 |
+| `cedar` | 2 | 0 | 4 |
+
+- **12 of 36, under the bar of half.** By the rule fixed before it ran, the proof step did not work.
+- **Where the language allows it, every program is proved right on every list.** For `ash`, a fresh mind with no tools
+  proved all 12 learners' programs equal to the asked behaviour in one try. That includes the lemma that `ash`'s own
+  insertion sort equals Lean's merge sort on every list. Lean's kernel checked each one against our statements, with no
+  axiom beyond the three usual ones.
+- **Where it does not, nothing can be proved, and the provers said so.** `birch` and `cedar` run programs through a
+  `partial def`. Lean compiles it, but in the logic it is an opaque constant, so no statement about what it returns can be
+  proved. Both provers gave up for exactly that reason and explained it. That is a limit of the language as invented, not
+  of the prover.
+- **So the gap is in the inventor's instructions, not the method.** The next run asks for total definitions, with no
+  `partial def`, and measures what that costs in gate passes and learning. Its rules come first.
+
+## The proof step's rules, fixed before it ran (2026-12-31)
 
 - **What is proved:** for each of the three Lean inventions and each of the 12 questions a veiled learner solved, that the
   learner's program does what was asked on every list: `∀ l : List Int, run "<program>" l = refQk l`. Learner 1's program
