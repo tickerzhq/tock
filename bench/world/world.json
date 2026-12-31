@@ -1,6 +1,6 @@
 {
  "protocol": "tock-world/2",
- "stage": "pilot",
+ "stage": "full",
  "glyphs": "◐◑▲▼◆◇○●□■△▽★☆♠♣♥♦✚✖",
  "longest": 6,
  "inventors": [
