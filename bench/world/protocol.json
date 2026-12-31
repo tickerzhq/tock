@@ -1,0 +1,41 @@
+{
+ "protocol": "tock-world/2",
+ "frozen_on": "2026-12-31",
+ "question": "Can a language that models from two companies grow together be learned by fresh models of companies that took no part, judged by programs run on lists the learners never saw?",
+ "why_open": "On 2026-12-30 three 2026 papers were found that come close and none judges with programs that run: AIES 'Emergent Languages in Populations of Language Model Agents' (learnable in context from a description), PMLR 'CLSR' (cross-model transfer of invented symbol systems loses accuracy), EMNLP Findings 'Communication Alignment in Multi-Agent Systems' (conventions stay brittle across independently trained communities). Found by the person who asked for this run, not checked again here.",
+ "inventors": "gpt-oss-20b (OpenAI) and qwen3-coder-30b (Alibaba) on Amazon Bedrock. They found books, judge each other, and write each other's children. Ministral is not an inventor: in run 0 it carried out 1 of 20 plain-English programs.",
+ "learners": {
+  "ministral-3-8b": "Mistral, on Bedrock. Ten items a prompt, as small models did best one at a time in bench/nested.",
+  "anthropic": "A Claude model, through `claude -p` with no tools and no files, as in bench/woven. Its identifier is not written into this repository. All exam messages in one prompt."
+ },
+ "held_out": "59 meanings of two steps act unlike any one step and unlike each other on 65 probe lists. A fixed shuffle gives 20 to the exam, 10 to the pilot's exam and 29 to the world. No book, no judging and no message before the exam uses an exam meaning, and the pilot never uses one.",
+ "metric": "A reader answers with step names. An answer is right when those steps give the same lists as the meaning on 17 hidden lists (12 random, from empty to seven numbers, and five edge cases), which no prompt shows. One try. A missing or unreadable answer is wrong.",
+ "arms": {
+  "veiled": "the last best book, as the world grew it",
+  "scrambled": "the same book with every message moved to another entry's examples: the same marks and the same meanings, joined up wrongly",
+  "plain": "no language: the exam meanings as example lists, to name the steps. A family under half is too weak to tell",
+  "natives": "each inventor reads the other company's exam messages with the same book. A measure of what the language carries, not a learner"
+ },
+ "bar": {
+  "per_family": "A learner family has learned the language if (1) its plain arm names at least half the exam meanings, (2) veiled learners are right on at least a quarter of all their answers, (3) veiled beats scrambled by a two-sided sign-flip test over messages, p < 0.01, (4) scrambled learners are right on at most a tenth, and (5) veiled right answers cover at least 5 different exam meanings. It has learned it as well as its makers if also its veiled share is at least the natives' share. If (1) fails it is too weak to tell. With fewer than 10 exam messages written nothing is tested. Anything else is not shown.",
+  "answer": "Yes if every family that is not too weak to tell has learned it. Partly if some have. Not shown if none has. Nothing can be said if both are too weak to tell.",
+  "chance": "Naming two steps at random from ten is right about one time in a hundred."
+ },
+ "pilot": {
+  "what": "Stage pilot in world.json: its own seed, two rounds, two founders a company, and the 10 pilot meanings as its exam. Two veiled and one scrambled Mistral learner, one veiled and one scrambled Anthropic learner. Cap 1 USD.",
+  "passes_if": "(1) the world ran all its rounds and its exam without being stopped, (2) the last book has at least 10 entries, (3) at least 80% of the calls of every model, learners included, came back with a readable JSON answer, (4) each inventor wrote at least half of its exam messages, (5) the natives were right at least once. Learner scores are not part of the decision.",
+  "if_not": "If it fails on (1) to (4) for a cause in the code or the limits (room to answer, reading, pacing), one amendment is allowed, written in amendments with the reason, and one more pilot. If (5) fails, or the second pilot fails, the full run is not made and the result is that the inventors did not grow a language they share. Pilot answers never count."
+ },
+ "full": "Stage full: seed 1, four rounds, three founders a company, the 20 exam meanings. Ten veiled and five scrambled Mistral learners, four veiled and two scrambled Anthropic learners. Cap 4 USD on Bedrock.",
+ "stopping": "Every prompt is asked once. A call that fails is asked again, at most six times; one that hits the cap or still fails counts as no answer and is reported. No score is read before every answer of a stage is saved.",
+ "record": "The artifact of each Bedrock run goes into runs/<stage>/ unchanged: world.json, calls.jsonl with every prompt and reply, prompts.json and bedrock-answers.json. Anthropic replies go beside them as learn.mjs saved them. None is ever edited. results.json is written by world.py grade.",
+ "run_0": "On 2026-12-25 an earlier world.py ran once with all three Bedrock models as inventors and readers who carried steps out by hand (134 calls, 0.13 USD). Every book scored 0, gpt-oss-20b wrote no message at low effort with 4,096 tokens, and in plain English the models carried out 16, 3 and 1 of 20. Its record is runs/0-dec25/world.json. It came before this protocol and shaped it: readers now name steps that are run, gpt-oss-20b thinks at medium effort with room, and Ministral only learns.",
+ "spending": "Only credits already held: Amazon Bedrock through the role in .github/workflows/first-world.yml, and the Claude plan this session runs on. No paid API, no new spending, nothing posted.",
+ "frozen": {
+  "world.py": "97bea9119c520c59109939cb6b182037d321ea012ac2c290c8af06bfbb7affe0",
+  "learn.mjs": "120358eeee13b4dc9a3a3fd16bd55a854c0bced192ca2ac0d4bfd03273510589",
+  "world.json": "5bf1325d6cdfb109352f5ed1d7660d617dd15db71a4f0856e75e1d273fcb4099",
+  "../../.github/workflows/first-world.yml": "1ee602f59dd0ac6899d6dacf49368c744b1e2bf39f7a1ddb028d1282bb953a74"
+ },
+ "amendments": []
+}
