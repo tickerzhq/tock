@@ -2243,3 +2243,42 @@ fn a_function_is_found_under_every_name_it_has() {
         assert_eq!(found(&lending(&format!("{items} {}", go(body)))).len(), 0, "{items} {body}");
     }
 }
+
+/// `r#drain` and `drain` are one name to Rust.
+#[test]
+fn a_name_written_raw_is_the_same_name() {
+    for (items, body) in [
+        ("internal fn r#identity(l: &mut Loan, n: u64) { l.collateral -= n; }", "identity(&mut ctx.accounts.loan, amount);"),
+        ("internal fn identity(l: &mut Loan, n: u64) { l.collateral -= n; }", "r#identity(&mut ctx.accounts.loan, amount);"),
+        ("mod r#hint { pub fn black_box(l: &mut super::Loan, n: u64) { l.collateral -= n; } }", "hint::black_box(&mut ctx.accounts.loan, amount);"),
+        ("trait Take { fn r#borrow_mut(&mut self, n: u64); } impl Take for Loan { fn r#borrow_mut(&mut self, n: u64) { self.collateral -= n; } }", "ctx.accounts.loan.borrow_mut(amount);"),
+        ("macro_rules! r#msg { ($l:expr, $n:expr) => { $l.collateral -= $n; }; }", "msg!(ctx.accounts.loan, amount);"),
+        ("use r#std::convert::identity as r#same;", "same(&mut ctx.accounts.loan).collateral -= amount;"),
+        ("", "ctx.accounts.loan.r#collateral -= amount;"),
+        ("", "ctx.accounts.r#loan.collateral -= amount;"),
+        ("", "r#ctx.accounts.loan.collateral -= amount;"),
+        ("", "let r#l = &mut ctx.accounts.loan; l.collateral -= amount;"),
+        ("", "set!(loan.r#collateral = get!(r#loan.collateral) - amount);"),
+    ] {
+        assert_eq!(followed(&lending(&format!("{items} {}", go(body)))).len(), 1, "{items} {body}");
+    }
+    for body in [
+        "ctx.accounts.loan.r#collateral -= amount; require!(get!(loan.debt) <= bps!(get!(loan.collateral), 9_000), \"under water\");",
+        "ctx.accounts.loan.collateral -= amount; require!(get!(r#loan.r#debt) <= bps!(get!(loan.collateral), 9_000), \"under water\");",
+    ] {
+        assert_eq!(found(&lending(&go(body))).len(), 0, "{body}");
+    }
+    // a name of Rust's that is something else here is refused, however it is written
+    for (items, body) in [(
+        "mod r#mem { pub fn swap(l: &mut super::Loan, n: u64) { l.collateral -= n; } }",
+        "mem::swap(&mut ctx.accounts.loan, amount);",
+    )] {
+        assert!(transpile(&lending(&format!("{items} {}", go(body))), &Options::default()).is_err());
+    }
+    // Rust's own words are no name without it
+    let kept = "internal fn r#match(r#type: u64) -> u64 { r#type } internal fn r#plain() -> u64 { r#match(1) }";
+    let rust = transpile(&lending(kept), &Options::default()).expect("a program").rust;
+    for (word, there) in [("r#match", true), ("r#type", true), ("r#plain", false)] {
+        assert_eq!(rust.contains(word), there, "{word}");
+    }
+}

@@ -101,3 +101,25 @@ loses|internal fn pack(x: u64) -> Option<u64> { std::primitive::u64::checked_shl
 loses|internal fn pack(x: u64) -> u64 { x.min(core::primitive::u64::MAX) << 56 }
 fits|internal fn pack(x: core::primitive::u8) -> u64 { (x as u64) << 56 }
 loses|internal fn pack(x: core::primitive::u16) -> u64 { (x as u64) << 56 }
+fits|internal fn pack(x: char) -> u64 { (x.to_digit(10).unwrap() as u64) << 32 }
+fits|internal fn pack(x: char) -> u64 { (x.to_digit(36).unwrap() as u64) << 58 }
+loses|internal fn pack(x: char) -> u64 { (x.to_digit(36).unwrap() as u64) << 59 }
+loses|internal fn pack(x: char, n: u64) -> u64 { x.to_digit(10).map_or(n, |d| d as u64) << 32 }
+loses|trait Wide { fn to_digit(self, base: u32) -> Option<u64>; } internal fn pack(x: impl Wide) -> u64 { x.to_digit(10).unwrap() << 32 }
+fits|internal fn pack(r: core::ops::Range<u8>) -> u64 { (r.end as u64) << 56 }
+fits|internal fn pack(r: &core::ops::Range<u8>) -> u64 { (r.start as u64) << 56 }
+loses|internal fn pack(r: core::ops::Range<u8>) -> u64 { (r.end as u64) << 57 }
+loses|internal fn pack(r: core::ops::Range<u64>) -> u64 { r.end << 56 }
+loses|internal fn pack() -> u64 { let r = 0..256u64; r.end << 56 }
+loses|internal fn pack(n: u64) -> u64 { let r = 0u64..n; r.end << 56 }
+fits|internal fn pack(n: u8) -> u64 { let r = 0..n; (r.end as u64) << 56 }
+loses|internal fn pack(n: u16) -> u64 { let r = 0..n; (r.end as u64) << 56 }
+loses|struct Range<T> { end: u64, of: T } internal fn pack(r: Range<u8>) -> u64 { r.end << 56 }
+loses|struct Span { end: u64, of: core::ops::Range<u8> } internal fn pack(s: Span) -> u64 { s.end << 56 }
+fits|struct Span { end: u64, of: core::ops::Range<u8> } internal fn pack(s: Span) -> u64 { (s.of.end as u64) << 56 }
+loses|use helper::Range; internal fn pack(r: Range<u8>) -> u64 { r.end << 56 }
+loses|internal fn pack(r: helper::Range<u8>) -> u64 { r.end << 56 }
+loses|internal fn r#identity(x: u8) -> u64 { u64::MAX - x as u64 } internal fn pack(x: u8) -> u64 { identity(x) << 56 }
+loses|internal fn pack(r#x: u64) -> u64 { x << 56 }
+fits|internal fn pack(r#x: u8) -> u64 { (x as r#u64) << 56 }
+loses|struct Two { r#a: u64 } internal fn pack(t: Two) -> u64 { t.a << 56 }

@@ -1291,7 +1291,10 @@ impl Walk<'_> {
                 [key, value, ..] => Known::pairs(self.typed(key), self.typed(value)),
                 _ => Known::default(),
             },
-            ("Range" | "RangeInclusive" | "RangeFrom" | "RangeTo", Some(inner)) => Self::many(self.typed(inner)),
+            ("Range" | "RangeInclusive" | "RangeFrom" | "RangeTo", Some(inner)) => Known {
+                range: true,
+                ..Self::many(self.typed(inner))
+            },
             // a number that is never 0 is known as the number it is
             ("NonZero", Some(inner)) => self.typed(inner),
             (name, None) if nonzero(name).is_some() => nonzero(name).map(Known::of).unwrap_or_default(),
@@ -1991,6 +1994,8 @@ impl Walk<'_> {
             },
             // of an `Option`: a list with one in it, or none
             "as_slice" | "as_mut_slice" if recv.int.is_some() => Self::many(recv.widest()),
+            // of a `char`: in base 36 at most
+            "to_digit" if recv.int == Int::named("char") => Known::at_most(Int::named("u32"), Some(35)),
             "lamports" => Int::named("u64").map(Known::of).unwrap_or_default(),
             // how many there are, or which of them it is
             "count" if m.args.is_empty() && (recv.item.is_some() || recv.map.is_some()) => place(),
@@ -2316,7 +2321,12 @@ impl Walk<'_> {
                         return self.accounts.get(&m.to_string()).cloned().unwrap_or_default();
                     }
                 }
-                self.field(&self.known(&f.base), &m.to_string())
+                let base = self.known(&f.base);
+                // of a range: a number of the type it goes over, and `end` is not one of those it gives
+                match base.item {
+                    Some(each) if base.range && (m == "start" || m == "end") => each.widest(),
+                    _ => self.field(&base, &m.to_string()),
+                }
             }
             Expr::Tuple(t) => Known {
                 parts: t.elems.iter().map(|e| self.known(e)).collect(),
