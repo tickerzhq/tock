@@ -190,14 +190,14 @@ def fetch():
         record = info["record"].replace("/records/", "/api/records/")
         for name, md5 in info["files"].items():
             path = folder / name
-            for wait in (0, 60, 120, 240, 0):  # Zenodo answers 429 to a burst
+            for wait in (60, 120, 240, None):  # Zenodo answers 429 to a burst: wait and try again, three times
                 if path.exists():
                     break
                 try:
                     with urllib.request.urlopen(f"{record}/files/{name}/content", timeout=120) as got:
                         path.write_bytes(got.read())
                 except urllib.error.HTTPError as e:
-                    if e.code != 429 or not wait:
+                    if e.code != 429 or wait is None:
                         raise
                     time.sleep(wait)
             assert hashlib.md5(path.read_bytes()).hexdigest() == md5, (source, name)
@@ -332,10 +332,6 @@ def one(code, budget, before):
     kept = before.get((source, name, row["sha256"], t))
     if kept and kept.get("verdict") is not None and kept.get("checker_sha256") == checker_sha:
         return kept
-    if source == "turgut-1.1.0":
-        same = before.get(("turgut", name, row["sha256"], t))
-        if same and same.get("verdict") is not None and same.get("checker_sha256") == checker_sha:
-            return {**same, "source": source, "same_bytes_as": f"turgut {name}"}
     if len(rows) != n - k:
         row["note"] = f"{len(rows)} rows, not n - k = {n - k}"
     estimate = total(n, t) * (n + len(rows) + 2)
@@ -407,8 +403,17 @@ def main():
     else:
         progress.unlink(missing_ok=True)
     todo = sorted((c for c in codes() if wanted(c[0], c[5])), key=lambda c: total(c[3], (c[5] - 1) // 2) * c[3])
+    # A file of version 1.1.0 with the bytes of a file of version 1.0.0 is that code: it is not run, and keeps the
+    # row of version 1.0.0 from this run, with same_bytes_as naming it. This holds with --fresh too.
+    v100 = {(hashlib.sha256(c[2]).hexdigest(), c[1]): c for c in todo if c[0] == "turgut"}
+    same = [c for c in todo if c[0] == "turgut-1.1.0" and (hashlib.sha256(c[2]).hexdigest(), c[1]) in v100]
+    todo = [c for c in todo if c not in same]
     with ThreadPoolExecutor(a.jobs) as pool:
         rows = list(pool.map(lambda c: one(c, budget * 1e9, before), todo))
+    first = {(r["sha256"], r["file"], r["t"]): r for r in rows if r["source"] == "turgut"}
+    for c in same:
+        r = first[(hashlib.sha256(c[2]).hexdigest(), c[1], (c[5] - 1) // 2)]
+        rows.append({**r, "source": "turgut-1.1.0", "same_bytes_as": f"turgut {c[1]}"})
     rows.sort(key=lambda r: (r["source"], r["n"], r["k"], r["d"]))
     by_author = listed()
     for r in rows:
