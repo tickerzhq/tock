@@ -20,6 +20,16 @@
    48
   ]
  },
+ "foreign": {
+  "lean": [
+   0,
+   72
+  ],
+  "js": [
+   0,
+   48
+  ]
+ },
  "scrambled": {
   "lean": [
    24,
@@ -36,6 +46,24 @@
    "lang": "lean",
    "arm": "gate",
    "failed": []
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
   },
   {
    "name": "ash",
@@ -78,6 +106,24 @@
    "lang": "lean",
    "arm": "gate",
    "failed": []
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
   },
   {
    "name": "birch",
@@ -120,6 +166,24 @@
    "lang": "lean",
    "arm": "gate",
    "failed": []
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
   },
   {
    "name": "cedar",
@@ -188,6 +252,24 @@
   {
    "name": "elm",
    "lang": "js",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "elm",
+   "lang": "js",
    "arm": "scrambled",
    "learner": 1,
    "solved": 0,
@@ -226,6 +308,24 @@
    "lang": "js",
    "arm": "gate",
    "failed": []
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
   },
   {
    "name": "fern",

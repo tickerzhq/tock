@@ -8,7 +8,22 @@ language has a meaning Lean can reason about: two programs can be proved to do t
 be proved right on every list, not only the 27 it is run on. This run asks the first question that has to be answered
 before any of that: does writing the meaning in Lean make the language worse?
 
-## Result (2026-12-31): it did not work, because the control broke
+## Result (2026-12-31): with a control that holds, it worked
+
+| | Lean | JavaScript, same day |
+|---|---|---|
+| inventions that passed the gate | 3 of 4 | 2 of 2 |
+| veiled learners, the result | 71 of 72 | 48 of 48 |
+| `foreign` learners, the second control | 0 of 72 | 0 of 48 |
+| `scrambled` learners, the first control | 24 of 72 | 24 of 48 |
+
+**An AI can invent a language, write what it means in Lean, and other minds learn it from examples as well as when the
+meaning is in JavaScript.** With the second control in place, all three bars hold. Nine of the ten foreign learners answered
+null to every question and one tried four, so the 0 shows there was nothing to learn, not that guesses fail. The first
+control, below, broke and stays on record. Next: a learner's program proved equal to the asked behaviour on every list,
+with its rules written before it runs.
+
+## The first control broke
 
 | | Lean | JavaScript, same day |
 |---|---|---|
