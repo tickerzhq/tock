@@ -10,6 +10,7 @@ import exact from "../../public/distance/exact.json" with {type: "json"};
 import witnessDifferential from "../../public/distance/witness_differential.json" with {type: "json"};
 import witnessRefusals from "../../public/distance/witness_refusals.json" with {type: "json"};
 import type {Block} from "./blocks.ts";
+import * as week from "./week.ts";
 
 const repo = "https://github.com/tickerzhq/tock";
 const format = (x: number) => x.toLocaleString("en-US");
@@ -100,6 +101,7 @@ export const blocks: Block[] = [
   exactTable,
   {p: "The table shows the first 16 hex digits of each witness's sha256. P and Q themselves, the sha256 of the shared lines and the run times are in the data file."},
   {links: [["Data: distance/exact.json", "/distance/exact.json"], ["The witness comparison", "/distance/witness_differential.json"], ["The refused witness proofs", "/distance/witness_refusals.json"]]},
+  ...week.blocks,
   {h2: "What you still trust", id: "trusted"},
   {p: "The model of the x86 processor and of Linux, from Rattle, at a pinned commit. Lean's own kernel."},
   {p: "The reader: about 40 lines of Lean that say how the certificate's text becomes rows, and the short script that turns each author's file into rows. That the rows in each file are the published code."},
@@ -108,13 +110,14 @@ export const blocks: Block[] = [
   {h2: "What it does not cover", id: "limits"},
   {p: "Even distances. The certificate shows 2t + 1, so a distance of 6 can only be shown as 5. It is the pure distance, so a degenerate code cannot pass."},
   {p: "Distance 9. At t = 4 the certificates of these codes would run to hundreds of gigabytes each."},
-  {p: `Version 1.1.0 of Turgut's collection, published December 26, 2026 with 195 codes. Only version 1.0.0 was run.`},
+  {p: `Codes of more than 256 qubits or rows, and claimed distances of 1 or 2. The week's recount above lists how many.`},
   {p: "How many logical qubits a code holds. k is read from the file's name; neither checker counts it."},
   {h2: "Check it yourself", id: "check"},
   {p: `On Linux with elan, Lean's installer, in a copy of [tock](${repo}). The first line builds the checker and has Lean check its proof. The second fetches the three records from Zenodo and recounts them. With a budget of ${format(records.budget_gb)} GB a certificate it reaches every code. That takes hours.`},
   {command: "sh lean/proven/check.sh\npython3 lean/proven/Distance/recount.py --fresh --budget " + records.budget_gb},
   {h2: "Earlier work", id: "earlier"},
   {p: "This is not the first machine-checked code distance. In a search on December 30, 2026 we found [Lean-QEC](https://arxiv.org/abs/2605.16523) (May 2026), which proves distances in Lean through a verified translation to SAT, [QECCertificates](https://qcl-suat.github.io/en/news/qeccertificates-open-source.html) (October 2026), and [FFDist](https://github.com/Tencent-Hunyuan/Hyra-results/pull/20) (December 2026), whose Lean checkers are proved sound and compiled to native code. In all of them the proof is about Lean code, and the compiler that turns it into a program is trusted. We found none whose proof covers the machine code that runs, as this one does. That is what we searched, not proof that nothing earlier exists."},
+  {p: "Others certify distances without a proof assistant, and reach far larger codes. [Distcert](https://arxiv.org/abs/2612.45820) (Qian and Li, December 29, 2026) gives upper and lower bounds for CSS codes of up to 5,278 qubits, each lower bound with a record of its branch and bound search that a separate checker replays. [QEDist](https://arxiv.org/abs/2611.21709) (Lee, November 2026) is an exact tree search for stabilizer codes. [Cheng, Guo and Pan](https://arxiv.org/abs/2611.08247) (November 2026) certify codes of up to 31,200 qubits, and their audit of 26 recent papers found overestimated distances or upper bounds that are not tight in 10. [Hu and Zhang](https://arxiv.org/abs/2612.06857) (December 2026) have a language model design the search for each code, with its pruning rules proved in Lean. Ours is far smaller: 256 qubits and t of at most 7. What it adds is that the program that gives the verdict is itself the thing proved."},
   {h2: "Sources", id: "sources"},
   ...names.map((s): Block => ({p: `${sources[s].who}, [${sources[s].title}](${sources[s].record}), Zenodo, 2026, doi:${sources[s].doi}. Licensed ${sources[s].licence}.`})),
   {p: "Each collection is used under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/). The codes are the authors'. The recount and its records are ours, and we changed nothing in the codes."},

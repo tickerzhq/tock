@@ -263,6 +263,26 @@ In `Proven/Logical.lean`, in core Lean: `InGroup rows` is the stabilizer group u
 
 `Distance/exact.py` takes every code of `records.json`, finds a `P` of weight `d` and its `Q` (`Distance/witness.py`, not trusted: random Paulis of weight `t` and `t + 1` on separate qubits, matched on their syndromes, and Gaussian elimination for `Q`), writes the witness and streams it into the witness checker. **All 126 print 1**, each with a `P` of weight exactly `d`, in under two seconds each, so for each code the distance is exactly the one published: 79 of distance 5 and 47 of distance 7. No code was left without a witness. `Distance/exact.json` keeps, for each, `P` and `Q`, the sha256 of the witness and of its header and qubit lines, the verdict, the seconds and the witness checker's sha256; `witness_check.py` agrees with every one. For the 79 codes with `t = 2` the distance certificate was written again: each has the sha256 in `records.json` and starts with the witness's header and qubit lines, byte for byte. For the 47 with `t = 3` the certificates (up to 21.9 GB) were not written again; both they and the witnesses take those lines from `certify.columns` on the same rows.
 
+### The field's last week
+
+`Distance/week.py` recounts every qubit code published from December 24 to 31, 2026 with a claimed distance of at most 7, in four records, each fetched at a pinned commit or Zenodo version and checked against the hashes it lists:
+
+- Wayde Lyle, [740 certified code improvements over codetables.de](https://aixiv.science/abs/aixiv.261230.000011) (aiXiv, December 30; [repository](https://github.com/waydelyle/qecc-nonbinary-codetables-740) at `3b377ab`, MIT, doi:10.5281/zenodo.25768142): the 20 over GF(2). The other 720 are over GF(3), GF(4) and GF(5), which this checker does not read.
+- Lyle, [three codes of distance 7 on 252 to 255 qubits](https://github.com/waydelyle/qecc-stabilizer-records-255) (December 29, `6721230`, MIT).
+- Arda Turgut, [version 1.1.0](https://doi.org/10.5281/zenodo.25647439) of his record (December 26, CC BY 4.0): 68 codes with d up to 7, 61 of them unchanged from version 1.0.0, whose verdicts in `records.json`, from the same checker, are kept.
+- The Unitary Foundation's [QEC Challenge](https://github.com/unitaryfoundation/qldpc-challenge) leaderboard (`96c32be`, Apache 2.0): every code with a claimed distance of at most 7.
+
+For each code with d from 3 to 7 on at most 256 qubits and rows it writes the certificate at `t = (d - 1) / 2` and streams it into the checker, hashing it. A 1 shows the pure distance is at least `2t + 1`: d when d is odd, d - 1 when it is even. For `t = 3` the certificate is written by `Distance/fast.c` (not trusted, byte for byte what `certify.py` writes on 60 random codes), which first lists every two Paulis that share a syndrome: if there are any the checker must print 0, and the certificate is not streamed.
+
+The checker's 0 proves nothing, so every 0 goes to `collide`, which is not proved: it multiplies every two Paulis of weight at most `t` that share a syndrome. Each product has weight at most `2t` and commutes with every row. If every product is a product of the rows, the code is degenerate and no logical operator is lighter than `2t + 1`. If one is not, it is a logical operator lighter than the claimed d, and it goes to the proved witness checker (up to 62 rows), whose 1 makes the claim false. `python3 Distance/week.py --exact` then takes every pass with an odd d and at most 62 rows, the record's own logical operator of weight d where it gives one, and runs the witness checker at the same `t`, so that `exact_distance` makes the distance exactly d.
+
+**In progress, as of this commit** (`week.json` will be updated as the rest finishes). Of 6,766 codes, 1,471 claim d of 1 or 2 and 1,351 have more than 256 qubits or rows, so the checker has nothing to show for them. Of the rest:
+
+- **3,130 print 1.** For the 1,207 with an odd d and at most 62 rows, the witness checker also printed 1, so the distance is exactly the claimed one: all 20 of Lyle's binary codes, 62 of Turgut's and 1,125 of the leaderboard's. For 2,948 of the leaderboard's passes, the board's own certificate, from a SAT solver, already called the distance exact; this is a second route, through a proved program.
+- **298 are degenerate**, so the pure-distance checker cannot pass them: `collide` finds that every product of two Paulis with one syndrome is a product of rows, so nothing lighter than `2t + 1` is logical, by a program that is not proved.
+- **No code has a logical operator lighter than its claim.** No claimed distance was refuted.
+- **516 are still running**, among them Lyle's three of distance 7, with certificates of up to 22 GB each.
+
 ### What you still trust
 
 - **The reader.** `lines`, `wordOf`, `decimal`, `bit`, `rowsOf` and `halfOf` in `Proven/Code.lean`, about 40 lines with their comments, are what Lean takes the file to mean. Read them.
