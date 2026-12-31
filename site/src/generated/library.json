@@ -689,7 +689,7 @@
   "summary": "tock prove turns one day of a counting rule into a small Linux program and a theorem about it. Lean's kernel checks the theorem.",
   "date": null,
   "open": false,
-  "minutes": 30,
+  "minutes": 32,
   "file": "docs/proven.md",
   "data": [],
   "headings": [
@@ -768,7 +768,7 @@
   "summary": "tock is a language that AI invents, changes and teaches to other AI. Read this before the rest. It was written on 2026-12-25, the day typeshi was renamed tock.",
   "date": null,
   "open": false,
-  "minutes": 10,
+  "minutes": 11,
   "file": "docs/DIRECTION.md",
   "data": [],
   "headings": [
@@ -1027,6 +1027,79 @@
  },
  {
   "section": "research",
+  "group": "Studies",
+  "order": 50,
+  "slug": "world",
+  "path": "/research/world",
+  "title": "The first world",
+  "summary": "Yes, by the bar set before the run, with one large catch.",
+  "date": "2026-12-31",
+  "open": false,
+  "minutes": 9,
+  "file": "bench/world/README.md",
+  "data": [
+   {
+    "file": "bench/world/protocol.json",
+    "bytes": 6678
+   },
+   {
+    "file": "bench/world/results.json",
+    "bytes": 4967
+   },
+   {
+    "file": "bench/world/world.json",
+    "bytes": 1661
+   }
+  ],
+  "headings": [
+   {
+    "id": "what-the-world-grew",
+    "text": "What the world grew"
+   },
+   {
+    "id": "where-the-messages-were-lost",
+    "text": "Where the messages were lost"
+   },
+   {
+    "id": "read-these-numbers-with-care",
+    "text": "Read these numbers with care"
+   },
+   {
+    "id": "the-pilot",
+    "text": "The pilot"
+   },
+   {
+    "id": "why-ask",
+    "text": "Why ask"
+   },
+   {
+    "id": "the-world",
+    "text": "The world"
+   },
+   {
+    "id": "the-learners",
+    "text": "The learners"
+   },
+   {
+    "id": "the-bar",
+    "text": "The bar"
+   },
+   {
+    "id": "the-pilot",
+    "text": "The pilot"
+   },
+   {
+    "id": "run-0",
+    "text": "Run 0"
+   },
+   {
+    "id": "calls-and-record",
+    "text": "Calls and record"
+   }
+  ]
+ },
+ {
+  "section": "research",
   "group": "Labs",
   "order": 50,
   "slug": "distance",
@@ -1035,7 +1108,7 @@
   "summary": "126 of 126 published quantum codes pass a checker with a proof of its machine code.",
   "date": "2026-12-30",
   "open": false,
-  "minutes": 25,
+  "minutes": 37,
   "file": "labs/app/results.ts",
   "data": [
    {
@@ -1051,6 +1124,10 @@
    {
     "id": "the-exact-distance",
     "text": "The exact distance"
+   },
+   {
+    "id": "the-field-s-last-week",
+    "text": "The field's last week"
    },
    {
     "id": "what-you-still-trust",
