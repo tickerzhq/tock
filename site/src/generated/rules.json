@@ -1,7 +1,7 @@
 [
   {
     "ticker": "CORECPI",
-    "file": "rules/corecpi.shi",
+    "file": "rules/corecpi.tock",
     "hash": "0a4181a3cc2f94ebafcc3ee9892aa0705161dca2f5be0f97b60b70aa52e5b81f",
     "cadence": "month",
     "counts": "The month over month percent change in the US Consumer Price Index for all items less food and energy, seasonally adjusted, one decimal, computed from the published index.",
@@ -12,7 +12,7 @@
   },
   {
     "ticker": "CPI",
-    "file": "rules/cpi.shi",
+    "file": "rules/cpi.tock",
     "hash": "ae4f1facc1c55ad77e63ed5de980c7e9750ba102540610755a1a0886db6469e6",
     "cadence": "month",
     "counts": "The month over month percent change in the US Consumer Price Index for all urban consumers, seasonally adjusted, one decimal, computed from the published index.",
@@ -23,7 +23,7 @@
   },
   {
     "ticker": "HOURS70",
-    "file": "rules/hours70.shi",
+    "file": "rules/hours70.tock",
     "hash": "aeb530fd49568d9f2d54a2905842a0c5b86ffc4bc88528cc36d6a51aaf206995",
     "cadence": "day",
     "counts": "Hourly readings of one asset's unusual trading score at 70 or more, the score an event opens at, in the 7 days ending that day (UTC). Each reading is the newest of its hour in the asset's 30 days of readings at tickerz.com/api/asset/{symbol}.",
@@ -34,7 +34,7 @@
   },
   {
     "ticker": "JOBS",
-    "file": "rules/jobs.shi",
+    "file": "rules/jobs.tock",
     "hash": "fa58c024b1fe9b6d85f9784ebbed8c4574c203a4940306369de01a56e54038b3",
     "cadence": "month",
     "counts": "The monthly change in total nonfarm payroll employment in the United States, seasonally adjusted, in jobs. The Bureau of Labor Statistics publishes the level in thousands. This index stores the change from the previous month, in jobs.",
@@ -45,7 +45,7 @@
   },
   {
     "ticker": "LAYOFFS",
-    "file": "rules/layoffs.shi",
+    "file": "rules/layoffs.tock",
     "hash": "366fbd018f1631f043a6a21e4145e4ec60296b35de6c89c6f43bbf34f429018f",
     "cadence": "week",
     "counts": "People filing a first claim for unemployment insurance in the week, added across the 50 states, DC, Puerto Rico and the Virgin Islands. Not seasonally adjusted. The week ends Saturday.",
@@ -56,7 +56,7 @@
   },
   {
     "ticker": "UNEMP",
-    "file": "rules/unemp.shi",
+    "file": "rules/unemp.tock",
     "hash": "4b17d1f22013f9b44f044929eed136f4e108854a087e6b34620edbdf915ad556",
     "cadence": "month",
     "counts": "The US unemployment rate, U-3, seasonally adjusted, in percent to one decimal.",

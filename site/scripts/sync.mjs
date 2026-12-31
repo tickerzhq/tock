@@ -67,14 +67,14 @@ const starter = starterRaw
 // --- examples --------------------------------------------------------------------
 const examples = [
   { id: "counter", title: "counter", blurb: "what `tock new` gives you.", source: starter },
-  { id: "print_feed", title: "print feed", blurb: "an append-only feed. a print is written once.", file: "examples/trenches/programs/print_feed/src/lib.shi" },
-  { id: "vault", title: "vault", blurb: "a USDC vault with a fee. every instruction's money adds up (SHI006).", file: "examples/trenches/programs/vault/src/lib.shi" },
-  { id: "lend", title: "lend", blurb: "borrow USDC against SOL: a price, a health check and debts, every conversion checked (SHI007).", file: "examples/trenches/programs/lend/src/lib.shi" },
-  { id: "desk", title: "every word", blurb: "every word of the language in one program.", file: "examples/trenches/programs/desk/src/lib.shi" },
-  { id: "open_vault", title: "open vault", blurb: "anyone can drain it. tock refuses (SHI001).", file: "tests/fixtures/open_vault.shi" },
-  { id: "mixed_units", title: "mixed units", blurb: "1 SOL credits 1,000 USDC. tock refuses (SHI002).", file: "tests/fixtures/mixed_units.shi" },
-  { id: "edit_a_print", title: "edit a print", blurb: "#[immutable] means nobody can edit it.", file: "tests/fixtures/edit_a_print.shi" },
-  { id: "moves_money", title: "moves money", blurb: "moves money without saying `// moves money`.", file: "tests/fixtures/moves_money.shi" },
+  { id: "print_feed", title: "print feed", blurb: "an append-only feed. a print is written once.", file: "examples/trenches/programs/print_feed/src/lib.tock" },
+  { id: "vault", title: "vault", blurb: "a USDC vault with a fee. every instruction's money adds up (SHI006).", file: "examples/trenches/programs/vault/src/lib.tock" },
+  { id: "lend", title: "lend", blurb: "borrow USDC against SOL: a price, a health check and debts, every conversion checked (SHI007).", file: "examples/trenches/programs/lend/src/lib.tock" },
+  { id: "desk", title: "every word", blurb: "every word of the language in one program.", file: "examples/trenches/programs/desk/src/lib.tock" },
+  { id: "open_vault", title: "open vault", blurb: "anyone can drain it. tock refuses (SHI001).", file: "tests/fixtures/open_vault.tock" },
+  { id: "mixed_units", title: "mixed units", blurb: "1 SOL credits 1,000 USDC. tock refuses (SHI002).", file: "tests/fixtures/mixed_units.tock" },
+  { id: "edit_a_print", title: "edit a print", blurb: "#[immutable] means nobody can edit it.", file: "tests/fixtures/edit_a_print.tock" },
+  { id: "moves_money", title: "moves money", blurb: "moves money without saying `// moves money`.", file: "tests/fixtures/moves_money.tock" },
 ].map((e) => {
   const source = e.source ?? read(e.file);
   const result = compile(source);
@@ -118,16 +118,16 @@ const phrasebook = [
 ];
 // The README header's error: brand/preview.txt, which tests/brand.rs keeps equal to what `tock check` prints.
 const preview = read("brand/preview.txt").trimEnd().split("\n");
-if (!compile(read("tests/fixtures/open_vault.shi")).diags.some((d) => d.rendered.split("\n")[0] === preview[0]))
-  throw new Error("sync: brand/preview.txt no longer starts with what the wasm says about tests/fixtures/open_vault.shi. run npm run wasm");
+if (!compile(read("tests/fixtures/open_vault.tock")).diags.some((d) => d.rendered.split("\n")[0] === preview[0]))
+  throw new Error("sync: brand/preview.txt no longer starts with what the wasm says about tests/fixtures/open_vault.tock. run npm run wasm");
 // The keywords page's share card shows other words of the same program the same way.
 const keywordPairs = [
   ["program counter {", "pub mod counter {"],
   ["accounts Increment {", "pub struct Increment<'info> {"],
   ["instruction fn increment(ctx) -> Result<()> {", "pub fn increment(ctx: Context<Increment>) -> Result<()> {"],
 ];
-for (const [shi, rs] of [...phrasebook, ...keywordPairs]) {
-  if (!wholeLines(starter).includes(shi)) throw new Error(`sync: phrasebook: "${shi}" is not a line of the starter program`);
+for (const [tock, rs] of [...phrasebook, ...keywordPairs]) {
+  if (!wholeLines(starter).includes(tock)) throw new Error(`sync: phrasebook: "${tock}" is not a line of the starter program`);
   if (!wholeLines(starterRust).includes(rs)) throw new Error(`sync: phrasebook: the compiler no longer writes "${rs}" for the starter`);
 }
 
@@ -137,8 +137,8 @@ const cells = (l) => l.slice(1, l.lastIndexOf("|")).split(/\|(?=(?:[^`]*`[^`]*`)
 const table = read("docs/words.md").split("\n## The table")[1]?.split("\n## ")[0];
 if (!table) throw new Error("sync: '## The table' not found in docs/words.md");
 const keywords = table.split("\n").filter((l) => l.startsWith("| `")).map((l) => {
-  const [shi, rust] = cells(l);
-  return { shi, rust: rust.replace(/ \(\[[^\]]+\]\([^)]+\)\)/g, "") };
+  const [tock, rust] = cells(l);
+  return { tock, rust: rust.replace(/ \(\[[^\]]+\]\([^)]+\)\)/g, "") };
 });
 
 // --- editor keyword lists from the VS Code grammar --------------------------------
@@ -166,7 +166,7 @@ if (editor.places.length !== wordCount || keywords.length !== wordCount) {
   throw new Error(`sync: src/dialect.rs has ${wordCount} words, ${editor.places.length} parsed and docs/words.md has ${keywords.length}`);
 }
 
-// --- the tour, from site/tour/NN-slug/{lesson.md,start.shi,solution.shi} ----------
+// --- the tour, from site/tour/NN-slug/{lesson.md,start.tock,solution.tock} ----------
 // lesson.md starts with "key: value" lines (title, check: ok|error, rust: <text>, error: <text>), then ---, then the body.
 // Every lesson must start out failing its check and its solution must pass, through the real compiler.
 // lesson.md keys: chapter, title, check: ok|error|warning, rust: <text> (repeatable), error: <text>, warning: <text>.
@@ -209,8 +209,8 @@ const tour = readdirSync(tourDir)
     }
     if (meta.check !== "ok" && !meta[meta.check]) throw new Error(`sync: tour/${dir} checks for a ${meta.check} but names none`);
     const check = { kind: meta.check, rust: meta.rust, error: meta.error ?? null, warning: meta.warning ?? null };
-    const start = readFileSync(join(tourDir, dir, "start.shi"), "utf8");
-    const solution = readFileSync(join(tourDir, dir, "solution.shi"), "utf8");
+    const start = readFileSync(join(tourDir, dir, "start.tock"), "utf8");
+    const solution = readFileSync(join(tourDir, dir, "solution.tock"), "utf8");
     if (passes(compile(start), check)) throw new Error(`sync: tour/${dir} already passes before you do anything`);
     if (!passes(compile(solution), check)) throw new Error(`sync: tour/${dir}'s solution doesn't pass its own check`);
     const startResult = compile(start);
@@ -239,26 +239,26 @@ const deflate = async (text) => {
 const checks = [];
 for (const file of readdirSync(join(repo, "docs/checks")).filter((f) => /^SHI\d{3}\.md$/.test(f) && f !== "SHI011.md").sort()) {
   const page = read(`docs/checks/${file}`), code = file.slice(0, 6);
-  const src = page.match(/^```shi,fail\n([\s\S]+?)\n```/m)?.[1];
+  const src = page.match(/^```tock,fail\n([\s\S]+?)\n```/m)?.[1];
   if (!src) throw new Error(`sync: docs/checks/${file} shows no program it refuses`);
   // A program goes through the compiler, a counting rule through the rule reader, as `tock check` does. The
   // playground compiles programs, so only a program gets a link to it.
   const find = (r) => (r.diags ?? []).find((d) => d.code === code);
   const program = find(compile(src + "\n"));
-  const hit = program ?? find(JSON.parse(wasm.rule(src + "\n", "lib.shi")));
+  const hit = program ?? find(JSON.parse(wasm.rule(src + "\n", "lib.tock")));
   if (!hit) throw new Error(`sync: the wasm build doesn't refuse the program on docs/checks/${file} with ${code}. run npm run wasm`);
   checks.push({ code, title: page.match(/^# SHI\d{3}: (.+)$/m)[1], says: hit.rendered.trimEnd(), tryCode: program ? await deflate(src + "\n") : null });
 }
 const firstWord = (cell) => (cell.match(/`([^`]+)`/)?.[1] ?? "").match(/^#?\[?[A-Za-z_]+!?/)?.[0] ?? "";
 for (const row of keywords) {
-  const word = firstWord(row.shi).replace(/^#\[/, "");
+  const word = firstWord(row.tock).replace(/^#\[/, "");
   const esc = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const re = new RegExp(`(^|[^A-Za-z0-9_])${esc}(?![A-Za-z0-9_])`);
   const lesson = word.length > 1 && tour.find((l) => re.test(l.start) || re.test(l.solution));
   row.lesson = lesson ? lesson.slug : null;
 }
 
-// --- the exploit benchmark, from docs/exploits/*.shi ------------------------------------
+// --- the exploit benchmark, from docs/exploits/*.tock ------------------------------------
 // Each file is a real incident rewritten in tock, its header the facts and the source. The build
 // fails if the compiler in public/tock.wasm accepts one, or refuses it with a different check.
 const checkTitles = Object.fromEntries(
@@ -270,8 +270,26 @@ const checkTitles = Object.fromEntries(
       return [m[1], m[2]];
     }),
 );
+/** A program without its header of facts. */
+const body = (src) => src.split("\n").filter((l) => !l.startsWith("// ") || !l.includes(": ")).join("\n").trim();
+/** The lines of `to` that are not in `from`, by their place in `to`: what a longest common run of lines leaves out. */
+const added = (from, to) => {
+  const a = from.split("\n"), b = to.split("\n"), run = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) run[i][j] = a[i] === b[j] ? run[i + 1][j + 1] + 1 : Math.max(run[i + 1][j], run[i][j + 1]);
+  const out = [];
+  for (let i = 0, j = 0; j < b.length; ) if (i < a.length && a[i] === b[j]) i++, j++; else if (i < a.length && run[i + 1][j] >= run[i][j + 1]) i++; else out.push(j++);
+  return out;
+};
+/** The hack and its repair, as /exploits compiles them in the browser. The build fails if the repair does not compile. */
+const repair = (f, src, code) => {
+  const whole = read(`docs/exploits/fixed/${f}`), change = whole.match(/^\/\/ change: (.+)$/m)?.[1], broken = body(src), fixed = body(whole);
+  if (!change) throw new Error(`sync: docs/exploits/fixed/${f} has no "// change:" line`);
+  if (!compile(fixed).ok) throw new Error(`sync: docs/exploits/fixed/${f} does not compile`);
+  const says = compile(broken).diags.find((d) => d.severity === "error" && d.code === code).rendered.trimEnd();
+  return { change: change[0].toUpperCase() + change.slice(1), says, broken, bad: [Number(says.match(/--> \S+?:(\d+):/)[1]) - 1], fixed, good: added(broken, fixed) };
+};
 const exploits = readdirSync(join(repo, "docs/exploits"))
-  .filter((f) => f.endsWith(".shi"))
+  .filter((f) => f.endsWith(".tock"))
   .map((f) => {
     const src = read(`docs/exploits/${f}`);
     const h = Object.fromEntries(
@@ -289,7 +307,7 @@ const exploits = readdirSync(join(repo, "docs/exploits"))
     if (!checkTitles[h.check]) throw new Error(`sync: docs/exploits/${f} names ${h.check}, which has no page`);
     const note = h.exploit.match(/\((.+)\)$/)?.[1] ?? null;
     return {
-      id: f.replace(/\.shi$/, ""),
+      id: f.replace(/\.tock$/, ""),
       name: h.exploit.replace(/\s*\(.+\)$/, ""),
       note,
       date: h.date,
@@ -298,7 +316,8 @@ const exploits = readdirSync(join(repo, "docs/exploits"))
       checkTitle: checkTitles[h.check],
       source: h.source,
       what: h.what,
-      program: src.split("\n").filter((l) => !l.startsWith("// ") || !l.includes(": ")).join("\n").trim(),
+      program: body(src),
+      repair: repair(f, src, h.check),
       rendered: hit.rendered.trimEnd(),
     };
   })
@@ -311,11 +330,13 @@ const exploits = readdirSync(join(repo, "docs/exploits"))
   })
   // Biggest loss first; one counted in SOL alone goes last.
   .sort((a, b) => b.usdM - a.usdM || b.date.localeCompare(a.date));
-for (const e of exploits) e.tryCode = await deflate(read(`docs/exploits/${e.id}.shi`));
+for (const e of exploits) e.tryCode = await deflate(read(`docs/exploits/${e.id}.tock`));
 // The total on the page is added up from the headers: every "$12.3M" and every "1,027 SOL".
 const usdM = exploits.reduce((t, e) => t + e.usdM, 0);
 const sol = exploits.reduce((t, e) => t + Number(e.lost.match(/([\d,]+) SOL/)?.[1].replaceAll(",", "") ?? 0), 0);
-const exploitTotal = { usdM: Math.floor(usdM), sol, checks: [...new Set(exploits.map((e) => e.check))].sort() };
+// "$469M", then "$1.49 billion": rounded down, so the page never claims more than the files add up to.
+const usd = usdM < 1000 ? `$${Math.floor(usdM)}M` : `$${(Math.floor(usdM / 10) / 100).toFixed(2)} billion`;
+const exploitTotal = { usdM: Math.floor(usdM), usd, sol, checks: [...new Set(exploits.map((e) => e.check))].sort() };
 
 const cargoToml = read("Cargo.toml");
 const version = cargoToml.match(/^version = "([^"]+)"/m)[1];
@@ -358,9 +379,9 @@ const roadmap = (() => {
 })();
 
 // Publish the checked examples independently of the homepage demo. A site-only build uses the committed copy.
-const examplesForAgents = readdirSync(join(repo, "rules")).filter(name => name.endsWith(".shi")).sort().map(name => {
+const examplesForAgents = readdirSync(join(repo, "rules")).filter(name => name.endsWith(".tock")).sort().map(name => {
   const file = "rules/" + name;
-  const dir = file.slice(0, -4);
+  const dir = file.replace(/\.tock$/, "");
   const compiled = JSON.parse(wasm.rule(read(file), file));
   const json = read(dir + "/rule.json").trimEnd();
   const spec = JSON.parse(json);
@@ -378,11 +399,11 @@ const examplesForAgents = readdirSync(join(repo, "rules")).filter(name => name.e
 });
 
 // The rules with a vintage too, so a browser compiler from before `vintage` or SHI010 fails the build.
-for (const name of readdirSync(join(repo, "examples/vintage")).filter((n) => n.endsWith(".shi")).sort()) {
+for (const name of readdirSync(join(repo, "examples/vintage")).filter((n) => n.endsWith(".tock")).sort()) {
   const file = "examples/vintage/" + name;
   const src = read(file);
   const compiled = JSON.parse(wasm.rule(src, file));
-  const json = read(file.slice(0, -4) + "/rule.json").trimEnd();
+  const json = read(file.replace(/\.tock$/, "") + "/rule.json").trimEnd();
   if (!compiled.ok || compiled.hash !== createHash("sha256").update(json).digest("hex"))
     throw new Error(`sync: ${file} and its compiled rule disagree. run npm run wasm`);
   const unstated = src.split("\n").filter((l) => !/^\s*vintage /.test(l)).join("\n").replace(/, as (first published|it stood on [0-9-]+)\./, ".");
@@ -390,11 +411,11 @@ for (const name of readdirSync(join(repo, "examples/vintage")).filter((n) => n.e
     throw new Error(`sync: the wasm lets ${file} settle a market without saying which version of the number. run npm run wasm`);
 }
 
-// --- the rule on the home, from rules/layoffs.shi through the wasm -----------------------------------
+// --- the rule on the home, from rules/layoffs.tock through the wasm -----------------------------------
 // The live $LAYOFFS rule: its hash as the browser's compiler computes it, the drift error the compiler gives
 // when its words and its code disagree, and the lines of each generated copy that carry the same fact.
 const rule = (() => {
-  const file = "rules/layoffs.shi";
+  const file = "rules/layoffs.tock";
   const src = read(file);
   const ok = JSON.parse(wasm.rule(src, file));
   if (!ok.ok) throw new Error(`sync: ${file} no longer holds under the wasm build. run npm run wasm`);
@@ -403,7 +424,7 @@ const rule = (() => {
   const SAID = "The week ends Saturday.";
   const DRIFT = "The week ends Friday.";
   const drifted = src.replace(SAID, DRIFT);
-  const bad = JSON.parse(wasm.rule(drifted, "layoffs.shi"));
+  const bad = JSON.parse(wasm.rule(drifted, "layoffs.tock"));
   const d = bad.diags[0];
   if (bad.ok || !d || d.code !== "SHI009") throw new Error("sync: the drifted rule is not refused with SHI009 by the wasm build");
   const rendered = d.rendered.split("\n");
@@ -473,7 +494,7 @@ const layoffsReport = await (async () => {
 
 // The same allowance with and without a transfer cap, checked by the browser compiler.
 const allowance = (() => {
-  const src = read("docs/checks/SHI008.md").match(/^```shi,pass\n([\s\S]+?)\n```/m)?.[1];
+  const src = read("docs/checks/SHI008.md").match(/^```tock,pass\n([\s\S]+?)\n```/m)?.[1];
   if (!src || !compile(src).ok) throw new Error("sync: the SHI008 allowance must compile");
   const cap = src.split("\n").find((line) => line.trimStart().startsWith("cap "));
   if (!cap) throw new Error("sync: expected a spending cap in the SHI008 example");
@@ -530,7 +551,7 @@ const recorded = [["code/g1", 1], ["code/g10", 2], ["code/g12", 2]].map(([id, ge
 // Only feature the independently scored pilot grammar if it clears the frozen comparison and the gate.
 // This affects the website demo. It cannot change the compiler or the benchmark baseline.
 const plan = JSON.parse(read("site/experiments/syntax/plan.json"));
-const pilot = JSON.parse(read("site/src/app/scoreboard/pilot.json"));
+const pilot = JSON.parse(read("site/src/data/pilot.json"));
 const { A: baseline, B: candidate } = pilot.outputs;
 if (pilot.pilotPass && candidate.gate.ok && candidate.correct >= baseline.correct &&
     candidate.correct * baseline.tokens > baseline.correct * candidate.tokens) {
@@ -560,4 +581,4 @@ writeFileSync(
   `// @generated by scripts/sync.mjs from public/tock.wasm. do not edit.\nexport const WASM_URL = "/tock.wasm?v=${wasmHash}";\n`,
 );
 
-console.log(`sync: ${tour.length} tour lessons, ${examples.length} examples, ${exploits.length} exploits (about $${exploitTotal.usdM}M), ${checks.length} checks, ${keywords.length} words, v${version}`);
+console.log(`sync: ${tour.length} tour lessons, ${examples.length} examples, ${exploits.length} exploits (about ${exploitTotal.usd}), ${checks.length} checks, ${keywords.length} words, v${version}`);

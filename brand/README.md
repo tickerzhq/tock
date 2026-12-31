@@ -59,7 +59,7 @@ cargo build --release
 node brand/make.mjs
 ```
 
-`make.mjs` runs the compiler on `tests/fixtures/open_vault.shi` and redraws the pictures: the README header from what it says, the social preview from the home page, in
+`make.mjs` runs the compiler on `tests/fixtures/open_vault.tock` and redraws the pictures: the README header from what it says, the social preview from the home page, in
 Marcellus and Geist Mono from `site/src/fonts`, with the mark from `site/scripts/icons.mjs` and the colors from
 `site/scripts/tokens.mjs`.
 `tests/brand.rs` compares today's output with `preview.txt`, so when a message changes, `cargo test` fails

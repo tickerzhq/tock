@@ -10,7 +10,7 @@
 // of its banded periods train and the last third test, so a test reading can be a
 // combination no sender ever saw.
 //
-//   node compression/run.mjs           regenerate results.json, RESULTS.md, protocol.shi, Protocol.lean
+//   node compression/run.mjs           regenerate results.json, RESULTS.md, protocol.tock, Protocol.lean
 //   node compression/run.mjs --check   regenerate in memory and fail if a committed file differs
 //
 // Node 22, no dependencies. Every random choice comes from the seeded generator in readings.mjs.
@@ -222,11 +222,11 @@ const md = [
   "|---:|---:|---:|",
   ...runs.map(r => `| ${r.bits} | ${pct(r.optimal_train_hits / train.length)} | ${pct(r.mean_train_success)} |`),
   "",
-  `Best possible: a fixed length code of B bits can name at most 2^B states, so it succeeds at most on the 2^B most frequent train states. The ${TRANSLATE_BITS} bit protocol from seed ${SEEDS[0]} is written out as \`protocol.shi\` (${words.length} words) and checked in \`Protocol.lean\`.`,
+  `Best possible: a fixed length code of B bits can name at most 2^B states, so it succeeds at most on the 2^B most frequent train states. The ${TRANSLATE_BITS} bit protocol from seed ${SEEDS[0]} is written out as \`protocol.tock\` (${words.length} words) and checked in \`Protocol.lean\`.`,
   "",
 ].join("\n");
 
-const shi = [
+const tock = [
   `// Written by node compression/run.mjs. Do not edit by hand.`,
   `// The ${TRANSLATE_BITS} bit protocol two populations evolved for Tickerz readings (seed ${SEEDS[0]}),`,
   `// translated for people: each word is a code and the reading the receivers take it to mean.`,
@@ -270,9 +270,9 @@ const leanWords = words.map(({ code, state }) => {
 });
 const lean = `-- Written by node compression/run.mjs. Do not edit by hand.
 -- The ${TRANSLATE_BITS} bit protocol two evolved populations use for Tickerz readings (seed ${SEEDS[0]}).
--- A reading is (index, band, direction) as numbers; protocol.shi names them.
+-- A reading is (index, band, direction) as numbers; protocol.tock names them.
 -- senderTable: each train reading, how often it occurs in training, and the code the sender sends.
--- words: the receiver's dictionary, the same table as WORDS in protocol.shi.
+-- words: the receiver's dictionary, the same table as WORDS in protocol.tock.
 -- Lean checks that the dictionary is a function of the code, that every code fits in ${TRANSLATE_BITS} bits,
 -- and that decoding each sent code gives back the reading for exactly ${translated.trainHits} of ${train.length} train readings.
 -- That ${translated.trainHits} cannot exceed the best possible ${runs.find(r => r.bits === TRANSLATE_BITS).optimal_train_hits} for ${TRANSLATE_BITS} bits is checked too.
@@ -321,7 +321,7 @@ end TypeshiCompression
 const outputs = {
   "results.json": JSON.stringify(results, null, 2) + "\n",
   "RESULTS.md": md,
-  "protocol.shi": shi,
+  "protocol.tock": tock,
   "Protocol.lean": lean,
 };
 const check = process.argv.includes("--check");

@@ -63,7 +63,9 @@
   /* The bar is glass over an object and solid over reading. */
   .bar { background: var(--surface-page); }
   @supports (animation-timeline: scroll()) {
-    body:has(.plate) .bar { background: linear-gradient(var(--surface-page) 30%, transparent); border-color: transparent; animation: settle linear both; animation-timeline: scroll(); animation-range: 60svh 92svh; }
+    body:has(.plate) .bar { background: linear-gradient(var(--surface-page) 30%, transparent); border-color: transparent; }
+    /* A layer that fades in, not a color that animates: Chrome keeps an animated color from before the theme changed. */
+    body:has(.plate) .bar::before { content: ""; position: absolute; inset: 0 0 -1px; z-index: -1; border-bottom: 1px solid var(--border-default); background: var(--surface-page); animation: settle linear both; animation-timeline: scroll(); animation-range: 60svh 92svh; }
     body:has(.plate[data-object="horizon"]) .bar { color-scheme: dark; }
   }
 
@@ -72,12 +74,13 @@
   .wall img { position: absolute; inset: 0; width: 100%; height: 84%; object-fit: cover; transition: scale var(--dur-arrive) var(--ease-out); }
   .wall a:hover img { scale: 1.06; }
   .wall span { position: absolute; inset: auto var(--space-s) var(--space-xs); font: var(--weight-regular) var(--step-subhead) / 1.1 var(--font-display); }
-  @media (min-width: 600px) { .wall { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 899px) { .wall a:last-child:nth-child(odd) { grid-column: 1 / -1; aspect-ratio: 8 / 5; } }
+  @media (min-width: 900px) { .wall { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 }
 @keyframes arrive { from { opacity: 0; scale: 1.08; } }
 @keyframes rise { from { opacity: 0; translate: 0 var(--space-m); } }
 @keyframes nearer { to { scale: 1.16; opacity: 0.25; } }
-@keyframes settle { to { background-color: var(--surface-page); border-color: var(--border-default); } }
+@keyframes settle { from { opacity: 0; } }
 @layer components {
   /* A working instrument: the width of the phone, no box round it. */
   .stage { overflow: hidden; margin-inline: calc(-1 * var(--gutter)); background: var(--surface-sunk); }
@@ -143,8 +146,12 @@
   .light[data-on="1"] { background: var(--mark-piece); box-shadow: 0 2px 6px var(--stone-shade); }
   .light[data-wrong] { background: color-mix(in oklab, var(--state-error) 45%, var(--surface-page)); }
   .light[data-wrong][data-on="1"] { background: var(--state-error); }
-  .said { display: block; aspect-ratio: 1; transition: rotate var(--dur-page) var(--ease-out); }
+  .said { display: block; aspect-ratio: 1; transition: rotate var(--dur-page) var(--ease-out), scale var(--dur-state) var(--ease-out); }
   .said[data-turned="1"] { rotate: 180deg; }
+  .said[data-spoken] { scale: 1.12; }
+  /* The mark that talks (components/useVoice): a still until the program has drawn it, then the program's own pictures. */
+  .face { display: grid; aspect-ratio: 1; }
+  .face > * { grid-area: 1 / 1; width: 100%; height: 100%; }
   .known { display: block; aspect-ratio: 1; opacity: 0.3; transition: opacity var(--dur-state) var(--ease-out); }
   .known .sign-piece { translate: 0 -14%; transition: translate var(--dur-state) var(--ease-out); }
   .known[data-yes] { opacity: 1; }

@@ -1,4 +1,4 @@
-//! rustc and anchor errors on the generated Rust point back at the `.shi`.
+//! rustc and anchor errors on the generated Rust point back at the `.tock`.
 
 mod common;
 
@@ -10,7 +10,7 @@ fn ok(src: &str) -> tock::Output {
     transpile(src, &Options::default()).unwrap_or_else(|d| panic!("{d:?}"))
 }
 
-/// Where the generated text `gen` lands in the `.shi`, as the `.shi` line's text.
+/// Where the generated text `gen` lands in the `.tock`, as the `.tock` line's text.
 fn lands_on<'a>(o: &tock::Output, src: &'a str, gen: &str) -> &'a str {
     let (l, c) = find(&o.rust, gen);
     let p = o
@@ -22,9 +22,9 @@ fn lands_on<'a>(o: &tock::Output, src: &'a str, gen: &str) -> &'a str {
 
 #[test]
 fn rustc_columns_land_on_the_shi_token() {
-    let src = fixture("rustc/counter.shi");
+    let src = fixture("rustc/counter.tock");
     let o = ok(&src);
-    // (generated text, the token in it, the .shi text, the token in it)
+    // (generated text, the token in it, the .tock text, the token in it)
     for (gen, tok, shi, shi_tok) in [
         ("= \"lots\";", "\"lots\"", "= \"lots\")", "\"lots\""),
         ("counter.step;", "step", "counter.step)", "step"),
@@ -47,7 +47,7 @@ fn rustc_columns_land_on_the_shi_token() {
 fn every_kind_of_item_maps_home() {
     // the examples are a separate Cargo workspace, so a packaged crate doesn't have them
     let example =
-        |name: &str| std::fs::read_to_string(root().join(format!("examples/trenches/programs/{name}/src/lib.shi")));
+        |name: &str| std::fs::read_to_string(root().join(format!("examples/trenches/programs/{name}/src/lib.tock")));
     let (Ok(src), Ok(desk)) = (example("print_feed"), example("desk")) else {
         return;
     };
@@ -90,7 +90,7 @@ fn every_kind_of_item_maps_home() {
 
 #[test]
 fn tock_s_own_lines_map_nowhere() {
-    let o = ok(&fixture("rustc/counter.shi"));
+    let o = ok(&fixture("rustc/counter.tock"));
     for gen in [
         "use anchor_lang::prelude::*;",
         "pub enum ErrorCode",
@@ -102,13 +102,13 @@ fn tock_s_own_lines_map_nowhere() {
 }
 
 #[test]
-fn real_rustc_errors_point_at_the_shi() {
-    let src = fixture("rustc/counter.shi");
+fn real_rustc_errors_point_at_the_program() {
+    let src = fixture("rustc/counter.tock");
     let o = ok(&src);
     let stderr = resync(&fixture("rustc/cargo_check.stderr"), &o.rust);
     let files = vec![Generated {
         rs: "programs/counter/src/lib.rs".into(),
-        shi: "programs/counter/src/lib.shi".into(),
+        program: "programs/counter/src/lib.tock".into(),
         src: src.clone(),
         map: o.map.clone(),
     }];
@@ -126,33 +126,33 @@ fn real_rustc_errors_point_at_the_shi() {
         let i = text[at..].find(l).unwrap_or_else(|| panic!("lost `{l}`:\n{text}"));
         at += i + l.len();
     }
-    // and each error also points at the .shi
+    // and each error also points at the .tock
     let (l, c) = find(&src, "\"lots\"");
     let (vl, vc) = find(&src, "counter.step");
     let (nl, nc) = find(&src, "String");
     for want in [
-        format!("  --> programs/counter/src/lib.shi:{l}:{}", c + 1),
+        format!("  --> programs/counter/src/lib.tock:{l}:{}", c + 1),
         "        set!(counter.total = \"lots\");".to_string(),
         "^^^^^^ expected `u64`, found `&str`".to_string(),
-        format!("  --> programs/counter/src/lib.shi:{vl}:{}", vc + "counter.".len() + 1),
+        format!("  --> programs/counter/src/lib.tock:{vl}:{}", vc + "counter.".len() + 1),
         "^^^^ unknown field".to_string(),
-        format!("  --> programs/counter/src/lib.shi:{nl}:{}", nc + 1),
-        "fix it in the .shi: the .rs is written over.".to_string(),
+        format!("  --> programs/counter/src/lib.tock:{nl}:{}", nc + 1),
+        "fix it there: the .rs is written over.".to_string(),
     ] {
         assert!(text.contains(&want), "missing `{want}` in:\n{text}");
     }
-    assert_eq!(text.matches("lib.shi:").count(), 3, "{text}");
+    assert_eq!(text.matches("lib.tock:").count(), 3, "{text}");
     assert_eq!(text.matches("mapped from programs/counter/src/lib.rs:").count(), 3);
 }
 
 #[test]
 fn errors_in_tock_s_own_code_say_so() {
-    let src = fixture("rustc/counter.shi");
+    let src = fixture("rustc/counter.tock");
     let o = ok(&src);
     let (l, _) = find(&o.rust, "pub enum ErrorCode");
     let files = vec![Generated {
         rs: "src/lib.rs".into(),
-        shi: "src/lib.shi".into(),
+        program: "src/lib.tock".into(),
         src,
         map: o.map,
     }];
@@ -168,5 +168,5 @@ fn errors_in_tock_s_own_code_say_so() {
     }
     let text = out.join("\n");
     assert!(text.contains("is tock's own code, not a line you wrote"), "{text}");
-    assert!(!text.contains("lib.shi:"), "{text}");
+    assert!(!text.contains("lib.tock:"), "{text}");
 }

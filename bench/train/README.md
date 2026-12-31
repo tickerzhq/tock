@@ -2,7 +2,7 @@
 
 Every model in the earlier tests met tock for the first time in its prompt and had years of TypeScript behind it. Here one open model,
 Qwen2.5-Coder-14B, practised each language on the same tasks and then sat the same exam. It was done twice, the second time with twice the practice.
-The rules of each round were pushed before its GPU ran ([train.json](train.json), [train-2.json](train-2.json)).
+The rules of each round were pushed before its GPU ran ([train.json](train.json), [train-2.json](train-2.json)). The second round's results are from 2026-12-26.
 
 **Practice makes the model much better at tock. Twice as much practice made it no better again, and trained tock lost to trained TypeScript both times.**
 

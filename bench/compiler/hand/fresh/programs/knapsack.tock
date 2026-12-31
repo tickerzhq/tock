@@ -1,0 +1,11 @@
+fn main(input) {
+  let room = input["room"]
+  let best = map(range(0, room + 1), x => 0)
+  for weight, value in input["things"] {
+    for left in range(room, weight - 1, -1) {
+      let with = best[left - weight] + value
+      if with > best[left] { best[left] = with }
+    }
+  }
+  return best[room]
+}

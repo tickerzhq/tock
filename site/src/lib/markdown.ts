@@ -1,9 +1,10 @@
 import web from "@/generated/web.json" with { type: "json" };
+import { body, library } from "./library";
 import { SITE } from "./site";
 
 // Every page's Markdown twin, as tickerz.com and labs.tickerz.com serve them: /md for the home,
 // /md/<path> for a page, and the page's own address with Accept: text/markdown (next.config.ts).
-// Titles and descriptions come from the .shi sources through web.json, so a twin can't drift from its page.
+// Titles and descriptions come from the .tock sources through web.json, so a twin can't drift from its page.
 
 type Twin = { path: string; md: string; title: string; description: string };
 
@@ -26,9 +27,9 @@ const system = [
 ];
 
 const home = twins.find((t) => t.path === "/")!;
-const line = (t: Twin) => `- [${t.title}](${SITE}${t.md}): ${t.description}`;
+const line = (t: Pick<Twin, "title" | "md" | "description">) => `- [${t.title}](${SITE}${t.md}): ${t.description}`;
 
-// The home's list follows the footer's groups (site/web/navigation.shi), so the Solana pages stay under History.
+// The home's list follows the footer's groups (site/web/navigation.tock), so the Solana pages stay under History.
 const sections = (() => {
   const placed = new Set<string>(["/"]);
   const out = web.nav.groups.map(({ label, links }) => {
@@ -44,7 +45,14 @@ const sections = (() => {
   return out.filter((g) => g.list.length);
 })();
 
+const written = library.map((e): Twin => ({ path: e.path, md: twinPath(e.path), title: e.title, description: e.summary }));
+/** The write-ups on a section's page, in its order. */
+const shelf = (path: string) => written.filter((t) => t.path.startsWith(path + "/"));
+export const everyTwin = [...twins, ...written];
+
 export function markdown(path: string): string | null {
+  const entry = library.find((e) => e.path === path);
+  if (entry) return body(entry).md;
   const twin = twins.find((t) => t.path === path);
   if (!twin) return null;
   const lead = twin === home ? web.home.title.replace(/^tock · /, "") : null;
@@ -58,7 +66,7 @@ export function markdown(path: string): string | null {
     "",
     ...(twin === home
       ? sections.flatMap(({ label, list }) => [`## ${label}`, "", ...list.map(line), ""])
-      : ["## Home", "", line(home), ""]),
+      : [...(shelf(path).length ? ["## Pages", "", ...shelf(path).map(line), ""] : []), "## Home", "", line(home), ""]),
     "## One system",
     "",
     system.map(([name, url, what]) => `[${name}](${url}) is ${what}`).join(" "),

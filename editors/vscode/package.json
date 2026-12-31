@@ -1,7 +1,7 @@
 {
   "name": "tock",
   "displayName": "tock",
-  "description": "Syntax highlighting for tock (.shi) programs, counting rules and agent policies from Tickerz.",
+  "description": "Syntax highlighting for tock (.tock) programs, counting rules and agent policies from Tickerz.",
   "version": "0.1.0",
   "publisher": "tickerz",
   "license": "MIT",
@@ -37,6 +37,7 @@
           "shi"
         ],
         "extensions": [
+          ".tock",
           ".shi"
         ],
         "configuration": "./language-configuration.json"
@@ -65,7 +66,7 @@
             "message": 2
           },
           {
-            "regexp": "^\\s*--> (.+\\.shi):(\\d+):(\\d+)$",
+            "regexp": "^\\s*--> (.+\\.(?:tock|shi)):(\\d+):(\\d+)$",
             "file": 1,
             "line": 2,
             "column": 3

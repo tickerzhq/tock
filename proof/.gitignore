@@ -1,0 +1,5 @@
+/guest/target
+/guest/src/prog.rs
+/host/target
+/check/target
+*.secret.json

@@ -13,8 +13,8 @@ body:
   - type: textarea
     id: shi
     attributes:
-      label: the .shi
-      description: the smallest .shi that shows it
+      label: the .tock
+      description: the smallest .tock that shows it
       render: rust
   - type: textarea
     id: expected

@@ -36,7 +36,6 @@
 //!
 //! The full grammar is in `docs/rules.md`.
 
-pub mod blood;
 mod bls;
 mod vintage;
 mod window;

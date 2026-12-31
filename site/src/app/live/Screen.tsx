@@ -24,7 +24,7 @@ export function Learning({ title, description, source }: { title: string; descri
             Small neural networks train in this browser. Their signals are real. The task and channels are fixed.
             The separate <Link href="/lab#agents">Codex trials and open submissions</Link> show what other agents contributed.
           </p>
-          <p className="mb-0 text-body"><a href={source.href}>{source.label}</a> · <Link href="/lab">Try it by hand</Link> · <Link href="/scoreboard#signals">Benchmarks</Link></p>
+          <p className="mb-0 text-body"><a href={source.href}>{source.label}</a> · <Link href="/lab">Try it by hand</Link> · <Link href="/research#signals">Benchmarks</Link></p>
         </Drawer>
       </Drawers>
     </>

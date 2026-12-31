@@ -1,0 +1,30 @@
+fn times(a, b, n, m) {
+  let out = []
+  for i in range(0, n) {
+    for j in range(0, n) {
+      let sum = 0
+      for k in range(0, n) {
+        sum += a[i * n + k] * b[k * n + j]
+      }
+      push(out, sum % m)
+    }
+  }
+  return out
+}
+
+fn main(input) {
+  let n = input["n"]
+  let m = input["m"]
+  let power = input["power"]
+  let base = input["cells"]
+  let out = []
+  for i in range(0, n) {
+    for j in range(0, n) { push(out, i == j ? 1 : 0) }
+  }
+  while power > 0 {
+    if power % 2 == 1 { out = times(out, base, n, m) }
+    base = times(base, base, n, m)
+    power = power / 2
+  }
+  return out
+}

@@ -1,7 +1,9 @@
 # The thinking test, the other languages, and the loop
 
 Three experiments on 24 new tasks ([tasks.mjs](tasks.mjs)) that no model had seen. The learners are open models on Amazon Bedrock.
-A program counts only if it is right on about 65 hidden inputs, in one try.
+A program counts only if it is right on about 65 hidden inputs, in one try. Run on 2026-12-25.
+
+**More thinking helped every language. The redesigned tock beat the one it started from, and TypeScript beat both.**
 
 ## Does thinking help a model use a new language?
 

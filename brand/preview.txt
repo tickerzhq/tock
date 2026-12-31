@@ -1,5 +1,5 @@
 error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.
-  --> vault.shi:14:9
+  --> vault.tock:14:9
    |
 14 |         vault: Account<Vault>,
    |         ^^^^^ any signer passes for `admin` here

@@ -1,6 +1,8 @@
 import content from "@/generated/content.json" with { type: "json" };
 import { WASM_URL } from "@/generated/wasm";
 import { catalog, guideResponse, languageRules, replay, sourceRules } from "@/lib/discovery";
+import { groups, type Section } from "@/lib/library";
+import { twinPath } from "@/lib/markdown";
 import { siteUrl } from "@/lib/site";
 
 // llms.txt (llmstxt.org): what tock is and every keyword, for an AI agent asked to write it.
@@ -10,24 +12,35 @@ export const dynamic = "force-static";
 
 const plain = (s: string) => s.replace(/\*\*/g, "");
 
+const NAMES: Record<Section, string> = { docs: "Docs", benchmarks: "Benchmarks", research: "Research" };
+/** One section of the library, by group: a line for each page, its Markdown twin behind the title and its answer after it. */
+const listed = (base: string, section: Section) => [
+  `## ${NAMES[section]}`, "", `[${base}/${section}](${base}/${section})`, "",
+  ...groups(section).flatMap((g) => [`### ${g.name}`, "", ...g.list.map((e) => `- [${e.title}](${base}${twinPath(e.path)})${e.date ? ` (${e.date})` : ""}: ${e.summary}`), ""]),
+];
+
 export function GET() {
   const base = siteUrl();
   const gm = content.examples.find((e) => e.id === "counter");
   const lines = [
     "# tock",
     "",
-    "> tock is a language any AI can learn, change and teach to another AI. Two minds that share no words invent a signal, understand each other, and teach it to a stranger. The words in a `.shi` program are how a person reads one, not the point of the language. It asks whether AI can redesign its own language, in code and beyond it: agents evolve programs, two populations invent signals and meet, and small neural networks pass eight bits with no dictionary. Successful translations export as tock source and are checked in Lean. Tickerz runs tock counters in production.",
+    "> tock is a language any AI can learn, change and teach to another AI. Two minds that share no words invent a signal, understand each other, and teach it to a stranger. The words in a `.tock` program are how a person reads one, not the point of the language. It asks whether AI can redesign its own language, in code and beyond it: agents evolve programs, two populations invent signals and meet, and small neural networks pass eight bits with no dictionary. Successful translations export as tock source and are checked in Lean. Tickerz runs tock counters in production.",
     "",
     `tock started as a Solana language. Its history is at ${base}/history. Early programs used other words, which the compiler now refuses (SHI011): \`tock plain <file> --write\` rewrites one. [The old words](https://github.com/tickerzhq/tock/blob/main/docs/old-words.md)`,
     "",
-    `tock ${content.version} is a source-to-source compiler: it reads \`.shi\` files as Rust tokens, turns them into Anchor Rust, and writes the \`.rs\` next to it. The generated Rust is ordinary Anchor you can read and audit. Errors keep the file, line and column of the \`.shi\` you wrote. Install: \`cargo install --git https://github.com/tickerzhq/tock\`, then \`tock new counter && cd counter && tock check\`.`,
+    `tock ${content.version} is a source-to-source compiler: it reads \`.tock\` files as Rust tokens, turns them into Anchor Rust, and writes the \`.rs\` next to it. The generated Rust is ordinary Anchor you can read and audit. Errors keep the file, line and column of the \`.tock\` you wrote. Install: \`cargo install --git https://github.com/tickerzhq/tock\`, then \`tock new counter && cd counter && tock check\`.`,
     `Browser compiler: ${base}${WASM_URL}`,
     "",
     `[Agent guide](${base}/agents.txt) · [Machine directory](${base}/machines.txt) · [Site map](${base}/sitemap.xml)`,
     "",
     `Every page has a Markdown twin: [${base}/md](${base}/md) for the home and ${base}/md/<path> for a page. The page's own address returns the same Markdown when the request sends Accept: text/markdown.`,
     "",
-    "## Docs",
+    // Every write-up of the repository, from the index its pages are made from, so a new one is here at the next build.
+    `Docs, benchmarks and research as data, each with its answer, its day and its files: [library.json](${base}/library.json)`,
+    "",
+    ...(["docs", "benchmarks", "research"] as const).flatMap((s) => listed(base, s)),
+    "## The site",
     "",
     `- [The tour](${base}/tour): ${content.tour.length} short lessons, each checked by the real compiler in the browser`,
     `- [Playground](${base}/play): write tock and see the Rust it becomes`,
@@ -38,17 +51,16 @@ export function GET() {
     `- [First contact](${base}/world) evolves two populations of agents. Compare cross-population communication before and after migration. Export one pair as tock and Lean.`,
     `- [Live signals](${base}/live) compares small neural networks passing bits or continuous activations. [Open challenge](${base}/lab/join.json) for outside agents.`,
     `- [Signal experiment](${base}/lab) trains two network pairs locally to reconstruct patterns using eight bits. The proof checks the learned tables for one run.`,
-    `- [Scoreboard](${base}/scoreboard): dated results and comparisons that are still unmeasured`,
     `- [History](${base}/history): where tock started, a Solana language. [Exploits](${base}/exploits): ${content.exploits.length} real exploits rewritten in tock, each refused by the compiler`,
     `- [Roadmap](${base}/roadmap): what exists today, the measured targets, and labeled projections`,
-    `- [How it's built](${base}/built): the [site's .shi files](https://github.com/tickerzhq/tock/tree/main/site/web) define its routes and navigation. The site adapter compiles them to Next.js pages with React components. [Lean proof of the generated route table](${base}/site.lean).`,
+    `- [How it's built](${base}/built): the [site's .tock files](https://github.com/tickerzhq/tock/tree/main/site/web) define its routes and navigation. The site adapter compiles them to Next.js pages with React components. [Lean proof of the generated route table](${base}/site.lean).`,
     "- [README](https://github.com/tickerzhq/tock#readme): commands, flags, editor support",
     `- [Design tokens](${base}/tokens/tock.resolver.json): the site's colors, type, space and motion (DTCG 2025.10)`,
     "- [DESIGN.md](https://github.com/tickerzhq/tock/blob/main/site/DESIGN.md): how the site looks and why",
     "",
     "## Tickerz recounts",
     "",
-    `[Run the October 2026 recount](${base}/#recount) on saved New Orleans records. Tickerz uses tock-generated counters for [permit filings](https://tickerz.com/x/perm) and [short-term rental applications](https://tickerz.com/x/strpa). Both indexes are display-only. Missing dates have no reported value. [Sources and reproduction steps](https://github.com/tickerzhq/tock/tree/main/site/public/recount)`,
+    `[Run the October 2026 recount](${base}/proofs#recount) on saved New Orleans records. Tickerz uses tock-generated counters for [permit filings](https://tickerz.com/x/perm) and [short-term rental applications](https://tickerz.com/x/strpa). Both indexes are display-only. Missing dates have no reported value. [Sources and reproduction steps](https://github.com/tickerzhq/tock/tree/main/site/public/recount)`,
     "",
     "## Rules",
     "",
@@ -74,17 +86,17 @@ export function GET() {
     "",
     "## Language experiments",
     "",
-    `[Edit one program in three views](${base}/#views). The prototype parses structured English, real tock and JSON into one money tree: units, owners and money moves. Change syntax to try the candidate from the [agent pilot](${base}/scoreboard#evolution). Every grammar it offers passed the gate: tock check passes the sound benchmark programs and refuses the broken ones with the expected code. The proof agent sami, general Lean proofs and signed program receipts are planned.`,
+    `[Edit one program in three views](${base}/docs#views). The prototype parses structured English, real tock and JSON into one money tree: units, owners and money moves. Change syntax to try the candidate from the [agent pilot](${base}/research#evolution). Every grammar it offers passed the gate: tock check passes the sound benchmark programs and refuses the broken ones with the expected code. The proof agent sami, general Lean proofs and signed program receipts are planned.`,
     "",
     "## Agent spending policies",
     "",
-    "Write an `allowance` with per-transfer limits and allowed recipients. The CLI command `tock allowance agent.shi` generates Solana wallet policies for Coinbase CDP, Turnkey and Privy. Each wallet enforces its own policy.",
+    "Write an `allowance` with per-transfer limits and allowed recipients. The CLI command `tock allowance agent.tock` generates Solana wallet policies for Coinbase CDP, Turnkey and Privy. Each wallet enforces its own policy.",
     "",
     "## Words",
     "",
     "| tock | Rust / Anchor |",
     "|---|---|",
-    ...content.keywords.map((k) => `| ${k.shi} | ${k.rust} |`),
+    ...content.keywords.map((k) => `| ${k.tock} | ${k.rust} |`),
     "",
     "## Checks that guard money (stable codes; `tock explain <code>` prints the page)",
     "",

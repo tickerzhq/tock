@@ -1,0 +1,449 @@
+{
+ "run_on": "2026-12-30",
+ "models": {
+  "qwen": "Qwen/Qwen3-4B-Base",
+  "smol": "HuggingFaceTB/SmolLM3-3B-Base",
+  "granite": "ibm-granite/granite-3.3-2b-base"
+ },
+ "stranger": "granite",
+ "data": {
+  "what": "CLINC150, 150 topics: 15,000 requests to learn from, 3,000 to choose with, 1,500 to score",
+  "from": "https://github.com/clinc/oos-eval/tree/828f8093932c8fe6ca7936c3d2e52903b1c523de",
+  "sha256": "36923c3705a59e08fe9c3883d8bc2dd966ef93e22cb78ac41171782a698d56e0",
+  "license": "CC BY 3.0"
+ },
+ "chance": 0.0067,
+ "without_a_message": {
+  "reads the request": { "qwen": 0.6533, "smol": 0.6693, "granite": 0.412 },
+  "its own state, whole": { "qwen": 0.4587, "smol": 0.4347, "granite": 0.296 },
+  "its usual state": { "qwen": 0.0067, "smol": 0.0067, "granite": 0.0067 },
+  "one word from qwen": { "qwen": 0.2207, "smol": 0.244, "granite": 0.2 },
+  "three words from qwen": { "qwen": 0.3007, "smol": 0.3053, "granite": 0.244 }
+ },
+ "bytes_of_text": {
+  "one word": 6.65,
+  "three words": 9.97
+ },
+ "codes": [
+  {
+   "sender": "qwen",
+   "bits": 4,
+   "made": "evolved",
+   "right": { "qwen": 0.0647, "smol": 0.0747, "granite": 0.0713 },
+   "in_top_five": { "qwen": 0.3093, "smol": 0.302, "granite": 0.2647 },
+   "right_with_another_requests_message": { "qwen": 0.0047, "smol": 0.0093, "granite": 0.0053 },
+   "looked_up_with_the_answers": 0.0993,
+   "fit": 0.4134
+  },
+  {
+   "sender": "qwen",
+   "bits": 6,
+   "made": "evolved",
+   "right": { "qwen": 0.228, "smol": 0.2267, "granite": 0.2067 },
+   "in_top_five": { "qwen": 0.582, "smol": 0.5833, "granite": 0.464 },
+   "right_with_another_requests_message": { "qwen": 0.006, "smol": 0.0087, "granite": 0.0047 },
+   "looked_up_with_the_answers": 0.374,
+   "fit": 0.6082
+  },
+  {
+   "sender": "qwen",
+   "bits": 8,
+   "made": "evolved",
+   "right": { "qwen": 0.4493, "smol": 0.4473, "granite": 0.3793 },
+   "in_top_five": { "qwen": 0.7353, "smol": 0.7533, "granite": 0.6387 },
+   "right_with_another_requests_message": { "qwen": 0.0067, "smol": 0.0087, "granite": 0.0073 },
+   "looked_up_with_the_answers": 0.8147,
+   "fit": 0.7319
+  },
+  {
+   "sender": "qwen",
+   "bits": 10,
+   "made": "evolved",
+   "right": { "qwen": 0.4547, "smol": 0.4433, "granite": 0.3747 },
+   "in_top_five": { "qwen": 0.7513, "smol": 0.754, "granite": 0.6413 },
+   "right_with_another_requests_message": { "qwen": 0.008, "smol": 0.0073, "granite": 0.0053 },
+   "looked_up_with_the_answers": 0.868,
+   "fit": 0.7676
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "made": "evolved",
+   "right": { "qwen": 0.45, "smol": 0.4427, "granite": 0.3527 },
+   "in_top_five": { "qwen": 0.754, "smol": 0.7347, "granite": 0.6327 },
+   "right_with_another_requests_message": { "qwen": 0.008, "smol": 0.0093, "granite": 0.0067 },
+   "looked_up_with_the_answers": 0.8927,
+   "fit": 0.7707
+  },
+  {
+   "sender": "smol",
+   "bits": 12,
+   "made": "evolved",
+   "right": { "qwen": 0.428, "smol": 0.3887, "granite": 0.346 },
+   "in_top_five": { "qwen": 0.7133, "smol": 0.6967, "granite": 0.5893 },
+   "right_with_another_requests_message": { "qwen": 0.0067, "smol": 0.008, "granite": 0.0067 },
+   "looked_up_with_the_answers": 0.7927,
+   "fit": 0.7609
+  },
+  {
+   "sender": "granite",
+   "bits": 12,
+   "made": "evolved",
+   "right": { "qwen": 0.3293, "smol": 0.3453, "granite": 0.2873 },
+   "in_top_five": { "qwen": 0.614, "smol": 0.5973, "granite": 0.502 },
+   "right_with_another_requests_message": { "qwen": 0.008, "smol": 0.0107, "granite": 0.0087 },
+   "looked_up_with_the_answers": 0.6593,
+   "fit": 0.6437
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "made": "changed without the check",
+   "right": { "qwen": 0.4553, "smol": 0.4507, "granite": 0.356 },
+   "in_top_five": { "qwen": 0.7553, "smol": 0.7287, "granite": 0.6 },
+   "right_with_another_requests_message": { "qwen": 0.0067, "smol": 0.008, "granite": 0.0067 },
+   "looked_up_with_the_answers": 0.88,
+   "fit": 0.7573
+  },
+  {
+   "sender": "qwen",
+   "bits": 4,
+   "made": "signs of the widest directions",
+   "right": { "qwen": 0.0327, "smol": 0.0473, "granite": 0.0253 },
+   "in_top_five": { "qwen": 0.1413, "smol": 0.182, "granite": 0.1207 },
+   "right_with_another_requests_message": { "qwen": 0.0053, "smol": 0.0067, "granite": 0.004 },
+   "looked_up_with_the_answers": 0.0873,
+   "fit": 0.2758
+  },
+  {
+   "sender": "qwen",
+   "bits": 4,
+   "made": "iterative quantization",
+   "right": { "qwen": 0.0487, "smol": 0.0493, "granite": 0.0433 },
+   "in_top_five": { "qwen": 0.1873, "smol": 0.1653, "granite": 0.138 },
+   "right_with_another_requests_message": { "qwen": 0.0033, "smol": 0.008, "granite": 0.006 },
+   "looked_up_with_the_answers": 0.0847,
+   "fit": 0.2982
+  },
+  {
+   "sender": "qwen",
+   "bits": 4,
+   "made": "random signs",
+   "right": { "qwen": 0.024, "smol": 0.028, "granite": 0.0287 },
+   "in_top_five": { "qwen": 0.098, "smol": 0.1007, "granite": 0.07 },
+   "right_with_another_requests_message": { "qwen": 0.0073, "smol": 0.0067, "granite": 0.0053 },
+   "looked_up_with_the_answers": 0.0593,
+   "fit": 0.0959
+  },
+  {
+   "sender": "qwen",
+   "bits": 4,
+   "made": "nearest of 2^k averages",
+   "right": { "qwen": 0.058, "smol": 0.0787, "granite": 0.0687 },
+   "in_top_five": { "qwen": 0.31, "smol": 0.3113, "granite": 0.2413 },
+   "right_with_another_requests_message": { "qwen": 0.0053, "smol": 0.0107, "granite": 0.0087 },
+   "looked_up_with_the_answers": 0.1033,
+   "fit": 0.415
+  },
+  {
+   "sender": "qwen",
+   "bits": 6,
+   "made": "signs of the widest directions",
+   "right": { "qwen": 0.0753, "smol": 0.1053, "granite": 0.0593 },
+   "in_top_five": { "qwen": 0.2907, "smol": 0.2993, "granite": 0.2093 },
+   "right_with_another_requests_message": { "qwen": 0.006, "smol": 0.0033, "granite": 0.0053 },
+   "looked_up_with_the_answers": 0.1873,
+   "fit": 0.3779
+  },
+  {
+   "sender": "qwen",
+   "bits": 6,
+   "made": "iterative quantization",
+   "right": { "qwen": 0.0847, "smol": 0.108, "granite": 0.0793 },
+   "in_top_five": { "qwen": 0.3033, "smol": 0.3173, "granite": 0.2293 },
+   "right_with_another_requests_message": { "qwen": 0.006, "smol": 0.006, "granite": 0.0067 },
+   "looked_up_with_the_answers": 0.172,
+   "fit": 0.4253
+  },
+  {
+   "sender": "qwen",
+   "bits": 6,
+   "made": "random signs",
+   "right": { "qwen": 0.0487, "smol": 0.0573, "granite": 0.0247 },
+   "in_top_five": { "qwen": 0.1667, "smol": 0.178, "granite": 0.1113 },
+   "right_with_another_requests_message": { "qwen": 0.0073, "smol": 0.006, "granite": 0.0067 },
+   "looked_up_with_the_answers": 0.1313,
+   "fit": 0.147
+  },
+  {
+   "sender": "qwen",
+   "bits": 6,
+   "made": "nearest of 2^k averages",
+   "right": { "qwen": 0.2287, "smol": 0.2287, "granite": 0.182 },
+   "in_top_five": { "qwen": 0.58, "smol": 0.5613, "granite": 0.4773 },
+   "right_with_another_requests_message": { "qwen": 0.0033, "smol": 0.01, "granite": 0.0033 },
+   "looked_up_with_the_answers": 0.3787,
+   "fit": 0.595
+  },
+  {
+   "sender": "qwen",
+   "bits": 8,
+   "made": "signs of the widest directions",
+   "right": { "qwen": 0.1547, "smol": 0.178, "granite": 0.0967 },
+   "in_top_five": { "qwen": 0.4073, "smol": 0.4227, "granite": 0.3087 },
+   "right_with_another_requests_message": { "qwen": 0.0027, "smol": 0.0047, "granite": 0.0047 },
+   "looked_up_with_the_answers": 0.304,
+   "fit": 0.4745
+  },
+  {
+   "sender": "qwen",
+   "bits": 8,
+   "made": "iterative quantization",
+   "right": { "qwen": 0.1387, "smol": 0.1527, "granite": 0.116 },
+   "in_top_five": { "qwen": 0.4253, "smol": 0.4293, "granite": 0.3487 },
+   "right_with_another_requests_message": { "qwen": 0.002, "smol": 0.0047, "granite": 0.0033 },
+   "looked_up_with_the_answers": 0.2847,
+   "fit": 0.513
+  },
+  {
+   "sender": "qwen",
+   "bits": 8,
+   "made": "random signs",
+   "right": { "qwen": 0.1127, "smol": 0.1167, "granite": 0.0847 },
+   "in_top_five": { "qwen": 0.2567, "smol": 0.276, "granite": 0.198 },
+   "right_with_another_requests_message": { "qwen": 0.004, "smol": 0.01, "granite": 0.01 },
+   "looked_up_with_the_answers": 0.2347,
+   "fit": 0.1985
+  },
+  {
+   "sender": "qwen",
+   "bits": 8,
+   "made": "nearest of 2^k averages",
+   "right": { "qwen": 0.4887, "smol": 0.4433, "granite": 0.368 },
+   "in_top_five": { "qwen": 0.7513, "smol": 0.76, "granite": 0.6513 },
+   "right_with_another_requests_message": { "qwen": 0.0067, "smol": 0.0073, "granite": 0.0073 },
+   "looked_up_with_the_answers": 0.8167,
+   "fit": 0.7363
+  },
+  {
+   "sender": "qwen",
+   "bits": 10,
+   "made": "signs of the widest directions",
+   "right": { "qwen": 0.2267, "smol": 0.242, "granite": 0.1787 },
+   "in_top_five": { "qwen": 0.49, "smol": 0.5, "granite": 0.3953 },
+   "right_with_another_requests_message": { "qwen": 0.0073, "smol": 0.0073, "granite": 0.0073 },
+   "looked_up_with_the_answers": 0.4187,
+   "fit": 0.5521
+  },
+  {
+   "sender": "qwen",
+   "bits": 10,
+   "made": "iterative quantization",
+   "right": { "qwen": 0.2167, "smol": 0.2207, "granite": 0.162 },
+   "in_top_five": { "qwen": 0.498, "smol": 0.4807, "granite": 0.378 },
+   "right_with_another_requests_message": { "qwen": 0.0053, "smol": 0.0053, "granite": 0.0087 },
+   "looked_up_with_the_answers": 0.398,
+   "fit": 0.5676
+  },
+  {
+   "sender": "qwen",
+   "bits": 10,
+   "made": "random signs",
+   "right": { "qwen": 0.1327, "smol": 0.1373, "granite": 0.112 },
+   "in_top_five": { "qwen": 0.3147, "smol": 0.3273, "granite": 0.2433 },
+   "right_with_another_requests_message": { "qwen": 0.006, "smol": 0.004, "granite": 0.0073 },
+   "looked_up_with_the_answers": 0.29,
+   "fit": 0.2704
+  },
+  {
+   "sender": "qwen",
+   "bits": 10,
+   "made": "nearest of 2^k averages",
+   "right": { "qwen": 0.4927, "smol": 0.462, "granite": 0.3767 },
+   "in_top_five": { "qwen": 0.7833, "smol": 0.7693, "granite": 0.654 },
+   "right_with_another_requests_message": { "qwen": 0.0067, "smol": 0.008, "granite": 0.0067 },
+   "looked_up_with_the_answers": 0.9173,
+   "fit": 0.7855
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "made": "signs of the widest directions",
+   "right": { "qwen": 0.266, "smol": 0.2713, "granite": 0.2133 },
+   "in_top_five": { "qwen": 0.5553, "smol": 0.542, "granite": 0.422 },
+   "right_with_another_requests_message": { "qwen": 0.0087, "smol": 0.006, "granite": 0.006 },
+   "looked_up_with_the_answers": 0.4867,
+   "fit": 0.5825
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "made": "iterative quantization",
+   "right": { "qwen": 0.244, "smol": 0.2367, "granite": 0.196 },
+   "in_top_five": { "qwen": 0.516, "smol": 0.518, "granite": 0.4233 },
+   "right_with_another_requests_message": { "qwen": 0.0047, "smol": 0.0073, "granite": 0.008 },
+   "looked_up_with_the_answers": 0.4567,
+   "fit": 0.6
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "made": "random signs",
+   "right": { "qwen": 0.178, "smol": 0.1707, "granite": 0.1253 },
+   "in_top_five": { "qwen": 0.3333, "smol": 0.3493, "granite": 0.2667 },
+   "right_with_another_requests_message": { "qwen": 0.006, "smol": 0.0093, "granite": 0.0067 },
+   "looked_up_with_the_answers": 0.332,
+   "fit": 0.2936
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "made": "nearest of 2^k averages",
+   "right": { "qwen": 0.4773, "smol": 0.456, "granite": 0.3713 },
+   "in_top_five": { "qwen": 0.782, "smol": 0.762, "granite": 0.6213 },
+   "right_with_another_requests_message": { "qwen": 0.0087, "smol": 0.0067, "granite": 0.0073 },
+   "looked_up_with_the_answers": 0.9293,
+   "fit": 0.7855
+  }
+ ],
+ "by_requests_learned_from": {
+  "qwen": {
+   "100": [0.03, 0.0693],
+   "300": [0.07, 0.1253],
+   "1000": [0.194, 0.3073],
+   "3000": [0.362, 0.59],
+   "15000": [0.45, 0.754]
+  },
+  "smol": {
+   "100": [0.028, 0.0653],
+   "300": [0.064, 0.126],
+   "1000": [0.1987, 0.3267],
+   "3000": [0.3453, 0.5673],
+   "15000": [0.4427, 0.7347]
+  },
+  "granite": {
+   "100": [0.014, 0.0507],
+   "300": [0.038, 0.0887],
+   "1000": [0.1253, 0.2427],
+   "3000": [0.2427, 0.448],
+   "15000": [0.3527, 0.6327]
+  }
+ },
+ "listening": {
+  "qwen": {
+   "depth": 0.9,
+   "layer": 32,
+   "of": 36,
+   "scale": 2.0
+  },
+  "smol": {
+   "depth": 0.9,
+   "layer": 32,
+   "of": 36,
+   "scale": 2.0
+  },
+  "granite": {
+   "depth": 0.9,
+   "layer": 36,
+   "of": 40,
+   "scale": 2.0
+  }
+ },
+ "search": [
+  {
+   "sender": "qwen",
+   "bits": 4,
+   "kept_only_if_better": true,
+   "tried": 245921,
+   "kept": 68,
+   "fit_before": 0.378,
+   "fit_after": 0.42201,
+   "numbers_read": 32
+  },
+  {
+   "sender": "qwen",
+   "bits": 6,
+   "kept_only_if_better": true,
+   "tried": 239209,
+   "kept": 40,
+   "fit_before": 0.598,
+   "fit_after": 0.62337,
+   "numbers_read": 32
+  },
+  {
+   "sender": "qwen",
+   "bits": 8,
+   "kept_only_if_better": true,
+   "tried": 192026,
+   "kept": 40,
+   "fit_before": 0.73717,
+   "fit_after": 0.75324,
+   "numbers_read": 32
+  },
+  {
+   "sender": "qwen",
+   "bits": 10,
+   "kept_only_if_better": true,
+   "tried": 84182,
+   "kept": 40,
+   "fit_before": 0.77715,
+   "fit_after": 0.79309,
+   "numbers_read": 32
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "kept_only_if_better": true,
+   "tried": 25516,
+   "kept": 45,
+   "fit_before": 0.74615,
+   "fit_after": 0.78715,
+   "numbers_read": 32
+  },
+  {
+   "sender": "smol",
+   "bits": 12,
+   "kept_only_if_better": true,
+   "tried": 25375,
+   "kept": 50,
+   "fit_before": 0.7303,
+   "fit_after": 0.77701,
+   "numbers_read": 32
+  },
+  {
+   "sender": "granite",
+   "bits": 12,
+   "kept_only_if_better": true,
+   "tried": 25583,
+   "kept": 68,
+   "fit_before": 0.58636,
+   "fit_after": 0.68311,
+   "numbers_read": 32
+  },
+  {
+   "sender": "qwen",
+   "bits": 12,
+   "kept_only_if_better": false,
+   "tried": 8378,
+   "kept": 16,
+   "fit_before": 0.74615,
+   "fit_after": 0.757,
+   "numbers_read": 32
+  }
+ ],
+ "first_try": {
+  "date": "2026-12-29",
+  "stopped_after_seconds": 1754,
+  "rule": "every model must name the topic from its own whole state at least half as often as from the request, on 300 requests to choose with",
+  "half_needed": {
+   "olmo": 0.2734
+  },
+  "right": {
+   "qwen": [0.54, 0.7],
+   "smol": [0.45, 0.7067],
+   "granite": [0.31, 0.4433],
+   "olmo": [0.2633, 0.5467]
+  },
+  "missed": "allenai/OLMo-2-0425-1B"
+ }
+}

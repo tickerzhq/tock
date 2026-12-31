@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 #[derive(Clone, Debug)]
 pub struct Account {
     pub name: String,
-    /// The field's name in the `.shi`, where a finding points.
+    /// The field's name in the `.tock`, where a finding points.
     pub span: Span,
     /// `Some("Vault")` for `Account<Vault>`.
     pub data: Option<String>,
@@ -24,10 +24,18 @@ pub struct Account {
     pub public: bool,
     /// Every name its `has_one`, `constraint`, `seeds`, `address` and `owner` mention.
     pub binds: Vec<String>,
+    /// Every name in its `address = ...` that stands on its own: `config` of `config.home`, not `home`.
+    pub address: Vec<String>,
+    /// The same of its `seeds::program = ...`: whose seeds they are.
+    pub seeds_of: Vec<String>,
     /// What kind of account it is, as far as the checks care.
     pub kind: Kind,
     /// The words of its `#[account(...)]`: `mut`, `seeds`, `address`, `owner`, `init_if_needed`...
     pub constraints: Vec<String>,
+    /// What Anchor stops on before the instruction starts, each as one condition: `constraint = ..` as it is written,
+    /// `has_one = owner` as `loan.owner == owner.key()`, and `address = x` as `user.key() == x`. Not of an account
+    /// that may be left out, when it is about another.
+    pub rules: Vec<Vec<TokenTree>>,
     /// Where `init_if_needed` was written, if it was.
     pub reinit: Option<Span>,
     /// The inside of its `seeds = [...]`, as written, if it is a PDA. `transfer!` signs with it.
@@ -48,13 +56,21 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of an `accounts` field's type, as written in the `.shi`.
+    /// The kind of an `accounts` field's type, as written in the `.tock`.
     pub fn of(ty: &[TokenTree]) -> Kind {
+        let is = |t: Option<&TokenTree>, c: char| matches!(t, Some(TokenTree::Punct(p)) if p.as_char() == c);
+        // `anchor_lang::prelude::UncheckedAccount` is the name at its end
+        let mut ty = ty;
+        while is(ty.get(1), ':') && is(ty.get(2), ':') {
+            ty = &ty[3..];
+        }
         let first = match ty.first() {
             Some(TokenTree::Ident(i)) => i.to_string(),
             _ => return Kind::Typed,
         };
         match first.as_str() {
+            // an account that may be left out, or is kept on the heap, is checked no more than it was
+            "Option" | "Box" if is(ty.get(1), '<') => Kind::of(&ty[2..ty.len() - 1]),
             "UncheckedAccount" | "AccountInfo" => Kind::Raw,
             // `Program` alone, or `Program<'info>` with no program type after the lifetime
             "Program" => {
@@ -76,6 +92,8 @@ impl Kind {
 #[derive(Clone, Debug)]
 pub struct Table {
     pub name: String,
+    /// What `#[instruction(to: Pubkey)]` brings in: values the caller picks.
+    pub args: Vec<String>,
     pub accounts: Vec<Account>,
 }
 
@@ -143,6 +161,16 @@ pub const CHECKS: &[Check] = &[
         title: "an old word the language no longer reads",
         doc: include_str!("../docs/checks/SHI011.md"),
     },
+    Check {
+        code: "SHI012",
+        title: "a left shift that can drop the top of a number",
+        doc: include_str!("../docs/checks/SHI012.md"),
+    },
+    Check {
+        code: "SHI013",
+        title: "a way around a limit another instruction checks",
+        doc: include_str!("../docs/checks/SHI013.md"),
+    },
 ];
 
 /// The check with this code, any case (`shi001` works).
@@ -175,6 +203,19 @@ fn is_owner(name: &str) -> bool {
     OWNER_NAMES.contains(&now)
 }
 
+/// The names an expression reads: every identifier but a field or a method, which the `.` in front of it makes part of something else.
+pub fn free_idents(ts: &[TokenTree], out: &mut Vec<String>) {
+    let mut after_dot = false;
+    for t in ts {
+        match t {
+            TokenTree::Ident(i) if !after_dot => out.push(i.to_string()),
+            TokenTree::Group(g) => free_idents(&g.stream().into_iter().collect::<Vec<_>>(), out),
+            _ => {}
+        }
+        after_dot = matches!(t, TokenTree::Punct(p) if p.as_char() == '.');
+    }
+}
+
 /// Every identifier in `t`, groups included.
 pub fn idents(t: &[TokenTree], out: &mut Vec<String>) {
     for tok in t {
@@ -183,17 +224,6 @@ pub fn idents(t: &[TokenTree], out: &mut Vec<String>) {
             TokenTree::Group(g) => idents(&g.stream().into_iter().collect::<Vec<_>>(), out),
             _ => {}
         }
-    }
-}
-
-/// `Vault` for `Account<Vault>` or `Box<Account<Vault>>`.
-pub fn data_of(ty: &[TokenTree]) -> Option<String> {
-    let i = ty
-        .iter()
-        .position(|t| matches!(t, TokenTree::Ident(i) if i == "Account"))?;
-    match (ty.get(i + 1), ty.get(i + 2)) {
-        (Some(TokenTree::Punct(p)), Some(TokenTree::Ident(f))) if p.as_char() == '<' => Some(f.to_string()),
-        _ => None,
     }
 }
 
@@ -296,7 +326,13 @@ fn unchecked(t: &Table, out: &mut Vec<Diag>) {
         let (line, col) = at(a.span);
         let width = a.name.chars().count();
         let program = a.kind == Kind::AnyProgram || (a.kind == Kind::Raw && a.name.ends_with("program"));
-        if program && !has("address") {
+        // `address = to` with `to` an argument: the caller sends both sides of the check
+        let picked = a.address.iter().find(|n| t.args.contains(n));
+        if program && (!has("address") || picked.is_some()) {
+            let label = match picked {
+                Some(arg) => format!("the caller picks `{arg}`, so a program the attacker wrote passes here"),
+                None => "a program the attacker wrote passes here".to_string(),
+            };
             out.push(
                 Diag::error(
                     format!(
@@ -306,7 +342,7 @@ fn unchecked(t: &Table, out: &mut Vec<Diag>) {
                     line,
                     col,
                     width,
-                    "a program the attacker wrote passes here",
+                    label,
                 )
                 .with_code("SHI004")
                 .with_help(

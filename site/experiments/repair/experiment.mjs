@@ -85,7 +85,7 @@ for (const target of settings) {
   }
 }
 
-const output = file("../../src/app/scoreboard/repair.json");
+const output = file("../../src/data/repair.json");
 const json = JSON.stringify(report, null, 2) + "\n";
 if (process.argv[2] === "write") writeFileSync(output, json);
 else assert.equal(readFileSync(output, "utf8"), json, "Stale repair report");

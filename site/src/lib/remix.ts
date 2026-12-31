@@ -18,4 +18,4 @@ export function readRemix(search: string) {
   return { seed: Number(world), map };
 }
 
-export const remixLink = (seed: number, map: string) => "/?world=" + seed + "&signals=" + map + "#contact";
+export const remixLink = (seed: number, map: string) => "/world?world=" + seed + "&signals=" + map + "#findings";

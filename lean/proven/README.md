@@ -24,7 +24,7 @@ lake env lean Certificate.lean     # the kernel checks it and prints the axioms
 ./count < files/quakes.csv
 ```
 
-Or from a rule: `typeshi prove rule.shi data.csv --day 2026-12-07`.
+Or from a rule: `typeshi prove rule.tock data.csv --day 2026-12-07`.
 
 A sentence is `count rows` or `at least 3 rows`, then `where`, then tests joined by `and` and `or`. A test is `column begins text` or `column at least 5.0`. `and` binds tighter. `refuse 50000 rows` at the end prints minus 2 when a file has that many rows, because the source may have cut it short. Minus 1 means a column is missing.
 

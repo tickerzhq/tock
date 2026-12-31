@@ -2,7 +2,7 @@
 
 In [bench/unknown](../unknown/README.md) learners got 80 of 128 with both known grammars banned, but only 23 of the 64 questions that combine forms. The bar was 32. The 26 programs they saw hardly show one form inside another. So that run could not tell an unfamiliar grammar from one that was shown too little. This run is meant to tell them apart.
 
-**It suggests that depth was shown too little.** Run on 2026-12-26. Learners shown six nested programs solved 47 of the 64 questions that combine forms. Learners shown the same six inner forms by themselves solved 25. The bar was 32, and dealing the two names again at random gives a gap that large 2.6% of the time.
+**Probably: learners shown six nested programs solved 47 of the 64 questions that combine forms, and learners shown the same forms one at a time solved 25.** Run on 2026-12-26. The bar was 32, and dealing the two names again at random gives a gap that large 2.6% of the time.
 
 | arm | right | questions that combine forms | questions 11, 13, 14 and 15 |
 |---|---|---|---|

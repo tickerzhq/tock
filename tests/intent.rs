@@ -17,7 +17,7 @@ fn sha(p: &str) -> String {
 }
 
 fn hours70() -> rule::Rule {
-    rule::from_source(&read("rules/hours70.shi")).unwrap().remove(0)
+    rule::from_source(&read("rules/hours70.tock")).unwrap().remove(0)
 }
 
 #[test]
@@ -26,7 +26,7 @@ fn the_receipt_names_the_files_it_proves() {
     let r = hours70();
     let stale = "rules/hours70/receipt.json is stale: run `tock intent rules/hours70.intent --write`";
     for want in [
-        sha("rules/hours70.shi"),
+        sha("rules/hours70.tock"),
         sha("rules/hours70.intent"),
         sha("rules/hours70/Intent.lean"),
         r.hash(),
@@ -55,11 +55,11 @@ fn the_receipt_names_the_files_it_proves() {
 
 #[test]
 fn an_intent_names_only_claims_tock_can_state() {
-    let e = intent::parse("intent X for \"a.shi\" { counts every row; }").unwrap_err();
+    let e = intent::parse("intent X for \"a.tock\" { counts every row; }").unwrap_err();
     assert!(e.contains("is not a claim"), "{e}");
     let i = intent::parse(&read("tests/fixtures/intent/hours70-wrong.intent")).unwrap();
     assert_eq!(i.claims.len(), 4);
-    let two = "intent X for \"a.shi\" { replays \"a\" on \"2026-12-24\"; replays \"b\" on \"2026-12-24\"; }";
+    let two = "intent X for \"a.tock\" { replays \"a\" on \"2026-12-24\"; replays \"b\" on \"2026-12-24\"; }";
     assert!(intent::parse(two).unwrap_err().contains("one file"));
 }
 

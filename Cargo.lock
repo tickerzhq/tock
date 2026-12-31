@@ -204,6 +204,7 @@ dependencies = [
  "fips204",
  "prettyplease",
  "proc-macro2",
+ "quote",
  "serde_json",
  "syn 3.0.10",
 ]

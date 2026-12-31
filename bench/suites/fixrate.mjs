@@ -1,6 +1,6 @@
 // One-try fix rate: the model sees the broken program and typeshi's own error text, nothing else (no
 // `typeshi explain`, no docs, no retry), and must return a program that passes `typeshi check` with the
-// same functions. Tasks: tests/fixtures errors plus the eight docs/exploits cases.
+// same functions. Tasks: tests/fixtures errors plus the docs/exploits cases.
 // The grader is validated with no model first: it must accept reference fixes and reject the broken
 // original and an empty file. That part runs for real even in a dry run.
 import { readFileSync, writeFileSync, existsSync, mkdtempSync } from "node:fs";
@@ -10,17 +10,17 @@ import { ROOT, BENCH, sh, typeshiBin } from "../lib/common.mjs";
 import { createClient, codeOf, BudgetExceeded } from "../lib/model.mjs";
 
 const FIXTURES = ["open_vault", "edit_a_print", "moves_money", "mixed_units"];
-const EXPLOITS = ["candy-machine", "cashio", "crema", "loopscale", "moonwell", "morpho-paxg", "qubit", "wormhole"];
+const EXPLOITS = ["candy-machine", "cashio", "cetus", "crema", "euler", "loopscale", "moonwell", "morpho-paxg", "poly-network", "qubit", "wormhole"];
 const fnNames = (s) => [...s.matchAll(/\bfn\s+(\w+)/g)].map((m) => m[1]).sort().join(",");
 
 export function tasks() {
-  return [...FIXTURES.map((n) => ({ id: `fixture/${n}`, path: `tests/fixtures/${n}.shi`, solution: existsSync(join(BENCH, "tasks/fix", `${n}.solution.shi`)) ? `bench/tasks/fix/${n}.solution.shi` : null })),
-    ...EXPLOITS.map((n) => ({ id: `exploit/${n}`, path: `docs/exploits/${n}.shi`, solution: null }))];
+  return [...FIXTURES.map((n) => ({ id: `fixture/${n}`, path: `tests/fixtures/${n}.tock`, solution: existsSync(join(BENCH, "tasks/fix", `${n}.solution.tock`)) ? `bench/tasks/fix/${n}.solution.tock` : null })),
+    ...EXPLOITS.map((n) => ({ id: `exploit/${n}`, path: `docs/exploits/${n}.tock`, solution: null }))];
 }
 
 export function grade(original, candidate) {
   const dir = mkdtempSync(join(tmpdir(), "bench-"));
-  const f = join(dir, "x.shi");
+  const f = join(dir, "x.tock");
   writeFileSync(f, candidate);
   const r = sh(typeshiBin(), ["check", f]);
   const sameFns = fnNames(candidate) === fnNames(original);

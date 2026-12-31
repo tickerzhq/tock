@@ -27,7 +27,7 @@
   color: var(--text-secondary);
 }
 
-/* The four steps from .shi to the screen: a subgrid, so names, lines and facts sit level across the row. */
+/* The four steps from .tock to the screen: a subgrid, so names, lines and facts sit level across the row. */
 .steps {
   margin: var(--space-m) 0 0;
   padding: 0;

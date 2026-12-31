@@ -23,7 +23,7 @@ for (const [name, counter, total, missing] of [
   const rows = JSON.parse(text);
 
   test(`${name}: the browser compiler reproduces the public rule and code hashes`, () => {
-    const file = `${name}.shi`;
+    const file = `${name}.tock`;
     const result = JSON.parse(rule(read(file), file));
     assert.equal(result.ok, true, JSON.stringify(result.diags));
     assert.equal(result.hash, counter.RULE_HASH);

@@ -1,0 +1,340 @@
+# The numbers film. Its order is the one the Blood film made famous: a character, the name on water, numbers, a joke, a proof,
+# how it was made, a big plain card. The character is the mark, which talks by opening and shutting.
+# When each part starts, in thousandths of a second. A beat is 500.
+let WORD = 5000
+let LINES = 7500
+let FIRST = 10000
+let RUST = 12000
+let BLOOD = 15500
+let RUN = 19500
+let SHORT = 23500
+let BOARD = 27500
+let CARD = 31000
+let MINDS = 33000
+let SAYS2 = 35000
+let CAUGHT = 39500
+let TOOLS = 44000
+let MADE = 47500
+let FREE = 51000
+let END = 53000
+let LAST = 58000
+let CLOCK = 12000
+
+# How wide the mark's mouth is at t: it says one word at each of these times.
+fn mouth(t, words) {
+  let open = 0
+  for w in words {
+    let u = t - w
+    if u > 0 - 90 and u < 330 { open = u < 0 ? whip(u, 0 - 90, 0) : ONE - ease(u, 90, 330) }
+  }
+  return open
+}
+let WORDS = [2000, 2500, 2750, 3500]
+let LASTWORDS = [END + 2000, END + 2500, END + 2750, END + 3500]
+fn claim(G, label, much, word, t, when) {
+  say(G, label, 0, 100, 250, 84, SOFT, 256, 0, t, when - 1430)
+  say(G, much, 0, 88, 620, 410, BONE, 256, 0, t, when)
+  say(G, word, 0, 96, 850, 170, WHITE, 256, 0, t, when + 220)
+}
+fn name(G, y, text, mine) { say(G, text, 1, 1000, y, 40, mine ? WHITE : SOFT, 256, 0, 0, 0 - 1) }
+
+fn scenes(W, t) {
+  let still = 0 - 1
+  let G = W
+  if t < WORD + 100 {
+    G = at(W, 0, 0)
+    let fall = t < 700 ? ease(t, 200, 700) : ONE
+    let hop = t > 700 and t < 1100 ? sine((t - 700) * 2048 / 400) * 60 / ONE : t > 1100 and t < 1300 ? sine((t - 1100) * 2048 / 200) * 16 / ONE : 0
+    let look = (t > 1300 and t < 2000 ? glide(t, 1300, 1600) - glide(t, 1650, 1950) : 0) / 9
+    let look2 = (t > 2900 and t < 3500 ? glide(t, 2900, 3150) - glide(t, 3200, 3450) : 0) / 9
+    let open = mouth(t, WORDS)
+    let wide = t > 4000 ? 30 * ease(t, 4000, 4500) / ONE : 0
+    let y = 440 - 1000 * (ONE - fall) / ONE - hop
+    let sun = ease(t, 0, 1500)
+    haze(G, 960, 520, 900, [520, 260, 130], sun * 2 / 5 + open + wide * 100)
+    token(G, 960, y, 280, 3 + open * 20 / ONE + wide, look - look2, (look + look2) / 12, 0, 1, sun, open + wide * 130, 256)
+    say(G, "tock.", 0, 960, 900, 110, SOFT, t < 3900 ? 256 : 0, 1, t, 1960)
+  }
+  if t >= WORD - 100 and t < LINES + 400 {
+    G = at(W, 5200, 0)
+    haze(G, 960, 560, 1100, [520, 260, 130], 1900)
+    say(G, "TOCK", 0, 960, 600, 560, BONE, 256, 1, t, WORD - 80)
+    let H = under(G, 640, t)
+    if H != null {
+      let red = slice(G[5], 0, G[4])
+      let green = slice(G[6], 0, G[4])
+      let blue = slice(G[7], 0, G[4])
+      say(H, "TOCK", 0, 960, 600, 560, CLAY, 256, 1, t, WORD - 80)
+      let deep = (G[2] - sy(G, 640)) / P
+      let keep = deep > 420 ? 0 : 2300 * (420 - deep) / 420
+      for i in G[4] {
+        G[5][i] = red[i] + (G[5][i] - red[i]) * keep / ONE
+        G[6][i] = green[i] + (G[6][i] - green[i]) * keep / ONE
+        G[7][i] = blue[i] + (G[7][i] - blue[i]) * keep / ONE
+      }
+    }
+  }
+  if t >= LINES - 400 and t < FIRST + 400 {
+    G = at(W, 5200, 1300)
+    let k = 0
+    for line in ["A LANGUAGE", "AI INVENTS,", "CHANGES", "AND TEACHES."] {
+      say(G, line, 0, 480, 330 + 172 * k, 170, [MUTE, SOFT, WHITE, BONE][k], 256, 0, t, LINES - 40 + 440 * k)
+      k += 1
+    }
+  }
+  if t >= FIRST - 400 and t < RUST + 400 {
+    G = at(W, 7800, 1300)
+    haze(G, 960, 560, 1000, [520, 260, 130], 1000 * whip(t, FIRST + 400, FIRST + 900) / ONE)
+    say(G, "First, some", 0, 960, 360, 84, SOFT, 256, 1, t, FIRST - 40)
+    say(G, "NUMBERS.", 0, 960, 650, 330, BONE, 256, 1, t, FIRST + 440)
+    let u = whip(t, FIRST + 700, FIRST + 1200)
+    box(G, 960 - 760 * u / ONE, 730, 960 + 760 * u / ONE, 736, 3, CLAY, 256)
+  }
+  if t >= RUST - 400 and t < BLOOD + 400 {
+    G = at(W, 7800, 0)
+    race(G, t, RUST + 100, RUST + 1500, 1000, 1810, 370, "Rust", PARTS[0], 1)
+    claim(G, "TOCK OR RUST", SAYS[0], "FASTER", t, RUST + 1460)
+    small(G, "Experimental tock. 14 programs in 23 languages, every one written by one AI.")
+  }
+  if t >= BLOOD - 400 and t < RUN + 400 {
+    G = at(W, 10400, 0)
+    # a hundred runs of tock, and how many Blood has done by then
+    let done = 100 * ease(t, BLOOD + 200, BLOOD + 1500) / ONE
+    let theirs = done * PARTS[1] / ONE
+    for k in 100 {
+      let x = 1012 + 38 * (k % 10)
+      let y = 300 + 38 * (k / 10)
+      let on = k < done
+      box(G, x - 14, y - 14, x + 14, y + 14, 5, on ? BONE : LINE, on ? 256 : 110)
+      let other = k < theirs
+      box(G, x + 422, y - 14, x + 450, y + 14, 5, other ? CLAY : LINE, other ? 256 : t > BLOOD + 1500 ? 256 : 110)
+    }
+    name(G, 238, "tock", true)
+    say(G, "Blood", 1, 1434, 238, 40, SOFT, 256, 0, 0, still)
+    say(G, digits(done), 0, 998, 790, 110, BONE, 256, 0, 0, still)
+    say(G, digits(theirs), 0, 1434, 790, 110, CLAY, 256, 0, 0, still)
+    claim(G, "TOCK OR BLOOD", SAYS[1], "FASTER", t, BLOOD + 1460)
+    small(G, "Runs finished in the same time")
+  }
+  if t >= RUN - 400 and t < SHORT + 400 {
+    G = at(W, 13000, 0)
+    # while Python does it once, tock does it again and again, and leaves a stone each time
+    let u = t < RUN + 100 ? 0 : t > RUN + 2000 ? ONE : (t - RUN - 100) * ONE / 1900
+    let laps = u * TIMES / ONE
+    let part = u * TIMES % ONE
+    if u == ONE { part = ONE }
+    box(G, 1000, 369, 1810, 371, 1, LINE, 256)
+    rolled(G, 1040, 730 * part, 370, 40, 0)
+    for k in laps {
+      let since = t - RUN - 100 - 1900 * (k + 1) / TIMES
+      ball(G, 1018 + 42 * k, 470, 17 * whip(since, 0, 260) / ONE, 300 * k, 100, 0, ONE, 256)
+    }
+    box(G, 1000, 709, 1810, 711, 1, LINE, 256)
+    rolled(G, 1040, 730 * u, 710, 40, 2)
+    if u == ONE { ball(G, 1018, 810, 17 * whip(t, RUN + 2000, RUN + 2260) / ONE, 300, 100, 2, ONE, 256) }
+    name(G, 290, "tock", true)
+    name(G, 630, "Python", false)
+    claim(G, "TOCK OR PYTHON", digits(TIMES) + "~", "AS FAST", t, RUN + 1960)
+  }
+  if t >= SHORT - 400 and t < BOARD + 400 {
+    G = at(W, 15600, 0)
+    # the same program in both, a bar for every line, pressed out from the top
+    for side in 2 {
+      let i = 0
+      let list = side == 0 ? TOCKY : RUSTY
+      let x = side == 0 ? 1100 : 1470
+      let down = 860 * ease(t, SHORT, SHORT + 1500) / ONE
+      for line in list {
+        let y = 180 + 19 * i
+        let from2 = 0
+        while from2 < len(line) and line[from2] == " " { from2 += 1 }
+        if len(line) > from2 and y < 160 + down {
+          let end = len(line) > 56 ? 56 : len(line)
+          box(G, x + 6 * from2, y - 5, x + 6 * end + 6, y + 5, 5, side == 0 ? BONE : MUTE, 256)
+        }
+        i += 1
+      }
+      let foot = 180 + 19 * len(list)
+      let at2 = 165 + down < foot ? 165 + down : foot
+      if t > SHORT - 100 { box(G, x, at2, x + 350, at2 + 5, 2, side == 0 ? WHITE : SOFT, 256) }
+      say(G, side == 0 ? "tock" : "Rust", 1, x, 130, 40, side == 0 ? WHITE : SOFT, 256, 0, 0, still)
+    }
+    claim(G, "TO READ AND WRITE", LESS, "FEWER TOKENS", t, SHORT + 1460)
+    small(G, "Than Rust, over the same 14 programs")
+  }
+  if t >= BOARD - 400 and t < CARD {
+    G = at(W, 18200, 0)
+    let i = 0
+    for name, part in SPEED {
+      let y = 106 + 39 * i
+      let me = name == "tock"
+      let go = 1190 + 620 * part / ONE * whip(t, BOARD + 30 * i, BOARD + 900 + 30 * i) / ONE
+      say(G, name, 1, 1160, y + 8, 25, me or i < 2 ? WHITE : MUTE, 256, 2, 0, still)
+      box(G, 1180, y - 1, go, y + 1, 1, me ? BONE : i < 2 ? SOFT : LINE, 256)
+      ball(G, go, y, me ? 18 : 12, 300 * i + go * 3, 100, me ? 0 : i < 2 ? 1 : 2, ONE, 256)
+      i += 1
+    }
+    claim(G, "OF 23 LANGUAGES", "3RD", "FASTEST", t, BOARD + 960)
+    small(G, "Only C and Zig are faster. Average over 14 programs.")
+  }
+  if t >= CARD and t < MINDS {
+    G = at(W, 18200, 0)
+    box(G, 0 - 200, 0 - 200, 2200, 1300, 0, BONE, 256)
+    say(G, "C. ZIG.", 0, 960, 520, 440, GROUND, 256, 1, t, CARD - 200)
+    say(G, "YOU'RE NEXT.", 0, 960, 850, 270, GROUND, 256, 1, t, CARD + 460)
+  }
+  if t >= MINDS and t < CAUGHT + 400 {
+    G = at(W, 20800, 0)
+    if t < SAYS2 {
+      say(G, "TWO NETWORKS.", 0, 960, 500, 220, WHITE, 256, 1, t, MINDS - 60)
+      say(G, "NO WORDS.", 0, 960, 770, 220, BONE, 256, 1, t, MINDS + 900)
+    } else {
+      let e = t < SAYS2 + 1500 ? 0 : t < SAYS2 + 2000 ? 1 : t < SAYS2 + 2500 ? 2 : 3
+      let since = t - SAYS2 - (e == 0 ? 0 : 1000 + 500 * e)
+      let was = e == 0 ? 0 : e - 1
+      say(G, "ONE SEES", 0, 96, 285, 104, WHITE, 256, 0, t, SAYS2 - 60)
+      say(G, "IT SAYS", 0, 96, 575, 104, WHITE, 256, 0, t, SAYS2 + 200)
+      say(G, "ONE HEARS", 0, 96, 865, 104, e == 3 ? BONE : WHITE, 256, 0, t, SAYS2 + 450)
+      for k in 8 {
+        let x = 862 + 132 * k
+        let on = bit(TEST[SHOWN], k)
+        if t > SAYS2 + 40 * k { disc(G, x, 250, 48, on == 1 ? 0 : 3, on == 1 ? WHITE : LINE, 256) }
+        let now = bit(HEARD[e][SHOWN][0], k)
+        let old = bit(HEARD[was][SHOWN][0], k)
+        if t > SAYS2 + 250 + 40 * k { mark(G, x, 540, 56, now != old and since < 260 ? 26 * (ONE - whip(since, 0, 260)) / ONE : 26 * (ONE - whip(t, SAYS2 + 250 + 40 * k, SAYS2 + 650 + 40 * k)) / ONE, now, BONE, CLAY, 256) }
+        let got = bit(HEARD[e][SHOWN][1], k)
+        if t > SAYS2 + 500 + 40 * k {
+          disc(G, x, 830, 48, got == 1 ? 0 : 3, got != on ? CLAY : got == 1 ? WHITE : LINE, 256)
+          if got != on { box(G, x - 14, 910, x + 14, 914, 2, CLAY, 256) }
+        }
+      }
+    }
+  }
+  if t >= CAUGHT - 400 and t < TOOLS + 400 {
+    G = at(W, 23400, 0)
+    let i = 0
+    let n = len(HACKS)
+    let caught = 0
+    for name, lost in HACKS {
+      let y = 150 + 112 * i
+      let hit = CAUGHT + 1000 + 125 * i
+      if t >= hit { caught += 1 }
+      let go = t < hit ? 300 * ease(t, hit - 420, hit + 60) : 300 * ONE - 26 * ONE * sine((t - hit) * 7 < 2048 ? (t - hit) * 7 : 0) / ONE
+      if t > hit - 420 {
+        box(G, 960, y - 1, 960 + go / ONE, y + 1, 1, LINE, 256)
+        rolled(G, 960, go, y, 36, 4)
+      }
+      say(G, name, 1, 1340, y + 14, 38, WHITE, 256, 0, t, hit - 20)
+      say(G, lost, 1, 1826, y + 14, 38, SOFT, 256, 2, t, hit + 40)
+      i += 1
+    }
+    box(G, 1298, 100, 1302, 990, 2, t >= CAUGHT + 960 ? WHITE : LINE, 256)
+    say(G, "REAL HACKS", 0, 100, 250, 84, SOFT, 256, 0, t, CAUGHT - 60)
+    say(G, digits(caught) + " OF " + digits(n), 0, 88, 590, 270, BONE, 256, 0, 0, still)
+    let u = whip(t, CAUGHT + 2000, CAUGHT + 2350)
+    box(G, 96, 690, 96 + 700 * u / ONE, 870, 0, BONE, 256)
+    say(G, "REFUSED", 0, 122, 832, 158, GROUND, 256, 0, t, CAUGHT + 2100)
+    small(G, "Rewritten in tock's Solana dialect. The compiler will not build one.")
+  }
+  if t >= TOOLS - 400 and t < MADE + 400 {
+    G = at(W, 26000, 0)
+    # four things this film did without, and the one it used
+    let open = 95 * whip(t, TOOLS + 2200, TOOLS + 2700) / ONE
+    let k = 0
+    for text in ["NO CAMERA", "NO EDITOR", "NO SAMPLES", "NO PICTURES"] {
+      let x = k % 2 == 0 ? 540 : 1380
+      let y = k < 2 ? 400 - open : 680 + open
+      if t > TOOLS - 60 + 400 * k {
+        box(G, x - 400, y - 125, x + 400, y - 122, 1, LINE, 256)
+        box(G, x - 400, y + 122, x + 400, y + 125, 1, LINE, 256)
+        box(G, x - 400, y - 125, x - 397, y + 125, 1, LINE, 256)
+        box(G, x + 397, y - 125, x + 400, y + 125, 1, LINE, 256)
+      }
+      say(G, text, 0, x, y + 42, 116, open > 20 ? MUTE : WHITE, 256, 1, t, TOOLS - 60 + 400 * k)
+      k += 1
+    }
+    if open > 60 {
+      box(G, 140, 445, 1780, 635, 0, BONE, 256)
+      say(G, "ONE TOCK PROGRAM", 0, 960, 588, 150, GROUND, 256, 1, t, TOOLS + 2400)
+    }
+  }
+  if t >= MADE - 400 and t < FREE + 400 {
+    G = at(W, 28600, 0)
+    let roll = (t - MADE + 500) * 3 / 5
+    let i = roll / 30
+    while i < roll / 30 + 40 {
+      if i >= 0 and i < len(SELF) { say(G, SELF[i], 2, 1080, 30 * i - roll + 20, 20, MUTE, 170, 0, 0, still) }
+      i += 1
+    }
+    box(G, 0, 0 - 100, 1050, 1180, 0, GROUND, 256)
+    say(G, "TOCK", 0, 88, 340, 290, BONE, 256, 0, t, MADE - 60)
+    say(G, "DREW THIS.", 0, 96, 530, 160, WHITE, 256, 0, t, MADE + 200)
+    say(G, "EVERY PIXEL.", 0, 96, 750, 128, SOFT, 256, 0, t, MADE + 1000)
+    say(G, "EVERY SOUND.", 0, 96, 890, 128, SOFT, 256, 0, t, MADE + 1500)
+  }
+  if t >= FREE - 400 and t < END + 400 {
+    G = at(W, 31200, 0)
+    # a bar goes down the page and leaves the words behind it
+    let bar = 250 + 620 * ease(t, FREE - 100, FREE + 900) / ONE
+    haze(G, 960, bar, 700, [520, 260, 130], t < FREE + 1000 ? 1500 : 0)
+    if G[2] < sy(G, bar) {
+      say(G, "OPEN", 0, 960, 500, 330, BONE, 256, 1, 0, still)
+      say(G, "SOURCE", 0, 960, 800, 330, BONE, 256, 1, 0, still)
+    }
+    box(G, 960 - 700, bar, 960 + 700, bar + 6, 3, CLAY, 256)
+  }
+  if t >= END - 400 {
+    G = at(W, 33800, 0)
+    let open = mouth(t, LASTWORDS)
+    let shut = 34 * (ONE - whip(t, END, END + 460)) / ONE
+    haze(G, 960, 440, 900, [520, 260, 130], 1300 + open / 2)
+    token(G, 960, 410, 260, 3 + shut + open * 20 / ONE, 0, 0, 0, 1, ONE, open, 256)
+    say(G, "tock.tickerz.com", 0, 960, 880, 130, WHITE, 256, 1, t, END + 700)
+  }
+}
+
+# Where the camera is. A key is [when it lands, x, y, how near, how long the move takes].
+fn keys() {
+  return [[0, 0, 0, 4300, 1], [3500, 0, 0, 5000, 3000], [WORD, 0, 0 - 60, 60000, 600], [WORD + 2, 5200, 0, 4096, 1], [LINES, 5200, 1300, 4096, 440], [FIRST, 7800, 1300, 4096, 440], [RUST, 7800, 0, 4096, 440],
+    [BLOOD, 10400, 0, 4096, 440], [BLOOD + 1500, 10400 + 340, 0 - 20, 5600, 900], [BLOOD + 1900, 10400, 0, 4096, 420], [RUN, 13000, 0, 4096, 440], [SHORT, 15600, 0, 4096, 440], [BOARD, 18200, 0, 4096, 440],
+    [MINDS, 20800, 0, 4096, 1], [CAUGHT, 23400, 0, 4096, 440], [TOOLS, 26000, 0, 4096, 440], [MADE, 28600, 0, 4096, 440], [FREE, 31200, 0, 4096, 440], [END, 33800, 0, 4096, 440]]
+}
+
+let SONG = [[0, 0], [WORD, 2], [LINES, 1], [FIRST, 3], [RUST, 0], [BLOOD, 1], [BLOOD + 1500, 2], [RUN, 0], [RUN + 2000, 1], [SHORT, 2], [SHORT + 1500, 3], [BOARD, 0], [BOARD + 2000, 1], [CARD, 3], [MINDS, 0], [SAYS2, 1], [SAYS2 + 2500, 2], [CAUGHT, 0], [CAUGHT + 2000, 1], [TOOLS, 2], [TOOLS + 2000, 3], [MADE, 0], [MADE + 2000, 1], [FREE, 3], [END, 4], [LAST, 4]]
+# When something lands, and how hard.
+let HITS = [[WORD, 18], [LINES, 9], [FIRST + 500, 14], [RUST + 1500, 14], [BLOOD + 1500, 16], [RUN + 2000, 15], [SHORT + 1500, 13], [BOARD + 1000, 14], [CARD, 18], [CARD + 500, 16], [MINDS, 9], [SAYS2 + 2500, 13], [CAUGHT + 2000, 16], [TOOLS + 2500, 15], [MADE, 13], [FREE + 500, 12], [END, 18]]
+fn beats(t) { return t >= RUST and t < CARD or t >= CAUGHT and t < END }
+fn hot(t) { return t >= BLOOD + 1500 and t < RUN or t >= RUN + 2000 and t < CARD or t >= CAUGHT + 2000 and t < TOOLS or t >= TOOLS + 2500 }
+fn strikes() {
+  let S = band()
+  push(S, [680, 60 * 16, 2600, 420, 0, DRUM])
+  push(S, [1090, 80 * 16, 1300, 260, 0, DRUM])
+  for w in WORDS { tock(S, w, 16) }
+  for w in LASTWORDS { tock(S, w, 12) }
+  push(S, [4000, 90 * 16, 1700, 1010, 0, RUSH])
+  for k in 4 { push(S, [LINES + 440 * k, pitch(147 * 16, CHORDS[1][k]), 900, 1200, 900 * k - 1350, STONES]) }
+  for k in 25 { push(S, [BLOOD + 200 + 52 * k, pitch(147 * 16, CHORDS[1][k % 5] + 12 * (k / 9)), 260, 260, 160 * k - 1900, STONES]) }
+  for k in TIMES { push(S, [RUN + 100 + 1900 * (k + 1) / TIMES, pitch(147 * 16, CHORDS[0][k % 5] + 12 * (k / 7)), 420, 500, 200 * k - 1900, STONES]) }
+  for k in 23 { push(S, [BOARD + 30 * k + 60, pitch(147 * 16, CHORDS[0][k % 5] + 12 * (k / 8)), 200, 500, 180 * k - 2000, STONES]) }
+  for k in len(HACKS) {
+    push(S, [CAUGHT + 1000 + 125 * k, (330 - 18 * k) * 16, 1700, 160, 500 * k - 1750, WOOD])
+    push(S, [CAUGHT + 1000 + 125 * k, (92 - 3 * k) * 16, 1100, 260, 500 * k - 1750, DRUM])
+  }
+  for k in 4 { tock(S, TOOLS + 400 * k, 8) }
+  for e in 4 {
+    let start = SAYS2 + (e == 0 ? 0 : 1000 + 500 * e)
+    for k in 8 {
+      let on = bit(TEST[SHOWN], k)
+      let got = bit(HEARD[e][SHOWN][1], k)
+      let note = CHORDS[1][k % 5] + 12 * (k / 5)
+      let side = 700 * k - 2450
+      if e == 0 {
+        if on == 1 { push(S, [start + 40 * k, pitch(294 * 16, note), 640, 700, side, STONES]) }
+        push(S, [start + 250 + 40 * k, (560 + 70 * k) * 16, 520, 120, side, WOOD])
+      }
+      if got == 1 or got != on { push(S, [start + (e == 0 ? 500 : 60) + 40 * k, pitch(294 * 16, note + (on == got ? 0 : 1)), 600, e == 3 ? 1300 : 500, 0 - side, STONES]) }
+    }
+  }
+  for k in 5 { push(S, [END + 700 + 60 * k, pitch(294 * 16, CHORDS[4][k]), 420, 2600, 1100 * k - 2200, STONES]) }
+  return S
+}

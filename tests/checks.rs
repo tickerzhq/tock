@@ -1,20 +1,20 @@
 //! The checks that guard money. Every `docs/checks/<code>.md` is part of the test suite, the way
-//! Rust tests its error index: each `shi,fail` example must raise that code, each `shi,pass` example
+//! Rust tests its error index: each `tock,fail` example must raise that code, each `tock,pass` example
 //! must compile without it, and the page's title must match the compiler's.
 
 use std::fs;
 use tock::{guard::CHECKS, transpile, Options};
 
-/// (kind, source) for every ```shi,fail and ```shi,pass block. No other `shi` block is on a page, so
+/// (kind, source) for every ```tock,fail and ```tock,pass block. No other `tock` block is on a page, so
 /// nothing a reader sees there goes unchecked.
 fn examples(doc: &str) -> Vec<(&str, String)> {
     let mut out = vec![];
     let mut cur: Option<(&str, String)> = None;
     for line in doc.lines() {
         match (&mut cur, line.trim()) {
-            (None, "```shi,fail") => cur = Some(("fail", String::new())),
-            (None, "```shi,pass") => cur = Some(("pass", String::new())),
-            (None, l) => assert!(!l.starts_with("```shi"), "`{l}` is neither shi,fail nor shi,pass"),
+            (None, "```tock,fail") => cur = Some(("fail", String::new())),
+            (None, "```tock,pass") => cur = Some(("pass", String::new())),
+            (None, l) => assert!(!l.starts_with("```tock"), "`{l}` is neither tock,fail nor tock,pass"),
             (Some(_), "```") => out.push(cur.take().unwrap()),
             (Some((_, src)), _) => {
                 src.push_str(line);

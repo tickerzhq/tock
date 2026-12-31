@@ -8,7 +8,7 @@ fn read(name: &str) -> String {
 }
 
 fn compile(name: &str) -> Rule {
-    let input = read(&format!("rules/{name}.shi"));
+    let input = read(&format!("rules/{name}.tock"));
     let mut parsed = rule::from_source(&input).unwrap();
     assert_eq!(parsed.len(), 1);
     parsed.remove(0)
@@ -36,7 +36,7 @@ fn compiler_preserves_the_signed_bls_hashes_and_every_generated_file() {
         ),
     ] {
         let r = compile(name);
-        let src = format!("rules/{name}.shi");
+        let src = format!("rules/{name}.tock");
         assert_eq!(r.hash(), hash, "{name}");
         assert_eq!(r.cadence, rule::Cadence::Month);
         assert_eq!(read(&format!("rules/{name}/count.ts")), rule::typescript(&r, &src));
@@ -49,7 +49,7 @@ fn compiler_preserves_the_signed_bls_hashes_and_every_generated_file() {
 
 #[test]
 fn the_bls_read_is_unambiguous_and_checked_against_its_source() {
-    let src = read("rules/jobs.shi");
+    let src = read("rules/jobs.tock");
     for (from, to) in [
         ("release empsit;", "release cpi;"),
         ("release empsit;", "release empsit; release empsit;"),

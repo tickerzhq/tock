@@ -1,0 +1,8 @@
+fn main(input) {
+  let counts = {}
+  for word in split(input["text"], " ") {
+    if len(word) >= input["least"] { counts[word] += 1 }
+  }
+  let ranked = sort(entries(counts), e => [-e[1], e[0]])
+  return ranked[:3]
+}

@@ -61,7 +61,7 @@ test("public data is bounded and reports exclude surrounding text", t => {
   }));
   const report = step(inbox, outbox, pulls);
   const program = synthesize(report.winner);
-  assert.equal(readFileSync(join(outbox, "latest.shi"), "utf8"), program.source);
+  assert.equal(readFileSync(join(outbox, "latest.tock"), "utf8"), program.source);
   assert.equal(readFileSync(join(outbox, "latest.lean"), "utf8"), program.proof);
   const result = JSON.parse(transpile(program.source, false));
   assert.equal(result.ok, true);

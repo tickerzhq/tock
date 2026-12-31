@@ -11,8 +11,8 @@ fn go() {
     let a: Vec<String> = std::env::args().collect(); let file = std::fs::read(&a[1]).unwrap(); let raw = split(&file); let reps: usize = a[2].parse().unwrap(); let mut out = String::new();
     let bad = |why: &str| std::fs::write("out.json", format!("{{\"unsupported\":\"{why}\"}}")).unwrap();
     let order = match prog::PROGRAM.order() { Ok(o) => o, Err(u) => return bad(u) };
-    for r in &raw { unsafe { rt::reset() } if !out.is_empty() { out.push(',') } match rt::Program::run(&order, rt::from_json(r), r) { Ok(v) => { out += "{\"ok\":"; out += std::str::from_utf8(&rt::to_json(v)).unwrap(); out.push('}') } Err(None) => out += "{\"err\":\"stopped\"}", Err(Some(u)) => return bad(u) } }
+    for r in &raw { unsafe { rt::reset() } if !out.is_empty() { out.push(',') } match rt::Program::run(&order, rt::Program::read(&order, rt::from_json(r)), r) { Ok(v) => { out += "{\"ok\":"; out += std::str::from_utf8(&rt::to_json(v)).unwrap(); out.push('}') } Err(None) => out += "{\"err\":\"stopped\"}", Err(Some(u)) => return bad(u) } }
     let mut ns = 0;
-    for _ in 0..reps { unsafe { rt::reset() } let xs: Vec<rt::V> = raw.iter().map(|r| rt::from_json(r)).collect(); let t = std::time::Instant::now(); for (x, r) in xs.iter().zip(&raw) { let _ = std::hint::black_box(rt::Program::run(&order, *x, r)); } ns += t.elapsed().as_nanos() }
+    for _ in 0..reps { unsafe { rt::reset() } let xs: Vec<rt::Given> = raw.iter().map(|r| rt::Program::read(&order, rt::from_json(r))).collect(); let t = std::time::Instant::now(); for (x, r) in xs.iter().zip(&raw) { let _ = std::hint::black_box(rt::Program::run(&order, *x, r)); } ns += t.elapsed().as_nanos() }
     std::fs::write("out.json", format!("{{\"ns\":{ns},\"rows\":[{out}]}}")).unwrap();
 }

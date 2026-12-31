@@ -19,7 +19,7 @@ include = [
     "docs/exploits/**",
     "docs/rules.md",
     "lean/*.lean",
-    "site/fixtures/lean/perm.shi",
+    "site/fixtures/lean/perm.tock",
     "site/fixtures/lean/perm.csv",
     "rules/**",
     "proposals/**",
@@ -42,7 +42,8 @@ path = "src/main.rs"
 
 [dependencies]
 proc-macro2 = { version = "1", features = ["span-locations"] }
-syn = { version = "3", default-features = false, features = ["full", "parsing", "printing"] }
+quote = "1"
+syn = { version = "3", default-features = false, features = ["full", "parsing", "printing", "visit-mut"] }
 prettyplease = "0.3"
 fips204 = { version = "0.5.1", default-features = false, features = ["ml-dsa-65"], optional = true }
 

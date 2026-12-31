@@ -1,7 +1,7 @@
 //! The Tickerz paper record's rules in tock (examples/trenches/programs/paper_rules) against the
-//! record tickerz keeps: the constants and rules in the .shi are the ones in engine/paper-rules.json
+//! record tickerz keeps: the constants and rules in the .tock are the ones in engine/paper-rules.json
 //! as read at the commit in tests/fixtures/paper/source.json, and lean/PaperTables.lean checks the
-//! same rows as the golden tables. The .shi itself runs on those tables in the program's own
+//! same rows as the golden tables. The .tock itself runs on those tables in the program's own
 //! tests/golden.rs (CI, anchor job), against the real Anchor crates.
 
 mod common;
@@ -9,7 +9,7 @@ mod common;
 use common::{fixture, root};
 use tock::rule;
 
-const SHI: &str = "examples/trenches/programs/paper_rules/src/lib.shi";
+const SHI: &str = "examples/trenches/programs/paper_rules/src/lib.tock";
 
 fn shi() -> String {
     std::fs::read_to_string(root().join(SHI)).unwrap()
@@ -23,7 +23,7 @@ fn source() -> serde_json::Value {
     serde_json::from_str(&fixture("paper/source.json")).unwrap()
 }
 
-/// The value of `pub const NAME: i64 = v;` in the .shi.
+/// The value of `pub const NAME: i64 = v;` in the .tock.
 fn constant(src: &str, name: &str) -> i64 {
     let head = format!("pub const {name}: i64 = ");
     let at = src.find(&head).unwrap_or_else(|| panic!("{SHI} has no {name}")) + head.len();

@@ -11,7 +11,7 @@ import { signalProof } from "../src/lib/signal-proof.ts";
 import { octoberProof } from "./recount-proof.mjs";
 
 const wasm = readFileSync(new URL("../public/tock.wasm", import.meta.url));
-const source = readFileSync(new URL("../fixtures/lean/perm.shi", import.meta.url), "utf8");
+const source = readFileSync(new URL("../fixtures/lean/perm.tock", import.meta.url), "utf8");
 const csv = readFileSync(new URL("../fixtures/lean/perm.csv", import.meta.url), "utf8");
 initSync({ module: wasm });
 

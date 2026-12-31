@@ -1,6 +1,6 @@
 /-
 Written by `tock intent rules/hours70.intent`: do not edit. Each claim of the intent is a theorem about the
-program as the compiler read it from rules/hours70.shi. Figures are at 10^-0.
+program as the compiler read it from rules/hours70.tock. Figures are at 10^-0.
 The definitions and lemmas below are lean/WindowCount.lean's, without its cases.
 -/
 /-
