@@ -1,0 +1,324 @@
+{
+ "full": {
+  "stage": "full",
+  "usd": 0.4734,
+  "calls": 183,
+  "stopped": null,
+  "book": {
+   "id": 3,
+   "by": "gpt-oss-20b",
+   "entries": 20
+  },
+  "rounds": [
+   [
+    [
+     3,
+     "gpt-oss-20b",
+     43.8
+    ],
+    [
+     1,
+     "gpt-oss-20b",
+     31.2
+    ],
+    [
+     5,
+     "gpt-oss-20b",
+     12.5
+    ],
+    [
+     2,
+     "qwen3-coder-30b",
+     6.2
+    ],
+    [
+     4,
+     "qwen3-coder-30b",
+     0.0
+    ],
+    [
+     6,
+     "qwen3-coder-30b",
+     0.0
+    ]
+   ],
+   [
+    [
+     3,
+     "gpt-oss-20b",
+     75.0
+    ],
+    [
+     7,
+     "qwen3-coder-30b",
+     31.2
+    ],
+    [
+     5,
+     "gpt-oss-20b",
+     43.8
+    ],
+    [
+     1,
+     "gpt-oss-20b",
+     12.5
+    ],
+    [
+     9,
+     "qwen3-coder-30b",
+     18.8
+    ],
+    [
+     8,
+     "qwen3-coder-30b",
+     12.5
+    ]
+   ],
+   [
+    [
+     3,
+     "gpt-oss-20b",
+     56.2
+    ],
+    [
+     10,
+     "qwen3-coder-30b",
+     56.2
+    ],
+    [
+     7,
+     "qwen3-coder-30b",
+     31.2
+    ],
+    [
+     11,
+     "gpt-oss-20b",
+     18.8
+    ],
+    [
+     5,
+     "gpt-oss-20b",
+     0.0
+    ],
+    [
+     12,
+     "qwen3-coder-30b",
+     0.0
+    ]
+   ],
+   [
+    [
+     3,
+     "gpt-oss-20b",
+     62.5
+    ],
+    [
+     15,
+     "gpt-oss-20b",
+     50.0
+    ],
+    [
+     10,
+     "qwen3-coder-30b",
+     25.0
+    ],
+    [
+     14,
+     "gpt-oss-20b",
+     37.5
+    ],
+    [
+     7,
+     "qwen3-coder-30b",
+     50.0
+    ],
+    [
+     13,
+     "qwen3-coder-30b",
+     31.2
+    ]
+   ]
+  ],
+  "messages": 40,
+  "unwritten": {
+   "gpt-oss-20b": 0,
+   "qwen3-coder-30b": 0
+  },
+  "natives": "22 of 80",
+  "natives_each": {
+   "gpt-oss-20b/1": 0.05,
+   "gpt-oss-20b/2": 0.0,
+   "qwen3-coder-30b/1": 0.4,
+   "qwen3-coder-30b/2": 0.65
+  },
+  "single_steps_in_book": 10,
+  "families": {
+   "anthropic": {
+    "verdict": "learned as well as its makers",
+    "plain": "19 of 20",
+    "veiled": "92 of 160",
+    "scrambled": "0 of 80",
+    "p": 0.0,
+    "meanings_right": 20,
+    "veiled_by_writer": {
+     "gpt-oss-20b": "80 of 80",
+     "qwen3-coder-30b": "12 of 80"
+    },
+    "learners": {
+     "anthropic/veiled-1": 23,
+     "anthropic/veiled-2": 23,
+     "anthropic/veiled-3": 23,
+     "anthropic/veiled-4": 23,
+     "anthropic/scrambled-1": 0,
+     "anthropic/scrambled-2": 0
+    }
+   },
+   "ministral-3-8b": {
+    "verdict": "too weak to tell",
+    "plain": "1 of 20",
+    "veiled": "53 of 400",
+    "scrambled": "2 of 200",
+    "p": 0.0,
+    "meanings_right": 16,
+    "veiled_by_writer": {
+     "gpt-oss-20b": "40 of 200",
+     "qwen3-coder-30b": "13 of 200"
+    },
+    "learners": {
+     "ministral-3-8b/veiled-1": 0,
+     "ministral-3-8b/veiled-2": 2,
+     "ministral-3-8b/veiled-3": 11,
+     "ministral-3-8b/veiled-4": 9,
+     "ministral-3-8b/veiled-5": 9,
+     "ministral-3-8b/veiled-6": 1,
+     "ministral-3-8b/veiled-7": 3,
+     "ministral-3-8b/veiled-8": 4,
+     "ministral-3-8b/veiled-9": 11,
+     "ministral-3-8b/veiled-10": 3,
+     "ministral-3-8b/scrambled-1": 1,
+     "ministral-3-8b/scrambled-2": 0,
+     "ministral-3-8b/scrambled-3": 0,
+     "ministral-3-8b/scrambled-4": 1,
+     "ministral-3-8b/scrambled-5": 0
+    }
+   }
+  },
+  "answer": "yes",
+  "missing": []
+ },
+ "pilot": {
+  "stage": "pilot",
+  "usd": 0.1712,
+  "calls": 58,
+  "stopped": null,
+  "book": {
+   "id": 4,
+   "by": "qwen3-coder-30b",
+   "entries": 20
+  },
+  "rounds": [
+   [
+    [
+     4,
+     "qwen3-coder-30b",
+     31.2
+    ],
+    [
+     3,
+     "gpt-oss-20b",
+     25.0
+    ],
+    [
+     2,
+     "qwen3-coder-30b",
+     18.8
+    ],
+    [
+     1,
+     "gpt-oss-20b",
+     0.0
+    ]
+   ],
+   [
+    [
+     4,
+     "qwen3-coder-30b",
+     56.2
+    ],
+    [
+     6,
+     "qwen3-coder-30b",
+     31.2
+    ],
+    [
+     7,
+     "gpt-oss-20b",
+     31.2
+    ],
+    [
+     2,
+     "qwen3-coder-30b",
+     31.2
+    ],
+    [
+     3,
+     "gpt-oss-20b",
+     25.0
+    ],
+    [
+     5,
+     "gpt-oss-20b",
+     0.0
+    ]
+   ]
+  ],
+  "messages": 20,
+  "unwritten": {
+   "gpt-oss-20b": 0,
+   "qwen3-coder-30b": 0
+  },
+  "natives": "2 of 20",
+  "natives_each": {
+   "gpt-oss-20b/1": 0.0,
+   "qwen3-coder-30b/1": 0.2
+  },
+  "single_steps_in_book": 10,
+  "families": {
+   "anthropic": {
+    "verdict": "learned as well as its makers",
+    "plain": "10 of 10",
+    "veiled": "13 of 20",
+    "scrambled": "0 of 20",
+    "p": 0.00024,
+    "meanings_right": 10,
+    "veiled_by_writer": {
+     "gpt-oss-20b": "10 of 10",
+     "qwen3-coder-30b": "3 of 10"
+    },
+    "learners": {
+     "anthropic/veiled-1": 13,
+     "anthropic/scrambled-1": 0
+    }
+   },
+   "ministral-3-8b": {
+    "verdict": "too weak to tell",
+    "plain": "1 of 10",
+    "veiled": "4 of 40",
+    "scrambled": "0 of 20",
+    "p": 0.125,
+    "meanings_right": 3,
+    "veiled_by_writer": {
+     "gpt-oss-20b": "3 of 20",
+     "qwen3-coder-30b": "1 of 20"
+    },
+    "learners": {
+     "ministral-3-8b/veiled-1": 4,
+     "ministral-3-8b/veiled-2": 0,
+     "ministral-3-8b/scrambled-1": 0
+    }
+   }
+  },
+  "answer": "yes",
+  "missing": []
+ }
+}
