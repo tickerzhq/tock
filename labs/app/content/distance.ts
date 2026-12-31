@@ -17,9 +17,14 @@ export const listed = (xs: string[]) => (xs.length < 2 ? xs.join("") : xs.slice(
 
 export type Code = (typeof records.codes)[number];
 export const codes: Code[] = records.codes;
-type Source = {who: string; title: string; record: string; doi: string; licence: string};
+type Source = {who: string; title: string; record: string; doi?: string; commit?: string; licence: string};
 export const sources = records.sources as Record<string, Source>;
-const names = Object.keys(sources);
+// The sources with rows. Turgut's two versions are one collection.
+const names = Object.keys(sources).filter((s) => codes.some((c) => c.source === s));
+export const collections = new Set(names.map((s) => s.replace(/-1\.1\.0$/, ""))).size;
+const count = ["no", "one", "two", "three", "four", "five", "six"][collections] ?? format(collections);
+const Count = count.replace(/^./, (x) => x.toUpperCase());
+const where = (s: Source) => (s.doi ? `Zenodo, 2026, doi:${s.doi}` : `GitHub, 2026, commit ${s.commit!.slice(0, 12)}`);
 
 // A file of Turgut's version 1.1.0 with the bytes of a file of version 1.0.0 keeps that row's verdict
 // (same_bytes_as): it is the same code, so it is counted once.
@@ -76,7 +81,7 @@ export const exactTable: Block = {table: {
 
 export const title = "A distance checker that brings its proof";
 export const question = "Can a published quantum code record be checked by a program whose own machine code is proved correct?";
-export const answer = `Yes, for the ${format(run.length)} records it could reach. A small Linux program, whose machine code Lean has proved correct, read ${format(run.length)} published codes with distance 5, 7 or 9 from four public collections and passed ${passed.length === run.length ? "every one" : `${format(passed.length)} of them`}. A second proved program then checked a logical operator of weight d for ${exactCodes.length === run.length ? "each" : `${format(exactCodes.length)} of them`}, so ${exactCodes.length === run.length ? "every" : "each such"} distance is exactly the published one.`;
+export const answer = `Yes, for the ${format(run.length)} records it could reach. A small Linux program, whose machine code Lean has proved correct, read ${format(run.length)} published codes with distance 5, 7 or 9 from ${count} public collections and passed ${passed.length === run.length ? "every one" : `${format(passed.length)} of them`}. A second proved program then checked a logical operator of weight d for ${exactCodes.length === run.length ? "each" : `${format(exactCodes.length)} of them`}, so ${exactCodes.length === run.length ? "every" : "each such"} distance is exactly the published one.`;
 export const description = `${format(passed.length)} of ${format(run.length)} published quantum codes with distance 5, 7 or 9 pass a checker whose own machine code is proved correct in Lean.`;
 
 export const table: Block = {table: {
@@ -95,7 +100,7 @@ export const blocks: Block[] = [
   {p: "The proved checker. A Linux program of about 41 KB recomputes each syndrome from the code's rows, checks that the list only increases, that each error has at most t qubits, and that the count is the number of such errors, so none is missing. It prints 1 or 0. Lean has proved, against a model of the processor and of Linux, that when these bytes print 1 the syndromes really are distinct. The proof uses only Lean's three usual axioms. It handles codes of up to 256 qubits and 256 checks."},
   {p: `Tested against a brute force. On ${format(random.cases)} small random codes the checker and an independent brute force agree on ${format(random.agree)}, and on ${format(wide.cases)} wide ones, up to 256 qubits by 256 checks, they agree on ${format(wide.agree)}. Each of ${broken.length} broken certificates of the [[5,1,3]] code gets 0.`},
   {p: `Lean refuses broken proofs. With Lean ${refusals.lean}, the untouched certificate is accepted, and ${refused} of ${breaks.length} broken ones are refused: ${listed(breaks.map((b) => b.what.replace(/\.$/, "").replace(/^./, (x) => x.toLowerCase())))}.`},
-  {p: `The records. Four collections on Zenodo, each read in full and checked against the sha256 its author lists. Of their ${format(total)} files, ${format(codes.length)} have a distance of 5 or 7, or of 9 in version 1.1.0 of Turgut's: ${listed(bySource.map(([who, n]) => `${format(n)} from ${who}`))}. ${format(reused.length)} files of version 1.1.0 have the same bytes as files of version 1.0.0 and keep their verdicts, so ${format(counted.length)} codes are counted once each. The other ${format(leftOut)} have an even distance, which this checker cannot show, a distance of 9 in the first three collections, or of 11 in version 1.1.0.`},
+  {p: `The records. ${Count} public collections, on Zenodo and GitHub, each read in full and checked against the sha256 its author lists: ${listed(bySource.map(([who, n]) => `${format(n)} from ${who}`))}. Of their ${format(total)} files, ${format(codes.length)} have a distance of 5 or 7, or of 9 in version 1.1.0 of Turgut's. ${format(reused.length)} files of version 1.1.0 have the same bytes as files of version 1.0.0 and keep their verdicts, so ${format(counted.length)} codes are counted once each. The other ${format(leftOut)} have an even distance, which this checker cannot show, or a distance of 9 or more (of 11 or more in version 1.1.0), whose certificates would run to hundreds of gigabytes.`},
   {h2: "What we found", id: "result"},
   {p: `${format(passed.length)} of ${format(run.length)} pass: ${format(withD(5))} with distance 5, ${format(withD(7))} with distance 7 and ${format(withD(9))} with distance 9, from ${format(smallest)} to ${format(largest)} qubits. ${failed.length ? `${format(failed.length)} failed.` : "None failed."} ${notRun.length ? `${format(notRun.length)} of distance 9 were not run: each certificate, about ${size(Math.min(...estimates))} to ${size(Math.max(...estimates))}, is larger than the ${format(records.budget_gb)} GB of free disk the run had.` : ""}`.trim()},
   {p: `The certificates came to ${size(bytes)} in all. They were streamed into the checker and hashed, never stored. The largest, of distance 9, was ${size(biggest(9))}. Every row records the certificate's sha256 and the checker's, ${checkers.length === 1 ? "the same checker for all" : `${checkers.length} checkers`}. ${format(listedHashes)} of ${format(codes.length)} files have the sha256 their author lists.`},
@@ -122,12 +127,12 @@ export const blocks: Block[] = [
   {p: "Distance 11 and above. At t = 5 the certificates grow past what one machine can stream in a day."},
   {p: "How many logical qubits a code holds. k is read from the file's name; neither checker counts it."},
   {h2: "Check it yourself", id: "check"},
-  {p: `On Linux with elan, Lean's installer, in a copy of [tock](${repo}). The first line builds the checker and has Lean check its proof. The second fetches the four records from Zenodo and recounts them, with every certificate that fits the free disk. That takes hours.`},
+  {p: `On Linux with elan, Lean's installer, in a copy of [tock](${repo}). The first line builds the checker and has Lean check its proof. The second fetches the records and recounts them, with every certificate that fits the free disk. That takes hours.`},
   {command: "sh lean/proven/check.sh\npython3 lean/proven/Distance/recount.py --fresh --budget disk"},
   {h2: "Earlier work", id: "earlier"},
   {p: "This is not the first machine-checked code distance. In a search on December 30, 2026 we found [Lean-QEC](https://arxiv.org/abs/2605.16523) (May 2026), which proves distances in Lean through a verified translation to SAT, [QECCertificates](https://qcl-suat.github.io/en/news/qeccertificates-open-source.html) (October 2026), and [FFDist](https://github.com/Tencent-Hunyuan/Hyra-results/pull/20) (December 2026), whose Lean checkers are proved sound and compiled to native code. In all of them the proof is about Lean code, and the compiler that turns it into a program is trusted. On December 31 we also found [Distcert](https://arxiv.org/abs/2612.45820) (December 29, 2026), which gives certified upper and lower bounds on the distance of CSS codes, and so exact distances where they meet, on 169 codes of up to 5,278 qubits: each upper bound with an explicit logical operator, each lower bound with a branch-and-bound certificate that a separate checker verifies. That checker is a program, not a formal proof. We found none whose proof covers the machine code that runs, as this one does. That is what we searched, not proof that nothing earlier exists."},
   {h2: "Sources", id: "sources"},
-  ...names.map((s): Block => ({p: `${sources[s].who}, [${sources[s].title}](${sources[s].record}), Zenodo, 2026, doi:${sources[s].doi}. Licensed ${sources[s].licence}.`})),
+  ...names.map((s): Block => ({p: `${sources[s].who}, [${sources[s].title}](${sources[s].record}), ${where(sources[s])}. Licensed ${sources[s].licence}.`})),
   {p: "Each collection is used under the [Creative Commons Attribution 4.0 licence](https://creativecommons.org/licenses/by/4.0/). The codes are the authors'. The recount and its records are ours, and we changed nothing in the codes."},
   {p: "The processor and Linux model is [Rattle](https://github.com/anthropics/rattle) by Anthropic, Apache 2.0, which its authors call a research preview."},
 ];

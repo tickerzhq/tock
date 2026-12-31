@@ -7,3 +7,4 @@
 /bench/grammar/printed
 __pycache__/
 /bench/woven/printed
+/site/src/generated/library/

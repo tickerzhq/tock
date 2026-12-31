@@ -2,6 +2,8 @@
 
 A model changes the language. Another model writes a primer for the result. A third, which has never seen the language and has no tools, reads only that primer and writes programs. The compiler and hidden data grade them. Run on 2026-12-24: three generations, 21 model calls (18 in the loop, 3 to test the agents), no API key and no money spent.
 
+**Three times, a model made the language shorter. Models that had never seen it then wrote all 48 programs right, from a primer another model wrote.**
+
 ## The two questions
 
 **Did the evolved language beat its parent?** Yes, in all three generations, on size. Nothing could be won on correctness: every version already solved every task.

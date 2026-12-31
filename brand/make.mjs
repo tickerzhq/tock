@@ -1,5 +1,5 @@
 // Draws tock's pictures from what the compiler really says: the GitHub social preview and the README header
-// (light and dark). It runs `tock check` on tests/fixtures/open_vault.shi, keeps the error and the verdict, writes them
+// (light and dark). It runs `tock check` on tests/fixtures/open_vault.tock, keeps the error and the verdict, writes them
 // to brand/preview.txt, and sets them in the site's look: the mark (site/scripts/icons.mjs), Marcellus and Geist
 // Mono (site/src/fonts), the home page's stone (site/public/objects) and the site's token colors (site/scripts/tokens.mjs). tests/brand.rs fails when the
 // compiler's words change and these pictures still show the old ones, so they can't go stale.
@@ -24,7 +24,7 @@ const { chromium } = require("playwright");
 // 1. What the compiler says today.
 const bin = join(root, "target/release/tock");
 const dir = mkdtempSync(join(tmpdir(), "tock-brand-"));
-copyFileSync(join(root, "tests/fixtures/open_vault.shi"), join(dir, "vault.shi"));
+copyFileSync(join(root, "tests/fixtures/open_vault.tock"), join(dir, "vault.tock"));
 let stdout = "", stderr = "";
 try {
   execFileSync(bin, ["check", dir], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

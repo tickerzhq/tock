@@ -1,4 +1,4 @@
-//! The `tock` binary: new, check, and build with errors mapped to the `.shi`.
+//! The `tock` binary: new, check, and build with errors mapped to the `.tock`.
 
 mod common;
 
@@ -44,7 +44,7 @@ fn demo_recounts_embedded_records_without_touching_the_working_directory() {
     }
     let rule = tock(
         common::root(),
-        &["rule", "site/fixtures/lean/perm.shi", "--emit", "hash"],
+        &["rule", "site/fixtures/lean/perm.tock", "--emit", "hash"],
     );
     assert!(rule.status.success());
     assert!(output.contains(text(&rule.stdout).trim()));
@@ -61,7 +61,7 @@ fn demo_exports_only_the_original_count_proof() {
         common::root(),
         &[
             "count",
-            "site/fixtures/lean/perm.shi",
+            "site/fixtures/lean/perm.tock",
             "site/fixtures/lean/perm.csv",
             "--since",
             "2026-12-05",
@@ -88,7 +88,7 @@ fn demo_rejects_unrelated_flags_and_extra_inputs() {
         &["demo", "--emit", "lean", "--json"],
         &["demo", "--emit", "lean", "--emit", "lean"],
         &["demo", "--old-words"],
-        &["rule", "rule.shi", "--emit", "lean"],
+        &["rule", "rule.tock", "--emit", "lean"],
     ] {
         let out = tock(&dir, args);
         assert_eq!(out.status.code(), Some(1), "{args:?}");
@@ -106,7 +106,7 @@ fn cargo_package_ships_the_demo_inputs() {
         .unwrap();
     assert!(package.status.success(), "{}", text(&package.stderr));
     let files = text(&package.stdout);
-    for path in ["site/fixtures/lean/perm.shi", "site/fixtures/lean/perm.csv"] {
+    for path in ["site/fixtures/lean/perm.tock", "site/fixtures/lean/perm.csv"] {
         assert!(files.lines().any(|file| file == path), "missing {path}");
     }
 }
@@ -114,9 +114,9 @@ fn cargo_package_ships_the_demo_inputs() {
 #[test]
 fn a_candidate_rule_is_countable_but_cannot_settle() {
     let tmp = scratch("candidate-rule");
-    let candidate = include_str!("../rules/layoffs.shi").replace("grade reference;", "grade candidate;");
-    std::fs::write(tmp.join("rule.shi"), &candidate).unwrap();
-    let o = tock(&tmp, &["rule", "rule.shi", "--emit", "json"]);
+    let candidate = include_str!("../rules/layoffs.tock").replace("grade reference;", "grade candidate;");
+    std::fs::write(tmp.join("rule.tock"), &candidate).unwrap();
+    let o = tock(&tmp, &["rule", "rule.tock", "--emit", "json"]);
     assert!(!o.status.success());
     assert!(text(&o.stderr).contains("error[SHI009]"), "{}", text(&o.stderr));
 
@@ -125,18 +125,18 @@ fn a_candidate_rule_is_countable_but_cannot_settle() {
         .filter(|line| !line.trim_start().starts_with("settle on "))
         .collect::<Vec<_>>()
         .join("\n");
-    std::fs::write(tmp.join("rule.shi"), count_only).unwrap();
-    let o = tock(&tmp, &["rule", "rule.shi", "--emit", "json"]);
+    std::fs::write(tmp.join("rule.tock"), count_only).unwrap();
+    let o = tock(&tmp, &["rule", "rule.tock", "--emit", "json"]);
     assert!(o.status.success(), "{}", text(&o.stderr));
     let json: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
     assert_eq!(json["grade"], "candidate");
     assert_eq!(json["settleable"], false);
     std::fs::write(tmp.join("claims.csv"), fixture("rules/ar539-from-2026-08-01.csv")).unwrap();
-    let o = tock(&tmp, &["count", "rule.shi", "claims.csv", "--today", "2026-12-07"]);
+    let o = tock(&tmp, &["count", "rule.tock", "claims.csv", "--today", "2026-12-07"]);
     assert!(o.status.success(), "{}", text(&o.stderr));
     assert!(text(&o.stdout).lines().any(|line| line == "2026-08-01 172053"));
     for emit in ["anchor", "manifest"] {
-        let o = tock(&tmp, &["rule", "rule.shi", "--emit", emit]);
+        let o = tock(&tmp, &["rule", "rule.tock", "--emit", emit]);
         assert!(!o.status.success());
         assert!(o.stdout.is_empty());
         assert!(text(&o.stderr).contains("`grade reference`"), "{}", text(&o.stderr));
@@ -156,16 +156,16 @@ fn new_scaffolds_a_project_that_checks_out() {
         "Cargo.toml",
         ".gitignore",
         "programs/my_app/Cargo.toml",
-        "programs/my_app/src/lib.shi",
+        "programs/my_app/src/lib.tock",
         "programs/my_app/src/lib.rs",
         "programs/my_app/tests/my_app.rs",
     ] {
         assert!(p.join(f).is_file(), "missing {f}");
     }
-    let shi = std::fs::read_to_string(p.join("programs/my_app/src/lib.shi")).unwrap();
+    let shi = std::fs::read_to_string(p.join("programs/my_app/src/lib.tock")).unwrap();
     let rs = std::fs::read_to_string(p.join("programs/my_app/src/lib.rs")).unwrap();
     let out = transpile(&shi);
-    assert_eq!(out.rust, rs, "lib.rs is what lib.shi compiles to");
+    assert_eq!(out.rust, rs, "lib.rs is what lib.tock compiles to");
     assert!(out.diags.is_empty(), "{:?}", out.diags);
     assert_eq!(out.program.as_deref(), Some("my_app"));
 
@@ -192,12 +192,12 @@ fn new_scaffolds_a_project_that_checks_out() {
 #[test]
 fn check_fails_on_an_error() {
     let tmp = scratch("check-error");
-    std::fs::write(tmp.join("lib.shi"), fixture("open_vault.shi")).unwrap();
+    std::fs::write(tmp.join("lib.tock"), fixture("open_vault.tock")).unwrap();
     let o = tock(&tmp, &["check"]);
     assert_eq!(o.status.code(), Some(1));
     let err = text(&o.stderr);
     assert!(err.contains("error[SHI001]: anyone can write `vault`"), "{err}");
-    assert!(err.contains(" --> lib.shi:14:9"), "{err}");
+    assert!(err.contains(" --> lib.tock:14:9"), "{err}");
     assert!(err.contains("warning: no tests found."), "{err}");
     assert!(text(&o.stdout).contains("checked 1 file. 1 error, 1 warning."));
     assert!(text(&o.stdout).contains("failed"));
@@ -207,12 +207,12 @@ fn check_fails_on_an_error() {
 #[test]
 fn check_takes_a_single_file() {
     let tmp = scratch("check-one");
-    std::fs::write(tmp.join("vault.shi"), fixture("open_vault.shi")).unwrap();
-    std::fs::write(tmp.join("other.shi"), "this is not tock").unwrap();
-    let o = tock(&tmp, &["check", "vault.shi"]);
+    std::fs::write(tmp.join("vault.tock"), fixture("open_vault.tock")).unwrap();
+    std::fs::write(tmp.join("other.tock"), "this is not tock").unwrap();
+    let o = tock(&tmp, &["check", "vault.tock"]);
     assert_eq!(o.status.code(), Some(1));
     let err = text(&o.stderr);
-    assert!(err.contains(" --> vault.shi:14:9"), "{err}");
+    assert!(err.contains(" --> vault.tock:14:9"), "{err}");
     assert!(!err.contains("no tests found"), "one file is not a project: {err}");
     assert!(
         text(&o.stdout).contains("checked 1 file. 1 error, 0 warnings."),
@@ -224,9 +224,9 @@ fn check_takes_a_single_file() {
 #[test]
 fn check_json_is_one_object_per_line() {
     let tmp = scratch("check-json");
-    std::fs::write(tmp.join("lib.shi"), fixture("open_vault.shi")).unwrap();
+    std::fs::write(tmp.join("lib.tock"), fixture("open_vault.tock")).unwrap();
     std::fs::write(
-        tmp.join("private.shi"),
+        tmp.join("private.tock"),
         "instruction fn go(ctx) -> Result<()> { Ok(()) }",
     )
     .unwrap();
@@ -241,12 +241,12 @@ fn check_json_is_one_object_per_line() {
     assert_eq!(first["severity"], "error");
     assert_eq!(first["code"], "SHI001");
     assert_eq!(first["label"], "any signer passes for `admin` here");
-    assert_eq!(first["file"], "lib.shi");
+    assert_eq!(first["file"], "lib.tock");
     assert_eq!((first["line"].as_u64(), first["column"].as_u64()), (Some(14), Some(9)));
     assert_eq!(first["end_column"].as_u64(), Some(14));
     assert!(rows
         .iter()
-        .any(|r| r["file"] == "private.shi" && r["severity"] == "error"));
+        .any(|r| r["file"] == "private.tock" && r["severity"] == "error"));
     let none = rows.iter().find(|r| r["file"].is_null()).expect("the no-tests warning");
     assert!(none["line"].is_null());
 }
@@ -264,7 +264,7 @@ fn check_locked_catches_a_stale_rs() {
     assert_eq!(o.status.code(), Some(1));
     let err = text(&o.stderr);
     assert!(err.contains("`programs/desk/src/lib.rs` is stale."), "{err}");
-    assert!(err.contains("it does not match its .shi"), "{err}");
+    assert!(err.contains("it does not match the program it was made from"), "{err}");
     assert!(tock(&p, &["check"]).status.success(), "without --locked, stale is fine");
 
     std::fs::remove_file(&rs).unwrap();
@@ -273,18 +273,18 @@ fn check_locked_catches_a_stale_rs() {
 }
 
 /// `anchor build` fails with real rustc output (captured from a `cargo check` of
-/// tests/fixtures/rustc/counter.shi). tock passes it through and points
-/// each error at the .shi. A stand-in `anchor` on PATH replays that output.
+/// tests/fixtures/rustc/counter.tock). tock passes it through and points
+/// each error at the .tock. A stand-in `anchor` on PATH replays that output.
 #[cfg(unix)]
 #[test]
-fn build_points_rustc_errors_at_the_shi() {
+fn build_points_rustc_errors_at_the_program() {
     use std::os::unix::fs::PermissionsExt;
 
     let tmp = scratch("build-maps");
     assert!(tock(&tmp, &["new", "counter"]).status.success());
     let p = tmp.join("counter");
-    let src = fixture("rustc/counter.shi");
-    std::fs::write(p.join("programs/counter/src/lib.shi"), &src).unwrap();
+    let src = fixture("rustc/counter.tock");
+    std::fs::write(p.join("programs/counter/src/lib.tock"), &src).unwrap();
     let stderr = resync(&fixture("rustc/cargo_check.stderr"), &transpile(&src).rust);
     std::fs::write(tmp.join("rustc.stderr"), stderr).unwrap();
 
@@ -312,7 +312,7 @@ fn build_points_rustc_errors_at_the_shi() {
     for want in [
         "error[E0308]: mismatched types\n  --> programs/counter/src/lib.rs:".to_string(),
         format!(
-            "error[E0308]: mismatched types\n  --> programs/counter/src/lib.shi:{l}:{}",
+            "error[E0308]: mismatched types\n  --> programs/counter/src/lib.tock:{l}:{}",
             c + 1
         ),
         "^^^^^^ expected `u64`, found `&str`".to_string(),
@@ -320,7 +320,7 @@ fn build_points_rustc_errors_at_the_shi() {
     ] {
         assert!(err.contains(&want), "missing `{want}` in:\n{err}");
     }
-    assert_eq!(err.matches("lib.shi:").count(), 3, "{err}");
+    assert_eq!(err.matches("lib.tock:").count(), 3, "{err}");
     assert!(text(&o.stdout).contains("failed"));
 }
 
@@ -333,12 +333,12 @@ fn allowance_prints_a_wallet_policy_and_refuses_a_blank_check() {
         cap USDC = 250;
         pay USDC => [\"7h44au9S2DwyKgAbsepUv459K59cEHBqE9EjSCtC15bi\"];
     }";
-    std::fs::write(tmp.join("bot.shi"), good).unwrap();
-    let o = tock(&tmp, &["allowance", "bot.shi", "--to", "turnkey"]);
+    std::fs::write(tmp.join("bot.tock"), good).unwrap();
+    let o = tock(&tmp, &["allowance", "bot.tock", "--to", "turnkey"]);
     assert_eq!(o.status.code(), Some(0), "{}", text(&o.stderr));
     let v: serde_json::Value = serde_json::from_str(&text(&o.stdout)).expect("JSON on stdout");
     assert_eq!(v["effect"], "EFFECT_ALLOW");
-    let all = tock(&tmp, &["allowance", "bot.shi"]);
+    let all = tock(&tmp, &["allowance", "bot.tock"]);
     let v: serde_json::Value = serde_json::from_str(&text(&all.stdout)).expect("JSON on stdout");
     assert!(
         v["cdp"].is_object() && v["turnkey"].is_object() && v["privy"].is_object(),
@@ -350,8 +350,8 @@ fn allowance_prints_a_wallet_policy_and_refuses_a_blank_check() {
         text(&all.stderr)
     );
 
-    std::fs::write(tmp.join("bad.shi"), good.replace("cap USDC = 250;", "")).unwrap();
-    let o = tock(&tmp, &["allowance", "bad.shi"]);
+    std::fs::write(tmp.join("bad.tock"), good.replace("cap USDC = 250;", "")).unwrap();
+    let o = tock(&tmp, &["allowance", "bad.tock"]);
     assert_eq!(o.status.code(), Some(1));
     assert!(
         text(&o.stderr).contains("error[SHI008]: `USDC` has no cap: that is a blank check."),

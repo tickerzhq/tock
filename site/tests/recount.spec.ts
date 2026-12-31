@@ -3,7 +3,7 @@ import permits from "../public/recount/perm.json" with { type: "json" };
 import rentals from "../public/recount/strpa.json" with { type: "json" };
 
 test("the real Tickerz counters match the snapshot and catch a missing row", async ({ page }) => {
-  await page.goto("/#recount");
+  await page.goto("/proofs#recount");
   const panel = page.getByRole("tabpanel", { name: "Tickerz" });
   const result = panel.getByRole("status");
   const proof = panel.getByRole("link", { name: "Download the Lean proof" });
@@ -15,7 +15,7 @@ test("the real Tickerz counters match the snapshot and catch a missing row", asy
     await panel.getByRole("button", { name: "$" + index.ticker }).click();
     await expect(panel).toContainText(total.toLocaleString("en-US"));
     await expect(panel.getByRole("link", { name: "City rows" })).toHaveAttribute("href", `/recount/${slug}.rows.json`);
-    await expect(panel.getByRole("link", { name: "Rule" })).toHaveAttribute("href", `/recount/${slug}.shi`);
+    await expect(panel.getByRole("link", { name: "Rule" })).toHaveAttribute("href", `/recount/${slug}.tock`);
     await expect(panel.getByRole("link", { name: "Counter" })).toHaveAttribute("href", new RegExp(slug + ".count.ts$"));
     await expect(proof).toHaveAttribute("href", "/recount/october.lean");
     await expect(proof).toHaveAttribute("download");
@@ -42,7 +42,7 @@ test("the real Tickerz counters match the snapshot and catch a missing row", asy
 });
 
 test("replay the monthly Tickerz readings with the four economic counters", async ({ page }) => {
-  await page.goto("/#recount");
+  await page.goto("/proofs#recount");
   const economy = page.getByRole("region", { name: "U.S. economy" });
   const month = economy.getByRole("combobox", { name: "Economic release month" });
   const row = (ticker: string) => economy.getByRole("link", { name: new RegExp("\\$" + ticker + "\\b") });
@@ -65,7 +65,7 @@ test("the October proof shows its Lean check and hash, and checks its signature 
   let answer: { status: number; body?: unknown } = { status: 404 };
   await page.route("https://tickerz.com/**", (route) =>
     route.fulfill({ status: answer.status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(answer.body ?? {}) }));
-  await page.goto("/#recount");
+  await page.goto("/proofs#recount");
   const panel = page.getByRole("tabpanel", { name: "Tickerz" });
   await expect(panel).toContainText("Lean 4.36.0: no warnings");
   await expect(panel.locator("code[title]")).toHaveAttribute("title", /^[0-9a-f]{64}$/);

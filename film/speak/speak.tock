@@ -1,0 +1,670 @@
+# A voice. This is the whole of a neural network that reads aloud, Kokoro, 81 million weights: its wiring, and every
+# multiplication, root, wave and curve in it. The host beside this keeps the numbers and asks for them a piece at a time.
+# rules: whole numbers only. A signal is in 65536ths (ONE), a weight in 1048576ths (FINE), so a sum of products is exact
+# below 2^53. A tensor is one flat list, a row for each moment. What a run may cost is the language's own limit.
+let ONE = 65536
+let FINE = 1048576
+let POW = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2097152, 4194304, 8388608, 16777216, 33554432, 67108864, 134217728, 268435456]
+
+# ---- curves
+# e to the a, in 2^24ths
+fn grow(a) {
+  let x = a * 94548 / ONE
+  let i = x / ONE
+  let f = (x - i * ONE) * 256
+  if i < 0 - 28 { return 0 }
+  let m = 22370
+  m = m * f / 16777216 + 161368
+  m = m * f / 16777216 + 931204
+  m = m * f / 16777216 + 4030331
+  m = m * f / 16777216 + 11629080
+  m = m * f / 16777216 + 16777216
+  return i < 0 ? m / POW[0 - i] : m * POW[min(i, 28)]
+}
+fn squash(a) {
+  if a > 720896 { return ONE }
+  if a < 0 - 720896 { return 0 - ONE }
+  let e = a < 0 ? grow(2 * a) : grow(0 - 2 * a)
+  let r = (16777216 - e) * ONE / (16777216 + e)
+  return a < 0 ? 0 - r : r
+}
+fn gate(a) {
+  let e = a < 0 ? grow(a) : grow(0 - a)
+  return a < 0 ? e * ONE / (16777216 + e) : 16777216 * ONE / (16777216 + e)
+}
+# the root of a number below 2^53
+fn root(n) {
+  if n < 2 { return max(n, 0) }
+  let r = 1
+  let m = n
+  while m >= 65536 { m = m / 65536; r = r * 256 }
+  while m >= 4 { m = m / 4; r = r * 2 }
+  r = r + r / 2
+  for k in 5 { r = (r + n / r) / 2 }
+  return r * r > n ? r - 1 : r
+}
+# the square of the sine of half a turn times u / 4096, in 2^24ths, for u from 0 to 4096
+fn hill(u) {
+  let v = (u > 2048 ? 4096 - u : u) * 210828714 / 16384
+  let z = v * v / 16777216
+  let s = 16777216
+  for k in [156, 110, 72, 42, 20, 6] { s = 16777216 - z * s / 16777216 / k }
+  s = v * s / 16777216
+  return min(s * s / 16777216, 16777216)
+}
+# the same between two entries: u in 2^20ths of half a turn
+fn rise(H, u) {
+  let k = u % FINE
+  let i = k / 256
+  let f = k - i * 256
+  return (H[i] * (256 - f) + H[i + 1] * f) / 256
+}
+# the angle of (x, y) in 65536ths of a radian
+fn angle(x, y) {
+  let a = abs(x)
+  let b = abs(y)
+  if a + b == 0 { return 0 }
+  let r = a > b ? b * 16777216 / a : a * 16777216 / b
+  let z = r * r / 16777216
+  let s = 48087
+  for c in [0 - 271216, 719904, 0 - 1263150, 1787824, 0 - 2383858, 3354361, 0 - 5592374, 16777216] { s = s * z / 16777216 + c }
+  let t = s * r / 16777216 / 256
+  if a <= b { t = 102944 - t }
+  # as the network was taught it: half a turn is added or taken only where x is below nothing
+  if x < 0 { return y >= 0 ? 205887 - t : t - 205887 }
+  return y < 0 ? 0 - t : t
+}
+# the square of a number in 2^20ths, in 2^32nds
+fn square(e) { return e > 67108864 or e < 0 - 67108864 ? e / 16 * (e / 16) : e * e / 256 }
+fn abs(a) { return a < 0 ? 0 - a : a }
+
+# ---- the arithmetic
+# For each output channel, the window of the signal times that channel's weights. Four channels at a time.
+fn dots(out, seen, W, B, c, cn) {
+  let n = len(seen)
+  let e = c + cn
+  while c + 4 <= e {
+    let p = B[c] * FINE
+    let q = B[c + 1] * FINE
+    let r = B[c + 2] * FINE
+    let s = B[c + 3] * FINE
+    let i = c * n
+    let j = i + n
+    let k = j + n
+    let l = k + n
+    for v in seen {
+      p += v * W[i]
+      q += v * W[j]
+      r += v * W[k]
+      s += v * W[l]
+      i += 1
+      j += 1
+      k += 1
+      l += 1
+    }
+    push(out, p / FINE)
+    push(out, q / FINE)
+    push(out, r / FINE)
+    push(out, s / FINE)
+    c += 4
+  }
+  while c < e {
+    let p = B[c] * FINE
+    let i = c * n
+    for v in seen { p += v * W[i]; i += 1 }
+    push(out, p / FINE)
+    c += 1
+  }
+}
+# p: taps, stride, pad, dilation
+fn conv(I, X, W, B, C, p) {
+  let out = []
+  let T = I["rows"]
+  for t in range(I["from"], I["from"] + I["n"]) {
+    let at = t * p[1] - p[2]
+    let seen = []
+    if p[3] == 1 and at >= 0 and at + p[0] <= T { seen = X[at * C:(at + p[0]) * C] }
+    else {
+      for k in p[0] {
+        let r = at + k * p[3]
+        if r >= 0 and r < T { for v in X[r * C:(r + 1) * C] { push(seen, v) } }
+        else { for i in C { push(seen, 0) } }
+      }
+    }
+    dots(out, seen, W, B, I["c"], I["cn"])
+  }
+  return out
+}
+# the other way round: every moment of the signal is spread over the taps. p: taps, stride, pad, whether each channel is alone
+fn spread(I, X, W, B, C, p) {
+  let out = []
+  let T = I["rows"]
+  for t in range(I["from"], I["from"] + I["n"]) {
+    let at = t + p[2]
+    let first = max(0, (at - p[0] + p[1]) / p[1])
+    let last = min(T - 1, at / p[1])
+    for c in range(I["c"], I["c"] + I["cn"]) {
+      let s = B[c] * FINE
+      for i in range(first, last + 1) {
+        let k = at - i * p[1]
+        if p[3] == 1 { s += X[i * C + c] * W[c * p[0] + k] }
+        else {
+          let j = (c * p[0] + k) * C
+          for v in X[i * C:(i + 1) * C] { s += v * W[j]; j += 1 }
+        }
+      }
+      push(out, s / FINE)
+    }
+  }
+  return out
+}
+# One moment of a memory cell. G has what the signal says to its four gates, Z what it remembers and holds, a row a moment.
+fn cell(I, G, Z, R, C) {
+  let t = I["from"]
+  let H = C / 4
+  let r = p2(I["p"][0], I["rows"], t)
+  let h = []
+  let c = []
+  if t == 0 { for k in H { push(h, 0); push(c, 0) } }
+  else { h = Z[(t - 1) * 2 * H:(t * 2 - 1) * H]; c = Z[(t * 2 - 1) * H:t * 2 * H] }
+  let g = []
+  dots(g, h, R, G[r * C:(r + 1) * C], 0, C)
+  let a = []
+  let b = []
+  for k in H {
+    let m = (gate(g[2 * H + k]) * c[k] + gate(g[k]) * squash(g[3 * H + k])) / ONE
+    push(b, m)
+    push(a, gate(g[H + k]) * squash(m) / ONE)
+  }
+  for v in b { push(a, v) }
+  return a
+}
+fn p2(back, T, t) { return back == 1 ? T - 1 - t : t }
+# every row made even: nothing on average, one across, then stretched and moved as told
+fn even(I, X, g, b, C, tiny) {
+  let out = []
+  for t in range(I["from"], I["from"] + I["n"]) {
+    let row = X[t * C:(t + 1) * C]
+    let m = 0
+    for v in row { m += v }
+    m = m * 16 / C
+    let d = 0
+    for v in row { d += square(v * 16 - m) / 16 }
+    let sd = max(1, root((d / C * 16 + tiny) * 64))
+    for k in C { push(out, (row[k] * 16 - m) * 32768 / sd * g[k] / ONE + b[k]) }
+  }
+  return out
+}
+fn attend(I, Q, K, V) {
+  let out = []
+  let T = I["rows"]
+  for t in range(I["from"], I["from"] + I["n"]) {
+    for h in range(I["c"] / 64, (I["c"] + I["cn"]) / 64) {
+      let q = Q[t * 768 + h * 64:t * 768 + h * 64 + 64]
+      let score = []
+      let top = 0 - 9007199254740991
+      for s in T {
+        let d = 0
+        let j = s * 768 + h * 64
+        for v in q { d += v * K[j]; j += 1 }
+        d = d / ONE / 8
+        if d > top { top = d }
+        push(score, d)
+      }
+      let sum = 0
+      let e = []
+      for d in score { let x = grow(d - top); push(e, x); sum += x }
+      let r = repeat([0], 64)
+      for s in T {
+        let w = e[s] * FINE / sum
+        if w > 0 {
+          let j = s * 768 + h * 64
+          for i in 64 { r[i] += w * V[j + i] }
+        }
+      }
+      for v in r { push(out, v / FINE) }
+    }
+  }
+  return out
+}
+
+# ---- the steps, a piece at a time
+fn do_hill(from, n) {
+  let out = []
+  for u in range(from, from + n) { push(out, hill(u)) }
+  return out
+}
+# rows of a table, one for each number of a list
+fn do_look(I, X, w, p, from, n) {
+  let out = []
+  for t in range(from, from + n) { let r = p[0] == 1 ? t : p[0] == 2 ? 0 : X[t]; for v in w[0][r * I["cn"]:(r + 1) * I["cn"]] { push(out, v) } }
+  return out
+}
+# the sum over 64 moments, then the average of all of them; and the same for how far each is from it
+fn do_sums(X, C, T, from, n) {
+  let out = []
+  for r in range(from, from + n) {
+    let s = repeat([0], C)
+    for t in range(r * 64, min(T, r * 64 + 64)) { let i = t * C; for c in C { s[c] += X[i + c] } }
+    for v in s { push(out, v) }
+  }
+  return out
+}
+fn do_mean(I, X, x, C, T) {
+  let out = []
+  for c in range(I["c"], I["c"] + I["cn"]) { let s = 0; for r in T { s += X[r * C + c] } push(out, s * 16 / x[1][0]) }
+  return out
+}
+fn do_strays(X, x, C, T, from, n) {
+  let out = []
+  let M = x[1]
+  for r in range(from, from + n) {
+    let s = repeat([0], C)
+    for t in range(r * 64, min(T, r * 64 + 64)) { let i = t * C; for c in C { s[c] += square(X[i + c] * 16 - M[c]) } }
+    for v in s { push(out, v) }
+  }
+  return out
+}
+fn do_width(I, X, x, C, T) {
+  let out = []
+  for c in range(I["c"], I["c"] + I["cn"]) { let s = 0; for r in T { s += X[r * C + c] / x[1][0] } push(out, max(1, root((s + 42950) * 64))) }
+  return out
+}
+# each channel made even over time, then stretched and moved by the speaker's style, then bent: a leak below nothing, or a ripple
+fn do_bend(X, x, w, p, C, from, n) {
+  let out = []
+  let M = x[1]
+  let S = x[2]
+  let Y = x[3]
+  let f = []
+  for c in C { push(f, (Y[c] + ONE) * 524288 / S[c]) }
+  if p[0] == 0 {
+    for t in range(from, from + n) {
+      let i = t * C
+      for c in C { let v = (X[i + c] * 16 - M[c]) * f[c] / FINE + Y[C + c]; push(out, v < 0 ? v / 5 : v) }
+    }
+    return out
+  }
+  let H = x[4]
+  let a = w[0]
+  let b = w[1]
+  for t in range(from, from + n) {
+    let i = t * C
+    for c in C { let v = (X[i + c] * 16 - M[c]) * f[c] / FINE + Y[C + c]; push(out, v + rise(H, v * a[c] / ONE) * b[c] / FINE / 16) }
+  }
+  return out
+}
+fn do_leak(X, p, C, from, n) {
+  let out = []
+  for v in X[from * C:(from + n) * C] { push(out, v < 0 ? v * p[0] / ONE : v) }
+  return out
+}
+fn do_gelu(X, C, from, n) {
+  let out = []
+  for v in X[from * C:(from + n) * C] {
+    let c = v * v / ONE * v / ONE
+    push(out, v > 655360 ? v : v < 0 - 655360 ? 0 : v * (ONE + squash((v + c * 2930 / ONE) * 52290 / ONE)) / 131072)
+  }
+  return out
+}
+# sums of signals, and a share of them
+fn do_add(X, x, p, C, from, n) {
+  let out = []
+  let a = from * C
+  let b = (from + n) * C
+  if len(x) == 2 { let Y = x[1]; for i in range(a, b) { push(out, (X[i] + Y[i]) * p[0] / FINE) } return out }
+  let Y = x[1]
+  let Z = x[2]
+  for i in range(a, b) { push(out, (X[i] + Y[i] + Z[i]) * p[0] / FINE) }
+  return out
+}
+# signals side by side. One row is said again at every moment
+fn do_join(I, x, from, n) {
+  let out = []
+  let size = I["size"]
+  for t in range(from, from + n) { for k in len(x) { let r = len(x[k]) == size[k] ? 0 : t; for v in x[k][r * size[k]:(r + 1) * size[k]] { push(out, v) } } }
+  return out
+}
+# what two memories hold, one that read forward and one that read backward
+fn do_both(X, x, C, T, from, n) {
+  let out = []
+  let H = C / 2
+  for t in range(from, from + n) {
+    for v in X[t * C:t * C + H] { push(out, v) }
+    for v in x[1][(T - 1 - t) * C:(T - 1 - t) * C + H] { push(out, v) }
+  }
+  return out
+}
+fn do_twice(X, C, from, n) {
+  let out = []
+  for t in range(from, from + n) { for v in X[t / 2 * C:(t / 2 + 1) * C] { push(out, v) } }
+  return out
+}
+# how many fortieths of a second each sound lasts, how many in all, and each sound said for as long as it lasts
+fn do_lasts(X, x, C, from, n) {
+  let out = []
+  for t in range(from, from + n) {
+    let s = 0
+    for v in X[t * C:(t + 1) * C] { s += gate(v) }
+    push(out, x[1][4 * t] > 0 ? x[1][4 * t] : max(1, (s + 32768) / ONE))
+  }
+  return out
+}
+# A song says for each sound how long it lasts, how high it is, whether the voice is in it, and whether a note begins there.
+# The pitch then follows the notes: it slides from one to the next, and a long note trembles, five and a half times a second.
+let SLIDE = [1, 3, 6, 8, 6, 3, 1]
+fn do_sing(X, x, from, n) {
+  let song = x[1]
+  if song[1] == 0 { return X[from:from + n] }
+  let high = []
+  let since = []
+  let r = 0
+  let k = 0
+  while r < from + n + 4 and k < len(x[2]) {
+    for i in 2 * x[2][k] {
+      push(since, song[4 * k + 3] == 1 and i == 0 or r == 0 ? 0 : since[r - 1] + 1)
+      push(high, song[4 * k + 1] * (2 * song[4 * k + 2] - 1))
+      r += 1
+    }
+    k += 1
+  }
+  let out = []
+  for t in range(from, from + n) {
+    let h = 0
+    for j in 7 { h += abs(high[min(len(high) - 1, max(0, t + j - 3))]) * SLIDE[j] }
+    let u = since[t] * 4506 % 65536
+    let q = u < 32768 ? u : u - 32768
+    let wave = q * (32768 - q) / 4096 * (u < 32768 ? 1 : 0 - 1)
+    let much = min(24, max(0, since[t] - 20))
+    push(out, high[t] < 0 ? 0 : h / 28 + h / 28 * 13 / 1000 * much / 24 * wave / ONE)
+  }
+  return out
+}
+fn do_total(X) {
+  let s = 0
+  for v in X { s += v }
+  return [s]
+}
+fn do_hold(X, x, C, from, n) {
+  let out = []
+  let r = 0
+  let s = 0
+  for t in range(from, from + n) {
+    while s + x[1][r] <= t { s += x[1][r]; r += 1 }
+    for v in X[r * C:(r + 1) * C] { push(out, v) }
+  }
+  return out
+}
+# the throat: nine waves at the pitch and its multiples. First how far each has turned by every eightieth of a second
+fn do_turns(X, x, from) {
+  let out = []
+  for h in 9 { let v = X[from] * (h + 1) * 512 / 3000; push(out, v % 268435456 + (from == 0 ? 0 : x[1][(from - 1) * 9 + h])) }
+  return out
+}
+fn do_throat(I, X, x, w, from, n) {
+  let out = []
+  let P = x[1]
+  let H = x[2]
+  let N = I["rows"]
+  for t in range(from, from + n) {
+    let r = t / 300
+    let s = 0
+    if X[r] > 655360 {
+      let at = 2 * t - 299
+      let a = min(N - 1, max(0, at / 600))
+      let b = min(N - 1, max(0, at / 600 + 1))
+      let k = at % 600
+      for h in 9 {
+        let u = (P[a * 9 + h] * (600 - k) + P[b * 9 + h] * k) / 512
+        s += (16777216 - 2 * rise(H, u - 262144)) / 256 * w[0][h] / 10
+      }
+    }
+    push(out, squash(s / FINE + w[1][0]))
+  }
+  return out
+}
+# twenty samples at a time, as eleven waves: how strong each is, and where in its turn
+fn do_waves(X, w, T, from, n) {
+  let out = []
+  for t in range(from, from + n) {
+    let seen = []
+    for k in 20 { let i = abs(t * 5 + k - 10); if i >= T { i = 2 * (T - 1) - i } push(seen, X[i]) }
+    let re = []
+    let im = []
+    for f in 11 {
+      let a = 0
+      let b = 0
+      for k in 20 { a += seen[k] * w[0][f * 20 + k]; b += seen[k] * w[1][f * 20 + k] }
+      push(re, a / 1024)
+      push(im, b / 1024)
+    }
+    for f in 11 { let a = re[f] / 256; let b = im[f] / 256; push(out, root((a * a + b * b) / 16)) }
+    for f in 11 { push(out, angle(re[f], im[f])) }
+  }
+  return out
+}
+fn do_ahead(X, C, from, n) {
+  let out = []
+  for t in range(from, from + n) { let r = t == 0 ? 1 : t - 1; for v in X[r * C:(r + 1) * C] { push(out, v) } }
+  return out
+}
+# and back: strength and turn as two numbers each, which `spread` lays over one another into sound
+fn do_polar(X, x, from, n) {
+  let out = []
+  let H = x[1]
+  for t in range(from, from + n) {
+    let i = t * 22
+    let im = []
+    for f in 11 {
+      let e = grow(X[i + f])
+      let q = 16777216 - 2 * rise(H, X[i + 11 + f] * 333772 / ONE / 2 - 262144)
+      let u = q / 256 * 333772 / ONE / 2
+      push(out, e / 256 * ((16777216 - 2 * rise(H, u)) / 256) / 256)
+      push(im, e / 256 * ((16777216 - 2 * rise(H, u - 262144)) / 256) / 256)
+    }
+    for v in im { push(out, v) }
+  }
+  return out
+}
+fn do_sound(X, w, from, n) {
+  let out = []
+  for t in range(from, from + n) { let k = t + 10; push(out, k < 20 and w[0][k] > 0 ? X[k] * FINE / w[0][k] / 64 : X[k] / 64) }
+  return out
+}
+fn piece(I) {
+  let op = I["do"]
+  let x = I["x"]
+  let w = I["w"]
+  let p = I["p"]
+  let size = I["size"]
+  let from = I["from"]
+  let n = I["n"]
+  let C = size[0]
+  let X = x[0]
+  let T = I["rows"]
+  if op == "conv" { return conv(I, X, w[0], w[1], C, p) }
+  if op == "spread" { return spread(I, X, w[0], w[1], C, p) }
+  if op == "cell" { return cell(I, X, x[1], w[0], C) }
+  if op == "attend" { return attend(I, X, x[1], x[2]) }
+  if op == "even" { return even(I, X, w[0], w[1], C, p[0]) }
+  if op == "told" { return even(I, X, map(x[1][0:C], v => v + ONE), x[1][C:2 * C], C, p[0]) }
+  if op == "hill" { return do_hill(from, n) }
+  if op == "look" { return do_look(I, X, w, p, from, n) }
+  if op == "sums" { return do_sums(X, C, T, from, n) }
+  if op == "mean" { return do_mean(I, X, x, C, T) }
+  if op == "strays" { return do_strays(X, x, C, T, from, n) }
+  if op == "width" { return do_width(I, X, x, C, T) }
+  if op == "bend" { return do_bend(X, x, w, p, C, from, n) }
+  if op == "leak" { return do_leak(X, p, C, from, n) }
+  if op == "gelu" { return do_gelu(X, C, from, n) }
+  if op == "add" { return do_add(X, x, p, C, from, n) }
+  if op == "join" { return do_join(I, x, from, n) }
+  if op == "both" { return do_both(X, x, C, T, from, n) }
+  if op == "twice" { return do_twice(X, C, from, n) }
+  if op == "lasts" { return do_lasts(X, x, C, from, n) }
+  if op == "sing" { return do_sing(X, x, from, n) }
+  if op == "total" { return do_total(X) }
+  if op == "hold" { return do_hold(X, x, C, from, n) }
+  if op == "turns" { return do_turns(X, x, from) }
+  if op == "throat" { return do_throat(I, X, x, w, from, n) }
+  if op == "waves" { return do_waves(X, w, T, from, n) }
+  if op == "ahead" { return do_ahead(X, C, from, n) }
+  if op == "polar" { return do_polar(X, x, from, n) }
+  if op == "sound" { return do_sound(X, w, from, n) }
+}
+
+# ---- the wiring. A step is [what, its name, what it hears, its weights, its numbers, its length, its width].
+# A length is [of what, times, plus, over]: of 1, of T sounds, or of F fortieths of a second.
+let T1 = ["T", 1, 0, 1]
+let F1 = ["F", 1, 0, 1]
+let F2 = ["F", 2, 0, 1]
+let U = ["1", 1, 0, 1]
+fn times(L, k, plus) { return [L[0], L[1] * k, L[2] * k + plus, L[3]] }
+fn step(S, op, name, xs, ws, p, L, C) { push(S, [op, name, xs, ws, p, L, C]); return name }
+fn full(S, name, x, w, L, C) { return step(S, "conv", name, [x], [w + ".w", w + ".b"], [1, 1, 0, 1], L, C) }
+fn memory(S, name, x, L, w) {
+  full(S, name + ".gf", x, w + ".f", L, 1024)
+  full(S, name + ".gb", x, w + ".g", L, 1024)
+  step(S, "cell", name + ".f", [name + ".gf", name + ".f"], [w + ".f.r"], [0], L, 512)
+  step(S, "cell", name + ".b", [name + ".gb", name + ".b"], [w + ".g.r"], [1], L, 512)
+  return step(S, "both", name, [name + ".f", name + ".b"], [], [], L, 512)
+}
+# x made even over its own length, told how to be said by the style s, and bent
+fn told(S, name, x, s, w, L, C, a) {
+  let K = [L[0], L[1], L[2], 64]
+  full(S, name + ".y", s, w, U, 2 * C)
+  step(S, "sums", name + ".s", [x], [], [], K, C)
+  step(S, "mean", name + ".m", [name + ".s", "long." + L[0] + "." + str(L[1]) + "." + str(L[2])], [], [], U, C)
+  step(S, "strays", name + ".d", [x, name + ".m"], [], [], K, C)
+  step(S, "width", name + ".v", [name + ".d", "long." + L[0] + "." + str(L[1]) + "." + str(L[2])], [], [], U, C)
+  if a == "" { return step(S, "bend", name, [x, name + ".m", name + ".v", name + ".y"], [], [0], L, C) }
+  return step(S, "bend", name, [x, name + ".m", name + ".v", name + ".y", "hill"], [a, a + ".over"], [1], L, C)
+}
+fn block(S, name, x, s, L, from, to, up) {
+  let y = told(S, name + ".1", x, s, name + ".norm1", L, from, "")
+  let M = up ? times(L, 2, 0) : L
+  let past = x
+  if up {
+    y = step(S, "spread", name + ".p", [y], [name + ".pool.w", name + ".pool.b"], [3, 2, 1, 1], M, from)
+    past = step(S, "twice", name + ".t", [x], [], [], M, from)
+  }
+  if from != to { past = full(S, name + ".x", past, name + ".past", M, to) }
+  y = step(S, "conv", name + ".a", [y], [name + ".conv1.w", name + ".conv1.b"], [3, 1, 1, 1], M, to)
+  y = told(S, name + ".2", y, s, name + ".norm2", M, to, "")
+  y = step(S, "conv", name + ".b", [y], [name + ".conv2.w", name + ".conv2.b"], [3, 1, 1, 1], M, to)
+  return step(S, "add", name, [y, past], [], [741455], M, to)
+}
+fn ripple(S, name, x, s, L, C, taps) {
+  for k in 3 {
+    let n = name + "." + str(k)
+    let d = 2 * k + 1
+    let y = told(S, n + ".1", x, s, name + ".adain1." + str(k), L, C, name + ".alpha1." + str(k))
+    y = step(S, "conv", n + ".a", [y], [n + ".conv1.w", n + ".conv1.b"], [taps, 1, (taps - 1) / 2 * d, d], L, C)
+    y = told(S, n + ".2", y, s, name + ".adain2." + str(k), L, C, name + ".alpha2." + str(k))
+    y = step(S, "conv", n + ".b", [y], [n + ".conv2.w", n + ".conv2.b"], [taps, 1, (taps - 1) / 2, 1], L, C)
+    x = step(S, "add", n, [x, y], [], [FINE], L, C)
+  }
+  return x
+}
+fn wiring() {
+  let S = []
+  step(S, "hill", "hill", ["said"], [], [], ["1", 4098, 0, 1], 1)
+  # reading: every sound looks at every other, twelve times over
+  step(S, "look", "e.word", ["said"], ["bert.word"], [0], T1, 128)
+  step(S, "look", "e.kind", ["said"], ["bert.kind"], [2], T1, 128)
+  step(S, "look", "e.place", ["said"], ["bert.place"], [1], T1, 128)
+  step(S, "add", "e.sum", ["e.word", "e.kind", "e.place"], [], [FINE], T1, 128)
+  step(S, "even", "e", ["e.sum"], ["bert.norm.w", "bert.norm.b"], [0], T1, 128)
+  let x = full(S, "l", "e", "bert.in", T1, 768)
+  for k in 12 {
+    let n = "l" + str(k)
+    full(S, n + ".q", x, "bert.q", T1, 768)
+    full(S, n + ".k", x, "bert.k", T1, 768)
+    full(S, n + ".v", x, "bert.v", T1, 768)
+    step(S, "attend", n + ".a", [n + ".q", n + ".k", n + ".v"], [], [], T1, 768)
+    full(S, n + ".o", n + ".a", "bert.o", T1, 768)
+    step(S, "add", n + ".r", [n + ".o", x], [], [FINE], T1, 768)
+    step(S, "even", n + ".n", [n + ".r"], ["bert.norm1.w", "bert.norm1.b"], [0], T1, 768)
+    full(S, n + ".f", n + ".n", "bert.f", T1, 2048)
+    step(S, "gelu", n + ".g", [n + ".f"], [], [], T1, 2048)
+    full(S, n + ".h", n + ".g", "bert.h", T1, 768)
+    step(S, "add", n + ".t", [n + ".h", n + ".n"], [], [FINE], T1, 768)
+    x = step(S, "even", n, [n + ".t"], ["bert.norm2.w", "bert.norm2.b"], [0], T1, 768)
+  }
+  x = full(S, "read", x, "bert.out", T1, 512)
+  # how long each sound lasts
+  for k in 3 {
+    let n = "d" + str(k)
+    step(S, "join", n + ".j", [x, "how"], [], [], T1, 640)
+    memory(S, n + ".l", n + ".j", T1, n)
+    full(S, n + ".y", "how", n + ".norm", U, 1024)
+    x = step(S, "told", n, [n + ".l", n + ".y"], [], [42950], T1, 512)
+  }
+  step(S, "join", "d", [x, "how"], [], [], T1, 640)
+  memory(S, "dl", "d", T1, "dl")
+  full(S, "dp", "dl", "dp", T1, 50)
+  step(S, "lasts", "lasts", ["dp", "song"], [], [], T1, 1)
+  step(S, "total", "F", ["lasts"], [], [], U, 1)
+  # the tune: the pitch, and how loud
+  step(S, "hold", "s.h", ["d", "lasts"], [], [], F1, 640)
+  memory(S, "s", "s.h", F1, "shared")
+  let tune = []
+  for n in ["pitch", "loud"] {
+    x = block(S, n + ".0", "s", "how", F1, 512, 512, false)
+    x = block(S, n + ".1", x, "how", F1, 512, 256, true)
+    x = block(S, n + ".2", x, "how", F2, 256, 256, false)
+    push(tune, full(S, n == "pitch" ? "pitch.said" : n, x, n + ".out", F2, 1))
+  }
+  step(S, "sing", "pitch", ["pitch.said", "song", "lasts"], [], [], F2, 1)
+  # the words again, as shapes of the mouth
+  x = step(S, "look", "t", ["said"], ["text.word"], [0], T1, 512)
+  for k in 3 {
+    let n = "t" + str(k)
+    step(S, "conv", n + ".c", [x], [n + ".w", n + ".b"], [5, 1, 2, 1], T1, 512)
+    step(S, "even", n + ".n", [n + ".c"], [n + ".norm.w", n + ".norm.b"], [42950], T1, 512)
+    x = step(S, "leak", n, [n + ".n"], [], [13107], T1, 512)
+  }
+  memory(S, "tl", x, T1, "tl")
+  step(S, "hold", "mouth", ["tl", "lasts"], [], [], F1, 512)
+  full(S, "past", "mouth", "past", F1, 64)
+  step(S, "conv", "p2", ["pitch"], ["p2.w", "p2.b"], [3, 2, 1, 1], F1, 1)
+  step(S, "conv", "l2", ["loud"], ["l2.w", "l2.b"], [3, 2, 1, 1], F1, 1)
+  step(S, "join", "m.j", ["mouth", "p2", "l2"], [], [], F1, 514)
+  x = block(S, "m", "m.j", "who", F1, 514, 1024, false)
+  for k in 4 {
+    let n = "m" + str(k)
+    step(S, "join", n + ".j", [x, "past", "p2", "l2"], [], [], F1, 1090)
+    x = block(S, n, n + ".j", "who", F1, 1090, k == 3 ? 512 : 1024, k == 3)
+  }
+  # the throat, and the two times it is heard
+  let L = ["F", 20, 0, 1]
+  let N = ["F", 120, 1, 1]
+  step(S, "turns", "turns", ["pitch", "turns"], [], [], F2, 9)
+  step(S, "throat", "throat", ["pitch", "turns", "hill"], ["throat.w", "throat.b"], [], ["F", 600, 0, 1], 1)
+  step(S, "waves", "waves", ["throat"], ["cos", "sin"], [], N, 22)
+  step(S, "conv", "h0", ["waves"], ["h0.w", "h0.b"], [12, 6, 3, 1], L, 256)
+  let a = ripple(S, "hr0", "h0", "who", L, 256, 7)
+  step(S, "conv", "h1", ["waves"], ["h1.w", "h1.b"], [1, 1, 0, 1], N, 128)
+  let b = ripple(S, "hr1", "h1", "who", N, 128, 11)
+  # the mouth and the throat together, ten times finer, then six
+  step(S, "leak", "u0.l", [x], [], [6554], F2, 512)
+  step(S, "spread", "u0.u", ["u0.l"], ["u0.w", "u0.b"], [20, 10, 5, 0], L, 256)
+  step(S, "add", "u0", ["u0.u", a], [], [FINE], L, 256)
+  let r = []
+  for k in 3 { push(r, ripple(S, "r" + str(k), "u0", "who", L, 256, 3 + 4 * k)) }
+  step(S, "add", "u1.s", r, [], [349525], L, 256)
+  step(S, "leak", "u1.l", ["u1.s"], [], [6554], L, 256)
+  step(S, "spread", "u1.u", ["u1.l"], ["u1.w", "u1.b"], [12, 6, 3, 0], ["F", 120, 0, 1], 128)
+  step(S, "ahead", "u1.a", ["u1.u"], [], [], N, 128)
+  step(S, "add", "u1", ["u1.a", b], [], [FINE], N, 128)
+  r = []
+  for k in 3 { push(r, ripple(S, "r" + str(k + 3), "u1", "who", N, 128, 3 + 4 * k)) }
+  step(S, "add", "o.s", r, [], [349525], N, 128)
+  step(S, "leak", "o.l", ["o.s"], [], [655], N, 128)
+  step(S, "conv", "o", ["o.l"], ["o.w", "o.b"], [7, 1, 3, 1], N, 22)
+  step(S, "polar", "polar", ["o", "hill"], [], [], N, 22)
+  step(S, "spread", "laid", ["polar"], ["back.w", "back.b"], [20, 5, 0, 0], ["F", 600, 20, 1], 1)
+  step(S, "sound", "sound", ["laid"], ["seam"], [], ["F", 600, 0, 1], 1)
+  return S
+}
+fn main(input) { return input["do"] == "wiring" ? wiring() : piece(input) }

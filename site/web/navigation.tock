@@ -1,0 +1,58 @@
+// The top bar, the menu and the footer share this map. The pages of the library (docs, benchmarks, research) list themselves.
+pub const SITE: Navigation = Navigation::new(
+    &[
+        Nav::new("/docs", "Docs", "Install it, learn it, look something up", "BookOpen"),
+        Nav::new("/play", "Playground", "Write tock in your browser", "SquareTerminal"),
+        Nav::new("/benchmarks", "Benchmarks", "tock beside {others} other languages", "ChartColumn"),
+        Nav::new("/research", "Research", "Every experiment and its answer", "Route"),
+        Nav::new("/proofs", "Proofs", "Check it without trusting us", "FileCheck2"),
+    ],
+    &[
+        Link::new("https://github.com/tickerzhq/tock", "GitHub"),
+        Link::new("https://tickerz.com", "Tickerz"),
+    ],
+    &[
+        Group::new("Language", &[
+            Link::new("/docs/start", "Get started"),
+            Link::new("/docs", "Docs"),
+            Link::new("/tour", "Tour"),
+            Link::new("/play", "Playground"),
+            Link::new("/keywords", "Keywords"),
+            Link::new("/opinions", "Opinions"),
+        ]),
+        Group::new("Evidence", &[
+            Link::new("/benchmarks", "Benchmarks"),
+            Link::new("/research", "Research"),
+            Link::new("/proofs", "Proofs"),
+            Link::new("/exploits", "Exploits"),
+            Link::new("/play/lean", "Prove a count"),
+        ]),
+        Group::new("Experiments", &[
+            Link::new("/origin", "Origin"),
+            Link::new("/genesis", "Genesis"),
+            Link::new("/world", "First contact"),
+            Link::new("/live", "Live signals"),
+            Link::new("/lab", "Signal lab"),
+        ]),
+        Group::new("Project", &[
+            Link::new("/built", "How it’s built"),
+            Link::new("/roadmap", "Roadmap"),
+            Link::new("/history", "History"),
+            Link::new("/docs/changelog", "Changelog"),
+            Link::new("https://github.com/tickerzhq/tock", "GitHub"),
+        ]),
+        Group::new("For agents", &[
+            Link::new("/docs/agents", "Agent skill"),
+            Link::new("/llms.txt", "llms.txt"),
+            Link::new("/library.json", "Every study, as data"),
+            Link::new("/openapi.json", "API"),
+            Link::new("/tokens/tock.resolver.json", "Design tokens"),
+        ]),
+        Group::new("Tickerz", &[
+            Link::new("https://tickerz.com", "Tickerz"),
+            Link::new("https://tickerz.com/virgil", "Virgil"),
+            Link::new("https://oracle.tickerz.com", "The Oracle"),
+            Link::new("https://labs.tickerz.com", "Tickerz Labs"),
+        ]),
+    ],
+);

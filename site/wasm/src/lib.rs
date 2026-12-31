@@ -35,11 +35,11 @@ fn diag_json(d: &tock::Diag, src: &str, file: &str) -> String {
     )
 }
 
-/// Transpile `.shi` source. Returns JSON:
+/// Transpile `.tock` source. Returns JSON:
 /// `{ ok, rust, program, fns: [[name, lines]], diags: [...] }`.
 #[wasm_bindgen]
 pub fn transpile(src: &str, strip_logs: bool) -> String {
-    let file = "lib.shi";
+    let file = "lib.tock";
     let opts = tock::Options {
         strip_logs,
         source_name: file.into(),
@@ -82,7 +82,7 @@ pub fn transpile_with(src: &str, table: &str, strip_logs: bool) -> String {
         Ok(t) => t,
         Err(e) => return table_error(&e),
     };
-    let file = "lib.shi";
+    let file = "lib.tock";
     let opts = tock::Options {
         strip_logs,
         source_name: file.into(),
@@ -166,7 +166,7 @@ pub fn lean_replay(src: &str, csv: &str, since: &str, today: &str) -> String {
         Ok(rules) if rules.len() == 1 => rules,
         Ok(_) => return replay_error("add exactly one counting rule", &[]),
         Err(diags) => {
-            let rendered: Vec<String> = diags.iter().map(|d| diag_json(d, src, "rule.shi")).collect();
+            let rendered: Vec<String> = diags.iter().map(|d| diag_json(d, src, "rule.tock")).collect();
             return replay_error("the counting rule did not compile", &rendered);
         }
     };
@@ -204,7 +204,7 @@ pub fn plain(src: &str) -> String {
                 .iter()
                 .map(|(a, b)| format!("[{},{}]", esc(a), esc(b)))
                 .collect();
-            let left: Vec<String> = r.left.iter().map(|d| diag_json(d, src, "lib.shi")).collect();
+            let left: Vec<String> = r.left.iter().map(|d| diag_json(d, src, "lib.tock")).collect();
             format!(
                 "{{\"ok\":true,\"plain\":{},\"renamed\":[{}],\"left\":[{}]}}",
                 esc(&r.source),

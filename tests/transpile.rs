@@ -17,7 +17,7 @@ fn refused(src: &str) -> Vec<Diag> {
 }
 
 fn render(d: &[Diag], src: &str) -> String {
-    d.iter().map(|x| x.render("test.shi", src, false)).collect()
+    d.iter().map(|x| x.render("test.tock", src, false)).collect()
 }
 
 fn errors(d: &[Diag]) -> Vec<String> {
@@ -233,7 +233,7 @@ fn state_macros() {
 
 #[test]
 fn a_fn_that_moves_money_says_so() {
-    let src = fixture("moves_money.shi");
+    let src = fixture("moves_money.tock");
     let d = refused(&src);
     assert_eq!(
         errors(&d),
@@ -247,7 +247,7 @@ fn a_fn_that_moves_money_says_so() {
 
 #[test]
 fn an_immutable_account_has_no_mut() {
-    let d = refused(&fixture("edit_a_print.shi"));
+    let d = refused(&fixture("edit_a_print.tock"));
     let e = errors(&d);
     assert!(!e.is_empty());
     assert!(
@@ -337,11 +337,11 @@ fn panic_handler_is_the_panic_handler() {
 
 #[test]
 fn diagnostics_look_like_rustc() {
-    let src = fixture("open_vault.shi");
+    let src = fixture("open_vault.tock");
     let d = refused(&src);
     let r = render(&d, &src);
     assert!(has(&r, "error[SHI001]: anyone can write `vault`"), "{r}");
-    assert!(has(&r, " --> test.shi:14:9"), "{r}");
+    assert!(has(&r, " --> test.tock:14:9"), "{r}");
     assert!(has(&r, "14 |         vault: Account<Vault>,"), "{r}");
 }
 
@@ -351,7 +351,7 @@ fn examples_are_in_sync() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/trenches/programs");
     let Ok(rd) = std::fs::read_dir(&root) else { return };
     for e in rd.flatten() {
-        let shi = e.path().join("src/lib.shi");
+        let shi = e.path().join("src/lib.tock");
         let Ok(src) = std::fs::read_to_string(&shi) else {
             continue;
         };
@@ -371,7 +371,7 @@ fn examples_without_logs_still_parse() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/trenches/programs");
     let Ok(rd) = std::fs::read_dir(&root) else { return };
     for e in rd.flatten() {
-        let Ok(src) = std::fs::read_to_string(e.path().join("src/lib.shi")) else {
+        let Ok(src) = std::fs::read_to_string(e.path().join("src/lib.tock")) else {
             continue;
         };
         let o = transpile(
@@ -739,4 +739,103 @@ fn owed_marks_money_owed_so_a_loan_adds_up() {
     );
     let d = refused(&lend(""));
     assert!(shi006(&d)[0].msg.contains("pays out `amount` USDC"), "{d:?}");
+}
+
+// --- SHI004: a program the caller picks -------------------------------------------------
+
+#[test]
+fn an_address_the_caller_sends_is_no_pin() {
+    let call = |args: &str, pin: &str, params: &str| {
+        let src = format!(
+            "{ID}
+            program p {{
+                pub const HOME: Pubkey = pubkey!(\"Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS\");
+                account Config {{ home: Pubkey }}
+                {args}
+                accounts Call {{
+                    #[account(seeds = [b\"config\"], bump)]
+                    config: Account<Config>,
+                    #[account(address = {pin})]
+                    to_program: UncheckedAccount,
+                    caller,
+                }}
+                entry fn call({params}) -> Result<()> {{ Ok(()) }}
+            }}"
+        );
+        match transpile(&src, &Options::default()) {
+            Ok(o) => o.diags,
+            Err(d) => d,
+        }
+        .into_iter()
+        .filter(|d| d.code == Some("SHI004"))
+        .collect::<Vec<_>>()
+    };
+    let d = call("#[instruction(to: Pubkey)]", "to", "ctx, to: Pubkey");
+    assert_eq!(d.len(), 1, "{d:?}");
+    assert!(d[0].label.contains("the caller picks `to`"), "{}", d[0].label);
+    let d = call(
+        "#[instruction(n: u64, to: Pubkey)]",
+        "to.key()",
+        "ctx, n: u64, to: Pubkey",
+    );
+    assert_eq!(d.len(), 1, "{d:?}");
+    // a constant, a stored key, and an argument that is not the address
+    for (args, pin, params) in [
+        ("", "HOME", "ctx"),
+        ("", "config.home", "ctx"),
+        ("#[instruction(to: Pubkey)]", "HOME", "ctx, to: Pubkey"),
+        // a stored key that an argument shares its name with
+        ("#[instruction(home: u64)]", "config.home", "ctx, home: u64"),
+    ] {
+        let d = call(args, pin, params);
+        assert!(d.is_empty(), "{pin}: {d:?}");
+    }
+}
+
+// --- SHI003: an account nothing checks --------------------------------------------------
+
+#[test]
+fn an_unchecked_account_is_one_however_it_is_wrapped() {
+    let codes = |ty: &str, pin: &str| -> Vec<&str> {
+        let src = format!(
+            "{ID}
+            program p {{
+                accounts Read {{
+                    /// CHECK: nothing does
+                    {pin}
+                    from: {ty},
+                    caller,
+                }}
+                entry fn read(ctx) -> Result<()> {{ Ok(()) }}
+            }}"
+        );
+        let all = match transpile(&src, &Options::default()) {
+            Ok(o) => o.diags,
+            Err(d) => d,
+        };
+        all.into_iter()
+            .filter(|d| d.is_error())
+            .filter_map(|d| d.code)
+            .collect()
+    };
+    for raw in ["UncheckedAccount", "AccountInfo"] {
+        for ty in [
+            raw.to_string(),
+            format!("Option<{raw}>"),
+            format!("Option<{raw}<'info>>"),
+            format!("Box<{raw}>"),
+            format!("Option<Box<{raw}>>"),
+            format!("anchor_lang::prelude::{raw}"),
+            format!("Option<anchor_lang::prelude::{raw}>"),
+            format!("core::option::Option<{raw}>"),
+        ] {
+            assert_eq!(codes(&ty, ""), ["SHI003"], "{ty}");
+            let pin = "#[account(owner = anchor_lang::system_program::ID)]";
+            assert!(codes(&ty, pin).is_empty(), "{ty}\n{:?}", codes(&ty, pin));
+        }
+    }
+    assert_eq!(codes("Option<Program<'info>>", ""), ["SHI004"]);
+    for ty in ["Option<Program<'info, System>>", "Option<Signer>", "Box<Sysvar<Clock>>"] {
+        assert!(codes(ty, "").is_empty(), "{ty}\n{:?}", codes(ty, ""));
+    }
 }

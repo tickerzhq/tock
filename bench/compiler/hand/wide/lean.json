@@ -1,0 +1,42 @@
+{
+ "date": "2026-12-29",
+ "what": "Start and memory: median of 10 starts, then the median of the 14 tasks. Time: best of three, geometric mean of the tasks.",
+ "languages": {
+  "c": {
+   "flags": "gcc -std=gnu23 -O2 -static -s",
+   "start_ms": 1.0851,
+   "memory_kb": 660,
+   "program_bytes": 657320,
+   "us": 0.0789
+  },
+  "cpp": {
+   "flags": "g++ -std=c++23 -O2 -static -s",
+   "start_ms": 1.0418,
+   "memory_kb": 792,
+   "program_bytes": 813392,
+   "us": 0.1005
+  },
+  "zig": {
+   "flags": "zig build-exe -O ReleaseSmall -fstrip -fsingle-threaded",
+   "start_ms": 0.5036,
+   "memory_kb": 204,
+   "program_bytes": 168096,
+   "us": 0.1534
+  },
+  "rust": {
+   "flags": "rustc -Copt-level=s -Cpanic=abort -Clto=fat -Ccodegen-units=1 -Ctarget-feature=+crt-static -Cstrip=symbols",
+   "start_ms": 1.0112,
+   "memory_kb": 1100,
+   "program_bytes": 1172992,
+   "us": 0.1251
+  },
+  "tock": {
+   "flags": "as above",
+   "start_ms": 0.2778,
+   "memory_kb": 112,
+   "program_bytes": 69984,
+   "us": 0.0752
+  }
+ },
+ "load": 0.98
+}

@@ -1,0 +1,103 @@
+{
+ "protocol": "tock-world/2",
+ "stage": "full",
+ "glyphs": "◐◑▲▼◆◇○●□■△▽★☆♠♣♥♦✚✖",
+ "longest": 6,
+ "inventors": [
+  "gpt-oss-20b",
+  "qwen3-coder-30b"
+ ],
+ "models": [
+  {
+   "name": "gpt-oss-20b",
+   "maker": "OpenAI",
+   "id": "openai.gpt-oss-20b-1:0",
+   "usd_per_million": [
+    0.07,
+    0.3
+   ],
+   "extra": {
+    "reasoning_effort": "medium"
+   },
+   "max_tokens": 32000
+  },
+  {
+   "name": "qwen3-coder-30b",
+   "maker": "Alibaba",
+   "id": "qwen.qwen3-coder-30b-a3b-v1:0",
+   "usd_per_million": [
+    0.15,
+    0.6
+   ],
+   "max_tokens": 8000
+  },
+  {
+   "name": "ministral-3-8b",
+   "maker": "Mistral",
+   "id": "mistral.ministral-3-8b-instruct",
+   "usd_per_million": [
+    0.15,
+    0.15
+   ],
+   "max_tokens": 8000
+  }
+ ],
+ "temperature": 0.8,
+ "book": 20,
+ "seen_by_child": 12,
+ "asked": 8,
+ "survive": 3,
+ "exam": 20,
+ "pilot_exam": 10,
+ "at_once": 12,
+ "chunk": {
+  "bedrock": 10,
+  "ministral-3-8b": 10
+ },
+ "stages": {
+  "pilot": {
+   "seed": 101,
+   "founders_each": 2,
+   "rounds": 2,
+   "exam": "pilot",
+   "natives": 1,
+   "learners": {
+    "ministral-3-8b": {
+     "veiled": 2,
+     "scrambled": 1
+    },
+    "anthropic": {
+     "veiled": 1,
+     "scrambled": 1
+    }
+   },
+   "cap_usd": 1.0
+  },
+  "full": {
+   "seed": 1,
+   "founders_each": 3,
+   "rounds": 4,
+   "exam": "exam",
+   "natives": 2,
+   "learners": {
+    "ministral-3-8b": {
+     "veiled": 10,
+     "scrambled": 5
+    },
+    "anthropic": {
+     "veiled": 4,
+     "scrambled": 2
+    }
+   },
+   "cap_usd": 4.0
+  }
+ },
+ "bar": {
+  "messages": 10,
+  "plain": 0.5,
+  "veiled": 0.25,
+  "p": 0.01,
+  "scrambled": 0.1,
+  "meanings": 5
+ }
+}

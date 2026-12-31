@@ -1,0 +1,55 @@
+fits|internal fn pack(x: u8) -> u64 { let b; b = x; (b as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let b; b = x; (b as u64) << 56 }
+fits|internal fn pack(x: u8, c: bool) -> u64 { let b; if c { b = x; } else { b = 0; } (b as u64) << 56 }
+fits|internal fn pack(x: u8, c: bool) -> u64 { let b; if c { b = 0; } else { b = x; } (b as u64) << 56 }
+loses|internal fn pack(x: u64, c: bool) -> u64 { let b; if c { b = 0; } else { b = x; } (b as u64) << 56 }
+loses|internal fn pack(x: u64, c: bool) -> u64 { let b; if c { b = x; } else { b = 0; } (b as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut b; b = 1; b = x; b << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut b; b = x & 0xff; b = x; b << 56 }
+fits|internal fn pack(x: (u8, u64)) -> u64 { let b; let c; (b, c) = x; ((b as u64) << 56) ^ c }
+loses|internal fn pack(x: (u64, u8)) -> u64 { let b; let c; (b, c) = x; ((b as u64) << 56) ^ (c as u64) }
+fits|internal fn pack(x: [u8; 2]) -> u64 { let b; b = x; (b[0] as u64) << 56 }
+fits|internal fn pack(x: u8, c: bool) -> u64 { let b; loop { if c { b = x; break; } } (b as u64) << 56 }
+fits|internal fn pack(x: u8, c: u64) -> u64 { let b; match c { 0 => b = x, _ => b = 1 } (b as u64) << 56 }
+loses|internal fn pack(x: u64, c: u64) -> u64 { let b; match c { 0 => b = 1, _ => b = x } (b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b; b = 5u64; let b; b = x; (b as u64) << 56 }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let b; { let b; b = x; let _ = b; } b = y; (b as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let b; b = x; { let b = 1u8; let _ = b; } (b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b: u8; b = x; (b as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let b: u64; b = x; b << 56 }
+fits|internal fn pack(x: u8) -> u64 { let (b, c); b = x; c = 1u64; ((b as u64) << 56) ^ c }
+loses|internal fn pack(x: u64, y: &mut u64) -> u64 { let b; b = y; *b = x; *b << 56 }
+fits|internal fn pack(x: u8, c: bool) -> u64 { let b; let r = if c { b = x; 1u64 } else { b = x; 2 }; ((b as u64) << 56) ^ r }
+loses|internal fn wide() -> u64 { 9 } internal fn pack(x: u64) -> u64 { let b; msg!("{b}", b = 1u8); b = x; (b as u64) << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); msg!("{b}", b = 1u8); b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); let f = |mut b: u8| { b = 1u8; b }; let _ = f(1); b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); if let Some(mut b) = Some(1u8) { b = 2u8; let _ = b; } b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); for mut b in [1u8, 2] { b = 2u8; let _ = b; } b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); match 1u8 { mut b => { b = 2u8; let _ = b; } } b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); match m.pair() { Two { mut b, .. } => { b = 2u8; let _ = b; } } b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); while let Some(mut b) = m.next8() { b = 2u8; let _ = b; } b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); fn g() -> u8 { let mut b = 1u8; b = 2u8; b } let _ = g(); b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); let mut t = Two { b: 1, c: 2 }; t.b = 2u8; b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odds(x); b[0] = 1u8 as u64; b[1] << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); #[cfg(feature = "a")] { b = 1u64; } b = x; b << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let mut b = m.odd(x); #[cfg(feature = "a")] { b = 1u8 as u64; } b << 56 }
+fits|internal fn pack(x: u8, m: Many) -> u64 { let mut b = m.low(x); b = x; (b as u64) << 56 }
+fits|internal fn pack(x: u64) -> u64 { let b; b = x; if b > 255 { return 0; } b << 56 }
+loses|internal fn pack(x: u64) -> u64 { let b; b = x; if b > 256 { return 0; } b << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut b; b = x; if b > 255 { return 0; } b = x; b << 56 }
+loses|internal fn pack(x: &mut u64) -> u64 { let b; b = x; if *b > 255 { return 0; } *b = 999; *b << 56 }
+fits|internal fn pack(x: u8) -> u64 { let r = { let b; b = x; b as u64 }; r << 56 }
+loses|internal fn pack(x: u64) -> u64 { let r = { let b; b = x; b as u64 }; r << 56 }
+fits|internal fn pack(x: [u8; 2]) -> u64 { let a; let b; [a, b] = x; ((a as u64) << 56) | ((b as u64) << 48) }
+fits|internal fn pack(x: (u8, u64)) -> u64 { let b; (b, _) = x; (b as u64) << 56 }
+fits|internal fn pack(x: (u8, u64, u64)) -> u64 { let b; (b, ..) = x; (b as u64) << 56 }
+loses|internal fn pack(x: (u64, u8, u8)) -> u64 { let b; let c; (.., b, c) = (x.1, x.0, x.1); ((b as u64) << 56) ^ (c as u64) }
+loses|internal fn pack(x: (u8, u8, u64)) -> u64 { let b; let c; (b, .., c) = x; ((c as u64) << 56) ^ (b as u64) }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let b; b = (x, y); (b.1 as u64) << 56 }
+fits|internal fn pack(x: u8, y: u64) -> u64 { let b; b = (x, y); (b.0 as u64) << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let b; #[cfg(feature = "a")] { b = 1u8; } #[cfg(not(feature = "a"))] { b = m.odd(x); } (b as u64) << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let b; #[cfg(not(feature = "a"))] { b = m.odd(x); } #[cfg(feature = "a")] { b = 1u8; } (b as u64) << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let b; #[cfg(not(feature = "a"))] { b = m.odd(x); } #[cfg(feature = "a")] if true { b = 1u8; } else { b = 2u8; } (b as u64) << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { #[cfg(not(feature = "a"))] let b = m.odd(x); #[cfg(feature = "a")] let b = 1u8; (b as u64) << 56 }
+loses|internal fn pack(x: u64, m: Many) -> u64 { let b; if cfg!(feature = "a") { b = m.odd(x); } else { b = m.odd(x); } (b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b; { b = x; } (b as u64) << 56 }

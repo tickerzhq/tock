@@ -1,15 +1,15 @@
 # The old words
 
-Until December 2026 `.shi` programs were written in slang. Now a person reads and writes them in one
+Until December 2026 tock was written in slang, in files that ended in `.shi`. Now a person reads and writes them in one
 set of plain words ([words.md](words.md)). A program that still uses an old one is refused with
 [SHI011](checks/SHI011.md), which names the word to write.
 
 ## Rewrite a file
 
 ```sh
-tock plain lib.shi           # print it in today's words
-tock plain lib.shi --write   # rewrite the file
-tock plain programs --write  # rewrite every .shi in a folder
+tock plain lib.tock           # print it in today's words
+tock plain lib.tock --write   # rewrite the file
+tock plain programs --write  # rewrite every program in a folder
 ```
 
 Names, comments and layout stay. The Rust a program becomes does the same thing. Three things in it
@@ -128,7 +128,7 @@ A record keeps the words it was written in: a published counting rule, a program
 experiment, a round of the live loop. One path reads them, `tock::old::rewrite`, in memory and only
 when asked:
 
-- `--old-words` on any command that reads a `.shi`: `tock rule old.shi --emit hash --old-words`.
+- `--old-words` on any command that reads a program: `tock rule old.shi --emit hash --old-words`.
 - `plain(src)` in the WebAssembly build.
 
 A rule's hash is over its canonical JSON, not its text, so a rule has the same hash in either
@@ -150,3 +150,5 @@ These do not. They run the compiler they were made with, so their results can be
 |---|---|
 | `bench/native`, `bench/evolve/teach.mjs` | `bench/old/tock.wasm`, the last build that read the old words. `tests/old.rs` pins its sha256 |
 | `bench/teach` | built from the commit `bench/teach/compiler.sh` names. `bench/old/teach.sh` grades it again on the rules of that commit |
+
+<!-- site: group=Project order=63 -->

@@ -16,7 +16,7 @@ import { useTabs } from "./Tabs";
 type Editor = typeof import("./editor");
 
 const DRAFT_KEY = "tock:draft";
-const FILES = ["shi", "rs"] as const;
+const FILES = ["tock", "rs"] as const;
 
 type Line = { kind: "cmd" | "out" | "err" | "warn" | "good" | "bad" | "dim"; text: string };
 
@@ -70,7 +70,7 @@ export default function Playground({
   const [lines, setLines] = useState<Line[]>([{ kind: "dim", text: "loading the compiler…" }]);
   const [noLogs, setNoLogs] = useState(false);
   const [toast, setToast] = useState("");
-  const [tab, setTab] = useState<(typeof FILES)[number]>("shi");
+  const [tab, setTab] = useState<(typeof FILES)[number]>("tock");
   const tabs = useTabs(FILES, tab, setTab);
   const selectId = useId();
 
@@ -100,7 +100,7 @@ export default function Playground({
       } else if (fresh.current) {
         ed.replaceDoc(
           outView.current,
-          "// nothing here yet: lib.shi doesn't compile.\n// the terminal below says why. fix it in the .shi.\n",
+          "// nothing here yet: lib.tock doesn't compile.\n// the terminal below says why. fix it in the .tock.\n",
         );
       }
     }
@@ -127,7 +127,7 @@ export default function Playground({
       }
       out.push({ kind: "good", text: "ok" });
     } else {
-      out.push({ kind: "dim", text: `${errors} error${errors > 1 ? "s" : ""}. fix it in the .shi.` });
+      out.push({ kind: "dim", text: `${errors} error${errors > 1 ? "s" : ""}. fix it in the .tock.` });
       out.push({ kind: "bad", text: "failed" });
     }
     if (my === seq.current) setLines(out);
@@ -271,14 +271,14 @@ export default function Playground({
         </div>
 
         <div className={s.tabs} {...tabs.list} aria-label="file">
-          <button {...tabs.tab("shi")}>lib.shi</button>
+          <button {...tabs.tab("tock")}>lib.tock</button>
           <button {...tabs.tab("rs")}>lib.rs</button>
         </div>
 
         <div className={s.panes}>
-          <div className={s.pane} data-show={tab === "shi"} {...tabs.panel("shi")}>
+          <div className={s.pane} data-show={tab === "tock"} {...tabs.panel("tock")}>
             <div className={s.head}>
-              <span>lib.shi</span>
+              <span>lib.tock</span>
             </div>
             <div ref={srcEl} className={s.editor} />
             {!ready && <BootCode code={opening} className={s.boot} />}

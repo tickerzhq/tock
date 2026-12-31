@@ -17,7 +17,7 @@ const bytes = (v: number) => (v < 1024 * 1024 ? `${whole(v / 1024)} KB` : `${v <
 const MEASURES: Record<Measure, { name: string; unit: string; show: (v: number) => string; than: (times: string) => string }> = {
   time: { name: "Speed", unit: "microseconds per input", show: micro, than: (n) => `tock takes ${n} as long` },
   start: { name: "Start-up", unit: "milliseconds to start, answer once and end", show: (v) => v.toFixed(1), than: (n) => `tock takes ${n} as long` },
-  memory: { name: "Memory", unit: "at its peak, for one answer", show: (v) => (v < 10240 ? `${(v / 1024).toFixed(1)} MB` : `${whole(v / 1024)} MB`), than: (n) => `tock needs ${n} as much` },
+  memory: { name: "Memory", unit: "at its peak, for one answer", show: (v) => (v < 1024 ? `${whole(v)} KB` : v < 10240 ? `${(v / 1024).toFixed(1)} MB` : `${whole(v / 1024)} MB`), than: (n) => `tock needs ${n} as much` },
   build: { name: "Build time", unit: "milliseconds from clean. Languages that run their source are not here", show: whole, than: (n) => `tock takes ${n} as long` },
   program: { name: "Program size", unit: "without a runtime it needs", show: bytes, than: (n) => `tock is ${n} the size` },
   shipped: { name: "Size with its runtime", unit: "all it needs on a plain Linux", show: bytes, than: (n) => `tock is ${n} the size` },
@@ -36,7 +36,10 @@ function standing(row: Row, order: Id[], than: (times: string) => string): strin
   const place = order.indexOf("tock") + 1, first = order[0], name = LANGUAGES[place === 1 ? order[1] : first];
   const r = place === 1 ? row[order[1]]! / row.tock! : row.tock! / row[first]!;
   const where = `tock is ${ordinal(place)} of ${order.length}.`;
-  if (r < EVEN) return `${where} It is level with ${name}.`;
+  if (r < EVEN) {
+    const level = order.filter((id) => id !== "tock" && Math.max(row[id]!, row.tock!) / Math.min(row[id]!, row.tock!) < EVEN).map((id) => LANGUAGES[id]);
+    return `${where} It is level with ${new Intl.ListFormat("en-US").format(level)}.`;
+  }
   return place === 1 ? `${where} ${name} is next.` : `${where} ${name} is first, and ${than(times(r))}.`;
 }
 
@@ -86,7 +89,7 @@ export default function Race({ source }: { source: { href: string; label: string
       </button>
       <p aria-live="polite" className="m-0 pt-4 text-lede text-ink">{standing(row, order, than)}</p>
       <p className="m-0 mt-2 max-w-[68ch] text-small text-ink-2">
-        Less is better in every list. tock’s compiler was worked on with these 14 programs in view. {day}, {race.machine}.
+        Less is better in every list. tock’s compiler was worked on with these 14 programs in view. On {race.fresh.programs} others, C is {race.fresh.times} times as fast. {day}, {race.machine}.
       </p>
       <a href={source.href} className="mt-1 inline-flex min-h-11 items-center text-small">{source.label}</a>
     </div>

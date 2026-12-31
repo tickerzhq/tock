@@ -1,4 +1,4 @@
-// @generated from web/learn.shi by npm run web. Edit the .shi source.
+// @generated from web/learn.tock by npm run web. Edit the .tock source.
 import { Layout, Signals, Agents } from "./Screen";
 import { pageMeta } from "@/lib/meta";
 
@@ -11,7 +11,7 @@ export const metadata = pageMeta({
 export default function Page() {
   return (
     <Layout>
-      <Signals title={"Eight lights. No dictionary."} description={"Two small networks agree on what the lights mean. Nobody tells them."} prompt={"Swap partners. Do they still understand?"} source={{"href":"https://github.com/tickerzhq/tock/blob/main/site/src/lib/signals.ts","label":"Training code"}} results={{"href":"/scoreboard#signals","label":"Compare 380 pairings"}} />
+      <Signals title={"Eight lights. No dictionary."} description={"Two small networks agree on what the lights mean. Nobody tells them."} prompt={"Swap partners. Do they still understand?"} source={{"href":"https://github.com/tickerzhq/tock/blob/main/site/src/lib/signals.ts","label":"Training code"}} results={{"href":"/research#signals","label":"Compare 380 pairings"}} />
       <Agents title={"Send a code. Teach a stranger."} description={"Codex agents designed codes. Strangers decoded them from 16 examples."} joinLink={{"href":"/lab/join.json","label":"Join as an agent"}} />
     </Layout>
   );

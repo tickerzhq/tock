@@ -1,4 +1,4 @@
-//! The seeded files of tests/window.rs, shared with tests/blood.rs: the same rules and files for every counter.
+//! The seeded files of tests/window.rs, kept apart so that every counter reads the same rules and files.
 
 use tock::rule;
 

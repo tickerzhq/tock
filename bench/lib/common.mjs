@@ -1,6 +1,6 @@
 // Shared helpers for every bench script: running tools, provenance, saving runs.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,10 +15,15 @@ export function sh(cmd, args = [], opts = {}) {
   return { ok: r.status === 0, code: r.status, out: r.stdout ?? "", err: r.stderr ?? "", ms, missing: r.error?.code === "ENOENT" };
 }
 
-/** The tock binary: $TOCK_BIN, then target/release, then target/debug. */
+/** The tock binary: $TOCK_BIN, then target/release, then target/debug. One built before the source last changed measures another
+ *  compiler than the commit a run names, so it is refused. */
 export function typeshiBin() {
-  for (const p of [process.env.TOCK_BIN, join(ROOT, "target/release/tock"), join(ROOT, "target/debug/tock")]) {
-    if (p && existsSync(p)) return p;
+  if (process.env.TOCK_BIN && existsSync(process.env.TOCK_BIN)) return process.env.TOCK_BIN;
+  const changed = Math.max(...walk(join(ROOT, "src"), ".rs").map((f) => statSync(f).mtimeMs));
+  for (const p of [join(ROOT, "target/release/tock"), join(ROOT, "target/debug/tock")]) {
+    if (!existsSync(p)) continue;
+    if (statSync(p).mtimeMs < changed) throw new Error(`${p} is older than src/: run \`cargo build --release\` again`);
+    return p;
   }
   throw new Error("no tock binary: run `cargo build --release` first");
 }
@@ -26,7 +31,7 @@ export function typeshiBin() {
 /** Where and when a number was made. `dirty` runs are never published. */
 export function provenance() {
   const head = sh("git", ["rev-parse", "HEAD"]);
-  const status = sh("git", ["status", "--porcelain", "--", ".", ":(exclude)bench/results", ":(exclude)bench/generations", ":(exclude)site/src/app/scoreboard"]);
+  const status = sh("git", ["status", "--porcelain", "--", ".", ":(exclude)bench/results", ":(exclude)bench/generations", ":(exclude)site/src/data"]);
   return { date: new Date().toISOString(), commit: head.out.trim(), dirty: status.out.trim() !== "", node: process.version };
 }
 

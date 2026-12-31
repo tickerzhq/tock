@@ -413,7 +413,10 @@ def main():
         if r["source"] == "turgut-1.1.0":
             r["in_version_1_0_0"] = r["sha256"] in older
     skipped = {s: sum(1 for c in codes() if c[0] == s and not wanted(s, c[5])) for s in SOURCES}
-    beyond = {s: "d = 11" if s == "turgut-1.1.0" else "d = 9" for s in SOURCES}
+    # Girard's files are fetched only for d of 5 or 7, so his own table counts the rest.
+    if "girard" in skipped:
+        skipped["girard"] = sum(1 for r in girard_table() if int(r["d"]) not in (5, 7))
+    beyond = {s: "d = 11" if s == "turgut-1.1.0" else "d of 9 or more" if s == "girard" else "d = 9" for s in SOURCES}
     out = {
         "note": "Written by Distance/recount.py. Each code with an odd distance d of 5 or 7, and of 9 in version "
         "1.1.0 of Turgut's record, recounted at t = (d - 1) / 2 by the proved checker. verdict 1 proves that every "

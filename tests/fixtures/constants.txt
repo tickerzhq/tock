@@ -1,0 +1,53 @@
+refused|body|const yes: bool = false;|amount: u64|loan.collateral -= amount; match true { yes => { CHECK } _ => {} }
+refused|body|const yes: bool = false;|amount: u64|loan.collateral -= amount; match amount > 5 { yes => { CHECK } _ => {} }
+refused|body|const zero: u64 = 0;|amount: u64|loan.collateral -= amount; match amount { zero => { CHECK } _ => {} }
+refused|body|const zero: u64 = 0;|amount: u64|loan.collateral -= amount; match (amount, 1) { (zero, _) => { CHECK } _ => {} }
+refused|body|static zero: u64 = 0;|amount: u64|loan.collateral -= amount; match amount { zero => { CHECK } _ => {} }
+refused|body|use other::zero;|amount: u64|loan.collateral -= amount; match amount { zero => { CHECK } _ => {} }
+refused|body|mod m { pub const zero: u64 = 0; } use m::*;|amount: u64|loan.collateral -= amount; match amount { zero => { CHECK } _ => {} }
+refused|body|enum S { a, b } use S::a;|amount: u64, s: S|loan.collateral -= amount; match s { a => { CHECK } _ => {} }
+refused|body|enum S { a, b } use S::*;|amount: u64, s: S|loan.collateral -= amount; match s { a => { CHECK } _ => {} }
+refused|body|const yes: bool = false;|amount: u64|loan.collateral -= amount; if let yes = true { CHECK }
+refused|body|macro_rules! m { ($n:ident) => { const $n: bool = false; } } m!(yes);|amount: u64|loan.collateral -= amount; match true { yes => { CHECK } _ => {} }
+refused|body||amount: u64|const yes: bool = false; loan.collateral -= amount; match true { yes => { CHECK } _ => {} }
+refused|body|use Evil::Low;|amount: u64|loan.collateral.lower(amount);
+refused|body|use Evil::Low;|amount: u64|loan.collateral.borrow_mut(amount);
+fine|body||amount: u64|loan.collateral -= amount; match amount { other => { CHECK } }
+fine|body||amount: u64|loan.collateral -= amount; match amount { 0 => { CHECK } rest => { CHECK log!("{}", rest); } }
+fine|body|const FEE: u64 = 3; static LIST: [u8; 4] = [1; 4]; static MORE: [u8; other::LEN] = [1; 4];|amount: u64|loan.collateral -= amount; CHECK
+fine|body|enum Side { Buy, Sell } use Side::*;|amount: u64, s: Side|loan.collateral -= amount; match s { Buy => { CHECK } Sell => { CHECK } }
+refused|body|const YES: bool = false;|amount: u64|loan.collateral -= amount; if YES { CHECK }
+refused|body|const YES: bool = false;|amount: u64|loan.collateral -= amount; if YES == true { CHECK }
+refused|body|const N: u64 = 3;|amount: u64|loan.collateral -= amount; if N > 5 { CHECK }
+refused|body|const A: bool = false; const B: bool = A;|amount: u64|loan.collateral -= amount; if B { CHECK }
+refused|body|const YES: bool = true;|amount: u64|const YES: bool = false; loan.collateral -= amount; if YES { CHECK }
+refused|body|const YES: bool = true; use other::YES as NO;|amount: u64|loan.collateral -= amount; if NO { CHECK }
+refused|body||amount: u64|loan.collateral -= amount; if other::ON { CHECK }
+refused|body|const YES: bool = false;|amount: u64|loan.collateral -= amount; if !YES { return Ok(()); } CHECK
+fine|body|const YES: bool = true;|amount: u64|loan.collateral -= amount; if YES { CHECK }
+fine|body|const MIN: u64 = 3;|amount: u64|loan.collateral -= amount; require!(amount > MIN, "small"); CHECK
+fine|body|const YES: bool = true;|amount: u64|loan.collateral -= amount; match YES { true => { CHECK } false => {} }
+refused|seed|#[instruction(WHO: Pubkey)]|#[account(seeds = [b"config", WHO.as_ref()], bump, has_one = admin)] config: Account<Config>||WHO
+refused|seed|#[instruction(who: Pubkey)]|#[account(seeds = [b"config", who.as_ref()], bump, has_one = admin)] config: Account<Config>||who
+refused|seed|#[cfg_attr(all(), instruction(WHO: Pubkey))]|#[account(seeds = [b"config", WHO.as_ref()], bump, has_one = admin)] config: Account<Config>||WHO
+refused|seed|#[instruction(WHO: Pubkey)]|#[account(address = WHO, has_one = admin)] config: Account<Config>||WHO
+refused|seed||#[account(seeds = [b"config", OTHER.key().as_ref()], bump, has_one = admin)] config: Account<Config>, OTHER: UncheckedAccount||who
+refused|seed||#[account(address = OTHER.key(), has_one = admin)] config: Account<Config>, OTHER: UncheckedAccount||who
+refused|seed||#[account(seeds = [b"config"], bump, seeds::program = other.key(), has_one = admin)] config: Account<Config>, other: UncheckedAccount||who
+refused|seed|#[instruction(WHO: Pubkey)]|#[account(seeds = [b"config"], bump, seeds::program = WHO, has_one = admin)] config: Account<Config>||WHO
+refused|seed|#[instruction(WHO: Pubkey)]|x: UncheckedAccount|#[account(address = WHO)]|WHO
+fine|seed||#[account(seeds = [b"config"], bump, has_one = admin)] config: Account<Config>||who
+fine|seed||#[account(seeds = [b"config", ADMIN.as_ref()], bump, has_one = admin)] config: Account<Config>||who
+fine|seed||#[account(seeds = [b"config"], bump, seeds::program = crate::ID, has_one = admin)] config: Account<Config>||who
+fine|seed||#[account(address = ADMIN, has_one = admin)] config: Account<Config>||who
+refused|body|const yes: bool = true;|amount: u64|loan.collateral -= amount; if let false = yes { CHECK }
+refused|body||amount: u64|loan.collateral -= amount; if let other::ON = true { CHECK }
+refused|body||amount: u64|loan.collateral -= amount; let other::ON = true else { return Ok(()); }; CHECK
+refused|body||amount: u64|loan.collateral -= amount; if matches!(true, other::ON) { CHECK }
+refused|body|const yes: bool = false;|amount: u64|loan.collateral -= amount; if matches!(true, yes) { CHECK }
+fine|body|const yes: bool = true;|amount: u64|loan.collateral -= amount; if let yes = true { CHECK }
+fine|body||amount: u64|let mut n = 0; while n < 3 { n += 1; } loan.collateral -= amount; if n == 3 { CHECK }
+fine|body|use crate::Loan as Debt;|amount: u64|let x = &mut loan.collateral; *x = x.checked_add(amount).unwrap();
+refused|body|const yes: bool = false;|amount: u64|loan.collateral -= amount; let yes = true else { return Ok(()); }; CHECK
+fine|body|const yes: bool = true;|amount: u64|loan.collateral -= amount; let yes = true else { return Ok(()); }; CHECK
+fine|body|const yes: bool = true;|amount: u64|loan.collateral -= amount; if matches!(true, yes) { CHECK }

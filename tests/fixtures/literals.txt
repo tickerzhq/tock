@@ -1,0 +1,96 @@
+loses|enum V<T> { A(T), B } internal fn pack(x: u64, c: bool) -> u64 { let e = if c { V::A(x) } else { V::B }; match e { V::A(b) => b << 56, _ => 0 } }
+loses|enum V<T> { A(T), B } internal fn pack(x: u64, c: bool) -> u64 { let e = if c { V::A(3) } else { V::A(x) }; match e { V::A(b) => b << 62, _ => 0 } }
+loses|enum W<T, U> { A { v: T, n: U }, B(U) } internal fn pack(x: u8, y: u64) -> u64 { let e = W::A { n: y, v: x }; match e { W::A { n, .. } => n << 56, W::B(_) => 0 } }
+loses|enum W<T, U> { A(T), B(U) } internal fn pack(x: u8, y: u64, c: bool) -> u64 { let e = if c { W::A(x) } else { W::B(y) }; match e { W::A(a) => a as u64, W::B(b) => b << 56 } }
+loses|enum V<T> { A(T), B } internal fn pack(x: u64) -> u64 { let mut e = V::A(3); e = V::A(x); match e { V::A(b) => b << 62, V::B => 0 } }
+loses|struct Byte<T> { v: T } internal fn pack(x: u64, c: bool) -> u64 { let b = if c { Byte { v: 1 } } else { Byte { v: x } }; b.v << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u64) -> u64 { let bs = [Byte { v: 1 }, Byte { v: x }]; bs[0].v << 62 }
+loses|struct S; impl S { fn a(x: u64) -> u64 { x } } enum N { A(u8) } internal fn pack(x: u64) -> u64 { let _ = N::A(3); S::a(x) << 56 }
+loses|internal fn pack(bs: [u16; 8]) -> u64 { let r = ..2; (bs[r][0] as u64) << 56 }
+loses|internal fn pack(a: [u64; 4]) -> u64 { let r = ..2; let mut n = 0; for b in &a[r] { n = b << 56; } n }
+loses|internal fn pack(n: u64) -> u64 { let r = 0..n; let mut m = 0; for i in r { m = i << 56; } m }
+loses|internal fn pack(bs: [u16; 8]) -> u64 { let r = 0..2; let b = &bs[r]; (b[0] as u64) << 56 }
+loses|internal fn pack(bs: [u16; 8]) -> u64 { let r = 0; let b = &bs[r]; (*b as u64) << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u64) -> u64 { let b = Byte { v: x }; b.v << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u16) -> u64 { let b = Byte { v: x }; (b.v as u64) << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u8, y: u64) -> u64 { let mut b = Byte { v: y }; b.v = x as u64; b.v = y; b.v << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u64) -> u64 { let b = Byte { v: 3 }; let c = Byte { v: x }; c.v << 62 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u64) -> u64 { let mut b = Byte { v: 3 }; b.v = x; b.v << 62 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u64) -> u64 { let b = Byte { v: x & 0xff }; let mut c = b; c.v = x; c.v << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: Result<u8, u64>) -> u64 { let b = Byte { v: x }; match b.v { Err(e) => (e as u64) << 56, Ok(_) => 0 } }
+loses|struct Byte<T> { v: T } internal fn pack(x: Result<u8, u64>) -> u64 { let b = Byte { v: x }; b.v.unwrap_err() << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: Result<u8, u64>) -> u64 { let Byte { v } = Byte { v: x }; if let Err(e) = v { e << 56 } else { 0 } }
+loses|struct Byte<T> { v: T } internal fn pack(x: Option<u64>) -> u64 { let b = Byte { v: x }; b.v.unwrap() << 56 }
+loses|struct Byte<T> { v: T } internal fn pack(x: u8, y: u64) -> u64 { let b = Byte { v: (x, y) }; b.v.1 << 56 }
+loses|struct Byte<T> { v: T } impl<T: Copy> Byte<T> { fn get(&self) -> T { self.v } } internal fn pack(x: u64) -> u64 { let b = Byte { v: x }; b.get() << 56 }
+loses|struct Two<T>(T, u64); internal fn pack(x: u8, y: u64) -> u64 { let b = Two(x, y); b.1 << 56 }
+loses|struct Two<T>(T, u64); internal fn pack(x: u64) -> u64 { let b = Two(x, 7); b.0 << 56 }
+loses|struct Mix<A, B> { a: A, b: B } internal fn pack(x: u8, y: u64) -> u64 { let b = Mix { b: y, a: x }; b.b << 56 }
+loses|struct Mix<A, B> { a: A, b: B } internal fn pack(x: u8, y: u64) -> u64 { let b = Mix { b: x, a: y }; b.a << 56 }
+loses|struct Mix<A, B> { a: A, b: B } internal fn pack(x: u8, y: u64) -> u64 { let b = Mix { b: x, a: y }; let c = Mix { b: x, ..b }; c.a << 56 }
+loses|struct Same<T> { a: T, b: T } internal fn pack(x: u64) -> u64 { let b = Same { a: 3, b: x }; b.a << 62 }
+loses|struct F<T, G> { v: T, g: G } internal fn pack(x: u64) -> u64 { let b = F { v: 3u8, g: |a: u64| a }; (b.g)(x) << 56 }
+loses|struct Byte<T = u8> { v: T } internal fn pack(x: u64) -> u64 { let b = Byte { v: x }; b.v << 56 }
+loses|mod q { pub struct Byte<T> { pub v: T } } struct Byte { v: u8 } internal fn pack(x: u64) -> u64 { let b = q::Byte { v: x }; b.v << 56 }
+loses|enum N { A(u8), C { x: u16 }, D(u64) } internal fn pack(x: u64) -> u64 { let e = N::D(x); match e { N::D(b) => b << 56, _ => 0 } }
+loses|enum V<T> { A(T), B } internal fn pack(x: u64) -> u64 { let e = V::A(x); match e { V::A(b) => b << 56, _ => 0 } }
+fits|internal fn pack(bs: [u8; 8]) -> u64 { let r = 0..2; let b = &bs[r]; (b[0] as u64) << 56 }
+fits|internal fn pack(bs: [u8; 8]) -> u64 { let r = ..2; (bs[r][0] as u64) << 56 }
+fits|internal fn pack(bs: [u8; 8]) -> u64 { let r = 2..=4; let mut n = 0u64; for b in &bs[r] { n = (*b as u64) << 56; } n }
+fits|internal fn pack(bs: [u8; 8]) -> u64 { let r = ..; let b = &bs[r]; (b[0] as u64) << 56 }
+fits|internal fn pack(bs: Vec<u8>) -> u64 { let r = 1..; let b = &bs[r]; (b[0] as u64) << 56 }
+fits|internal fn pack(bs: [u8; 8], r: core::ops::Range<usize>) -> u64 { let b = &bs[0..2]; (b[0] as u64) << 56 }
+fits|internal fn pack(bs: [[u8; 4]; 4]) -> u64 { let r = 0..2; let b = &bs[r]; (b[0][1] as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let b = Byte { v: x }; (b.v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let b = &Byte { v: x }; (b.v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(v: u8) -> u64 { let b = Byte { v }; (b.v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let b = Byte::<u8> { v: x }; (b.v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { (Byte { v: x }.v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let b = Byte { v: Byte { v: x } }; (b.v.v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: [u8; 4]) -> u64 { let b = Byte { v: x }; (b.v[0] as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8, y: u16) -> u64 { let b = Byte { v: (x, y) }; ((b.v.0 as u64) << 56) | ((b.v.1 as u64) << 48) }
+fits|struct Byte<T> { v: T } internal fn pack(x: Option<u8>) -> u64 { let b = Byte { v: x }; (b.v.unwrap() as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: Result<u8, u64>) -> u64 { let b = Byte { v: x }; (b.v.unwrap() as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let bs = [Byte { v: x }, Byte { v: 3 }]; (bs[0].v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let Byte { v } = Byte { v: x }; (v as u64) << 56 }
+fits|struct Byte<T> { v: T } impl<T: Copy> Byte<T> { fn get(&self) -> T { self.v } } internal fn pack(x: u8) -> u64 { let b = Byte { v: x }; (b.get() as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn one(x: u8) -> u8 { x } internal fn pack(x: u8) -> u64 { let b = Byte { v: one(x) }; (b.v as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u64) -> u64 { let b = Byte { v: x as u8 }; (b.v as u64) << 56 }
+fits|struct Two<T>(T, u64); internal fn pack(x: u8) -> u64 { let b = Two(x, 7); (b.0 as u64) << 56 }
+fits|struct Two<T>(T, u64); internal fn pack(x: u8) -> u64 { let b = Two::<u8>(x, 7); (b.0 as u64) << 56 }
+fits|struct Mix<A, B> { a: A, b: B } internal fn pack(x: u8, y: u64) -> u64 { let b = Mix { b: y, a: x }; (b.a as u64) << 56 }
+fits|struct Mix<A, B> { a: A, b: B } internal fn pack(x: u8, y: u64) -> u64 { let b = Mix { b: y, a: x }; let c = Mix { a: x, ..b }; (c.a as u64) << 56 }
+fits|struct L<T> { v: Vec<T>, n: Option<T> } internal fn pack(x: u8) -> u64 { let b = L { v: vec![x], n: None }; (b.v[0] as u64) << 56 }
+fits|struct K<const N: usize, T> { v: [T; N] } internal fn pack(x: [u8; 4]) -> u64 { let b = K { v: x }; (b.v[0] as u64) << 56 }
+fits|struct R<'a, T> { v: &'a T } internal fn pack(x: u8) -> u64 { let b = R { v: &x }; (*b.v as u64) << 56 }
+fits|struct F<T, G> { v: T, g: G } internal fn pack(x: u8) -> u64 { let b = F { v: x, g: |a: u8| a }; (b.v as u64) << 56 }
+fits|enum N { A(u8), C { x: u16 }, D(u64) } internal fn pack(x: u8) -> u64 { let e = N::A(x); match e { N::A(b) => (b as u64) << 56, _ => 0 } }
+fits|enum N { A(u8), C { x: u16 }, D(u64) } internal fn pack(x: u16) -> u64 { let e = N::C { x }; if let N::C { x } = e { (x as u64) << 48 } else { 0 } }
+fits|enum V<T> { A(T), B } internal fn pack(x: u8) -> u64 { let e = V::A(x); match e { V::A(b) => (b as u64) << 56, _ => 0 } }
+fits|enum V<T> { A(T), B } internal fn pack(x: u8) -> u64 { let e = V::<u8>::A(x); match e { V::A(b) => (b as u64) << 56, _ => 0 } }
+fits|enum V<T> { A(T), B } internal fn pack(x: u8, c: bool) -> u64 { let e = if c { V::A(x) } else { V::B }; match e { V::A(b) => (b as u64) << 56, _ => 0 } }
+fits|enum V<T> { A(T), B } internal fn pack(x: u8) -> u64 { let e = V::A(x); if let V::A(b) = e { (b as u64) << 56 } else { 0 } }
+fits|enum V<T> { A(T), B } internal fn pack(x: u8) -> u64 { let e = V::A::<u8>(x); if let V::A(b) = e { (b as u64) << 56 } else { 0 } }
+fits|enum W<T, U> { A { v: T, n: U }, B(U) } internal fn pack(x: u8, y: u64) -> u64 { let e = W::A { n: y, v: x }; match e { W::A { v, .. } => (v as u64) << 56, W::B(_) => 0 } }
+fits|enum V<T> { A(T), B } internal fn pack(x: u8) -> u64 { let es = [V::A(x), V::B]; let mut n = 0u64; for e in &es { if let V::A(b) = e { n = (*b as u64) << 56; } } n }
+fits|struct Byte<T> { v: T } enum V<T> { A(T), B } internal fn pack(x: u8) -> u64 { let e = V::A(Byte { v: x }); if let V::A(b) = e { (b.v as u64) << 56 } else { 0 } }
+fits|enum V<T> { A(T), B } impl<T> V<T> { fn new(x: T) -> V<T> { V::A(x) } } internal fn pack(x: u8) -> u64 { let e = V::A(x); if let V::A(b) = e { (b as u64) << 56 } else { 0 } }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8, c: bool) -> u64 { let b = if c { Byte { v: 1 } } else { Byte { v: x } }; (b.v as u64) << 56 }
+fits|internal fn pack(bs: [u8; 8], n: usize) -> u64 { let r = n..; (bs[r][0] as u64) << 56 }
+fits|internal fn pack(bs: [u8; 8], n: usize, c: bool) -> u64 { let r = if c { 0..n } else { 1..n }; (bs[r][0] as u64) << 56 }
+fits|internal fn pack(bs: [u8; 8]) -> u64 { let r = ..2; let b = bs.get(r).unwrap(); (b[0] as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { let b = Box::new(x); *b << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = Box::new(3u64); *b = x; *b << 62 }
+loses|internal fn pack(x: u64) -> u64 { let r = Box::leak(Box::new(3u64)); *r = x; *r << 62 }
+loses|internal fn pack(x: Result<u8, u64>) -> u64 { let b = Box::new(x); b.unwrap_err() << 56 }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let b = Box::new((x, y)); b.1 << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = Box::new(x); (*b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { (*Box::new(x) as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = Box::<u8>::new(x); (*b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = Box::from(x); (*b as u64) << 56 }
+fits|internal fn pack(x: [u8; 4]) -> u64 { let b = Box::new(x); (b[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = std::rc::Rc::new(x); (*b as u64) << 56 }
+fits|internal fn pack(x: std::rc::Rc<u8>) -> u64 { let b = std::rc::Rc::clone(&x); (*b as u64) << 56 }
+fits|internal fn pack(x: std::sync::Arc<u8>) -> u64 { (*x as u64) << 56 }
+fits|internal fn pack(x: u8, y: u64) -> u64 { let b = Box::new((x, y)); (b.0 as u64) << 56 }
+fits|struct Byte<T> { v: T } internal fn pack(x: u8) -> u64 { let b = Byte { v: Box::new(x) }; (*b.v as u64) << 56 }

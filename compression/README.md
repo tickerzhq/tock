@@ -81,12 +81,12 @@ parts costs a fraction of a bit and is the only way to say something new.
 
 ## The translation
 
-The 8 bit protocol from seed 1 is written out as [protocol.shi](protocol.shi): a dictionary of
+The 8 bit protocol from seed 1 is written out as [protocol.tock](protocol.tock): a dictionary of
 code to reading and a `decode` function. [Protocol.lean](Protocol.lean) holds the same
 dictionary with the sender's table and proves, by evaluation in the Lean kernel, that the
 dictionary is a function, every code fits in 8 bits, the protocol gets exactly the stated
 number of train readings through, and that number is at most the ceiling for 8 bits.
-`tests/compression.rs` compiles the Rust that protocol.shi expands to and checks that its
+`tests/compression.rs` compiles the Rust that protocol.tock expands to and checks that its
 `decode` gives back exactly the Lean dictionary for all 256 codes, and that every committed
 file here is what a fresh run writes.
 
@@ -127,7 +127,7 @@ seeds and 10,000 generations:
   training, including the 37 new test readings.
 
 [Converge.lean](Converge.lean) holds seed 3's six tables and proves, reading by reading, that all
-945 domain readings come back exactly. [converge.shi](converge.shi) is the same protocol in
+945 domain readings come back exactly. [converge.tock](converge.tock) is the same protocol in
 tock; `tests/compression.rs` compiles it and checks its encoder and decoder against the Lean
 tables on every value and every code, and recounts the 945.
 

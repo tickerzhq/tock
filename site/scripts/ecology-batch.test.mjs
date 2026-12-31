@@ -58,6 +58,6 @@ test("the CLI retains every paired outcome and exports the lineage’s first rel
   const world = separate(start(1), 128);
   assert.deepEqual(lineage.world, world);
   assert.deepEqual(lineage.scores, measure(world));
-  assert.equal(read("relay.shi"), relaySource(world.a[0], world.b[0]));
+  assert.equal(read("relay.tock"), relaySource(world.a[0], world.b[0]));
   assert.equal(read("relay.lean"), relayProof(world.a[0], world.b[0]));
 });

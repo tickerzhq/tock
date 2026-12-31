@@ -37,7 +37,7 @@ export default function ContactDemo({ worlds }: Pick<Study, "worlds">) {
   const path = received.map(s => world.read[s]);
   const match = path[0] === 3 && path[1] === 0;
   return (
-    <div id="contact" className="stage [overflow-wrap:anywhere]">
+    <div id="translate" className="stage [overflow-wrap:anywhere]">
       <div className="@container self-center">
         <div className="flex flex-wrap items-center justify-between gap-x-1 border-b border-line py-1 pl-4 @[26rem]:pr-3 @[26rem]:pl-6">
           <Link href={`/world?seed=${world.seed}&g=120`} className="inline-flex min-h-11 items-center gap-1 text-small font-medium no-underline hover:text-brand-text">First contact <span className="hidden @[20rem]:flex"><Glyph name="out" /></span></Link>

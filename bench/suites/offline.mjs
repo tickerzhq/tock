@@ -10,7 +10,7 @@ const read = (p) => readFileSync(p, "utf8");
 /** Real exploits refused: every docs/exploits case must be refused with the check its header names. */
 export function exploits() {
   const dir = join(ROOT, "docs/exploits");
-  const cases = readdirSync(dir).filter((f) => f.endsWith(".shi")).sort().map((f) => {
+  const cases = readdirSync(dir).filter((f) => f.endsWith(".tock")).sort().map((f) => {
     const src = read(join(dir, f));
     const hdr = Object.fromEntries(src.split("\n").filter((l) => l.startsWith("// ")).map((l) => l.slice(3).split(": ")).filter((p) => p.length >= 2).map(([k, ...v]) => [k, v.join(": ")]));
     const r = sh(bin(), ["check", join("docs/exploits", f), "--json"]);
@@ -34,10 +34,10 @@ export function speed({ runs = 15 } = {}) {
     const ms = Array.from({ length: runs }, () => sh(bin(), ["check", t]).ms);
     return { target: t, runs, medianMs: +median(ms).toFixed(1), minMs: +Math.min(...ms).toFixed(1), maxMs: +Math.max(...ms).toFixed(1) };
   });
-  const sizes = walk(join(ROOT, "examples"), "lib.shi").map((shi) => {
-    const rs = shi.replace(/lib\.shi$/, "lib.rs");
-    const a = read(shi), b = read(rs);
-    return { example: shi.replace(ROOT + "/", ""), shiTokens: lexTokens(a), rustTokens: lexTokens(b), shiBytes: a.length, rustBytes: b.length, tokenRatio: +(lexTokens(a) / lexTokens(b)).toFixed(3) };
+  const sizes = walk(join(ROOT, "examples"), "lib.tock").map((tock) => {
+    const rs = tock.replace(/lib\.tock$/, "lib.rs");
+    const a = read(tock), b = read(rs);
+    return { example: tock.replace(ROOT + "/", ""), shiTokens: lexTokens(a), rustTokens: lexTokens(b), shiBytes: a.length, rustBytes: b.length, tokenRatio: +(lexTokens(a) / lexTokens(b)).toFixed(3) };
   }).filter((s) => !Number.isNaN(s.tokenRatio));
   return {
     mode: "real",
@@ -50,10 +50,10 @@ export function speed({ runs = 15 } = {}) {
   };
 }
 
-/** Targets from one source: how many different outputs one .shi file produces, each checked non-empty. */
+/** Targets from one source: how many different outputs one .tock file produces, each checked non-empty. */
 export function targets() {
   const rows = [];
-  for (const f of readdirSync(join(ROOT, "rules")).filter((x) => x.endsWith(".shi"))) {
+  for (const f of readdirSync(join(ROOT, "rules")).filter((x) => x.endsWith(".tock"))) {
     const outs = {};
     for (const t of ["text", "json", "hash", "bindings", "code-hash", "ts", "anchor", "manifest"]) {
       const r = sh(bin(), ["rule", join("rules", f), "--emit", t]);
@@ -61,9 +61,9 @@ export function targets() {
     }
     rows.push({ source: `rules/${f}`, outputs: outs, produced: Object.values(outs).filter((v) => v !== null).length, total: Object.keys(outs).length });
   }
-  const shi = join(ROOT, "examples/trenches/programs/vault/src/lib.shi");
-  const exp = sh(bin(), ["expand", shi.replace(ROOT + "/", "")]);
-  return { mode: "real", rules: rows, solanaProgram: { source: "examples/trenches/programs/vault/src/lib.shi", rustExpanded: exp.ok && exp.out.length > 0 } };
+  const tock = join(ROOT, "examples/trenches/programs/vault/src/lib.tock");
+  const exp = sh(bin(), ["expand", tock.replace(ROOT + "/", "")]);
+  return { mode: "real", rules: rows, solanaProgram: { source: "examples/trenches/programs/vault/src/lib.tock", rustExpanded: exp.ok && exp.out.length > 0 } };
 }
 
 /** Which comparison tools exist on the machine that ran the bench. Absent tools are shown, not hidden. */

@@ -12,7 +12,7 @@ fn shi_files(dir: &Path, out: &mut Vec<PathBuf>) {
         let name = p.file_name().unwrap().to_string_lossy().to_string();
         if p.is_dir() && !matches!(name.as_str(), "target" | "node_modules" | ".git" | "site") {
             shi_files(&p, out);
-        } else if name.ends_with(".shi") {
+        } else if name.ends_with(".tock") {
             out.push(p);
         }
     }
@@ -188,7 +188,7 @@ fn every_shipped_program_reads_back_from_a_table_token_for_token() {
             .unwrap_or_else(|e| panic!("{}: the side condition fails: {e}", f.display()));
         let written = to_dialect(&src, &t).unwrap();
         // paper_rules is plain functions: no account, no instruction, no word of tock's own.
-        let own_words = !f.ends_with("paper_rules/src/lib.shi");
+        let own_words = !f.ends_with("paper_rules/src/lib.tock");
         assert_eq!(written != src, own_words, "{}: {written}", f.display());
         // the theorem in lean/Dialect.lean, on the real tokens
         let back = canonical_with(written.parse().unwrap(), &t.word_refs()).to_string();

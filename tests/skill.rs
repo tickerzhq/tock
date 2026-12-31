@@ -1,5 +1,5 @@
 //! skills/tock/SKILL.md is what an agent reads before it writes tock, so what it teaches has to be true: each
-//! `shi` block compiles, each `shi,fail=CODE` block is refused with that code, and each command that reads files in
+//! `tock` block compiles, each `tock,fail=CODE` block is refused with that code, and each command that reads files in
 //! this repository runs.
 
 use std::process::Command;
@@ -21,10 +21,10 @@ fn blocks() -> Vec<(&'static str, &'static str)> {
 fn every_program_does_what_the_skill_says() {
     let (mut passed, mut refused) = (0, 0);
     for (info, src) in blocks() {
-        if info == "shi" {
+        if info == "tock" {
             assert!(transpile(src, &Options::default()).is_ok(), "{src}");
             passed += 1;
-        } else if let Some(code) = info.strip_prefix("shi,fail=") {
+        } else if let Some(code) = info.strip_prefix("tock,fail=") {
             let Err(diags) = transpile(src, &Options::default()) else {
                 panic!("expected {code}, got a pass:\n{src}");
             };

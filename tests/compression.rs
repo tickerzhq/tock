@@ -1,6 +1,6 @@
 //! compression/: the protocol two evolved populations use for Tickerz readings.
 //!
-//! The same dictionary lives in three places: `protocol.shi` for people, `Protocol.lean`
+//! The same dictionary lives in three places: `protocol.tock` for people, `Protocol.lean`
 //! for the checker, and `results.json` for the numbers. These tests hold them together.
 
 mod common;
@@ -32,7 +32,7 @@ fn lean_words() -> Vec<[u64; 4]> {
         .collect()
 }
 
-/// Compile the Rust that protocol.shi expands to and ask its `decode` about every code
+/// Compile the Rust that protocol.tock expands to and ask its `decode` about every code
 /// that fits in the budget. It must give back exactly the Lean dictionary.
 #[test]
 fn tock_translation_decodes_every_code_like_the_lean_dictionary() {
@@ -41,7 +41,7 @@ fn tock_translation_decodes_every_code_like_the_lean_dictionary() {
     let bits = results["translation"]["bits"].as_u64().unwrap();
     assert_eq!(words.len() as u64, results["translation"]["words"].as_u64().unwrap());
 
-    let out = tock::transpile(&read("compression/protocol.shi"), &tock::Options::default())
+    let out = tock::transpile(&read("compression/protocol.tock"), &tock::Options::default())
         .unwrap_or_else(|d| panic!("{d:?}"));
     assert!(out.diags.is_empty(), "{:?}", out.diags);
     // Only the decoder is under test; it uses nothing from Anchor. Drop the Anchor import
@@ -93,7 +93,7 @@ fn rerun(script: &str) {
     );
 }
 
-/// results.json, RESULTS.md, protocol.shi and Protocol.lean are what a fresh run.mjs writes.
+/// results.json, RESULTS.md, protocol.tock and Protocol.lean are what a fresh run.mjs writes.
 #[test]
 fn holistic_files_match_a_fresh_run() {
     rerun("compression/run.mjs");
@@ -124,14 +124,14 @@ fn lean_list(lean: &str, name: &str) -> Vec<u64> {
         .collect()
 }
 
-/// converge.shi, compiled, sends and reads with exactly the tables Converge.lean checks, and its
+/// converge.tock, compiled, sends and reads with exactly the tables Converge.lean checks, and its
 /// own encode and decode get the proved number of domain readings through.
 #[test]
 fn converged_tock_protocol_matches_the_lean_tables() {
     let lean = read("compression/Converge.lean");
     let results: serde_json::Value = serde_json::from_str(&read("compression/converge.json")).unwrap();
     let proved = results["proved"]["domain_hits"].as_u64().unwrap();
-    let out = tock::transpile(&read("compression/converge.shi"), &tock::Options::default())
+    let out = tock::transpile(&read("compression/converge.tock"), &tock::Options::default())
         .unwrap_or_else(|d| panic!("{d:?}"));
     assert!(out.diags.is_empty(), "{:?}", out.diags);
     let rust = out.rust.replace("use anchor_lang::prelude::*;", "");
@@ -184,7 +184,7 @@ fn converged_tock_protocol_matches_the_lean_tables() {
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
 }
 
-/// converge.json, CONVERGE.md, Converge.lean and converge.shi are what a fresh converge.mjs writes.
+/// converge.json, CONVERGE.md, Converge.lean and converge.tock are what a fresh converge.mjs writes.
 #[test]
 fn converge_files_match_a_fresh_run() {
     rerun("compression/converge.mjs");

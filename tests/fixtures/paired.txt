@@ -1,0 +1,94 @@
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (a[0] as u64) << 56 | b.len() as u64 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (a[0] as u64) << 56 | b.len() as u64 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, b): (Vec<u8>, Vec<u8>) = xs.into_iter().unzip(); (b[0] as u64) << 56 | a.len() as u64 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, b): (Vec<u64>, Vec<u64>) = xs.into_iter().unzip(); (b[0] as u64) << 56 | a.len() as u64 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, b) = xs.into_iter().unzip::<_, _, Vec<_>, Vec<_>>(); (a[0] as u64) << 56 | b.len() as u64 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, b) = xs.into_iter().unzip::<_, _, Vec<_>, Vec<_>>(); (a[0] as u64) << 56 | b.len() as u64 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, b) = xs.into_iter().unzip::<u8, u8, Vec<u8>, Vec<u8>>(); (a[0] as u64) << 56 | b.len() as u64 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, b) = xs.into_iter().unzip::<u64, u64, Vec<u64>, Vec<u64>>(); (a[0] as u64) << 56 | b.len() as u64 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.iter().copied().unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.iter().copied().unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.iter().cloned().unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.iter().cloned().unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().rev().take(2).unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().rev().take(2).unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().map(|(a, b)| (b, a)).unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().map(|(a, b)| (b, a)).unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().map(|p| (p.0, p.1)).unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().map(|p| (p.0, p.1)).unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().filter(|p| p.0 > 1).unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().filter(|p| p.0 > 1).unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().zip(0..8u8).map(|((a, _), i)| (a, i)).unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().zip(0..8u8).map(|((a, _), i)| (a, i)).unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.iter().map(|p| p.0).zip(xs.iter().map(|p| p.1)).unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.iter().map(|p| p.0).zip(xs.iter().map(|p| p.1)).unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); let mut n = 0u64; for x in a { n |= (x as u64) << 56; } n }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); let mut n = 0u64; for x in a { n |= (x as u64) << 56; } n }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); a.iter().fold(0, |n, x| n | (*x as u64) << 56) }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); a.iter().fold(0, |n, x| n | (*x as u64) << 56) }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); let [x, ..] = a[..] else { return 0 }; (x as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); let [x, ..] = a[..] else { return 0 }; (x as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (a.first().copied().unwrap_or(0) as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (a.first().copied().unwrap_or(0) as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let p: (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (p.0[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let p: (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (p.0[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let p: (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (p.1[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let p: (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (p.1[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (std::collections::BTreeSet<_>, Vec<_>) = xs.into_iter().unzip(); let mut n = 0u64; for x in a { n |= (x as u64) << 56; } n }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (std::collections::BTreeSet<_>, Vec<_>) = xs.into_iter().unzip(); let mut n = 0u64; for x in a { n |= (x as u64) << 56; } n }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (std::collections::VecDeque<_>, Vec<_>) = xs.into_iter().unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (std::collections::VecDeque<_>, Vec<_>) = xs.into_iter().unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let v: Vec<(u8, u8)> = xs.to_vec(); let (a, _b): (Vec<_>, Vec<_>) = v.into_iter().unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let v: Vec<(u64, u64)> = xs.to_vec(); let (a, _b): (Vec<_>, Vec<_>) = v.into_iter().unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let v: Vec<_> = xs.into_iter().collect(); let (a, _b): (Vec<_>, Vec<_>) = v.into_iter().unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let v: Vec<_> = xs.into_iter().collect(); let (a, _b): (Vec<_>, Vec<_>) = v.into_iter().unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let m: std::collections::BTreeMap<_, _> = xs.into_iter().collect(); let (a, _b): (Vec<_>, Vec<_>) = m.into_iter().unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let m: std::collections::BTreeMap<_, _> = xs.into_iter().collect(); let (a, _b): (Vec<_>, Vec<_>) = m.into_iter().unzip(); (a[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let m: std::collections::BTreeMap<u8, u8> = xs.into_iter().collect(); let (_a, b): (Vec<_>, Vec<_>) = m.into_iter().unzip(); (b[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let m: std::collections::BTreeMap<u64, u64> = xs.into_iter().collect(); let (_a, b): (Vec<_>, Vec<_>) = m.into_iter().unzip(); (b[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b) = Some(xs[0]).unzip(); (a.unwrap() as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b) = Some(xs[0]).unzip(); (a.unwrap() as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Option<_>, Option<_>) = Some((xs[0].0, xs[0].1)).unzip(); (a.unwrap_or(0) as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Option<_>, Option<_>) = Some((xs[0].0, xs[0].1)).unzip(); (a.unwrap_or(0) as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<(_, _)>, Vec<_>) = xs.into_iter().zip(xs).unzip(); (a[0].0 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<(_, _)>, Vec<_>) = xs.into_iter().zip(xs).unzip(); (a[0].0 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); let (c, _d): (Vec<_>, Vec<_>) = a.into_iter().zip(b).unzip(); (c[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); let (c, _d): (Vec<_>, Vec<_>) = a.into_iter().zip(b).unzip(); (c[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().partition(|p| p.0 > 1); a.first().map_or(0, |p: &(u8, u8)| (p.0 as u64) << 56) }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().partition(|p| p.0 > 1); a.first().map_or(0, |p: &(u64, u64)| (p.0 as u64) << 56) }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().partition(|p| p.0 > 1); if a.is_empty() { 0 } else { (a[0].0 as u64) << 56 } }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().partition(|p| p.0 > 1); if a.is_empty() { 0 } else { (a[0].0 as u64) << 56 } }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.into_iter().next().unwrap().0 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.into_iter().next().unwrap().0 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.iter().last().unwrap().0 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.iter().last().unwrap().0 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.iter().nth(1).unwrap().1 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.iter().nth(1).unwrap().1 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.iter().max_by_key(|p| p.0).unwrap().1 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.iter().max_by_key(|p| p.0).unwrap().1 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.iter().min_by(|a, b| a.0.cmp(&b.0)).unwrap().1 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.iter().min_by(|a, b| a.0.cmp(&b.0)).unwrap().1 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.iter().max().unwrap().1 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.iter().max().unwrap().1 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.iter().find(|p| p.0 > 1).unwrap().1 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.iter().find(|p| p.0 > 1).unwrap().1 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { (xs.into_iter().reduce(|a, b| (a.0.max(b.0), a.1)).unwrap().0 as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { (xs.into_iter().reduce(|a, b| (a.0.max(b.0), a.1)).unwrap().0 as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let (a, b) = xs.split_at(4); (a[0].0 as u64) << 56 | b.len() as u64 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let (a, b) = xs.split_at(4); (a[0].0 as u64) << 56 | b.len() as u64 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let mut n = 0u64; for (a, _b) in xs { n |= (a as u64) << 56; } n }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let mut n = 0u64; for (a, _b) in xs { n |= (a as u64) << 56; } n }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let mut n = 0u64; for (i, (a, _b)) in xs.into_iter().enumerate() { n |= (a as u64) << 56 | i as u64; } n }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let mut n = 0u64; for (i, (a, _b)) in xs.into_iter().enumerate() { n |= (a as u64) << 56 | i as u64; } n }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let mut n = 0u64; for w in xs.windows(2) { n |= (w[0].0 as u64) << 56; } n }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let mut n = 0u64; for w in xs.windows(2) { n |= (w[0].0 as u64) << 56; } n }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let v: Vec<_> = xs.iter().map(|p| p.0).collect(); (v[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let v: Vec<_> = xs.iter().map(|p| p.0).collect(); (v[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let v: Vec<_> = xs.iter().flat_map(|p| [p.0, p.1]).collect(); (v[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let v: Vec<_> = xs.iter().flat_map(|p| [p.0, p.1]).collect(); (v[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let v: Vec<_> = xs.iter().filter_map(|p| Some(p.0)).collect(); (v[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let v: Vec<_> = xs.iter().filter_map(|p| Some(p.0)).collect(); (v[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u8); 8]) -> u64 { let v: Vec<_> = xs.iter().map_while(|p| Some(p.0)).collect(); (v[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u64, u64); 8]) -> u64 { let v: Vec<_> = xs.iter().map_while(|p| Some(p.0)).collect(); (v[0] as u64) << 56 }
+fits|internal fn pack(xs: [(u8, u64); 8]) -> u64 { let (a, _b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); (a[0] as u64) << 56 }
+loses|internal fn pack(xs: [(u8, u64); 8]) -> u64 { let (_a, b): (Vec<_>, Vec<_>) = xs.into_iter().unzip(); b[0] << 56 }

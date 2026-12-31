@@ -39,3 +39,16 @@ test("every page has a Markdown twin that carries its words", () => {
   assert.ok(page("inheritance").includes("| Later rates | 132 |"));
   assert.equal(page("nope"), undefined);
 });
+
+test("every page's old address goes to a page tock has, unless a program asks for Markdown", async () => {
+  const {redirects} = (await import("../next.config.mjs")).default;
+  const {default: library} = await import("../../site/src/generated/library.json", {with: {type: "json"}});
+  const known = new Set(["/research", ...JSON.stringify(library).matchAll(/"path":"(\/research\/[^"]+)"/g).map((m) => m[1])]);
+  const sent = new Map((await redirects()).map((r) => [r.source, r]));
+  for (const {path} of pages) {
+    const to = sent.get("/" + path);
+    assert.ok(to, `/${path} is not forwarded`);
+    assert.ok(known.has(new URL(to.destination).pathname), `${to.destination} is not a page`);
+    assert.ok(to.missing.length > 0, `/${path} forwards a program that asks for Markdown`);
+  }
+});

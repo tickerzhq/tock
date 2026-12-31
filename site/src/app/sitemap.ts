@@ -4,5 +4,5 @@ import { siteUrl } from "@/lib/site";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = siteUrl();
-  return publicPages.map(({ path, priority }) => ({ url: base + path, changeFrequency: "weekly", priority }));
+  return publicPages.map(({ path, priority, date }) => ({ url: base + path, ...(date ? { lastModified: date } : {}), changeFrequency: "weekly", priority }));
 }

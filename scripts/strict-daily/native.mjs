@@ -36,7 +36,7 @@ export async function native(options) {
   const dir = mkdtempSync(join(tmpdir(),'tock-strict-'))
   try {
     const rule = Buffer.from(options.rule), csv = Buffer.from(options.csv)
-    const file = join(dir,'rule.shi'), data = join(dir,'source.csv')
+    const file = join(dir,'rule.tock'), data = join(dir,'source.csv')
     writeFileSync(file,rule)
     writeFileSync(data,csv)
     const bindings = tock('rule',file,'--emit','bindings').replace(/\n$/,'')

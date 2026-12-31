@@ -1,0 +1,30 @@
+// Binary trees: allocate, walk and drop many perfect binary trees (an allocator stress test).
+
+// BEGIN ALGORITHM
+fn make(depth) {
+  if depth == 0 { return [null, null] }
+  return [make(depth - 1), make(depth - 1)]
+}
+
+fn check(node) {
+  if node[0] == null { return 1 }
+  return 1 + check(node[0]) + check(node[1])
+}
+
+fn main(maxDepth) {
+  let minDepth = 4
+  let stretch = check(make(maxDepth + 1))
+  let longLived = make(maxDepth)
+  let rounds = []
+  for depth in range(minDepth, maxDepth + 1, 2) {
+    let iterations = 1
+    for i in range(0, maxDepth - depth + minDepth) { iterations = iterations * 2 }
+    let sum = 0
+    for i in range(0, iterations) {
+      sum += check(make(depth))
+    }
+    push(rounds, [iterations, depth, sum])
+  }
+  return [stretch, rounds, check(longLived)]
+}
+// END ALGORITHM

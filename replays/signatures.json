@@ -1,0 +1,9 @@
+{
+  "note": "Project Wycheproof's ML-DSA-65 verify cases, run through the crate that tock verify uses. tests/outside_signatures.rs fails when a case, or one of these counts, is wrong.",
+  "suite": "https://github.com/C2SP/wycheproof",
+  "commit": "cb2308fa39a7451e03405ef4796d62dc9924d82d",
+  "file": "testvectors_v1/mldsa_65_verify_test.json",
+  "sha256": "1ca235f61928421a173a171780beb00264ae9155dc33c52a11e1766cc7979034",
+  "cases": 210,
+  "refused": 131
+}

@@ -56,9 +56,9 @@ test("the editor colors a word only where the compiler reads it as one", async (
   await source(page).click();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.insertText("program hello {\naccount Counter {\nunit: u64,\n}\n}\n");
-  await expect(source(page).locator(".cm-shi-word", { hasText: /^program$/ })).toBeVisible();
-  await expect(source(page).locator(".cm-shi-word", { hasText: /^account$/ })).toBeVisible();
-  await expect(source(page).locator(".cm-shi-word", { hasText: /^unit$/ })).toHaveCount(0);
+  await expect(source(page).locator(".cm-tock-word", { hasText: /^program$/ })).toBeVisible();
+  await expect(source(page).locator(".cm-tock-word", { hasText: /^account$/ })).toBeVisible();
+  await expect(source(page).locator(".cm-tock-word", { hasText: /^unit$/ })).toHaveCount(0);
 });
 
 test("nothing offers a second set of words", async ({ page }) => {

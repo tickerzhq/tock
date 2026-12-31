@@ -3,7 +3,7 @@ import { plainOnServer } from "./server-compile.ts";
 
 // The loop at labs.tickerz.com: a program that runs experiments in tock and keeps the shorter programs it finds.
 // Its rule for keeping one is `matches` in labs/worker/research.mjs: the same answer on all 256 inputs.
-const FEED = "https://tickerz-labs-research.tickerz.workers.dev/runs";
+export const FEED = "https://tickerz-labs-research.tickerz.workers.dev/runs";
 
 export type Loop = {
   rounds: number;

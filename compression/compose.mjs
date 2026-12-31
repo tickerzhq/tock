@@ -262,7 +262,7 @@ const totalBits = test.reduce((n, r) => n + partBits(r), 0);
 const lean = `-- Written by node compression/compose.mjs. Do not edit by hand.
 -- A code that names the parts of a Tickerz reading: one Huffman code each for the index,
 -- the band and the direction, from their train counts plus one. Numbers are positions in
--- the INDEXES, BANDS and DIRECTIONS lists of protocol.shi.
+-- the INDEXES, BANDS and DIRECTIONS lists of protocol.tock.
 -- Lean checks that each part's code is prefix free, and that encoding the ${test.length} test readings
 -- (${novel} of them never seen in training) and decoding the stream gives every reading back,
 -- in exactly ${totalBits} bits, and that every one of the ${tickers.length * BANDS.length * DIRECTIONS.length} readings the parts can form, seen or

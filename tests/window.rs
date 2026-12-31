@@ -19,7 +19,7 @@ const BTC: &str = "rules/asset-btc-2026-12-24.json";
 const READ_ON: &str = "2026-12-24";
 
 fn hours70() -> Rule {
-    let src = std::fs::read_to_string(root().join("rules/hours70.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/hours70.tock")).unwrap();
     rule::from_source(&src).unwrap().remove(0)
 }
 
@@ -31,7 +31,7 @@ fn read(p: &str) -> String {
 fn the_rule_hash_is_pinned_and_the_generated_files_are_current() {
     let r = hours70();
     assert_eq!(r.hash(), HOURS70_HASH);
-    let from = "rules/hours70.shi";
+    let from = "rules/hours70.tock";
     let how = "run the commands in docs/rules.md, Regenerating";
     assert_eq!(
         read("rules/hours70/rule.json").trim_end(),
@@ -316,7 +316,7 @@ fn ts_run(r: &Rule, text: &str, since: &str, today: &str) -> Result<Vec<(String,
     let n = RUN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!("tock-window-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("count.ts"), rule::typescript(r, "rules/test.shi")).unwrap();
+    std::fs::write(dir.join("count.ts"), rule::typescript(r, "rules/test.tock")).unwrap();
     std::fs::write(dir.join("in.txt"), text).unwrap();
     std::fs::write(
         dir.join("run.mts"),

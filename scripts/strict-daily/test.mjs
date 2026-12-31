@@ -8,10 +8,10 @@ import {vectors,expectedSource,expectedCode} from './vectors.mjs'
 import {initSync,lean_replay} from '../../site/src/wasm/tock_wasm.js'
 
 const read=p=>readFileSync(new URL('../../'+p,import.meta.url))
-const rule=read('site/fixtures/lean/perm.shi'),csv=read('site/fixtures/lean/perm.csv')
+const rule=read('site/fixtures/lean/perm.tock'),csv=read('site/fixtures/lean/perm.csv')
 const original=read('replays/perm.lean').toString()
 const model=read('lean/DailyRows.lean').toString()
-const bindings=execFileSync(process.env.TOCK_BIN||'tock',['rule',fileURLToPath(new URL('../../site/fixtures/lean/perm.shi',import.meta.url)),'--emit','bindings'],{encoding:'utf8'}).trimEnd()
+const bindings=execFileSync(process.env.TOCK_BIN||'tock',['rule',fileURLToPath(new URL('../../site/fixtures/lean/perm.tock',import.meta.url)),'--emit','bindings'],{encoding:'utf8'}).trimEnd()
 initSync({module:read('site/public/tock.wasm')})
 const wasm=opts=>strictDaily({...opts,model,bindings},wasmEngine(lean_replay))
 const record=(name,r)=>{

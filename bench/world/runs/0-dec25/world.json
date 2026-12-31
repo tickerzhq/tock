@@ -1,0 +1,499 @@
+{
+ "world": "tock-world/1, pilot",
+ "rounds": [
+  {
+   "round": 1,
+   "books": [
+    {
+     "id": 1,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 2,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 3,
+     "by": "ministral-3-8b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 4,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 5,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 6,
+     "by": "ministral-3-8b",
+     "parent": null,
+     "scores": [
+      0.0
+     ]
+    }
+   ],
+   "best": {
+    "id": 1,
+    "by": "gpt-oss-20b",
+    "book": []
+   }
+  },
+  {
+   "round": 2,
+   "books": [
+    {
+     "id": 1,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 2,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 3,
+     "by": "ministral-3-8b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 7,
+     "by": "qwen3-coder-30b",
+     "parent": 1,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 8,
+     "by": "gpt-oss-20b",
+     "parent": 2,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 9,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      0.0
+     ]
+    }
+   ],
+   "best": {
+    "id": 1,
+    "by": "gpt-oss-20b",
+    "book": []
+   }
+  },
+  {
+   "round": 3,
+   "books": [
+    {
+     "id": 1,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 2,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 3,
+     "by": "ministral-3-8b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 10,
+     "by": "qwen3-coder-30b",
+     "parent": 1,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 11,
+     "by": "gpt-oss-20b",
+     "parent": 2,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 12,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      0.0
+     ]
+    }
+   ],
+   "best": {
+    "id": 1,
+    "by": "gpt-oss-20b",
+    "book": []
+   }
+  },
+  {
+   "round": 4,
+   "books": [
+    {
+     "id": 1,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 2,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 3,
+     "by": "ministral-3-8b",
+     "parent": null,
+     "scores": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ]
+    },
+    {
+     "id": 13,
+     "by": "ministral-3-8b",
+     "parent": 1,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 14,
+     "by": "gpt-oss-20b",
+     "parent": 2,
+     "scores": [
+      0.0
+     ]
+    },
+    {
+     "id": 15,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      0.0
+     ]
+    }
+   ],
+   "best": {
+    "id": 1,
+    "by": "gpt-oss-20b",
+    "book": []
+   }
+  }
+ ],
+ "plain_english": {
+  "gpt-oss-20b": 16,
+  "qwen3-coder-30b": 3,
+  "ministral-3-8b": 1,
+  "of": 20
+ },
+ "examples": [
+  {
+   "meaning": "add up+keep positives",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "●▲▼◆○",
+   "ministral-3-8b": "▽"
+  },
+  {
+   "meaning": "flip signs+add up",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "◆●▼○▲",
+   "ministral-3-8b": "◐◑"
+  },
+  {
+   "meaning": "reverse+drop the first",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "▲●▼◆○",
+   "ministral-3-8b": "◆●"
+  },
+  {
+   "meaning": "sort+reverse",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "▼●◆○▲",
+   "ministral-3-8b": "◇☆"
+  },
+  {
+   "meaning": "drop repeats+double",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "★●▼○▲",
+   "ministral-3-8b": "□■△"
+  },
+  {
+   "meaning": "keep evens+double",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "✖●▼○▲",
+   "ministral-3-8b": "◑▽◇"
+  },
+  {
+   "meaning": "keep positives+add one",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "●▼◆○▲",
+   "ministral-3-8b": "☆♥♦"
+  },
+  {
+   "meaning": "double+keep positives",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "▼●◆○▲",
+   "ministral-3-8b": "♠♣★"
+  },
+  {
+   "meaning": "flip signs+keep positives",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "◆●▼○▲",
+   "ministral-3-8b": null
+  },
+  {
+   "meaning": "double+add one",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "▲●▼◆○",
+   "ministral-3-8b": "△▽☆"
+  },
+  {
+   "meaning": "drop the first+keep positives",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "●▼◆○▲",
+   "ministral-3-8b": "◑◇"
+  },
+  {
+   "meaning": "double+keep evens",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "◆●▼○▲",
+   "ministral-3-8b": "●◇☆"
+  },
+  {
+   "meaning": "add up+keep evens",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "▼●◆○▲",
+   "ministral-3-8b": "☆□■"
+  },
+  {
+   "meaning": "sort+double",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "●▲▼◆○",
+   "ministral-3-8b": "▽★☆"
+  },
+  {
+   "meaning": "flip signs+sort",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "▼●◆○▲",
+   "ministral-3-8b": "□◑◐"
+  },
+  {
+   "meaning": "keep positives+flip signs",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "◆●▼○▲",
+   "ministral-3-8b": "☆◐☆"
+  },
+  {
+   "meaning": "add up+drop repeats",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "●▼◆○▲",
+   "ministral-3-8b": null
+  },
+  {
+   "meaning": "keep positives+keep evens",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "▼●◆○▲",
+   "ministral-3-8b": "□◆◑"
+  },
+  {
+   "meaning": "reverse+keep evens",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "◆●▼○▲",
+   "ministral-3-8b": "◐◑◇"
+  },
+  {
+   "meaning": "keep positives+drop repeats",
+   "gpt-oss-20b": null,
+   "qwen3-coder-30b": "●▼◆○▲",
+   "ministral-3-8b": null
+  }
+ ],
+ "exam": {
+  "meanings": [
+   "add up+keep positives",
+   "flip signs+add up",
+   "reverse+drop the first",
+   "sort+reverse",
+   "drop repeats+double",
+   "keep evens+double",
+   "keep positives+add one",
+   "double+keep positives",
+   "flip signs+keep positives",
+   "double+add one",
+   "drop the first+keep positives",
+   "double+keep evens",
+   "add up+keep evens",
+   "sort+double",
+   "flip signs+sort",
+   "keep positives+flip signs",
+   "add up+drop repeats",
+   "keep positives+keep evens",
+   "reverse+keep evens",
+   "keep positives+drop repeats"
+  ],
+  "each_of": 12,
+  "first_book": 1,
+  "last_book": 1,
+  "understood": {
+   "first": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "last": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "last, scrambled": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "usd": 0.1337,
+ "calls": 134,
+ "stopped": null
+}

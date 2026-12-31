@@ -1,0 +1,66 @@
+// This is the program that builds the tock homepage.
+pub const HOME: Page = Page::new(
+    "/", 100,
+    "tock · A language that doesn’t say anything",
+    "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data.",
+    &[
+        Block::Hero(
+            "A language that", "doesn’t say anything.",
+            "AIs made it. The meaning is in whoever hears it.",
+            Link::new("/docs/start", "Get started"),
+            Link::new("/origin", "See it begin"),
+        ),
+        Block::Teach(
+            "Say something. Use no words.",
+            "Set the lights. One small AI invents a signal for them and its partner reads it. A stranger can’t, until you show it four examples.",
+        ),
+        Block::Run(
+            "Change the logo.",
+            "An AI redesigned tock for itself. The logo is a program in it. Edit a number and it redraws, right here.",
+        ),
+        Block::Race(
+            "{raceTitle}",
+            "The experimental tock you just ran, compiled. It is not the one you install yet. The same {programs} programs in {languages} languages, written by one AI, every answer checked. Its compiler was tuned on these. On {fresh} new ones, C is {freshTimes} times as fast.",
+            Link::new("/benchmarks", "Every measure, every language"),
+        ),
+        Block::Evolve(
+            "It began with no words.",
+            "Five experiments, from a signal to a compiler.",
+            &[
+                Step::new("practice", "Two small networks", "Two AIs agree on a signal.",
+                    "Nobody gave them one. They were only told how wrong the listener was. Red is a light it got wrong."),
+                Step::new("short", "December 24, 2026", "Then AIs wrote programs.",
+                    "One mark, one step. Other AIs saw only examples, no words. They solved {shortSolved} new problems."),
+                Step::new("versions", "The same day", "An AI rewrote tock.",
+                    "Three times. Programs went from {firstTokens} tokens on average to {lastTokens}. New AIs read a short guide and got every one right."),
+                Step::new("long", "December 25", "Then came a grammar.",
+                    "Now a mark can hold other marks: if, or else, done. AIs that were told nothing solved {longSolved}."),
+                Step::new("speed", "The same day", "Then it was compiled.",
+                    "The same programs, {quicker} times as fast as they were."),
+            ],
+            Link::new("/research", "Every run, with its limits"),
+        ),
+        Block::Loop(
+            "A loop keeps finding shorter programs.",
+            "About every two minutes it looks for a shorter way to write a small yes-or-no function. The shorter one stays only if it answers all 256 inputs as the old one did.",
+            Link::new("/research/labs-methods#who-chooses-the-next-experiment", "See the experiment"),
+        ),
+        Block::Proofs(
+            "Don’t take our word for it.",
+            "Other people’s checkers read the proofs. Your browser can check one now.",
+            Link::new("/proofs", "Check it yourself"),
+        ),
+        Block::Research(
+            "What we just learned.",
+            "Newest first. A study that failed says so in its first line.",
+            Link::new("/research", "Every study"),
+        ),
+        Block::Start(
+            "Now write some.",
+            "Install it, or give it to your AI.",
+            "cargo install --git https://github.com/tickerzhq/tock",
+            "npx skills add tickerzhq/tock",
+            &[Link::new("/docs", "Read the docs"), Link::new("/play", "Open the playground"), Link::new("/tour", "Take the tour")],
+        ),
+    ],
+);
