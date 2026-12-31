@@ -4,6 +4,10 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Part of Tickerz
+
+- The bar on [tock.tickerz.com](https://tock.tickerz.com) opens with Tickerz's mark, and a menu beside the name leads to its five parts. The Research pages, where [labs.tickerz.com](https://labs.tickerz.com) leads, now carry the name Labs. The footer lists the same five.
+
 ### Use tock in your own code
 
 - [tock.tickerz.com/use](https://tock.tickerz.com/use): run a program of the experimental language inside your own app, with a JavaScript package of one file and no dependencies. It runs in a thread of its own and stops after a second ([every function and limit](docs/use.md)).

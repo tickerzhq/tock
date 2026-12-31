@@ -1,5 +1,5 @@
 {
-  "sourceHash": "31d189fd124151a436ceb79d45e56df3b08f56de6d8f78dc21b037c023e34803",
+  "sourceHash": "8fbddd308527d9ac0586ba4c13cbf5f6d617439e10456425248cf48fa223b10a",
   "home": {
     "title": "tock · A language that doesn’t say anything",
     "description": "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data."
@@ -332,27 +332,33 @@
             "label": "Design tokens"
           }
         ]
+      }
+    ],
+    "parts": [
+      {
+        "href": "https://tickerz.com/x",
+        "does": "Measure",
+        "name": "Indexes"
       },
       {
-        "label": "Tickerz",
-        "links": [
-          {
-            "href": "https://tickerz.com",
-            "label": "Tickerz"
-          },
-          {
-            "href": "https://tickerz.com/virgil",
-            "label": "Virgil"
-          },
-          {
-            "href": "https://oracle.tickerz.com",
-            "label": "The Oracle"
-          },
-          {
-            "href": "https://labs.tickerz.com",
-            "label": "Tickerz Labs"
-          }
-        ]
+        "href": "https://tickerz.com/virgil",
+        "does": "Predict",
+        "name": "Virgil"
+      },
+      {
+        "href": "https://oracle.tickerz.com",
+        "does": "Prove",
+        "name": "The Oracle"
+      },
+      {
+        "href": "https://tock.tickerz.com",
+        "does": "Express",
+        "name": "Tock"
+      },
+      {
+        "href": "https://labs.tickerz.com",
+        "does": "Learn",
+        "name": "Labs"
       }
     ]
   }
