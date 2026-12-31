@@ -35,7 +35,7 @@ So the stranger learned the language completely, and one of its two makers did n
 
 ## Read these numbers with care
 
-- **One company wrote the language.** Book 3 came from gpt-oss-20b in round 1 and scored 62.5% in every round. Alibaba's children of it (book 7, 50%) and OpenAI's grandchildren never beat it. Alibaba took part as a reader, a judge and a writer of exam messages. The language was grown in the sense that both companies chose it. Its marks came from one.
+- **One company wrote the language.** Book 3 came from gpt-oss-20b in round 1. It scored 43.8%, 75.0%, 56.2% and 62.5% in the four rounds, and led on its average every time. Alibaba's children of it reached 56.2% once (book 10, then 25.0%) and 50.0% once (book 7), and OpenAI's grandchildren 50.0% at best. None beat it. Alibaba took part as a reader, a judge and a writer of exam messages. The language was grown in the sense that both companies chose it. Its marks came from one.
 - **The language is a code, not a grammar.** One mark a step and a fixed order. A learner that finds the ten marks has it all. This says that a language invented by models of one company and chosen by two can pass to a third. It says nothing about languages with more structure (bench/woven).
 - **One family could be told.** Ministral named 1 of 20 meanings from plain examples, with no language at all. That fails the bar, though with the book it got 53 of 400 against 2 of 200 scrambled. So it picked up a little. As in bench/gpu and bench/nested, it is near the floor.
 - **The learners are the same family as the one that set this up.** The Claude learners had no tools and saw only their prompt. The rules, the exam and the grader were written in a session of a Claude model too.
@@ -46,7 +46,7 @@ So the stranger learned the language completely, and one of its two makers did n
 
 58 calls, 0.17 USD. All five rules held: every round and the exam ran, the last book had 20 entries, 88% to 100% of each model's calls came back readable, both inventors wrote all 10 messages, and the natives were right twice. Its answers do not count. They are in `runs/pilot`.
 
-The rules below were committed and pushed on 2026-12-31, before any model answered under them. They are unchanged.
+The rules below were committed and pushed on 2026-12-31, before any model answered under them. One amendment came after the full run, to how scores are written down, not to the bar or to any answer. It is in `protocol.json`.
 
 # The rules
 

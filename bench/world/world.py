@@ -262,7 +262,7 @@ def run(out, stage):
             if dead:
                 break
             living.sort(key=lambda b: (-sum(b["scores"]) / len(b["scores"]), b["id"]))
-            rec["rounds"].append({"round": g, "books": [{"id": b["id"], "by": b["by"], "parent": b["parent"], "scores": b["scores"],
+            rec["rounds"].append({"round": g, "books": [{"id": b["id"], "by": b["by"], "parent": b["parent"], "scores": list(b["scores"]),
                                                          "book": [["+".join(m), s] for m, s in b["book"]]} for b in living]})
             print(f"round {g}: " + ", ".join(f"#{b['id']} {b['by']} {b['scores'][-1]}%" for b in living) + f", {spent:.3f} USD", flush=True)
             save()
@@ -356,6 +356,19 @@ def reply_of(raw):
     return last if last is not None else (raw or "")
 
 
+def rounds_of(w):
+    """Each book's score in each round. Runs before amendment 1 saved one shared list per book in every round, so the
+    score of round g is the one at the place the book had reached by then, counted from the first round it appears in."""
+    first, out = {}, []
+    for g, r in enumerate(w["rounds"]):
+        row = []
+        for b in r["books"]:
+            first.setdefault(b["id"], g)
+            row.append((b["id"], b["by"], b["scores"][g - first[b["id"]]]))
+        out.append(row)
+    return out
+
+
 def grade_run(rd):
     w = json.load(open(os.path.join(rd, "world.json"), encoding="utf-8"))
     st = C["stages"][w["stage"]]
@@ -402,7 +415,7 @@ def grade_run(rd):
                "yes" if all(res[f]["verdict"].startswith("learned") for f in can_tell) else
                "partly" if any(res[f]["verdict"].startswith("learned") for f in can_tell) else "not shown")
     return {"stage": w["stage"], "usd": w["usd"], "calls": w["calls"], "stopped": w["stopped"], "book": {"id": w["exam"]["book"], "by": w["exam"]["book_by"], "entries": len(w["exam"]["book_entries"])},
-            "rounds": [[(b["id"], b["by"], b["scores"][-1]) for b in r["books"]] for r in w["rounds"]],
+            "rounds": rounds_of(w),
             "messages": len(exam), "unwritten": w["exam"]["unwritten"], "natives": f"{sum(native_rows)} of {len(native_rows)}", "natives_each": {k: round(v, 3) for k, v in natives.items()},
             "single_steps_in_book": sum(bool(x) for x in single.values()), "families": res, "answer": answer_, "missing": missing}
 

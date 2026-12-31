@@ -32,10 +32,17 @@
  "run_0": "On 2026-12-25 an earlier world.py ran once with all three Bedrock models as inventors and readers who carried steps out by hand (134 calls, 0.13 USD). Every book scored 0, gpt-oss-20b wrote no message at low effort with 4,096 tokens, and in plain English the models carried out 16, 3 and 1 of 20. Its record is runs/0-dec25/world.json. It came before this protocol and shaped it: readers now name steps that are run, gpt-oss-20b thinks at medium effort with room, and Ministral only learns.",
  "spending": "Only credits already held: Amazon Bedrock through the role in .github/workflows/first-world.yml, and the Claude plan this session runs on. No paid API, no new spending, nothing posted.",
  "frozen": {
-  "world.py": "97bea9119c520c59109939cb6b182037d321ea012ac2c290c8af06bfbb7affe0",
+  "world.py": "7ee1f0b7d629b8930ecb6ef421b1fc0c28d1580205427df73d1104ecadad5b93",
   "learn.mjs": "120358eeee13b4dc9a3a3fd16bd55a854c0bced192ca2ac0d4bfd03273510589",
   "world.json": "5bf1325d6cdfb109352f5ed1d7660d617dd15db71a4f0856e75e1d273fcb4099",
   "../../.github/workflows/first-world.yml": "1ee602f59dd0ac6899d6dacf49368c744b1e2bf39f7a1ddb028d1282bb953a74"
  },
- "amendments": []
+ "amendments": [
+  {
+   "on": "2026-12-31",
+   "after": "the full run, before merging",
+   "what": "world.py saved one shared score list per book in every round's record, so each round showed the book's latest score. Selection read the live list and was right. Rounds are now saved with a copy, and grade reads saved runs by each book's place in its own list. Found by a code review on PR #169. The per-round scores now match what the run printed live in its Actions log. No answer, arm or bar changed.",
+   "frozen_before": "97bea9119c520c59109939cb6b182037d321ea012ac2c290c8af06bfbb7affe0"
+  }
+ ]
 }
