@@ -1065,6 +1065,67 @@
   "section": "research",
   "group": "Studies",
   "order": 50,
+  "slug": "meaning",
+  "path": "/research/meaning",
+  "title": "Meaning in Lean",
+  "summary": "Four AIs each invented a language with no words and wrote what it means in Lean. Fresh AIs learned each one from examples alone and wrote 96 of 96 new programs that work.",
+  "date": "2026-12-31",
+  "open": false,
+  "minutes": 10,
+  "file": "bench/meaning/README.md",
+  "data": [
+   {
+    "file": "bench/meaning/results.json",
+    "bytes": 6380
+   }
+  ],
+  "headings": [
+   {
+    "id": "result-2026-12-31-with-a-control-that-holds-it-worked",
+    "text": "Result (2026-12-31): with a control that holds, it worked"
+   },
+   {
+    "id": "two-more-companies-fixed-before-it-ran-2026-12-31",
+    "text": "Two more companies, fixed before it ran (2026-12-31)"
+   },
+   {
+    "id": "total-definitions-it-worked-2026-12-31",
+    "text": "Total definitions: it worked (2026-12-31)"
+   },
+   {
+    "id": "the-proof-step-it-did-not-work-and-why-2026-12-31",
+    "text": "The proof step: it did not work, and why (2026-12-31)"
+   },
+   {
+    "id": "the-proof-step-s-rules-fixed-before-it-ran-2026-12-31",
+    "text": "The proof step's rules, fixed before it ran (2026-12-31)"
+   },
+   {
+    "id": "the-first-control-broke",
+    "text": "The first control broke"
+   },
+   {
+    "id": "the-second-control-fixed-before-it-ran-2026-12-31",
+    "text": "The second control, fixed before it ran (2026-12-31)"
+   },
+   {
+    "id": "fixed-before-the-first-run-2026-12-31",
+    "text": "Fixed before the first run (2026-12-31)"
+   },
+   {
+    "id": "it-worked-if",
+    "text": "It worked if"
+   },
+   {
+    "id": "run-it",
+    "text": "Run it"
+   }
+  ]
+ },
+ {
+  "section": "research",
+  "group": "Studies",
+  "order": 50,
   "slug": "world",
   "path": "/research/world",
   "title": "The first world",
