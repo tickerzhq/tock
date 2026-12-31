@@ -45,6 +45,25 @@ null to every question and one tried four, so the 0 shows there was nothing to l
 control, below, broke and stays on record. Next: a learner's program proved equal to the asked behaviour on every list,
 with its rules written before it runs.
 
+## Two more companies, fixed before it ran (2026-12-31)
+
+The run above used one model family to invent, learn and prove. This one keeps the four total Lean inventions (`gale`,
+`heath`, `isle`, `juniper`) and their proofs, and asks learners from two companies that took no part: OpenAI's gpt-oss-20b
+and Alibaba's qwen3-coder-30b, on Amazon Bedrock, through `.github/workflows/meaning-bedrock.yml` and the role bench/world
+uses. The prompts are the same text the Claude learners got, written by `families.mjs prompts` into `families/` before any call.
+Answers are graded here by each inventor's own Lean, as before. The spending cap is 1 USD (`families/stage.json`).
+
+- **Phase 1, 72 calls:** for each invention and each family, 2 `veiled`, 2 `foreign` and 5 `scrambled` learners. That is 40
+  learners on the scrambled control, the number an outside review asked for before the broken control can be reported.
+- **Phase 2:** every scrambled learner that solved half or more is shown its own answer and asked which list block it paired
+  each program with. `truePairing` in `families.mjs` rebuilds the shuffle, checked against the prompts. A solver **found the
+  pairing** if at least 12 of its 15 pairs are right.
+- **A family has learned the languages** if its veiled learners solve at least half of their questions and its foreign
+  learners at most one in ten. A family whose veiled learners solve under one in ten is **too weak to tell**, as bench/world
+  found for one of them.
+- **The scrambled control is broken for a family** if its scrambled learners solve more than one in ten, and that is said
+  plainly, with the pairing result beside it.
+
 ## Total definitions: it worked (2026-12-31)
 
 All three bars hold: 4 of 4 through the gate, 96 of 96 veiled against 0 of 96 foreign, and 48 of 48 proved. The
