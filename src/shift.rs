@@ -1263,7 +1263,7 @@ impl Walk<'_> {
             }
             _ => {}
         }
-        let Some(name) = type_name(t) else {
+        let Some(name) = self.type_name(t) else {
             return Known::default();
         };
         // `Res<u8>`, with `type Res<T> = Result<T, Error>;`
@@ -1410,7 +1410,7 @@ impl Walk<'_> {
             Type::Array(syn::TypeArray { elem, .. }) | Type::Slice(syn::TypeSlice { elem, .. }) => {
                 Self::many(self.typed_as(elem, &one()))
             }
-            _ => match (type_name(t).as_deref(), type_args(t).as_slice()) {
+            _ => match (self.type_name(t).as_deref(), type_args(t).as_slice()) {
                 (Some(list), [inner, ..]) if LISTS.contains(&list) && self.named_type(list).is_none() => Known {
                     holds: Holds::Each,
                     ..Self::many(self.typed_as(inner, &one()))
@@ -1441,6 +1441,32 @@ impl Walk<'_> {
             })
         });
         first.map(|t| self.typed_as(t, value)).unwrap_or_default()
+    }
+
+    /// What Rust calls it, where a `use` gives a name of its library another: `Vec` for `Bytes`, after
+    /// `use std::vec::Vec as Bytes`. Not where the program has something else by either name.
+    fn library(&self, name: &str) -> Option<String> {
+        let own = |n: &str| self.world.types.takes(n) || self.world.returns.contains_key(n);
+        if own(name) || self.named_type(name).is_some() {
+            return None;
+        }
+        let real = self.world.uses.standard(&[name.to_string()])?.pop()?;
+        let free = !own(&real) && (Int::named(&real).is_some() || self.named_type(&real).is_none());
+        (free && real != name).then_some(real)
+    }
+
+    /// The last name of a path type, as Rust has it.
+    fn type_name(&self, t: &Type) -> Option<String> {
+        let name = type_name(t)?;
+        Some(self.library(&name).unwrap_or(name))
+    }
+
+    /// A path, starting with what Rust calls it.
+    fn real(&self, mut path: Vec<String>) -> Vec<String> {
+        if let Some(name) = path.first().filter(|_| path.len() > 1).and_then(|n| self.library(n)) {
+            path[0] = name;
+        }
+        path
     }
 
     fn named_type(&self, name: &str) -> Option<Known> {
@@ -1981,6 +2007,9 @@ impl Walk<'_> {
                 recv.widest()
             }
             "and" if m.args.len() == 1 => arg,
+            // `yes.then_some(x)`, `yes.then(|| x)`
+            "then_some" if recv.int == yes_or_no().int => arg.taken_out(),
+            "then" if recv.int == yes_or_no().int && m.args.len() == 1 => self.unasked(&m.args[0]).taken_out(),
             // both are of one type, and `None` says nothing
             "or" | "xor" => match recv.clone().or(arg) {
                 both if both == Known::default() => recv.widest(),
@@ -2511,7 +2540,15 @@ impl Walk<'_> {
                 }
             }
             Expr::Call(c) => {
-                let arg = |i: usize| c.args.get(i).map(|a| self.known(a)).unwrap_or_default();
+                let arg = |i: usize| match c.args.get(i).map(|a| (bare(a), self.known(a))) {
+                    // a function handed on by its name: `from_fn(byte)`
+                    Some((f @ Expr::Path(_), known)) if known == Known::default() => Known {
+                        gives: Some(Box::new(self.unasked(f).widest())).filter(|g| **g != Known::default()),
+                        ..known
+                    },
+                    Some((_, known)) => known,
+                    None => Known::default(),
+                };
                 self.calling(&c.func, c.args.len(), &arg)
             }
             _ => Known::default(),
@@ -2522,9 +2559,15 @@ impl Walk<'_> {
     fn calling(&self, func: &Expr, args: usize, arg: &dyn Fn(usize) -> Known) -> Known {
         let path = path_of(func);
         let segs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
+        let local = matches!(segs[..], [name] if self.scopes.iter().any(|s| s.contains_key(name)));
+        if let Some(known) = self.standard(func, &path, args, arg).filter(|_| !local) {
+            return known;
+        }
+        let path = self.real(path.clone());
+        let segs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
         match segs.as_slice() {
             // a closure or a pointer, kept under the name of a function or not: `f(x)`, `(ops.0)(x)`, `all[i](x)`
-            [name] if self.scopes.iter().any(|s| s.contains_key(*name)) => self.called_later(func),
+            _ if local => self.called_later(func),
             [] => self.called_later(func),
             ["Some"] => arg(0),
             ["Ok"] => arg(0).taken_out(),
@@ -2562,19 +2605,16 @@ impl Walk<'_> {
                     _ => Known::default(),
                 }
             }
-            // core::cmp::min(x, 255), u64::min(x, 255)
+            // u64::min(x, 255), and `min` that came in with `use core::cmp::*`
             [of @ .., name @ ("min" | "max")]
                 if args == 2
                     && match of.last() {
-                        Some(ty) => (*ty == "cmp" || Int::named(ty).is_some()) && !self.own(name, true),
-                        None => !self.world.returns.contains_key(*name),
+                        Some(ty) => Int::named(ty).is_some() && !self.own(name, true),
+                        None => !self.world.returns.contains_key(*name) && !self.world.uses.foreign(name),
                     } =>
             {
                 self.between(&arg(0), &arg(1), *name == "min")
             }
-            // core::mem::take(&mut x)
-            [.., "mem", name @ ("take" | "replace")] if !self.world.returns.contains_key(*name) => arg(0).widest(),
-            [.., "convert", "identity"] if !self.world.returns.contains_key("identity") => arg(0),
             [ty, "get"] if self.world.declared.fields.contains_key(*ty) => self.named_type(ty).unwrap_or_default(),
             [ty, "from" | "try_from"] => match self.named_type(ty).and_then(|k| k.int) {
                 Some(to) => self.converted(arg(0), to),
@@ -2626,6 +2666,46 @@ impl Walk<'_> {
             }
             _ => self.call_gives(func, arg),
         }
+    }
+
+    /// What a function of Rust's own library gives, where it gives what it is handed, or many of that.
+    fn standard(&self, func: &Expr, path: &[String], args: usize, arg: &dyn Fn(usize) -> Known) -> Option<Known> {
+        if path.last().is_none_or(|name| self.world.returns.contains_key(name)) {
+            return None;
+        }
+        let path = self.world.uses.standard(path)?;
+        let segs: Vec<&str> = path.iter().map(|s| s.as_str()).collect();
+        let made = |i: usize| arg(i).gives.map(|g| *g).unwrap_or_default();
+        Some(match (segs.as_slice(), args) {
+            (["cmp", name @ ("min" | "max")], 2) => self.between(&arg(0), &arg(1), *name == "min"),
+            (["cmp", "min_by" | "max_by" | "min_by_key" | "max_by_key"], 3) => self.between(&arg(0), &arg(1), false),
+            (["mem", "take"], 1) | (["mem", "replace"], 2) => arg(0).widest(),
+            (["convert", "identity"] | ["hint", "black_box"], 1) => arg(0),
+            (["array" | "slice", "from_ref"], 1) => Self::many(arg(0).copy()),
+            // `from_fn::<u8, 8, _>(..)` says what each is
+            (["array", "from_fn"], 1) => {
+                let written = match bare(func) {
+                    Expr::Path(p) => body::args_of(&p.path),
+                    _ => vec![],
+                };
+                let each = written.first().and_then(|t| syn::parse_str::<Type>(t).ok());
+                Self::many(each.map_or_else(|| made(0), |t| self.typed_as(&t, &made(0))))
+            }
+            (["iter", "repeat"], 1) | (["iter", "repeat_n"], 2) => Self::many(arg(0).copy()),
+            (["iter", "once"], 1) => Self::many(arg(0)),
+            (["iter", "repeat_with" | "once_with"], 1) => Self::many(made(0)),
+            // an `Option` and what is in it are not told apart
+            (["iter", "from_fn"], 1) => Self::many(made(0).taken_out()),
+            (["iter", "successors"], 2) => Self::many(arg(0).widest().taken_out()),
+            (["iter", "zip"], 2) => {
+                let each = |i: usize| arg(i).item.map(|k| *k).unwrap_or_default();
+                Self::many(Known {
+                    parts: vec![each(0), each(1)],
+                    ..Known::default()
+                })
+            }
+            _ => return None,
+        })
     }
 
     /// What a closure or a pointer to a function gives.
@@ -2858,7 +2938,7 @@ impl Walk<'_> {
             }
             _ => {}
         }
-        match (type_name(t), type_args(t).as_slice()) {
+        match (self.type_name(t), type_args(t).as_slice()) {
             // a `Byte<T>` of the program's own, handed a `Byte<u8>`
             (Some(n), args)
                 if !args.is_empty() && value.data.as_ref() == Some(&n) && args.len() == value.given.len() =>
@@ -2953,7 +3033,7 @@ impl Walk<'_> {
     }
 
     fn path(&self, p: &syn::Path) -> Known {
-        let segs = body::names_in(p);
+        let segs = self.real(body::names_in(p));
         if let [name] = segs.as_slice() {
             if let Some(k) = self.local(name) {
                 return k.clone();

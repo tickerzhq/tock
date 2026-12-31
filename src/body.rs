@@ -811,9 +811,12 @@ impl Macros {
             }
             UseTree::Group(g) => return g.items.iter().for_each(|t| self.renames(t, up.clone())),
             UseTree::Name(n) => {
+                // `use std::array::{self}` gives `array`
                 if n.ident != "self" {
                     up.push(n.ident.to_string());
-                    self.gives.push((n.ident.clone(), up, self.at.clone()));
+                }
+                if let Some(last) = up.last() {
+                    self.gives.push((Ident::new(last, n.ident.span()), up, self.at.clone()));
                 }
                 return;
             }
@@ -935,6 +938,21 @@ impl Macros {
     /// Whether a `use` brings this name in from another crate.
     pub fn foreign(&self, name: &str) -> bool {
         (self.gives.iter()).any(|(n, path, module)| n == name && !self.own_use(path, module, &HashSet::new()))
+    }
+
+    /// Where in Rust's own library a path leads, if it is sure to: `array::from_fn` for `std::array::from_fn`, and for
+    /// `from_fn` after a `use` of that. A name that leads there from one module and elsewhere from another isn't.
+    pub fn standard(&self, path: &[String]) -> Option<Vec<String>> {
+        let library = |p: &[String]| matches!(p.first().map(String::as_str), Some("std" | "core" | "alloc"));
+        if library(path) {
+            return Some(path[1..].to_vec());
+        }
+        let (first, rest) = path.split_first()?;
+        let mut leads = self.gives.iter().filter(|(n, ..)| n == first).map(|(_, to, _)| to);
+        let to = leads.next().filter(|to| library(to))?;
+        leads
+            .all(|other| other[1..] == to[1..] && library(other))
+            .then(|| [&to[1..], rest].concat())
     }
 
     /// A path from the top of the program, if it starts at something of the program's own.

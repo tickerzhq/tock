@@ -123,3 +123,73 @@ loses|internal fn r#identity(x: u8) -> u64 { u64::MAX - x as u64 } internal fn p
 loses|internal fn pack(r#x: u64) -> u64 { x << 56 }
 fits|internal fn pack(r#x: u8) -> u64 { (x as r#u64) << 56 }
 loses|struct Two { r#a: u64 } internal fn pack(t: Two) -> u64 { t.a << 56 }
+fits|internal fn pack(x: u8) -> u64 { let bs = std::array::from_fn::<_, 8, _>(|_| x); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let bs: [_; 8] = core::array::from_fn(|_| x); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let bs = std::array::from_fn::<u8, 8, _>(|i| (i as u8) ^ x); (bs[0] as u64) << 56 }
+fits|use std::array; internal fn pack(x: u8) -> u64 { let bs = array::from_fn::<_, 8, _>(|_| x); (bs[0] as u64) << 56 }
+fits|use std::array::from_fn; internal fn pack(x: u8) -> u64 { let bs = from_fn::<_, 8, _>(|_| x); (bs[0] as u64) << 56 }
+fits|internal fn byte(i: usize) -> u8 { i as u8 } internal fn pack() -> u64 { let bs = std::array::from_fn::<_, 8, _>(byte); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { std::array::from_fn::<_, 8, _>(|_| x).iter().fold(0u64, |a, b| a ^ ((*b as u64) << 56)) }
+loses|internal fn pack(x: u16) -> u64 { let bs = std::array::from_fn::<_, 8, _>(|_| x); (bs[0] as u64) << 56 }
+loses|internal fn pack() -> u64 { let mut n = 1u64; let bs = std::array::from_fn::<_, 8, _>(|_| { n = n * 1000; n }); bs[7] << 50 }
+loses|internal fn pack(x: u8) -> u64 { let bs = helper::array::from_fn::<_, 8, _>(|_| x); (bs[0] as u64) << 56 }
+loses|mod array { pub fn from_fn(f: impl Fn(usize) -> u8) -> [u64; 8] { [u64::MAX - f(0) as u64; 8] } } internal fn pack(x: u8) -> u64 { let bs = array::from_fn(|_| x); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut t = 0u64; for b in std::iter::repeat(x).take(3) { t ^= (b as u64) << 56; } t }
+fits|internal fn pack(x: u8) -> u64 { let mut t = 0u64; for b in std::iter::repeat_n(x, 3) { t ^= (b as u64) << 56; } t }
+fits|internal fn pack(x: u8) -> u64 { let mut t = 0u64; for b in std::iter::once(x) { t ^= (b as u64) << 56; } t }
+fits|internal fn pack(x: u8) -> u64 { let mut t = 0u64; for b in std::iter::repeat_with(|| x).take(3) { t ^= (b as u64) << 56; } t }
+fits|internal fn pack(x: u8) -> u64 { let mut t = 0u64; for (a, b) in std::iter::zip([x], [x]) { t ^= ((a ^ b) as u64) << 56; } t }
+fits|internal fn pack(x: u8) -> u64 { let bs = std::slice::from_ref(&x); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let bs = std::array::from_ref(&x); (bs[0] as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let y = std::hint::black_box(x); (y as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let y = std::convert::identity(x); (y as u64) << 56 }
+fits|internal fn pack() -> u64 { let y = u8::default(); (y as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let y = std::cmp::max_by_key(x, 3, |v| *v); (y as u64) << 56 }
+loses|internal fn pack(x: u64) -> u64 { helper::cmp::min(x, 255) << 56 }
+fits|use std::cmp::*; internal fn pack(x: u64) -> u64 { min(x, 255) << 56 }
+fits|use std::cmp::min as least; internal fn pack(x: u64) -> u64 { least(x, 255) << 56 }
+fits|use std::cmp; internal fn pack(x: u64) -> u64 { cmp::min(x, 255) << 56 }
+fits|use std::cmp::{self, Ordering}; internal fn pack(x: u64) -> u64 { cmp::min(x, 255) << 56 }
+fits|internal fn pack(x: u64) -> u64 { use std::cmp::min; min(x, 255) << 56 }
+fits|use std as s; internal fn pack(x: u64) -> u64 { s::cmp::min(x, 255) << 56 }
+loses|internal fn pack(x: u8) -> u64 { (helper::convert::identity(x) as u64) << 56 }
+loses|internal fn pack(x: u8) -> u64 { let mut y = x; (helper::mem::take(&mut y) as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut y = x; (std::mem::take(&mut y) as u64) << 56 }
+fits|use std::mem; internal fn pack(x: u8) -> u64 { let mut y = x; (mem::replace(&mut y, 1) as u64) << 56 }
+loses|internal fn pack(x: u8) -> u64 { (helper::iter::once(x).next().unwrap() as u64) << 56 }
+loses|use helper::iter; internal fn pack(x: u8) -> u64 { let mut t = 0u64; for b in iter::repeat(x) { t ^= (b as u64) << 56; } t }
+loses|internal fn pack(x: u8) -> u64 { let mut t = 0u64; for b in std::iter::successors(Some(1u64), |n| Some(n * 1000)) { t ^= b << 40; } t }
+fits|internal fn pack(x: u8) -> u64 { let mut t = 0u64; for b in std::iter::successors(Some(x), |n| n.checked_mul(2)) { t ^= (b as u64) << 56; } t }
+loses|internal fn pack() -> u64 { let mut n = 1u64; let mut t = 0u64; for b in std::iter::repeat_with(|| { n = n * 1000; n }).take(9) { t ^= b << 50; } t }
+loses|internal fn pack() -> u64 { let mut n = 1u64; let mut t = 0u64; for b in std::iter::from_fn(|| { n = n * 1000; Some(n) }) { t ^= b << 50; } t }
+loses|internal fn pack(x: u8, y: u64) -> u64 { let mut t = 0u64; for (a, b) in std::iter::zip([x], [y]) { t ^= (a as u64 ^ b) << 56; } t }
+loses|internal fn word(i: usize) -> u64 { i as u64 } internal fn pack() -> u64 { let bs = std::array::from_fn::<_, 8, _>(word); bs[0] << 56 }
+loses|internal fn pack(byte: u64) -> u64 { let mut t = 0u64; for b in std::iter::repeat(byte).take(3) { t ^= b << 56; } t }
+fits|internal fn pack(x: u8, yes: bool) -> u64 { let b = yes.then_some(x).unwrap(); (b as u64) << 56 }
+fits|internal fn pack(x: u8, yes: bool) -> u64 { let b = yes.then(|| x).unwrap(); (b as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = (x > 3).then_some(x).unwrap_or(1); (b as u64) << 56 }
+fits|internal fn pack(x: u8, yes: bool) -> u64 { let b = (!yes).then(|| x).unwrap_or(1); (b as u64) << 56 }
+fits|internal fn pack(x: u8, yes: bool) -> u64 { let b = (yes && x > 3).then(|| x).unwrap_or(1); (b as u64) << 56 }
+fits|internal fn pack(x: u64, yes: bool) -> u64 { let b = yes.then(|| x & 255).unwrap(); b << 56 }
+fits|internal fn pack(x: u8, xs: &[u8]) -> u64 { let b = xs.is_empty().then_some(x).unwrap_or_default(); (b as u64) << 56 }
+loses|internal fn pack(x: u64, yes: bool) -> u64 { let b = yes.then_some(x).unwrap(); b << 56 }
+loses|internal fn pack(x: u16, yes: bool) -> u64 { let b = yes.then(|| x).unwrap(); (b as u64) << 56 }
+loses|internal fn pack(x: u8, y: u64, yes: bool) -> u64 { let b = yes.then_some(x as u64).unwrap_or(y); b << 56 }
+loses|trait Wide { fn then_some(self, x: u8) -> Option<u64>; } struct Yes; impl Wide for Yes { fn then_some(self, x: u8) -> Option<u64> { Some(u64::MAX - x as u64) } } internal fn pack(x: u8) -> u64 { Yes.then_some(x).unwrap() << 56 }
+fits|use std::vec::Vec as Bytes; internal fn pack(xs: Bytes<u8>) -> u64 { (xs[0] as u64) << 56 }
+fits|use std::vec::Vec as Bytes; internal fn pack(x: u8) -> u64 { let mut xs = Bytes::new(); xs.push(x); (xs[0] as u64) << 56 }
+fits|use std::vec::Vec as Bytes; internal fn pack(x: u8) -> u64 { let xs = Bytes::from([x]); (xs[0] as u64) << 56 }
+fits|use std::vec::Vec as Bytes; internal fn pack(x: [u8; 4]) -> u64 { let xs = x.iter().copied().collect::<Bytes<_>>(); (xs[0] as u64) << 56 }
+fits|use std::collections::{BTreeMap as Book, VecDeque as Line}; internal fn pack(m: Book<u64, u8>, l: Line<u8>) -> u64 { ((m[&1] as u64) << 56) ^ ((l[0] as u64) << 56) }
+fits|use std::option::Option as Maybe; internal fn pack(x: Maybe<u8>) -> u64 { (x.unwrap() as u64) << 56 }
+fits|use std::primitive::u8 as Byte; internal fn pack(x: Byte) -> u64 { (x as u64) << 56 }
+fits|use std::primitive::u8 as Byte; internal fn pack(x: u64) -> u64 { x.min(Byte::MAX as u64) << 56 }
+fits|use std::num::NonZeroU8 as Some8; internal fn pack(x: Some8) -> u64 { (x.get() as u64) << 56 }
+fits|use std::cell::Cell as Slot; internal fn pack(x: u8) -> u64 { let c = Slot::new(x); (c.get() as u64) << 56 }
+fits|use std::ops::Range as Span; internal fn pack(r: Span<u8>) -> u64 { (r.end as u64) << 56 }
+fits|use std::vec::Vec as Bytes; type Rows = Bytes<Bytes<u8>>; internal fn pack(xs: Rows) -> u64 { (xs[0][1] as u64) << 56 }
+fits|use std::vec::Vec as Bytes; struct Two { a: Bytes<u8> } internal fn pack(t: Two) -> u64 { (t.a[0] as u64) << 56 }
+loses|use std::vec::Vec as Bytes; internal fn pack(xs: Bytes<u16>) -> u64 { (xs[0] as u64) << 56 }
+loses|use std::primitive::u16 as Byte; internal fn pack(x: Byte) -> u64 { (x as u64) << 56 }
+loses|use helper::Vec8 as Bytes; internal fn pack(xs: Bytes<u8>) -> u64 { (xs[0] as u64) << 56 }
+loses|mod a { use std::ops::Range as Bytes; pub fn f(r: Bytes<u8>) -> u8 { r.end } } use helper::Bytes; internal fn pack(r: Bytes<u8>) -> u64 { r.end << 56 }
