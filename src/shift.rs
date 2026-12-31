@@ -1995,6 +1995,8 @@ impl Walk<'_> {
             // how many there are, or which of them it is
             "count" if m.args.is_empty() && (recv.item.is_some() || recv.map.is_some()) => place(),
             "position" | "rposition" if recv.item.is_some() || recv.map.is_some() => place(),
+            "partition_point" if recv.item.is_some() => place(),
+            "binary_search" | "binary_search_by" | "binary_search_by_key" if recv.item.is_some() => place(),
             "len" => place(),
             "is_some_and" | "is_none_or" | "is_ok_and" | "is_some" | "is_none" | "is_ok" | "is_err" | "is_empty"
             | "contains" => yes_or_no(),
@@ -2191,6 +2193,8 @@ impl Walk<'_> {
             ("map" | "inspect" | "inspect_err", Some(_)) => self.error_of(&m.receiver),
             ("and_then" | "and", Some(_)) => self.error_of(&m.receiver).widest(),
             ("map_err", Some(_)) => self.makes(m, vec![self.error_of(&m.receiver).widest()]).taken_out(),
+            // where it is, or where it would go: a place both ways
+            (n, Some(_)) if n.starts_with("binary_search") => self.known(e).taken_out(),
             ("ok_or", Some(e)) => self.known(e).taken_out(),
             ("ok_or_else", Some(f)) => self.unasked(f).taken_out(),
             _ => self.known(e).error(),

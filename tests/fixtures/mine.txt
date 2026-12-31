@@ -8,6 +8,13 @@ fits|internal fn pack(xs: &[u128]) -> u128 { (xs.iter().position(|x| *x == 1).un
 loses|internal fn pack(xs: &[u8]) -> u64 { (xs.iter().position(|x| *x == 1).unwrap() as u64) << 8 }
 fits|internal fn pack(xs: &[u128]) -> u128 { (xs.iter().rposition(|x| *x == 1).unwrap() as u128) << 64 }
 fits|internal fn pack(s: &str) -> u128 { (s.chars().count() as u128) << 64 }
+fits|internal fn pack(xs: [u8; 8]) -> u128 { (xs.partition_point(|b| *b < 10) as u128) << 64 }
+loses|internal fn pack(xs: [u8; 8]) -> u128 { (xs.partition_point(|b| *b < 10) as u128) << 65 }
+fits|internal fn pack(xs: &[u128]) -> u128 { (xs.binary_search(&1).unwrap() as u128) << 64 }
+loses|internal fn pack(xs: &[u8]) -> u64 { (xs.binary_search(&1).unwrap() as u64) << 8 }
+fits|internal fn pack(xs: &[u128]) -> u128 { (xs.binary_search_by(|x| x.cmp(&1)).unwrap_err() as u128) << 64 }
+fits|internal fn pack(xs: &[u128]) -> u128 { (xs.binary_search_by_key(&1, |x| *x).unwrap_or_else(|i| i) as u128) << 64 }
+loses|pub struct Bag { n: u128 } impl Bag { pub fn partition_point(&self) -> u128 { self.n } } internal fn pack(b: Bag) -> u128 { b.partition_point() << 64 }
 fits|internal fn pack(m: std::collections::BTreeMap<u8, u128>) -> u128 { (m.iter().count() as u128) << 64 }
 loses|pub struct Bag { n: u128 } impl Bag { pub fn count(&self) -> u128 { self.n } } internal fn pack(b: Bag) -> u128 { b.count() << 64 }
 loses|pub trait Many { fn count(self) -> u128; } impl Many for u8 { fn count(self) -> u128 { u128::MAX } } internal fn pack(b: u8) -> u128 { b.count() << 64 }

@@ -1019,8 +1019,9 @@ const CALLS: [&str; 44] = [
     "take_while", "then", "try_fold", "try_for_each", "unwrap_or_else", "update", "update_with",
 ];
 
-/// The calls that put something else in the place of a whole value.
-const OVER: [&str; 3] = ["set_inner", "clone_from", "clone_into"];
+/// The calls that put something else in the place of a whole value. `reload` puts what the account's bytes say now, and
+/// any instruction can write those bytes: through `to_account_info()`, or the same account in `ctx.remaining_accounts`.
+const OVER: [&str; 4] = ["set_inner", "clone_from", "clone_into", "reload"];
 
 /// The methods that put something else in an `Option`.
 const PUTS: [&str; 4] = ["replace", "insert", "get_or_insert", "get_or_insert_with"];
@@ -3405,6 +3406,10 @@ impl<'w> Reader<'w> {
                     None if args[to].lent.is_empty() => self.replaced(&args[to], whole.map(|w| *w), span),
                     _ => self.put(&args[to], args[now].clone(), span),
                 }
+                Val::named(String::new())
+            }
+            ("reload", 1) => {
+                self.replaced(&args[0], None, span);
                 Val::named(String::new())
             }
             // `black_box(loan)` is still the loan
