@@ -119,6 +119,19 @@ test("a population loses languages, and a visitor can add one",async({page})=>{
   await page.locator(".pop-field").click();
   await expect(page.locator(".pop-yours")).toContainText("speak yours");
 });
+test("the wall keeps what it was taught at any size",async({page})=>{
+  await page.emulateMedia({reducedMotion:"reduce"});
+  for(const [width,height] of [[1280,720],[1280,900],[390,664],[390,740]]){
+    await page.setViewportSize({width,height});
+    await page.goto("/");
+    await expect(page.locator(".pop-field .tablet").first()).toBeAttached();
+    await page.locator("#population").scrollIntoViewIfNeeded();
+    const tall=()=>page.locator(".pop-field").evaluate(e=>e.clientHeight),before=await tall();
+    await page.locator(".pop-field").click();
+    await expect(page.locator(".pop-yours"),`${width} by ${height}`).toContainText("speak yours");
+    expect(await tall(),`${width} by ${height}`).toBe(before);
+  }
+});
 test("every page shares its own card, at the size it says, light enough for WhatsApp",async({request})=>{
   const seen=new Set<string>();
   for(const path of ["/","/inheritance","/methods","/quant","/distance","/proven"]){

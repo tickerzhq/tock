@@ -55,7 +55,7 @@ function bindings(paths, values) {
     const url = text(value);
     const path = url.split("#")[0];
     check(!/[\s\\]/.test(url) && (paths.has(path) || values.library.has(path) || STATIC.includes(path)
-      || /^https:\/\/(github\.com|tickerz\.com|labs\.tickerz\.com|oracle\.tickerz\.com)(\/|$)/.test(url)), "unknown link " + url);
+      || /^https:\/\/(github\.com|tickerz\.com|labs\.tickerz\.com|oracle\.tickerz\.com|tock\.tickerz\.com)(\/|$)/.test(url)), "unknown link " + url);
     return url;
   }
   function link(node) {
@@ -63,7 +63,7 @@ function bindings(paths, values) {
     return { href: href(url), label: text(label) };
   }
   function navigation(node) {
-    const [main, more, groups] = ctor(node, "Navigation::new", 3);
+    const [main, more, groups, parts] = ctor(node, "Navigation::new", 4);
     return {
       main: list(main, (item) => {
         const [url, label, line, icon] = ctor(item, "Nav::new", 4);
@@ -74,6 +74,10 @@ function bindings(paths, values) {
       groups: list(groups, (group) => {
         const [label, links] = ctor(group, "Group::new", 2);
         return { label: text(label), links: list(links, link) };
+      }),
+      parts: list(parts, (part) => {
+        const [url, does, name] = ctor(part, "Part::new", 3);
+        return { href: href(url), does: text(does), name: text(name) };
       }),
     };
   }

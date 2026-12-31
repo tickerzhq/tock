@@ -4,6 +4,10 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Part of Tickerz
+
+- The bar on [tock.tickerz.com](https://tock.tickerz.com) opens with Tickerz's mark, and a menu beside the name leads to its five parts. The Research pages, where [labs.tickerz.com](https://labs.tickerz.com) leads, now carry the name Labs. The footer lists the same five.
+
 ### Use tock in your own code
 
 - [tock.tickerz.com/use](https://tock.tickerz.com/use): run a program of the experimental language inside your own app, with a JavaScript package of one file and no dependencies. It runs in a thread of its own and stops after a second ([every function and limit](docs/use.md)).
@@ -11,10 +15,16 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - The same over HTTP: `POST /api/run` and `POST /api/check`.
 - A GitHub Action, `uses: tickerzhq/tock@main`: contracts and rules go through the compiler, programs run the examples written in them, and each error lands on its line.
 
+### Checks that finish sooner
+
+- A pull request waited 13 minutes for one study that was run again a step at a time, one process that checked 2,068 programs in a row, and one machine that ran every browser test. The study gives the same files from a faster loop, the programs are checked on every core, and three machines share the browser tests. Nothing is left out.
+- `node scripts/lean-outside.mjs --changed` asks the six kernels only for the proofs that changed. GitHub still asks for all of them.
+- SHI013 no longer refuses `core::array::from_fn` with a callback that is over before the check, or `core::ptr::read` on an account. SHI012 follows `use std::primitive as P`.
+
 ### One site that writes itself
 
 - [tock.tickerz.com](https://tock.tickerz.com) has five places: Docs, Playground, Benchmarks, Research and Proofs, with search on every page. Labs is its Research section now. Every old address still opens, and Labs' data and API stay where they were.
-- Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page.
+- Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page. A new one changes no other file: the index is made at each build and test, and the site's Lean proof covers the pages and the links in the menu.
 - Get started is one page: [install, first program, first count](docs/start.md).
 
 ### Spot the hack
@@ -89,6 +99,8 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - A helper with an attribute on what it is handed, `fn f(#[allow(unused)] x: u8)`, is no longer taken for the experimental language.
 - `SHI013` follows a pointer made with `addr_of_mut!`, and takes a macro from another crate to change the account it is given. Both passed unread.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
+- `SHI012` knows what `type Item = u8;` says in an `impl`, and what an `Option` made as `None` holds once something is put in it. It never takes `Self::Item` for another type of the program's called `Item`.
+- `SHI013` follows one field into something that writes it later: an `impl Drop` that holds a `&mut` to it, and a closure in `iter.map(..)` or a `Box`, which counts where it is run. A pointer made from a number, or moved along to the next field, can be to any account. All of these compiled without the check.
 - `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.
 - `SHI003` and `SHI004` see an unchecked account inside `Option<..>` and `Box<..>` too.
 - `SHI004` no longer takes `address = to` as a pin when `to` is an argument of the instruction: the caller sends both.

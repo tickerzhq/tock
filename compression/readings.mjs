@@ -42,6 +42,13 @@ export function generator(seed) {
   };
 }
 
+/** A child of two tables: each entry from one parent or the other. A plain loop, since this is most of a run's time. */
+export function cross(a, b, next) {
+  const child = new Int32Array(a.length);
+  for (let i = 0; i < a.length; i++) child[i] = next() < 0.5 ? a[i] : b[i];
+  return child;
+}
+
 /** Shannon entropy in bits of the values f takes over rows. */
 export function entropy(rows, f = key) {
   const c = new Map();

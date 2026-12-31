@@ -56,7 +56,7 @@ export function GET() {
     `- [Signal experiment](${base}/lab) trains two network pairs locally to reconstruct patterns using eight bits. The proof checks the learned tables for one run.`,
     `- [History](${base}/history): where tock started, a Solana language. [Exploits](${base}/exploits): ${content.exploits.length} real exploits rewritten in tock, each refused by the compiler`,
     `- [Roadmap](${base}/roadmap): what exists today, the measured targets, and labeled projections`,
-    `- [How it's built](${base}/built): the [site's .tock files](https://github.com/tickerzhq/tock/tree/main/site/web) define its routes and navigation. The site adapter compiles them to Next.js pages with React components. [Lean proof of the generated route table](${base}/site.lean).`,
+    `- [How it's built](${base}/built): the [site's .tock files](https://github.com/tickerzhq/tock/tree/main/site/web) define its routes and navigation. The site adapter compiles them to Next.js pages with React components. [Lean proof that every menu link goes to a page](${base}/site.lean).`,
     "- [README](https://github.com/tickerzhq/tock#readme): commands, flags, editor support",
     `- [Design tokens](${base}/tokens/tock.resolver.json): the site's colors, type, space and motion (DTCG 2025.10)`,
     "- [DESIGN.md](https://github.com/tickerzhq/tock/blob/main/site/DESIGN.md): how the site looks and why",

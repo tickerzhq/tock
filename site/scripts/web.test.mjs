@@ -50,3 +50,12 @@ test("bad page, block, data or menu bindings stop the web build", () => {
   bad("navigation.tock", '"BookOpen"', '"Typo"', /unknown icon/);
   assert.throws(() => compileSite({ ...files, "copy.tock": files["home.tock"] }), /duplicate declaration/);
 });
+
+test("a new study does not change the proof the kernels accepted", async () => {
+  const { webProof } = await import("./web-proof.mjs");
+  const read = (file) => JSON.parse(readFileSync(new URL("../src/generated/" + file, import.meta.url), "utf8"));
+  const site = manifest(result), content = read("content.json"), library = read("library.json");
+  const proof = webProof(site, content, library);
+  assert.equal(webProof(site, content, [{ section: "research", path: "/research/written-today" }, ...library]), proof);
+  assert.ok(proof.includes('"/docs/start"'), "a write-up the menu links to is in it");
+});

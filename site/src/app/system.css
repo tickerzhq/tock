@@ -124,11 +124,22 @@
   .find-row small { font-size: var(--step-small); color: var(--text-secondary); }
   .find-row small:last-child { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+  /* The switcher in the bar (SiteHeader.tsx). A popover is placed on the window, so it takes the frame's left edge from the same numbers. */
+  .parts { position: fixed; inset: calc(var(--size-header) + var(--space-3xs)) auto auto max(var(--gutter), calc(50vw - var(--size-page) / 2 + var(--gutter))); width: 17rem; max-width: calc(100vw - 2 * var(--gutter)); max-height: calc(100dvh - var(--size-header) - var(--space-2xs)); margin: 0; padding: var(--space-2xs); overflow-y: auto; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text-primary); }
+  .parts ul { margin: 0; padding: 0; list-style: none; }
+  .parts a { display: flex; align-items: center; min-height: var(--size-target); padding-inline: var(--space-xs); border-radius: var(--radius-xs); color: var(--text-primary); text-decoration: none; }
+  .parts a:is(:hover, :focus-visible) { background: var(--overlay-hover); }
+  .parts a:focus-visible { outline-offset: -2px; }
+  .parts a span { min-width: 5.5rem; color: var(--text-secondary); }
+  /* A browser with no popover would leave the list open: there the footer has the same links. */
+  @supports not selector(:popover-open) { .parts, [popovertarget="parts"] { display: none; } }
+
   .foot { border-top: 1px solid var(--border-default); }
   .foot-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr)); gap: var(--space-l) var(--size-gap); padding-block: var(--space-2xl) var(--space-xl); }
   .foot-groups p { margin: 0 0 var(--space-3xs); font-size: var(--step-small); color: var(--text-secondary); }
   .foot-groups ul { margin: 0; padding: 0; list-style: none; }
-  .foot-groups a { display: flex; align-items: center; min-height: var(--size-target); color: var(--text-primary); text-decoration: none; }
+  .foot-groups a { display: flex; flex-wrap: wrap; align-items: center; align-content: center; min-height: var(--size-target); color: var(--text-primary); text-decoration: none; }
+  .foot-groups small { min-width: 4.25rem; margin-right: var(--space-2xs); font-size: var(--step-small); color: var(--text-secondary); }
   .foot-groups a:hover { text-decoration: underline; text-underline-offset: 0.2em; }
   .foot-end { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-m); padding-block: var(--space-s) calc(var(--space-m) + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-default); font-size: var(--step-small); color: var(--text-secondary); }
   .foot-end a { display: inline-flex; align-items: center; min-height: var(--size-target); color: var(--text-primary); }

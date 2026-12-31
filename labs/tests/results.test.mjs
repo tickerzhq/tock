@@ -42,8 +42,8 @@ test("every page has a Markdown twin that carries its words", () => {
 
 test("every page's old address goes to a page tock has, unless a program asks for Markdown", async () => {
   const {redirects} = (await import("../next.config.mjs")).default;
-  const {default: library} = await import("../../site/src/generated/library.json", {with: {type: "json"}});
-  const known = new Set(["/research", ...JSON.stringify(library).matchAll(/"path":"(\/research\/[^"]+)"/g).map((m) => m[1])]);
+  const {collect} = await import("../../site/scripts/library.mjs");
+  const known = new Set(["/research", ...collect().map((e) => e.path)]);
   const sent = new Map((await redirects()).map((r) => [r.source, r]));
   for (const {path} of pages) {
     const to = sent.get("/" + path);

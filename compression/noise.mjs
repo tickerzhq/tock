@@ -14,7 +14,7 @@
 //   node compression/noise.mjs --check   fail if a committed file differs from a fresh run
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { BANDS, DIRECTIONS, generator, key, mean, round, sha256, snapshot, test, tickers, train } from "./readings.mjs";
+import { BANDS, DIRECTIONS, generator, key, mean, round, sha256, snapshot, test, tickers, train, cross } from "./readings.mjs";
 
 const here = new URL("./", import.meta.url);
 const CHANNEL = [0, 0.01, 0.05, 0.1]; // flip probability per bit, where every code is scored
@@ -96,7 +96,7 @@ function evolve(noise, seed) {
     const out = [...keep];
     while (out.length < POPULATION) {
       const a = pick(), b = pick();
-      const child = Int32Array.from({ length: size }, (_, i) => (next() < 0.5 ? a[i] : b[i]));
+      const child = cross(a, b, next);
       mutate(child);
       out.push(child);
     }

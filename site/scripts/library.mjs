@@ -10,9 +10,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Marked } from "marked";
-import { createHighlighter, createCssVariablesTheme } from "shiki";
-import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 import { results } from "../../labs/app/results.ts";
 import { pages } from "../../labs/app/content/pages.ts";
 import { markdown } from "../../labs/app/content/blocks.ts";
@@ -186,6 +183,8 @@ const LANGS = { js: "javascript", mjs: "javascript", ts: "typescript", rs: "rust
 
 /** Reads one entry as a page: its HTML and its Markdown twin. */
 export async function renderer(entries) {
+  // only the site has these, and the Labs tests read the list of pages too
+  const [{ Marked }, { createHighlighter, createCssVariablesTheme }, { createJavaScriptRegexEngine }] = await Promise.all([import("marked"), import("shiki"), import("shiki/engine/javascript")]);
   const grammar = JSON.parse(read("editors/vscode/syntaxes/tock.tmLanguage.json"));
   const highlighter = await createHighlighter({
     themes: [createCssVariablesTheme({ name: "tock", variablePrefix: "--code-", fontStyle: false })],

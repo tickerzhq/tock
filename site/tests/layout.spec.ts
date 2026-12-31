@@ -4,6 +4,9 @@ import { expect, test } from "@playwright/test";
 import content from "../src/generated/content.json" with { type: "json" };
 import library from "../src/generated/library.json" with { type: "json" };
 
+// Each width by itself, so they can go to different workers and machines.
+test.describe.configure({ mode: "parallel" });
+
 // No page may ever scroll sideways: every page and every lesson, phone to desktop, and with large
 // system text on phones (where text grows and the screen doesn't), up to 200%, Android's largest.
 // A lesson name can be one long word, so every lesson is checked, not a sample.
