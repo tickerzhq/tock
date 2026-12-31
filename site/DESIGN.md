@@ -24,6 +24,7 @@ decoration: the programs on the ball are the twelve in `bench/wordless`.
 | /benchmarks | four pillars | heights beside heights |
 | /research | five marked stones in a line | one question after another |
 | /proofs | a row of stone weights | anyone can weigh it again |
+| /use | one marked stone in a plain black wall | tock set into something somebody else built |
 | /roadmap | standing stones going into the dark | five, ten, twenty, forty years |
 | /play/lean | two pieces cut to fit | a proof holds by its shape |
 | /built | an arch | it stands on its own middle stone |
@@ -44,6 +45,7 @@ word that says what is behind it:
 | Playground | `/play` |
 | Benchmarks | `/benchmarks`: tock beside other languages, wins and losses, and how each run was made |
 | Research | `/research`: every study in `bench/` and every Labs result: a question, an answer, a day, its data |
+| Use it | `/use`: the package, the MCP server, HTTP and the GitHub Action, with one request to send |
 | Proofs | `/proofs`: what Lean checks, what other people's kernels accept, an answer with its proof |
 
 Search opens on every page (the button, `/`, Command K or Control K) and finds pages, studies, lessons, words and headings. Below 64rem the five places
@@ -247,6 +249,7 @@ home's.
 | `/docs`, `/benchmarks`, `/research` | the three lists of the library, by group |
 | `/docs/<name>`, `/benchmarks/<name>`, `/research/<name>` | a write-up, read |
 | `/benchmarks` | one table first: the place of every language on every measure of the race, solid for the top three, clay for tock. A phone shows short names and never scrolls sideways. Then the checks other people wrote, the ones tock loses too, then the model runs |
+| `/use` | one shipping rule in four places, and an order the server really prices |
 | `/proofs` | the auction with sealed bids and its proof, the Lean replay, the recount, and the kernels that accept the proofs |
 | `/built` | opens on the two films tock drew, a still each until a reader presses play. Then how it's built: from `.tock` to the screen, the stack with versions read at build, the design system, the checks, the open files |
 | any other path | our own 404 (`not-found.tsx`): the site's header, tokens and theme, and every page as a row |

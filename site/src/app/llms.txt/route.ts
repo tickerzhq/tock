@@ -1,5 +1,6 @@
 import content from "@/generated/content.json" with { type: "json" };
 import { WASM_URL } from "@/generated/wasm";
+import { version } from "@/generated/tock.js";
 import { catalog, guideResponse, languageRules, replay, sourceRules } from "@/lib/discovery";
 import { groups, type Section } from "@/lib/library";
 import { twinPath } from "@/lib/markdown";
@@ -35,6 +36,8 @@ export function GET() {
     `[Agent guide](${base}/agents.txt) · [Machine directory](${base}/machines.txt) · [Site map](${base}/sitemap.xml)`,
     "",
     `Every page has a Markdown twin: [${base}/md](${base}/md) for the home and ${base}/md/<path> for a page. The page's own address returns the same Markdown when the request sends Accept: text/markdown.`,
+    "",
+    `Use tock from your own code, agent or checks ([how](${base}/md/docs/use)): MCP server at ${base}/mcp, no key. HTTP: POST ${base}/api/run and ${base}/api/check ([OpenAPI](${base}/openapi.json)). JavaScript: \`npm i ${base}/js/tock-${version}.tgz\`. GitHub Action: \`uses: tickerzhq/tock@main\`.`,
     "",
     // Every write-up of the repository, from the index its pages are made from, so a new one is here at the next build.
     `Docs, benchmarks and research as data, each with its answer, its day and its files: [library.json](${base}/library.json)`,

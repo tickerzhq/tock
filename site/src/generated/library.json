@@ -66,8 +66,44 @@
     "text": "Count a number"
    },
    {
+    "id": "run-a-program-with-no-install",
+    "text": "Run a program with no install"
+   },
+   {
     "id": "read-next",
     "text": "Read next"
+   }
+  ]
+ },
+ {
+  "section": "docs",
+  "group": "Start",
+  "order": 3,
+  "slug": "use",
+  "path": "/docs/use",
+  "title": "Use it in your code",
+  "summary": "A program in tock can run inside your app, your AI agent or a pull request, and it cannot reach anything you did not hand it.",
+  "date": null,
+  "open": false,
+  "minutes": 3,
+  "file": "docs/use.md",
+  "data": [],
+  "headings": [
+   {
+    "id": "in-your-code",
+    "text": "In your code"
+   },
+   {
+    "id": "in-your-agent",
+    "text": "In your agent"
+   },
+   {
+    "id": "from-any-language",
+    "text": "From any language"
+   },
+   {
+    "id": "on-every-push",
+    "text": "On every push"
    }
   ]
  },
@@ -744,7 +780,7 @@
   "summary": "Every release of tock. The format follows Keep a Changelog and versions follow Semantic Versioning. Until 1.0, a minor version can change the language.",
   "date": null,
   "open": false,
-  "minutes": 27,
+  "minutes": 28,
   "file": "CHANGELOG.md",
   "data": [],
   "headings": [
@@ -768,7 +804,7 @@
   "summary": "tock is a language that AI invents, changes and teaches to other AI. Read this before the rest. It was written on 2026-12-25, the day typeshi was renamed tock.",
   "date": null,
   "open": false,
-  "minutes": 10,
+  "minutes": 11,
   "file": "docs/DIRECTION.md",
   "data": [],
   "headings": [
@@ -1022,6 +1058,79 @@
    {
     "id": "how-it-works",
     "text": "How it works"
+   }
+  ]
+ },
+ {
+  "section": "research",
+  "group": "Studies",
+  "order": 50,
+  "slug": "world",
+  "path": "/research/world",
+  "title": "The first world",
+  "summary": "Yes, by the bar set before the run, with one large catch.",
+  "date": "2026-12-31",
+  "open": false,
+  "minutes": 9,
+  "file": "bench/world/README.md",
+  "data": [
+   {
+    "file": "bench/world/protocol.json",
+    "bytes": 6678
+   },
+   {
+    "file": "bench/world/results.json",
+    "bytes": 4967
+   },
+   {
+    "file": "bench/world/world.json",
+    "bytes": 1661
+   }
+  ],
+  "headings": [
+   {
+    "id": "what-the-world-grew",
+    "text": "What the world grew"
+   },
+   {
+    "id": "where-the-messages-were-lost",
+    "text": "Where the messages were lost"
+   },
+   {
+    "id": "read-these-numbers-with-care",
+    "text": "Read these numbers with care"
+   },
+   {
+    "id": "the-pilot",
+    "text": "The pilot"
+   },
+   {
+    "id": "why-ask",
+    "text": "Why ask"
+   },
+   {
+    "id": "the-world",
+    "text": "The world"
+   },
+   {
+    "id": "the-learners",
+    "text": "The learners"
+   },
+   {
+    "id": "the-bar",
+    "text": "The bar"
+   },
+   {
+    "id": "the-pilot",
+    "text": "The pilot"
+   },
+   {
+    "id": "run-0",
+    "text": "Run 0"
+   },
+   {
+    "id": "calls-and-record",
+    "text": "Calls and record"
    }
   ]
  },
