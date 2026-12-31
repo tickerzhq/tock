@@ -48,6 +48,12 @@ word that says what is behind it:
 | Use it | `/use`: the package, the MCP server, HTTP and the GitHub Action, with one request to send |
 | Proofs | `/proofs`: what Lean checks, what other people's kernels accept, an answer with its proof |
 
+**Whose it is.** The bar opens with Tickerz's mark (to tickerz.com), a slash and the product's own name, as Vercel's does on nextjs.org and
+ai-sdk.dev: `tock` with its mark, or `Labs` on `/research` and everything under it, which is where labs.tickerz.com forwards. The caret beside
+the name lists the five parts of Tickerz with the current one marked, and the footer's last group lists the same five. They are written once, in
+`web/navigation.tock`. The list is the browser's own popover, not Base UI, so it opens before any script has loaded. The bar is 64px high.
+`tests/parts.spec.ts` holds this from 320 to 1920.
+
 Search opens on every page (the button, `/`, Command K or Control K) and finds pages, studies, lessons, words and headings. Below 64rem the five places
 move into the menu. The footer holds every page in groups. A page is never more than two steps from the bar.
 

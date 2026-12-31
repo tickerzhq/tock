@@ -1,4 +1,4 @@
-// The top bar, the menu and the footer share this map. The pages of the library (docs, benchmarks, research) list themselves.
+// The top bar, the switcher, the menu and the footer share this map. The pages of the library (docs, benchmarks, research) list themselves.
 pub const SITE: Navigation = Navigation::new(
     &[
         Nav::new("/docs", "Docs", "Install it, learn it, look something up", "BookOpen"),
@@ -51,11 +51,13 @@ pub const SITE: Navigation = Navigation::new(
             Link::new("/openapi.json", "API"),
             Link::new("/tokens/tock.resolver.json", "Design tokens"),
         ]),
-        Group::new("Tickerz", &[
-            Link::new("https://tickerz.com", "Tickerz"),
-            Link::new("https://tickerz.com/virgil", "Virgil"),
-            Link::new("https://oracle.tickerz.com", "The Oracle"),
-            Link::new("https://labs.tickerz.com", "Tickerz Labs"),
-        ]),
+    ],
+    // The five parts of Tickerz: the switcher beside the name, and the footer's last group.
+    &[
+        Part::new("https://tickerz.com/x", "Measure", "Indexes"),
+        Part::new("https://tickerz.com/virgil", "Predict", "Virgil"),
+        Part::new("https://oracle.tickerz.com", "Prove", "The Oracle"),
+        Part::new("https://tock.tickerz.com", "Express", "Tock"),
+        Part::new("https://labs.tickerz.com", "Learn", "Labs"),
     ],
 );

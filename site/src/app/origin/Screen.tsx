@@ -11,7 +11,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export function Say({ title, ...labels }: { title: string; prompt: string; partner: string; stranger: string; again: string }) {
-  return <section className="frame wrap-anywhere flex min-h-[calc(100svh_-_56px)] flex-col items-stretch pt-5 pb-8"><h1 className="m-0 mb-4 max-w-[24ch] text-subhead text-ink-2">{title}</h1><Speak {...labels} /></section>;
+  return <section className="frame wrap-anywhere flex min-h-[calc(100svh_-_var(--size-header))] flex-col items-stretch pt-5 pb-8"><h1 className="m-0 mb-4 max-w-[24ch] text-subhead text-ink-2">{title}</h1><Speak {...labels} /></section>;
 }
 
 export function Learn({ title }: { title: string }) {

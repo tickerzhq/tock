@@ -5,7 +5,7 @@ import type { RefObject } from "react";
 import Glyph from "@/components/ui/Glyph";
 import Sheet, { SheetClose } from "@/components/ui/Sheet";
 import { GROUPS, PAGES } from "@/lib/pages";
-import { Mark } from "./SiteHeader";
+import { Brand } from "./SiteHeader";
 
 /** The menu where the bar has no room: the five places large, then the footer's map. The X sits where the button was. */
 export default function PhoneMenu({ open, onOpenChange, here, button }: {
@@ -14,9 +14,9 @@ export default function PhoneMenu({ open, onOpenChange, here, button }: {
   const close = () => onOpenChange(false);
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title="Menu" finalFocus={button}>
-      <div className="shrink-0">
+      <div className="@container shrink-0">
         <div className="frame flex h-(--size-header) items-center justify-between">
-          <Link href="/" onClick={close} className="-m-2 flex min-h-11 min-w-0 items-center p-2 text-ink no-underline"><Mark /></Link>
+          <div className="flex min-w-0 items-center"><Brand id="tickerz-menu" onClick={close} /></div>
           <SheetClose className="-mr-3 grid size-(--size-target) shrink-0 cursor-pointer place-items-center rounded-control border-0 bg-transparent text-ink" aria-label="Close the menu">
             <Glyph name="close" size="md" />
           </SheetClose>
@@ -37,7 +37,7 @@ export default function PhoneMenu({ open, onOpenChange, here, button }: {
           {GROUPS.map((g) => (
             <div key={g.label}>
               <p>{g.label}</p>
-              <ul>{g.links.map(([href, label]) => <li key={href}><a href={href} onClick={close}>{label}</a></li>)}</ul>
+              <ul>{g.links.map(([href, label, does]) => <li key={href}><a href={href} onClick={close}>{does ? <><small>{does}</small>{" "}</> : null}{label}</a></li>)}</ul>
             </div>
           ))}
         </div>

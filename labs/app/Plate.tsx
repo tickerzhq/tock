@@ -1,5 +1,7 @@
 import Reveal from "./Reveal";
+import Glyph from "./Glyph";
 import Search from "./Search";
+import {parts} from "./parts";
 import Blocks from "./content/Blocks";
 import type {Block} from "./content/blocks";
 import {question} from "./content/home";
@@ -40,16 +42,21 @@ export function Chapters({blocks,first="In short"}:{blocks:Block[];first?:string
   }
   return <div className="drawers methods">{parts.map(p=><Drawer key={p.title} id={p.id} title={p.title}><Blocks blocks={p.blocks}/></Drawer>)}</div>;
 }
+/** Each part of Tickerz, what it does beside its name. In the bar it opens from the caret, as on tock (site/src/components/SiteHeader.tsx). */
+function Parts(){
+  return <ul className="lab-parts">{parts.map(p=><li key={p.href}><a href={p.href} aria-current={p.name==="Labs"?"true":undefined}><span>{p.does}</span> {p.name}</a></li>)}</ul>;
+}
 export function Bar(){
-  return <header className="lab-bar"><a href="/" aria-label="Tickerz Labs home"><svg viewBox="12.5 222.5 1170 755" className="text-bone h-7 w-auto" aria-hidden="true"><defs><clipPath id="labs-mark"><path d="M 160 320 H 580 A 50 50 0 0 1 630 370 V 830 A 50 50 0 0 1 530 830 V 420 H 160 A 50 50 0 0 1 160 320 Z"/><path d="M 726.675 805.041 L 991.675 345.041 A 50 50 0 0 1 1078.325 394.959 L 813.325 854.959 A 50 50 0 0 1 726.675 805.041 Z"/></clipPath></defs><g clipPath="url(#labs-mark)" fill="currentColor"><rect x="100" y="328.333" width="995" height="16.667"/><rect x="100" y="361.666" width="995" height="16.667"/><rect x="100" y="395" width="995" height="16.667"/><rect x="100" y="428.333" width="995" height="16.667"/><rect x="100" y="461.666" width="995" height="16.667"/><rect x="100" y="495" width="995" height="16.667"/><rect x="100" y="528.333" width="995" height="16.667"/><rect x="100" y="561.667" width="995" height="16.667"/><rect x="100" y="595" width="995" height="16.667"/><rect x="100" y="628.333" width="995" height="16.667"/><rect x="100" y="661.667" width="995" height="16.667"/><rect x="100" y="695" width="995" height="16.667"/><rect x="100" y="728.333" width="995" height="16.667"/><rect x="100" y="761.667" width="995" height="16.667"/><rect x="100" y="795" width="995" height="16.667"/><rect x="100" y="828.333" width="995" height="16.667"/><rect x="100" y="861.667" width="995" height="16.667"/></g></svg>Labs</a><nav aria-label="Site"><a className="wide" href="/#results">Results</a><a className="wide" href="/methods">Methods</a><a href="https://tock.tickerz.com">Tock</a><a className="wide" href="https://tickerz.com">Tickerz</a><Search/></nav></header>;
+  return <header className="lab-bar"><div className="lab-brand"><a href="https://tickerz.com" aria-label="Tickerz"><svg viewBox="12.5 222.5 1170 755" className="text-bone h-7 w-auto" aria-hidden="true"><defs><clipPath id="labs-mark"><path d="M 160 320 H 580 A 50 50 0 0 1 630 370 V 830 A 50 50 0 0 1 530 830 V 420 H 160 A 50 50 0 0 1 160 320 Z"/><path d="M 726.675 805.041 L 991.675 345.041 A 50 50 0 0 1 1078.325 394.959 L 813.325 854.959 A 50 50 0 0 1 726.675 805.041 Z"/></clipPath></defs><g clipPath="url(#labs-mark)" fill="currentColor"><rect x="100" y="328.333" width="995" height="16.667"/><rect x="100" y="361.666" width="995" height="16.667"/><rect x="100" y="395" width="995" height="16.667"/><rect x="100" y="428.333" width="995" height="16.667"/><rect x="100" y="461.666" width="995" height="16.667"/><rect x="100" y="495" width="995" height="16.667"/><rect x="100" y="528.333" width="995" height="16.667"/><rect x="100" y="561.667" width="995" height="16.667"/><rect x="100" y="595" width="995" height="16.667"/><rect x="100" y="628.333" width="995" height="16.667"/><rect x="100" y="661.667" width="995" height="16.667"/><rect x="100" y="695" width="995" height="16.667"/><rect x="100" y="728.333" width="995" height="16.667"/><rect x="100" y="761.667" width="995" height="16.667"/><rect x="100" y="795" width="995" height="16.667"/><rect x="100" y="828.333" width="995" height="16.667"/><rect x="100" y="861.667" width="995" height="16.667"/></g></svg></a><svg className="lab-slash" aria-hidden="true" viewBox="0 0 12 24"><path d="M2 22 10 2" stroke="currentColor"/></svg><a href="/">Labs</a><button type="button" popoverTarget="parts" aria-label="Switch to another part of Tickerz"><Glyph name="expand"/></button><nav id="parts" popover="auto" aria-label="Parts of Tickerz"><Parts/></nav></div><nav aria-label="Site"><a className="wide" href="/#results">Results</a><a className="wide" href="/methods">Methods</a><Search/></nav></header>;
 }
 export function End({from}:{from:Page}){
   const next=order[(order.indexOf(from)+1)%order.length],name=things[next][1];
-  const links=[["Research","Methods","/methods","Inheritance","/inheritance","Quant","/quant","Distance","/distance","Results as Markdown","/results.md","Source","https://github.com/tickerzhq/tock/tree/main/labs"],["Agents","Research index","/research.json","API","/openapi.json","Challenge","/api/challenge"],["Machine text","llms.txt","/llms.txt","Full text","/llms-full.txt","agents.txt","/agents.txt"],["Tickerz","Indexes","https://tickerz.com/x","Developers","https://tickerz.com/docs","tock","https://tock.tickerz.com"]];
+  const links=[["Research","Methods","/methods","Inheritance","/inheritance","Quant","/quant","Distance","/distance","Results as Markdown","/results.md","Source","https://github.com/tickerzhq/tock/tree/main/labs"],["Agents","Research index","/research.json","API","/openapi.json","Challenge","/api/challenge"],["Machine text","llms.txt","/llms.txt","Full text","/llms-full.txt","agents.txt","/agents.txt"]];
   return <>
     <a className="onward" href={next}><Carving of={next}/><span style={{"--n":name.length} as React.CSSProperties}>{name}</span></a>
     <footer id="site-footer" className="drawers"><nav aria-label="Footer"><Drawer title="Everything"><div className="lab-all">{links.map(([label,...pairs])=><div key={label}><span>{label}</span>{pairs.map((p,i)=>i%2?null:<a key={p} href={pairs[i+1]}>{p}</a>)}</div>)}</div></Drawer></nav>
-      <p className="lab-foot">Tickerz Labs, a <a href="https://tickerz.com">Tickerz</a> project</p></footer>
+      <nav aria-label="Parts of Tickerz"><Parts/></nav>
+      <p className="lab-foot">tock and Labs are part of <a href="https://tickerz.com">Tickerz</a></p></footer>
     <Reveal/>
   </>;
 }
