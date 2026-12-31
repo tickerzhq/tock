@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use tock, its benches or its proofs, please cite it as below."
+title: "tock"
+type: software
+abstract: >-
+  A language that AI invents, changes and teaches to other AI, with a compiler to Anchor Rust, counters
+  and agent policies, Lean proofs of daily row counts down to the machine code, and a proved distance
+  checker for qubit stabilizer codes.
+authors:
+  - name: "Tickerz"
+    website: "https://tickerz.com"
+url: "https://tock.tickerz.com"
+repository-code: "https://github.com/tickerzhq/tock"
+license: MIT
+keywords:
+  - programming languages
+  - formal verification
+  - Lean
+  - quantum error correction
+  - language models
