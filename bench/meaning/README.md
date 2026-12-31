@@ -23,6 +23,15 @@ null to every question and one tried four, so the 0 shows there was nothing to l
 control, below, broke and stays on record. Next: a learner's program proved equal to the asked behaviour on every list,
 with its rules written before it runs.
 
+## Total definitions, fixed before it ran (2026-12-31)
+
+- **The one change from the first run:** the Lean inventor is told every definition must be total (no `partial def`), and
+  the gate refuses one that is not. Four inventors: `gale`, `heath`, `isle`, `juniper`.
+- **Then as before:** two veiled and two `foreign` learners for each invention that passes, then one prover for each, with
+  the proof step's rules below unchanged.
+- **It worked if** at least 3 of 4 pass the gate, veiled learners solve at least half and foreign ones at most one in ten,
+  and at least half of the theorems are proved.
+
 ## The proof step: it did not work, and why (2026-12-31)
 
 | invention | `partial def` | proved, of 12 | rounds |

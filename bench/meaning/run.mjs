@@ -56,18 +56,21 @@ export function solves(inv, programs, tasks) {
 }
 
 export function readInvention(raw, lang) {
-  const source = raw.match(lang === "lean" ? /```lean\n([\s\S]*?)```/ : /```(?:js|javascript)\n([\s\S]*?)```/)?.[1], list = raw.match(/```json\n([\s\S]*?)```/)?.[1];
+  const source = raw.match(lang !== "js" ? /```lean\n([\s\S]*?)```/ : /```(?:js|javascript)\n([\s\S]*?)```/)?.[1], list = raw.match(/```json\n([\s\S]*?)```/)?.[1];
   if (!source || !list) throw new Error("no interpreter or no programs in the answer");
   return { lang, source, programs: JSON.parse(list) };
 }
 export function gate(inv) {
-  if (inv.lang === "lean") { const why = leanRefusal(inv.source); if (why) return [why]; }
+  if (inv.lang !== "js") { const why = leanRefusal(inv.source); if (why) return [why]; }
+  if (inv.lang === "total" && /\bpartial\b/.test(inv.source)) return ["the Lean source uses partial def, which this arm refuses"];
   if (inv.programs.length !== train.length) return ["wrong number of programs"];
   return solves(inv, inv.programs, train).flatMap((ok, k) => (ok ? [] : [`behaviour ${k + 1}: ${wordless(inv.programs[k]) ? "wrong output on some input, or the interpreter failed" : "uses a letter, a digit or a space, or is empty or too long"}`]));
 }
 
 const block = (lang) => lang === "lean"
   ? "First a lean block for Lean 4 (version 4.33.1, the core library only, no imports) that defines def run (program : String) (list : List Int) : List Int and whatever it needs. partial def is allowed. Only definitions: no #eval, no IO, no main."
+  : lang === "total"
+  ? "First a lean block for Lean 4 (version 4.33.1, the core library only, no imports) that defines def run (program : String) (list : List Int) : List Int and whatever it needs. Every definition must be total, so that Lean can reason about it: no partial def, and recursion Lean accepts as terminating. Only definitions: no #eval, no IO, no main."
   : "First a js block that defines function run(program, list) and returns the new list, plain JavaScript with no imports or exports.";
 export const inventPrompt = (lang) => `Invent a notation for programs that turn one list of whole numbers into another.\n\nRules\n- A program is a string with no letters, no digits and no spaces, in any script. Symbols only.\n- Another mind will learn your notation from programs and what they do to lists. Nobody will explain it, and it will never see your interpreter. It will then have to write programs for behaviours that are not below but are built from the same kinds of parts, some of them longer.\n- So make it easy to work out from examples alone.\n\nWrite programs for these ${train.length} behaviours. Each must hold for every list of whole numbers, the empty list included.\n\n${train.map((t, k) => `(${k + 1})\n${table(t, shown(k))}`).join("\n\n")}\n\nAnswer with two code blocks and nothing else. ${block(lang)} Then a json block: an array of ${train.length} program strings, in order.`;
 
@@ -115,7 +118,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , cmd, name, lang] = process.argv, dir = join(RUNS, name ?? "");
   if (cmd !== "grade" && !/^[a-z]+$/.test(name ?? "")) throw new Error("give the run a name in small letters");
   if (cmd === "invent") {
-    if (!["lean", "js"].includes(lang)) throw new Error("say lean or js");
+    if (!["lean", "js", "total"].includes(lang)) throw new Error("say lean, total or js");
     if (existsSync(dir)) throw new Error("that run exists; a failed one is kept");
     const prompt = inventPrompt(lang), raw = await ask(prompt); save(dir, "invent", prompt, raw); writeFileSync(join(dir, "lang"), `${lang}\n`);
     let failed; try { failed = gate(readInvention(raw, lang)); } catch (e) { failed = [e.message]; }
