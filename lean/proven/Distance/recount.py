@@ -178,8 +178,10 @@ def fetch_girard():
 
 
 def fetch():
-    fetch_girard()
-    fetch_marchesi()
+    if "girard" in SOURCES:
+        fetch_girard()
+    if "marchesi" in SOURCES:
+        fetch_marchesi()
     for source, info in SOURCES.items():
         if source in GIT:
             continue
@@ -204,7 +206,7 @@ def fetch():
 def codes():
     """Every code of the three records: source, member name, its bytes, n, k, d."""
     out = []
-    for source in GIT:
+    for source in (s for s in GIT if s in SOURCES):
         for path in sorted((store / source).glob("*.txt")):
             m = NAMES[source].fullmatch(path.name)
             if m:
@@ -341,12 +343,12 @@ def one(code, budget, before):
         row.update(verdict=None, estimated_bytes=estimate,
                    not_run=f"the certificate, about {size(estimate)}, passes the budget of {size(budget)}")
         return row
-    verdict, size, sha, seconds = check(rows, t)
-    row.update(verdict=verdict, certificate_bytes=size, certificate_sha256=sha, seconds=seconds,
+    verdict, got, sha, seconds = check(rows, t)
+    row.update(verdict=verdict, certificate_bytes=got, certificate_sha256=sha, seconds=seconds,
                checker_sha256=checker_sha)
     if verdict != 1:
         row["brute_force_distinct"] = differential.brute_masks(rows, t)
-    print(f"{source} {n} {k} {d}: {verdict} in {seconds} s, {size:,} bytes", flush=True)
+    print(f"{source} {n} {k} {d}: {verdict} in {seconds} s, {got:,} bytes", flush=True)
     with saving, progress.open("a") as f:
         f.write(json.dumps(row) + "\n")
     return row
@@ -382,7 +384,10 @@ def main():
     args.add_argument("--jobs", type=int, default=3)
     args.add_argument("--table", action="store_true", help="print records.json as a markdown table")
     args.add_argument("--fresh", action="store_true", help="run every code again, even with a verdict")
+    args.add_argument("--sources", default=",".join(SOURCES), help="the records to read, by name, comma separated")
     a = args.parse_args()
+    for s in [s for s in SOURCES if s not in a.sources.split(",")]:
+        del SOURCES[s]
     if a.table:
         sys.stdout.write(table())
         return

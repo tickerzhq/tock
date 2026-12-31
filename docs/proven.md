@@ -98,7 +98,7 @@ The quantum Golay code [[23,1,7]], from the cyclic binary Golay code (`Distance/
 
 ### Published records
 
-`Distance/recount.py` fetches three records from Zenodo and a fourth from GitHub (below), each CC BY 4.0, checks their files against pinned checksums, and recounts every code in them whose claimed distance `d` is 5 or 7, at `t = (d - 1) / 2`: Daniil Demin's 77 codes ([10.5281/zenodo.25069087](https://doi.org/10.5281/zenodo.25069087)), version 1.0.0 of Arda Turgut's 112 ([10.5281/zenodo.25108366](https://doi.org/10.5281/zenodo.25108366); a version 1.1.0 with 195 codes came out on December 26 and was not run), and Eugene Volokitin's 10 ([10.5281/zenodo.25095439](https://doi.org/10.5281/zenodo.25095439)). Each file's sha256 is the one its author lists. It writes each certificate, streams it into the checker while hashing it, and keeps the verdict, the certificate's size and sha256 and the seconds in `Distance/records.json`. A 0 would be checked again with the brute force of `differential.py`; none came. From `lean/proven`, `python3 Distance/recount.py --budget 30 --jobs 3` runs it again; a code already in `records.json` from the same file bytes, and recorded in `Distance/out/progress.jsonl`, keeps its row, and `--fresh` runs every code again. Each row names the sha256 of the checker that gave it.
+`Distance/recount.py` fetches three records from Zenodo and a fourth from GitHub (below), each CC BY 4.0, and a second version of one of them (below), checks their files against pinned checksums, and recounts every code in them whose claimed distance `d` is 5 or 7, at `t = (d - 1) / 2`: Daniil Demin's 77 codes ([10.5281/zenodo.25069087](https://doi.org/10.5281/zenodo.25069087)), version 1.0.0 of Arda Turgut's 112 ([10.5281/zenodo.25108366](https://doi.org/10.5281/zenodo.25108366); its version 1.1.0 is below), and Eugene Volokitin's 10 ([10.5281/zenodo.25095439](https://doi.org/10.5281/zenodo.25095439)). Each file's sha256 is the one its author lists. It writes each certificate, streams it into the checker while hashing it, and keeps the verdict, the certificate's size and sha256 and the seconds in `Distance/records.json`. A 0 would be checked again with the brute force of `differential.py`; none came. From `lean/proven`, `python3 Distance/recount.py --budget 30 --jobs 3` runs it again; a code already in `records.json` from the same file bytes, and recorded in `Distance/out/progress.jsonl`, keeps its row, and `--fresh` runs every code again. Each row names the sha256 of the checker that gave it.
 
 Of the 199 codes, 126 have `d` of 5 or 7. The other 73 have an even `d`, which the checker cannot show, or `d = 9`, whose certificates at `t = 4` run to hundreds of GB.
 
@@ -109,6 +109,15 @@ Of the 199 codes, 126 have `d` of 5 or 7. The other 73 have an even `d`, which t
 So every one of the 126 codes with `d` of 5 or 7 in the three records has a proved verdict, and every verdict is 1.
 
 A fourth record, Marin Girard's [qubit-stabilizer-codes-2026](https://github.com/MarinAndreGirard/qubit-stabilizer-codes-2026) on GitHub (CC BY 4.0), is read at the pinned commit `1dfc1a45364bfafeb5226227761ee0c335dce39e`, and each file is checked against the sha256 its `codes.csv` lists. Of its 192 codes, 22 have `d` of 5 or 7, and all 22 print 1 with the same checker: the 9 with `d = 5` (`n` from 134 to 251) in 3 to 15 seconds, and the 13 with `d = 7` (`n` from 62 to 252) in 28 seconds to 58 minutes, 179 GB of certificates in all, 9.2 hours of checker time. The other 170 have an even `d` or a `d` of 9 to 13. With Girard's, 148 codes have a proved verdict, every one 1, and the witness checker below found a logical operator of weight `d` for each of the 148.
+
+Version 1.1.0 of Turgut's record ([10.5281/zenodo.25647439](https://doi.org/10.5281/zenodo.25647439), concept [10.5281/zenodo.25108365](https://doi.org/10.5281/zenodo.25108365), CC BY 4.0, published December 26) has 195 codes. Its six files have the md5 that Zenodo lists, and each of the 195 matrices has the sha256 its `codes.csv` lists. Here `d = 9` is recounted too, at `t = 4`, for each code whose certificate fits the free disk of the run, 57.6 GB at its start (`--budget disk`). Of the 195, 119 have `d` of 5, 7 or 9; the other 76 have an even `d` or `d = 11`. The run stopped on a bug of its own at the last step, after every verdict, and before it wrote `records.json` (a variable named `size` hid the function of that name; fixed). A second run, `python3 Distance/recount.py --budget 57.6 --sources demin,turgut,volokitin,girard,turgut-1.1.0`, ran no checker, kept each verdict from `Distance/out/progress.jsonl` and wrote the file; every row of the other records is the same as before. `--sources` leaves out Marchesi's record, which was not run.
+
+- **61 files have the same bytes as files of version 1.0.0** that already have a verdict: 36 with `d = 5` and 25 with `d = 7`. They were not run again; each keeps that row, with `same_bytes_as` naming it, and is counted once.
+- **The one new code with `d = 5`**, [[172,149,5]], prints 1 at `t = 2` in 4.3 seconds (26.2 MB).
+- **The 7 with `d = 9` whose certificates fit print 1**, at `t = 4`: `n` from 89 to 104, certificates of 26.7 to 56.6 GB, 304 GB in all, 1.4 to 3.2 hours each, 15.6 hours of checker time with three runs at once.
+- **The other 50 with `d = 9` were not run**: `n` from 107 to 254, certificates of an estimated 64.8 GB to 4.3 TB. Each row says so in `not_run`, with the estimate.
+
+No verdict was 0, so the brute force of `differential.py` had nothing to check again. With version 1.1.0, 156 codes have a proved verdict, every one 1: 89 with `d = 5`, 60 with `d = 7` and 7 with `d = 9`.
 
 A 1 proves, for the rows read from that file, that every Pauli of weight at most `t` has its own syndrome, so the pure distance is at least `d`. On its own it says nothing about whether `d` is the exact distance, nor that the rows commute or have rank `n - k`; the witness checker below shows the first two for every code. Demin and Turgut list different codes in the same cells: no two certificates are the same. `python3 Distance/recount.py --table` prints every row, as below. The sha256 is the first 16 hex digits of the code's file; `Distance/records.json` has all of it, and the certificate's.
 
@@ -170,6 +179,28 @@ A 1 proves, for the rows read from that file, that every Pauli of weight at most
 | demin | `code_253_214_7.txt` | `bdd56856b1fb35e7` | 253 | 214 | 7 | 3 | 1 | 21.26 GB | 3378.0 |
 | demin | `code_254_229_5.txt` | `dea784d49bff4fae` | 254 | 229 | 5 | 2 | 1 | 81.5 MB | 16.3 |
 | demin | `code_255_216_7.txt` | `8909d99026264bc8` | 255 | 216 | 7 | 3 | 1 | 21.91 GB | 3568.0 |
+| girard | `n062_k033_d07.txt` | `0f0506bc36b84be4` | 62 | 33 | 7 | 3 | 1 | 96.6 MB | 28.4 |
+| girard | `n100_k067_d07.txt` | `3b990730bc6a41e2` | 100 | 67 | 7 | 3 | 1 | 595.5 MB | 154.5 |
+| girard | `n112_k079_d07.txt` | `05f009a3c9f52b69` | 112 | 79 | 7 | 3 | 1 | 912.9 MB | 224.3 |
+| girard | `n134_k112_d05.txt` | `dfcb15c53da1cb5d` | 134 | 112 | 5 | 2 | 1 | 12.7 MB | 2.8 |
+| girard | `n142_k119_d05.txt` | `5492cc7d54843c65` | 142 | 119 | 5 | 2 | 1 | 15.1 MB | 3.5 |
+| girard | `n144_k121_d05.txt` | `67de9b68064c6fc1` | 144 | 121 | 5 | 2 | 1 | 15.7 MB | 3.0 |
+| girard | `n146_k123_d05.txt` | `91d122f85511b762` | 146 | 123 | 5 | 2 | 1 | 16.4 MB | 3.6 |
+| girard | `n148_k125_d05.txt` | `d006a36498602edf` | 148 | 125 | 5 | 2 | 1 | 17.0 MB | 2.8 |
+| girard | `n230_k191_d07.txt` | `d4bd1d537b8c6f2c` | 230 | 191 | 7 | 3 | 1 | 14.71 GB | 2988.7 |
+| girard | `n232_k193_d07.txt` | `518c0b461426f28f` | 232 | 193 | 7 | 3 | 1 | 15.21 GB | 3081.1 |
+| girard | `n234_k195_d07.txt` | `6158fed6de6dfbfc` | 234 | 195 | 7 | 3 | 1 | 15.72 GB | 3180.0 |
+| girard | `n238_k199_d07.txt` | `9fbb204f5f38342b` | 238 | 199 | 7 | 3 | 1 | 16.78 GB | 3369.4 |
+| girard | `n241_k202_d07.txt` | `bd6d5691c921f636` | 241 | 202 | 7 | 3 | 1 | 17.62 GB | 3215.5 |
+| girard | `n243_k204_d07.txt` | `70f86d666133e200` | 243 | 204 | 7 | 3 | 1 | 18.19 GB | 3297.3 |
+| girard | `n245_k206_d07.txt` | `4a7f699d0671b192` | 245 | 206 | 7 | 3 | 1 | 18.77 GB | 3317.5 |
+| girard | `n245_k220_d05.txt` | `f1ce4e4626e100ca` | 245 | 220 | 5 | 2 | 1 | 73.4 MB | 11.5 |
+| girard | `n247_k208_d07.txt` | `7bf74a4d6d8df15f` | 247 | 208 | 7 | 3 | 1 | 19.37 GB | 3451.4 |
+| girard | `n247_k222_d05.txt` | `d470f2d3b66721eb` | 247 | 222 | 5 | 2 | 1 | 75.1 MB | 12.1 |
+| girard | `n249_k210_d07.txt` | `97a5226fe07f03e2` | 249 | 210 | 7 | 3 | 1 | 19.99 GB | 3406.4 |
+| girard | `n249_k224_d05.txt` | `6258cbc0db6408ce` | 249 | 224 | 5 | 2 | 1 | 76.9 MB | 14.9 |
+| girard | `n251_k226_d05.txt` | `371d3970c75266e3` | 251 | 226 | 5 | 2 | 1 | 78.7 MB | 12.0 |
+| girard | `n252_k213_d07.txt` | `99554e33f1ad7242` | 252 | 213 | 7 | 3 | 1 | 20.93 GB | 3391.2 |
 | turgut | `n083_k052_d07.txt` | `4df2a795dedc6a21` | 83 | 52 | 7 | 3 | 1 | 291.4 MB | 59.7 |
 | turgut | `n101_k068_d07.txt` | `420dd6f5162a7591` | 101 | 68 | 7 | 3 | 1 | 618.2 MB | 118.1 |
 | turgut | `n104_k071_d07.txt` | `440f4d02949e7475` | 104 | 71 | 7 | 3 | 1 | 690.2 MB | 129.0 |
@@ -231,6 +262,125 @@ A 1 proves, for the rows read from that file, that every Pauli of weight at most
 | turgut | `n254_k215_d07.txt` | `eb55536ab01b217e` | 254 | 215 | 7 | 3 | 1 | 21.58 GB | 3444.2 |
 | turgut | `n254_k229_d05.txt` | `e2da9cd0188155d4` | 254 | 229 | 5 | 2 | 1 | 81.5 MB | 12.9 |
 | turgut | `n255_k216_d07.txt` | `33a2fb995f99b39e` | 255 | 216 | 7 | 3 | 1 | 21.91 GB | 3566.6 |
+| turgut-1.1.0 | `n083_k052_d07.txt` | `4df2a795dedc6a21` | 83 | 52 | 7 | 3 | 1, same bytes as 1.0.0 | 291.4 MB | 59.7 |
+| turgut-1.1.0 | `n089_k047_d09.txt` | `cf5ce45c18256275` | 89 | 47 | 9 | 4 | 1 | 26.72 GB | 4892.0 |
+| turgut-1.1.0 | `n096_k053_d09.txt` | `2e0d8c708cc4b3b1` | 96 | 53 | 9 | 4 | 1 | 38.49 GB | 6927.8 |
+| turgut-1.1.0 | `n098_k055_d09.txt` | `081a9391d8a3cb73` | 98 | 55 | 9 | 4 | 1 | 42.43 GB | 7608.8 |
+| turgut-1.1.0 | `n099_k056_d09.txt` | `481dedd4453fbebe` | 99 | 56 | 9 | 4 | 1 | 44.52 GB | 8011.6 |
+| turgut-1.1.0 | `n100_k057_d09.txt` | `cdfb26a2774f71bc` | 100 | 57 | 9 | 4 | 1 | 46.69 GB | 8368.2 |
+| turgut-1.1.0 | `n101_k058_d09.txt` | `444d5e2ecbd315f6` | 101 | 58 | 9 | 4 | 1 | 48.95 GB | 8907.8 |
+| turgut-1.1.0 | `n101_k068_d07.txt` | `420dd6f5162a7591` | 101 | 68 | 7 | 3 | 1, same bytes as 1.0.0 | 618.2 MB | 118.1 |
+| turgut-1.1.0 | `n104_k060_d09.txt` | `4b0cfae154abd80b` | 104 | 60 | 9 | 4 | 1 | 56.61 GB | 11380.1 |
+| turgut-1.1.0 | `n104_k071_d07.txt` | `440f4d02949e7475` | 104 | 71 | 7 | 3 | 1, same bytes as 1.0.0 | 690.2 MB | 129.0 |
+| turgut-1.1.0 | `n107_k063_d09.txt` | `5b5e892579067501` | 107 | 63 | 9 | 4 | not run | 64.78 GB (estimated) |  |
+| turgut-1.1.0 | `n108_k075_d07.txt` | `a09a76d51d4e1a0f` | 108 | 75 | 7 | 3 | 1, same bytes as 1.0.0 | 795.7 MB | 146.9 |
+| turgut-1.1.0 | `n109_k065_d09.txt` | `a84ab0823612414c` | 109 | 65 | 9 | 4 | not run | 70.73 GB (estimated) |  |
+| turgut-1.1.0 | `n109_k076_d07.txt` | `e92e044a3b2e99f9` | 109 | 76 | 7 | 3 | 1, same bytes as 1.0.0 | 823.9 MB | 158.5 |
+| turgut-1.1.0 | `n110_k066_d09.txt` | `2d4b25da6c22d893` | 110 | 66 | 9 | 4 | not run | 73.87 GB (estimated) |  |
+| turgut-1.1.0 | `n110_k077_d07.txt` | `1c852f2205815b61` | 110 | 77 | 7 | 3 | 1, same bytes as 1.0.0 | 852.8 MB | 163.1 |
+| turgut-1.1.0 | `n111_k078_d07.txt` | `3b649b5c28b961eb` | 111 | 78 | 7 | 3 | 1, same bytes as 1.0.0 | 882.5 MB | 166.6 |
+| turgut-1.1.0 | `n120_k075_d09.txt` | `ffc89e88ff46a906` | 120 | 75 | 9 | 4 | not run | 112.40 GB (estimated) |  |
+| turgut-1.1.0 | `n121_k076_d09.txt` | `0ce7df8a1024859b` | 121 | 76 | 9 | 4 | not run | 116.92 GB (estimated) |  |
+| turgut-1.1.0 | `n122_k077_d09.txt` | `7f8677a065204d5c` | 122 | 77 | 9 | 4 | not run | 121.59 GB (estimated) |  |
+| turgut-1.1.0 | `n123_k089_d07.txt` | `0e5db39d091d47b0` | 123 | 89 | 7 | 3 | 1, same bytes as 1.0.0 | 1.31 GB | 233.1 |
+| turgut-1.1.0 | `n125_k091_d07.txt` | `676f0be867f7830c` | 125 | 91 | 7 | 3 | 1, same bytes as 1.0.0 | 1.39 GB | 248.5 |
+| turgut-1.1.0 | `n132_k086_d09.txt` | `9dfd53b17ee8cdbd` | 132 | 86 | 9 | 4 | not run | 178.00 GB (estimated) |  |
+| turgut-1.1.0 | `n133_k111_d05.txt` | `5bb683932d54748b` | 133 | 111 | 5 | 2 | 1, same bytes as 1.0.0 | 12.5 MB | 4.4 |
+| turgut-1.1.0 | `n134_k088_d09.txt` | `fff18487b8041e99` | 134 | 88 | 9 | 4 | not run | 191.24 GB (estimated) |  |
+| turgut-1.1.0 | `n135_k113_d05.txt` | `66b9c7be2a7808b8` | 135 | 113 | 5 | 2 | 1, same bytes as 1.0.0 | 13.0 MB | 3.8 |
+| turgut-1.1.0 | `n136_k090_d09.txt` | `a81f7b0e7a1e18a3` | 136 | 90 | 9 | 4 | not run | 205.25 GB (estimated) |  |
+| turgut-1.1.0 | `n136_k114_d05.txt` | `afedf1f8e3784847` | 136 | 114 | 5 | 2 | 1, same bytes as 1.0.0 | 13.3 MB | 3.5 |
+| turgut-1.1.0 | `n139_k117_d05.txt` | `7352c669d4f6b679` | 139 | 117 | 5 | 2 | 1, same bytes as 1.0.0 | 14.1 MB | 5.2 |
+| turgut-1.1.0 | `n140_k093_d09.txt` | `2472a56bbeccb8c4` | 140 | 93 | 9 | 4 | not run | 236.98 GB (estimated) |  |
+| turgut-1.1.0 | `n143_k096_d09.txt` | `bb43ed6dbbc01070` | 143 | 96 | 9 | 4 | not run | 262.24 GB (estimated) |  |
+| turgut-1.1.0 | `n143_k120_d05.txt` | `914ad05314882ed2` | 143 | 120 | 5 | 2 | 1, same bytes as 1.0.0 | 15.4 MB | 3.7 |
+| turgut-1.1.0 | `n144_k097_d09.txt` | `e462c1f8f4570ed0` | 144 | 97 | 9 | 4 | not run | 271.11 GB (estimated) |  |
+| turgut-1.1.0 | `n145_k098_d09.txt` | `a90da11e940985d7` | 145 | 98 | 9 | 4 | not run | 280.23 GB (estimated) |  |
+| turgut-1.1.0 | `n145_k122_d05.txt` | `6d15f8b3af429f44` | 145 | 122 | 5 | 2 | 1, same bytes as 1.0.0 | 16.1 MB | 4.3 |
+| turgut-1.1.0 | `n146_k099_d09.txt` | `8af80969e40c88b4` | 146 | 99 | 9 | 4 | not run | 289.59 GB (estimated) |  |
+| turgut-1.1.0 | `n147_k100_d09.txt` | `25b4883b49a85f3c` | 147 | 100 | 9 | 4 | not run | 299.20 GB (estimated) |  |
+| turgut-1.1.0 | `n147_k124_d05.txt` | `c58c130e7ff67981` | 147 | 124 | 5 | 2 | 1, same bytes as 1.0.0 | 16.7 MB | 4.3 |
+| turgut-1.1.0 | `n148_k101_d09.txt` | `5e4640f9b107e7af` | 148 | 101 | 9 | 4 | not run | 309.06 GB (estimated) |  |
+| turgut-1.1.0 | `n149_k102_d09.txt` | `6f272e1c03d0e0df` | 149 | 102 | 9 | 4 | not run | 319.18 GB (estimated) |  |
+| turgut-1.1.0 | `n149_k126_d05.txt` | `a31f051067d16d59` | 149 | 126 | 5 | 2 | 1, same bytes as 1.0.0 | 17.4 MB | 4.7 |
+| turgut-1.1.0 | `n150_k103_d09.txt` | `6b59f1103a32bd93` | 150 | 103 | 9 | 4 | not run | 329.56 GB (estimated) |  |
+| turgut-1.1.0 | `n150_k127_d05.txt` | `f6d2d64b353a18ed` | 150 | 127 | 5 | 2 | 1, same bytes as 1.0.0 | 17.7 MB | 4.2 |
+| turgut-1.1.0 | `n151_k128_d05.txt` | `68ea23793fe0f97f` | 151 | 128 | 5 | 2 | 1, same bytes as 1.0.0 | 18.0 MB | 3.3 |
+| turgut-1.1.0 | `n152_k129_d05.txt` | `d330deaeb2c31473` | 152 | 129 | 5 | 2 | 1, same bytes as 1.0.0 | 18.4 MB | 4.9 |
+| turgut-1.1.0 | `n153_k130_d05.txt` | `328913197345d358` | 153 | 130 | 5 | 2 | 1, same bytes as 1.0.0 | 18.7 MB | 4.7 |
+| turgut-1.1.0 | `n154_k131_d05.txt` | `17a5335dcb25c59f` | 154 | 131 | 5 | 2 | 1, same bytes as 1.0.0 | 19.1 MB | 4.5 |
+| turgut-1.1.0 | `n155_k132_d05.txt` | `c8b165554f695479` | 155 | 132 | 5 | 2 | 1, same bytes as 1.0.0 | 19.4 MB | 4.5 |
+| turgut-1.1.0 | `n156_k133_d05.txt` | `dfc89a89bf09149e` | 156 | 133 | 5 | 2 | 1, same bytes as 1.0.0 | 19.8 MB | 5.8 |
+| turgut-1.1.0 | `n157_k134_d05.txt` | `1b71c9a4f0ae4a91` | 157 | 134 | 5 | 2 | 1, same bytes as 1.0.0 | 20.2 MB | 3.9 |
+| turgut-1.1.0 | `n158_k135_d05.txt` | `e7f346ff7e40f91c` | 158 | 135 | 5 | 2 | 1, same bytes as 1.0.0 | 20.5 MB | 7.2 |
+| turgut-1.1.0 | `n159_k136_d05.txt` | `3caea4192a28e953` | 159 | 136 | 5 | 2 | 1, same bytes as 1.0.0 | 20.9 MB | 5.2 |
+| turgut-1.1.0 | `n160_k137_d05.txt` | `a403c1b6726d07c2` | 160 | 137 | 5 | 2 | 1, same bytes as 1.0.0 | 21.3 MB | 5.3 |
+| turgut-1.1.0 | `n161_k138_d05.txt` | `ff6c707361109602` | 161 | 138 | 5 | 2 | 1, same bytes as 1.0.0 | 21.7 MB | 5.4 |
+| turgut-1.1.0 | `n162_k139_d05.txt` | `c9e3fef4a7a6ddf8` | 162 | 139 | 5 | 2 | 1, same bytes as 1.0.0 | 22.0 MB | 5.5 |
+| turgut-1.1.0 | `n163_k140_d05.txt` | `fb0e0ea035ec8809` | 163 | 140 | 5 | 2 | 1, same bytes as 1.0.0 | 22.4 MB | 6.3 |
+| turgut-1.1.0 | `n166_k143_d05.txt` | `60b95e85429f14f9` | 166 | 143 | 5 | 2 | 1, same bytes as 1.0.0 | 23.6 MB | 6.3 |
+| turgut-1.1.0 | `n167_k144_d05.txt` | `7f630d28e070a3c8` | 167 | 144 | 5 | 2 | 1, same bytes as 1.0.0 | 24.1 MB | 6.5 |
+| turgut-1.1.0 | `n168_k145_d05.txt` | `6c0b33cd061cceb9` | 168 | 145 | 5 | 2 | 1, same bytes as 1.0.0 | 24.5 MB | 6.5 |
+| turgut-1.1.0 | `n169_k146_d05.txt` | `ee8a6bebcb09d33f` | 169 | 146 | 5 | 2 | 1, same bytes as 1.0.0 | 24.9 MB | 6.1 |
+| turgut-1.1.0 | `n172_k149_d05.txt` | `5c9ef1997ed797d5` | 172 | 149 | 5 | 2 | 1 | 26.2 MB | 4.3 |
+| turgut-1.1.0 | `n173_k124_d09.txt` | `7065a8eb685dabe1` | 173 | 124 | 9 | 4 | not run | 659.10 GB (estimated) |  |
+| turgut-1.1.0 | `n173_k150_d05.txt` | `e1bd89dfa0fae4ec` | 173 | 150 | 5 | 2 | 1, same bytes as 1.0.0 | 26.6 MB | 6.5 |
+| turgut-1.1.0 | `n174_k151_d05.txt` | `fda443c3d4bb07cf` | 174 | 151 | 5 | 2 | 1, same bytes as 1.0.0 | 27.1 MB | 7.4 |
+| turgut-1.1.0 | `n175_k126_d09.txt` | `4509a7e393980b9d` | 175 | 126 | 9 | 4 | not run | 696.49 GB (estimated) |  |
+| turgut-1.1.0 | `n177_k128_d09.txt` | `c2f270b17e3f6038` | 177 | 128 | 9 | 4 | not run | 735.56 GB (estimated) |  |
+| turgut-1.1.0 | `n179_k130_d09.txt` | `67fff00112a2e42b` | 179 | 130 | 9 | 4 | not run | 776.35 GB (estimated) |  |
+| turgut-1.1.0 | `n181_k132_d09.txt` | `6b7dc8d0ae39666a` | 181 | 132 | 9 | 4 | not run | 818.93 GB (estimated) |  |
+| turgut-1.1.0 | `n182_k133_d09.txt` | `a9947e6caa87316d` | 182 | 133 | 9 | 4 | not run | 840.90 GB (estimated) |  |
+| turgut-1.1.0 | `n187_k137_d09.txt` | `1facc4aa5b974113` | 187 | 137 | 9 | 4 | not run | 961.99 GB (estimated) |  |
+| turgut-1.1.0 | `n189_k139_d09.txt` | `9b3c0a1b49eb3301` | 189 | 139 | 9 | 4 | not run | 1012.47 GB (estimated) |  |
+| turgut-1.1.0 | `n191_k141_d09.txt` | `6046bdd6392b562e` | 191 | 141 | 9 | 4 | not run | 1065.06 GB (estimated) |  |
+| turgut-1.1.0 | `n194_k144_d09.txt` | `a0bbd4a4209c5002` | 194 | 144 | 9 | 4 | not run | 1147.99 GB (estimated) |  |
+| turgut-1.1.0 | `n195_k145_d09.txt` | `5b0c232ddeef1cf0` | 195 | 145 | 9 | 4 | not run | 1176.76 GB (estimated) |  |
+| turgut-1.1.0 | `n197_k147_d09.txt` | `c83c26f33441c7ab` | 197 | 147 | 9 | 4 | not run | 1236.01 GB (estimated) |  |
+| turgut-1.1.0 | `n198_k148_d09.txt` | `c74936347cfa5b2c` | 198 | 148 | 9 | 4 | not run | 1266.52 GB (estimated) |  |
+| turgut-1.1.0 | `n200_k150_d09.txt` | `97359c8c4b9f553c` | 200 | 150 | 9 | 4 | not run | 1329.33 GB (estimated) |  |
+| turgut-1.1.0 | `n206_k155_d09.txt` | `bb46a22a2bccae5c` | 206 | 155 | 9 | 4 | not run | 1538.79 GB (estimated) |  |
+| turgut-1.1.0 | `n210_k159_d09.txt` | `40f8757360cf5a04` | 210 | 159 | 9 | 4 | not run | 1688.23 GB (estimated) |  |
+| turgut-1.1.0 | `n213_k162_d09.txt` | `684cfe9a03d2dc7f` | 213 | 162 | 9 | 4 | not run | 1807.73 GB (estimated) |  |
+| turgut-1.1.0 | `n214_k163_d09.txt` | `52f4ff40d1d3a033` | 214 | 163 | 9 | 4 | not run | 1849.04 GB (estimated) |  |
+| turgut-1.1.0 | `n216_k165_d09.txt` | `a091f5a56d8270f2` | 216 | 165 | 9 | 4 | not run | 1933.90 GB (estimated) |  |
+| turgut-1.1.0 | `n217_k166_d09.txt` | `7cedd6e8e8a65e48` | 217 | 166 | 9 | 4 | not run | 1977.49 GB (estimated) |  |
+| turgut-1.1.0 | `n219_k168_d09.txt` | `6985e0ffa42e81c8` | 219 | 168 | 9 | 4 | not run | 2067.01 GB (estimated) |  |
+| turgut-1.1.0 | `n221_k170_d09.txt` | `9550a76f65f84a95` | 221 | 170 | 9 | 4 | not run | 2159.73 GB (estimated) |  |
+| turgut-1.1.0 | `n223_k185_d07.txt` | `2ac8a56f127ba02f` | 223 | 185 | 7 | 3 | 1, same bytes as 1.0.0 | 13.01 GB | 2292.0 |
+| turgut-1.1.0 | `n226_k174_d09.txt` | `c2a7ad624ececbf8` | 226 | 174 | 9 | 4 | not run | 2414.77 GB (estimated) |  |
+| turgut-1.1.0 | `n230_k178_d09.txt` | `c927198abb91e96a` | 230 | 178 | 9 | 4 | not run | 2628.27 GB (estimated) |  |
+| turgut-1.1.0 | `n231_k192_d07.txt` | `96275bc347983cbb` | 231 | 192 | 7 | 3 | 1, same bytes as 1.0.0 | 14.96 GB | 2659.7 |
+| turgut-1.1.0 | `n233_k181_d09.txt` | `8f9c3dfb40fcbe8d` | 233 | 181 | 9 | 4 | not run | 2798.08 GB (estimated) |  |
+| turgut-1.1.0 | `n233_k194_d07.txt` | `ae96eca318fb95da` | 233 | 194 | 7 | 3 | 1, same bytes as 1.0.0 | 15.46 GB | 2705.9 |
+| turgut-1.1.0 | `n235_k183_d09.txt` | `2fe6e19b39fb15e6` | 235 | 183 | 9 | 4 | not run | 2916.08 GB (estimated) |  |
+| turgut-1.1.0 | `n235_k196_d07.txt` | `47c4242ad6a63c5f` | 235 | 196 | 7 | 3 | 1, same bytes as 1.0.0 | 15.98 GB | 2781.5 |
+| turgut-1.1.0 | `n236_k197_d07.txt` | `00ddccdf74465eaf` | 236 | 197 | 7 | 3 | 1, same bytes as 1.0.0 | 16.25 GB | 2805.8 |
+| turgut-1.1.0 | `n238_k186_d09.txt` | `b78cd9745bb8fa59` | 238 | 186 | 9 | 4 | not run | 3100.48 GB (estimated) |  |
+| turgut-1.1.0 | `n239_k200_d07.txt` | `b40b4828538baf77` | 239 | 200 | 7 | 3 | 1, same bytes as 1.0.0 | 17.06 GB | 2825.4 |
+| turgut-1.1.0 | `n240_k188_d09.txt` | `714aa5af5d300088` | 240 | 188 | 9 | 4 | not run | 3228.51 GB (estimated) |  |
+| turgut-1.1.0 | `n240_k201_d07.txt` | `33d031e8f541e2ff` | 240 | 201 | 7 | 3 | 1, same bytes as 1.0.0 | 17.34 GB | 2671.0 |
+| turgut-1.1.0 | `n242_k203_d07.txt` | `0e114ae8826b197f` | 242 | 203 | 7 | 3 | 1, same bytes as 1.0.0 | 17.90 GB | 2821.1 |
+| turgut-1.1.0 | `n243_k218_d05.txt` | `fa16f329e3d95941` | 243 | 218 | 5 | 2 | 1, same bytes as 1.0.0 | 71.7 MB | 18.7 |
+| turgut-1.1.0 | `n244_k205_d07.txt` | `3ee4d332936afd21` | 244 | 205 | 7 | 3 | 1, same bytes as 1.0.0 | 18.48 GB | 2863.1 |
+| turgut-1.1.0 | `n244_k219_d05.txt` | `b989c556a3c07d0d` | 244 | 219 | 5 | 2 | 1, same bytes as 1.0.0 | 72.5 MB | 18.2 |
+| turgut-1.1.0 | `n246_k207_d07.txt` | `367f786979339707` | 246 | 207 | 7 | 3 | 1, same bytes as 1.0.0 | 19.07 GB | 2945.7 |
+| turgut-1.1.0 | `n246_k221_d05.txt` | `b0c0e21fd470c2a9` | 246 | 221 | 5 | 2 | 1, same bytes as 1.0.0 | 74.3 MB | 17.4 |
+| turgut-1.1.0 | `n248_k209_d07.txt` | `015c76612df7155f` | 248 | 209 | 7 | 3 | 1, same bytes as 1.0.0 | 19.68 GB | 3019.2 |
+| turgut-1.1.0 | `n248_k223_d05.txt` | `f1f10e33ed89ce85` | 248 | 223 | 5 | 2 | 1, same bytes as 1.0.0 | 76.0 MB | 24.3 |
+| turgut-1.1.0 | `n249_k196_d09.txt` | `9074e3b0f499e1ac` | 249 | 196 | 9 | 4 | not run | 3870.68 GB (estimated) |  |
+| turgut-1.1.0 | `n250_k211_d07.txt` | `c99a673c53467913` | 250 | 211 | 7 | 3 | 1, same bytes as 1.0.0 | 20.30 GB | 3203.8 |
+| turgut-1.1.0 | `n250_k225_d05.txt` | `1e3ab8bd40a9313b` | 250 | 225 | 5 | 2 | 1, same bytes as 1.0.0 | 77.8 MB | 17.0 |
+| turgut-1.1.0 | `n251_k212_d07.txt` | `00a6e0c4fed4c617` | 251 | 212 | 7 | 3 | 1, same bytes as 1.0.0 | 20.61 GB | 3245.6 |
+| turgut-1.1.0 | `n252_k199_d09.txt` | `6c44511220ee9385` | 252 | 199 | 9 | 4 | not run | 4101.61 GB (estimated) |  |
+| turgut-1.1.0 | `n252_k227_d05.txt` | `685e4395b2bac4a4` | 252 | 227 | 5 | 2 | 1, same bytes as 1.0.0 | 79.6 MB | 19.2 |
+| turgut-1.1.0 | `n253_k200_d09.txt` | `1e2684524e3dd450` | 253 | 200 | 9 | 4 | not run | 4180.98 GB (estimated) |  |
+| turgut-1.1.0 | `n253_k214_d07.txt` | `1cfffdf6a492bed6` | 253 | 214 | 7 | 3 | 1, same bytes as 1.0.0 | 21.26 GB | 3390.1 |
+| turgut-1.1.0 | `n253_k228_d05.txt` | `8fa94303ab23deb0` | 253 | 228 | 5 | 2 | 1, same bytes as 1.0.0 | 80.6 MB | 18.8 |
+| turgut-1.1.0 | `n254_k201_d09.txt` | `b335b3e92a48bb87` | 254 | 201 | 9 | 4 | not run | 4261.58 GB (estimated) |  |
+| turgut-1.1.0 | `n254_k215_d07.txt` | `eb55536ab01b217e` | 254 | 215 | 7 | 3 | 1, same bytes as 1.0.0 | 21.58 GB | 3444.2 |
+| turgut-1.1.0 | `n254_k229_d05.txt` | `e2da9cd0188155d4` | 254 | 229 | 5 | 2 | 1, same bytes as 1.0.0 | 81.5 MB | 12.9 |
+| turgut-1.1.0 | `n255_k216_d07.txt` | `33a2fb995f99b39e` | 255 | 216 | 7 | 3 | 1, same bytes as 1.0.0 | 21.91 GB | 3566.6 |
 | volokitin | `q2_n140_k118_d5_stabilizer.txt` | `b65a8d9d4345e256` | 140 | 118 | 5 | 2 | 1 | 14.4 MB | 2.4 |
 | volokitin | `q2_n155_k135_d5_stabilizer.txt` | `84e4bab76437a062` | 155 | 135 | 5 | 2 | 1 | 19.1 MB | 4.7 |
 | volokitin | `q2_n161_k139_d5_stabilizer.txt` | `10a7eda2c7935209` | 161 | 139 | 5 | 2 | 1 | 21.5 MB | 4.5 |
@@ -263,7 +413,9 @@ In `Proven/Logical.lean`, in core Lean: `InGroup rows` is the stabilizer group u
 
 `Distance/witness_refusals.json` has what Lean says to four broken copies of that certificate: a bit of the program flipped, a claim of weight at most `2t`, the claim for every input and not only those that print 1, and a missing proof. `Distance/witness_differential.json` has the witness checker against `witness_check.py`, which reads the rows and the Paulis letter by letter and shares nothing with it, and a brute force over all `4^n` Paulis, on 1,220 cases from 244 random codes of 2 to 7 qubits with commuting rows: the lightest logical operator, a logical operator with a random partner, a member of the group, random Paulis, and rows that may not commute. Every verdict is what `witness_check.py` says holds, and every 1 comes with commuting rows and a logical operator the brute force finds. Twelve broken witnesses of Girard's [[62,33,7]] code get 0, and so do 257 qubits, 63 rows and a half distance of 256.
 
-`Distance/exact.py` takes every code of `records.json`, finds a `P` of weight `d` and its `Q` (`Distance/witness.py`, not trusted: random Paulis of weight `t` and `t + 1` on separate qubits, matched on their syndromes, and Gaussian elimination for `Q`), writes the witness and streams it into the witness checker. **All 148 print 1**, each with a `P` of weight exactly `d`, in under two seconds each, so for each code the distance is exactly the one published: 88 of distance 5 and 60 of distance 7. No code was left without a witness. `Distance/exact.json` keeps, for each, `P` and `Q`, the sha256 of the witness and of its header and qubit lines, the verdict, the seconds and the witness checker's sha256; `witness_check.py` agrees with every one. For the 88 codes with `t = 2` the distance certificate was written again: each has the sha256 in `records.json` and starts with the witness's header and qubit lines, byte for byte. For the 60 with `t = 3` the certificates (up to 21.9 GB) were not written again; both they and the witnesses take those lines from `certify.columns` on the same rows.
+`Distance/exact.py` takes every code of `records.json` with a verdict, once (a file of version 1.1.0 with the bytes of one of version 1.0.0 is that code), finds a `P` of weight `d` and its `Q` (`Distance/witness.py`, not trusted: random Paulis of weight `t` and `t + 1` on separate qubits, matched on their syndromes, and Gaussian elimination for `Q`), writes the witness and streams it into the witness checker. **All 156 print 1**, each with a `P` of weight exactly `d`, in under two seconds each for `d` of 5 and 7 and under nine for `d = 9`, so for each code the distance is exactly the one published: 89 of distance 5, 60 of distance 7 and 7 of distance 9. No code was left without a witness. `Distance/exact.json` keeps, for each, `P` and `Q`, the sha256 of the witness and of its header and qubit lines, the verdict, the seconds and the witness checker's sha256; `witness_check.py` agrees with every one. For the 89 codes with `t = 2` the distance certificate was written again: each has the sha256 in `records.json` and starts with the witness's header and qubit lines, byte for byte. For the 67 with `t` of 3 or 4 the certificates (up to 56.6 GB) were not written again; both they and the witnesses take those lines from `certify.columns` on the same rows.
+
+Distcert ([arXiv 2612.45820](https://arxiv.org/abs/2612.45820), December 29, 2026, found on December 31) also certifies exact distances, for CSS codes and at far larger sizes: upper and lower bounds on 169 codes of up to 5,278 qubits, each upper bound with an explicit logical operator and each lower bound with a branch-and-bound certificate that a separate checker verifies. That checker is a program, not a formal proof; here the proof covers the machine code that runs.
 
 ### What you still trust
 

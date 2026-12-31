@@ -689,7 +689,7 @@
   "summary": "tock prove turns one day of a counting rule into a small Linux program and a theorem about it. Lean's kernel checks the theorem.",
   "date": null,
   "open": false,
-  "minutes": 30,
+  "minutes": 47,
   "file": "docs/proven.md",
   "data": [],
   "headings": [
@@ -1105,15 +1105,15 @@
   "slug": "distance",
   "path": "/research/distance",
   "title": "Can a published quantum code record be checked by a program whose own machine code is proved correct?",
-  "summary": "148 of 148 published quantum codes pass a checker with a proof of its machine code.",
+  "summary": "156 of 156 published quantum codes pass a checker with a proof of its machine code.",
   "date": "2026-12-30",
   "open": false,
-  "minutes": 29,
+  "minutes": 37,
   "file": "labs/app/results.ts",
   "data": [
    {
     "file": "labs/public/distance/records.json",
-    "bytes": 76938
+    "bytes": 138929
    }
   ],
   "headings": [
