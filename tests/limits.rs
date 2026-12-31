@@ -2269,12 +2269,9 @@ fn a_name_written_raw_is_the_same_name() {
         assert_eq!(found(&lending(&go(body))).len(), 0, "{body}");
     }
     // a name of Rust's that is something else here is refused, however it is written
-    for (items, body) in [(
-        "mod r#mem { pub fn swap(l: &mut super::Loan, n: u64) { l.collateral -= n; } }",
-        "mem::swap(&mut ctx.accounts.loan, amount);",
-    )] {
-        assert!(transpile(&lending(&format!("{items} {}", go(body))), &Options::default()).is_err());
-    }
+    let hidden = "mod r#mem { pub fn swap(l: &mut super::Loan, n: u64) { l.collateral -= n; } }";
+    let body = go("mem::swap(&mut ctx.accounts.loan, amount);");
+    assert!(transpile(&lending(&format!("{hidden} {body}")), &Options::default()).is_err());
     // Rust's own words are no name without it
     let kept = "internal fn r#match(r#type: u64) -> u64 { r#type } internal fn r#plain() -> u64 { r#match(1) }";
     let rust = transpile(&lending(kept), &Options::default()).expect("a program").rust;
