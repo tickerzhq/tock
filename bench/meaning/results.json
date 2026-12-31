@@ -1,0 +1,407 @@
+{
+ "run": "2026-12-31",
+ "gate": {
+  "lean": [
+   3,
+   4
+  ],
+  "js": [
+   2,
+   2
+  ]
+ },
+ "veiled": {
+  "lean": [
+   71,
+   72
+  ],
+  "js": [
+   48,
+   48
+  ]
+ },
+ "foreign": {
+  "lean": [
+   0,
+   72
+  ],
+  "js": [
+   0,
+   48
+  ]
+ },
+ "scrambled": {
+  "lean": [
+   24,
+   72
+  ],
+  "js": [
+   24,
+   48
+  ]
+ },
+ "rows": [
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "gate",
+   "failed": []
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "ash",
+   "lang": "lean",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "gate",
+   "failed": []
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "birch",
+   "lang": "lean",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "gate",
+   "failed": []
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 11,
+   "of": 12,
+   "ok": "111111111011"
+  },
+  {
+   "name": "cedar",
+   "lang": "lean",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "dune",
+   "lang": "lean",
+   "arm": "gate",
+   "failed": [
+    "behaviour 1: wrong output on some input, or the interpreter failed",
+    "behaviour 2: wrong output on some input, or the interpreter failed",
+    "behaviour 3: wrong output on some input, or the interpreter failed",
+    "behaviour 4: wrong output on some input, or the interpreter failed",
+    "behaviour 5: wrong output on some input, or the interpreter failed",
+    "behaviour 6: wrong output on some input, or the interpreter failed",
+    "behaviour 7: wrong output on some input, or the interpreter failed",
+    "behaviour 8: wrong output on some input, or the interpreter failed",
+    "behaviour 9: wrong output on some input, or the interpreter failed",
+    "behaviour 10: wrong output on some input, or the interpreter failed",
+    "behaviour 11: wrong output on some input, or the interpreter failed",
+    "behaviour 12: wrong output on some input, or the interpreter failed",
+    "behaviour 13: wrong output on some input, or the interpreter failed",
+    "behaviour 14: wrong output on some input, or the interpreter failed",
+    "behaviour 15: wrong output on some input, or the interpreter failed"
+   ]
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "gate",
+   "failed": []
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "elm",
+   "lang": "js",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "gate",
+   "failed": []
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  },
+  {
+   "name": "fern",
+   "lang": "js",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 12,
+   "of": 12,
+   "ok": "111111111111"
+  }
+ ],
+ "proof": {
+  "ash": [
+   12,
+   12
+  ],
+  "birch": [
+   0,
+   12
+  ],
+  "cedar": [
+   0,
+   12
+  ],
+  "total": [
+   12,
+   36
+  ]
+ },
+ "total": {
+  "gate": [
+   4,
+   4
+  ],
+  "veiled": [
+   96,
+   96
+  ],
+  "foreign": [
+   0,
+   96
+  ],
+  "scrambled": [
+   0,
+   96
+  ],
+  "proved": [
+   48,
+   48
+  ]
+ }
+}

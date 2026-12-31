@@ -1,0 +1,585 @@
+{
+ "phase": 1,
+ "calls": 72,
+ "usd": 0.3739,
+ "cap_usd": 1.0,
+ "stopped": null,
+ "log": [
+  {
+   "key": "gale/gpt-oss-20b-foreign-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3465,
+    32000
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-foreign-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3465,
+    32000
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-scrambled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-scrambled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3277,
+    30895
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-scrambled-3",
+   "finish": "end_turn",
+   "tokens": [
+    3277,
+    30988
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-scrambled-4",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-scrambled-5",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-veiled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "gale/gpt-oss-20b-veiled-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-foreign-1",
+   "finish": "end_turn",
+   "tokens": [
+    3525,
+    119
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-foreign-2",
+   "finish": "end_turn",
+   "tokens": [
+    3525,
+    78
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-scrambled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    90
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-scrambled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    83
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-scrambled-3",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    119
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-scrambled-4",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    119
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-scrambled-5",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    119
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-veiled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    93
+   ]
+  },
+  {
+   "key": "gale/qwen3-coder-30b-veiled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    116
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-foreign-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3463,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-foreign-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3463,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-scrambled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-scrambled-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-scrambled-3",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-scrambled-4",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-scrambled-5",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-veiled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "heath/gpt-oss-20b-veiled-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-foreign-1",
+   "finish": "end_turn",
+   "tokens": [
+    3525,
+    139
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-foreign-2",
+   "finish": "end_turn",
+   "tokens": [
+    3525,
+    121
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-scrambled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    86
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-scrambled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    86
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-scrambled-3",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    89
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-scrambled-4",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    121
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-scrambled-5",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    121
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-veiled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    89
+   ]
+  },
+  {
+   "key": "heath/qwen3-coder-30b-veiled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    129
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-foreign-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3463,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-foreign-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3463,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-scrambled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-scrambled-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-scrambled-3",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-scrambled-4",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-scrambled-5",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-veiled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "isle/gpt-oss-20b-veiled-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3275,
+    32000
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-foreign-1",
+   "finish": "end_turn",
+   "tokens": [
+    3528,
+    123
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-foreign-2",
+   "finish": "end_turn",
+   "tokens": [
+    3528,
+    130
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-scrambled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3337,
+    123
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-scrambled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3337,
+    95
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-scrambled-3",
+   "finish": "end_turn",
+   "tokens": [
+    3337,
+    126
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-scrambled-4",
+   "finish": "end_turn",
+   "tokens": [
+    3337,
+    102
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-scrambled-5",
+   "finish": "end_turn",
+   "tokens": [
+    3337,
+    97
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-veiled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3337,
+    95
+   ]
+  },
+  {
+   "key": "isle/qwen3-coder-30b-veiled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3337,
+    125
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-foreign-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3465,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-foreign-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3465,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-scrambled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-scrambled-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-scrambled-3",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-scrambled-4",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-scrambled-5",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-veiled-1",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/gpt-oss-20b-veiled-2",
+   "finish": "max_tokens",
+   "tokens": [
+    3277,
+    32000
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-foreign-1",
+   "finish": "end_turn",
+   "tokens": [
+    3525,
+    137
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-foreign-2",
+   "finish": "end_turn",
+   "tokens": [
+    3525,
+    120
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-scrambled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    107
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-scrambled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    115
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-scrambled-3",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    107
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-scrambled-4",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    107
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-scrambled-5",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    115
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-veiled-1",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    109
+   ]
+  },
+  {
+   "key": "juniper/qwen3-coder-30b-veiled-2",
+   "finish": "end_turn",
+   "tokens": [
+    3334,
+    76
+   ]
+  }
+ ]
+}

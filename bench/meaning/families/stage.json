@@ -1,0 +1,8 @@
+{
+ "phase": 1,
+ "inventions": ["gale", "heath", "isle", "juniper"],
+ "families": ["gpt-oss-20b", "qwen3-coder-30b"],
+ "arms": {"veiled": 2, "foreign": 2, "scrambled": 5},
+ "cap_usd": 1.0,
+ "temperature": 0.8
+}
