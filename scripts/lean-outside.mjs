@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Runs every Lean proof in this repository through six kernels, four of them written apart from Lean's own, and writes replays/outside.json.
 //   node scripts/lean-outside.mjs            all of them, about 10 minutes on 4 cores
+//   node scripts/lean-outside.mjs --changed  only files that differ from the record, which keeps the rest. GitHub always asks for all of them
 //   node scripts/lean-outside.mjs lean/      only paths that start with this, printed and not written
 //
 // scripts/lean-check.sh has Lean's own kernel accept each file. This asks it again and five more: Lean's kernel built to stop when its
@@ -13,10 +14,14 @@ import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const ROOT = new URL("../", import.meta.url).pathname, only = process.argv[2], toolchain = readFileSync(join(ROOT, "lean-toolchain"), "utf8").trim(), D = mkdtempSync(join(tmpdir(), "lean-outside-"));
+const ROOT = new URL("../", import.meta.url).pathname, changed = process.argv[2] === "--changed", only = changed ? undefined : process.argv[2], toolchain = readFileSync(join(ROOT, "lean-toolchain"), "utf8").trim(), D = mkdtempSync(join(tmpdir(), "lean-outside-"));
 const KERNELS = ["Lean paranoid", "lean4lean", "nanoda", "con-leche", "con-ron", "Lean default"], AXIOMS = ["propext", "Classical.choice", "Quot.sound"];
 const run = (command, args) => new Promise((ok) => { const p = spawn(command, args, { cwd: D, env: { ...process.env, LEAN_PATH: ".lake/build/lib/lean" } }); let out = "", err = ""; p.stdout.on("data", (x) => (out += x)); p.stderr.on("data", (x) => (err += x)); p.on("close", (code) => ok({ code: code ?? 1, out, err })); });
-const files = execFileSync("git", ["ls-files", "*.lean", ":!lean/proven"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").filter((f) => !only || f.startsWith(only)).sort();
+const all = execFileSync("git", ["ls-files", "*.lean", ":!lean/proven"], { cwd: ROOT, encoding: "utf8" }).trim().split("\n").filter((f) => !only || f.startsWith(only)).sort();
+const version = toolchain.replace(/.*:v/, ""), sha = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+// What the record already says of a file that is still the same, asked of the same Lean and the same kernels.
+const record = changed ? JSON.parse(readFileSync(join(ROOT, "replays/outside.json"), "utf8")) : { checked: [] }, known = record.lean === version && String(record.kernels) === String(KERNELS) ? record.checked : [];
+const kept = new Map(known.filter((k) => all.includes(k.path) && sha(join(ROOT, k.path)) === k.sha256).map((k) => [k.path, k])), files = all.filter((f) => !kept.has(f));
 try {
   mkdirSync(join(D, "Of"));
   writeFileSync(join(D, "lean-toolchain"), `${toolchain}\n`);
@@ -43,8 +48,8 @@ try {
       const i = next++, path = files[i], began = Date.now(), { theorems, code, accepted, axioms, log } = await check(`F${i}`);
       if (theorems && (code || accepted.length !== KERNELS.length || axioms.some((a) => !AXIOMS.includes(a)))) throw new Error(`${path} was not accepted:\n${log}`);
       console.log(theorems ? `${path}: ${theorems} theorems, accepted by ${accepted.length}, ${Math.round((Date.now() - began) / 1000)} s` : `${path}: no theorem in it`);
-      checked[i] = { path, sha256: createHash("sha256").update(readFileSync(join(D, `Of/F${i}.lean`))).digest("hex"), theorems, axioms };
+      checked[i] = { path, sha256: sha(join(D, `Of/F${i}.lean`)), theorems, axioms };
     }
   }));
-  if (!only) writeFileSync(join(ROOT, "replays/outside.json"), `{\n  "lean": ${JSON.stringify(toolchain.replace(/.*:v/, ""))},\n  "note": "Written by scripts/lean-outside.mjs: every theorem in these files, those Lean derives itself included, was accepted by all of these kernels, and a false proof was refused by all of them.",\n  "kernels": ${JSON.stringify(KERNELS)},\n  "checked": [\n${checked.map((c) => `    ${JSON.stringify(c)}`).join(",\n")}\n  ]\n}\n`);
+  if (!only) writeFileSync(join(ROOT, "replays/outside.json"), `{\n  "lean": ${JSON.stringify(version)},\n  "note": "Written by scripts/lean-outside.mjs: every theorem in these files, those Lean derives itself included, was accepted by all of these kernels, and a false proof was refused by all of them.",\n  "kernels": ${JSON.stringify(KERNELS)},\n  "checked": [\n${all.map((f) => `    ${JSON.stringify(kept.get(f) ?? checked[files.indexOf(f)])}`).join(",\n")}\n  ]\n}\n`);
 } finally { rmSync(D, { recursive: true, force: true }); }

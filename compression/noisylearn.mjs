@@ -17,7 +17,7 @@
 //   node compression/noisylearn.mjs --check   fail if a committed file differs from a fresh run
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { BANDS, DIRECTIONS, generator, mean, round, sha256, snapshot, test, tickers, train } from "./readings.mjs";
+import { BANDS, DIRECTIONS, generator, mean, round, sha256, snapshot, test, tickers, train, cross } from "./readings.mjs";
 
 const here = new URL("./", import.meta.url);
 const NOISE = 0.05; // flip probability the agents live with
@@ -84,7 +84,7 @@ function evolve({ split }, arm, seed) {
     const out = [...keep];
     while (out.length < POPULATION) {
       const a = pick(), b = pick();
-      const child = a.map((table, p) => Int32Array.from(table, (x, i) => (next() < 0.5 ? x : b[p][i])));
+      const child = a.map((table, p) => cross(table, b[p], next));
       mutate(child);
       out.push(child);
     }

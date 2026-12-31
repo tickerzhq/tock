@@ -11,6 +11,12 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - The same over HTTP: `POST /api/run` and `POST /api/check`.
 - A GitHub Action, `uses: tickerzhq/tock@main`: contracts and rules go through the compiler, programs run the examples written in them, and each error lands on its line.
 
+### Checks that finish sooner
+
+- A pull request waited 13 minutes for one study that was run again a step at a time, one process that checked 2,068 programs in a row, and one machine that ran every browser test. The study gives the same files from a faster loop, the programs are checked on every core, and three machines share the browser tests. Nothing is left out.
+- `node scripts/lean-outside.mjs --changed` asks the six kernels only for the proofs that changed. GitHub still asks for all of them.
+- SHI013 no longer refuses `core::array::from_fn` with a callback that is over before the check, or `core::ptr::read` on an account. SHI012 follows `use std::primitive as P`.
+
 ### One site that writes itself
 
 - [tock.tickerz.com](https://tock.tickerz.com) has five places: Docs, Playground, Benchmarks, Research and Proofs, with search on every page. Labs is its Research section now. Every old address still opens, and Labs' data and API stay where they were.

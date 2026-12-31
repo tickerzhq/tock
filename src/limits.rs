@@ -1212,6 +1212,26 @@ const ANSWERS: [&str; 22] = [
     "split_mut", "splitn", "take_while", "update",
 ];
 
+/// The functions of Rust's own that are done with what they call when they are: `core::array::from_fn(..)`.
+/// `core::iter::from_fn` isn't one.
+const AT_ONCE: [&str; 6] = [
+    "array::from_fn",
+    "array::try_from_fn",
+    "cmp::max_by",
+    "cmp::max_by_key",
+    "cmp::min_by",
+    "cmp::min_by_key",
+];
+
+/// And those that only look through a pointer.
+const LOOKS: [&str; 5] = [
+    "ptr::read",
+    "ptr::read_volatile",
+    "ptr::read_unaligned",
+    "ptr::eq",
+    "ptr::addr_eq",
+];
+
 /// How the names of the methods start or end that move a pointer along.
 const ALONG: [&str; 7] = ["add", "sub", "offset", "map_addr", "with_addr", "mask", "cast_mut"];
 
@@ -3622,8 +3642,29 @@ impl<'w> Reader<'w> {
 
     fn call(&mut self, c: &syn::ExprCall) -> Val {
         // in two steps, so that what is needed to find the function isn't on the stack while it is read
-        let args = c.args.iter().map(|a| self.eval(a)).collect();
+        let at_once = c.args.iter().any(|a| matches!(body::bare(a), Expr::Closure(_)))
+            && self.is_rusts(&path_of(&c.func), &AT_ONCE);
+        let each = |a: &Expr| match body::bare(a) {
+            Expr::Closure(k) if at_once => {
+                let (mut v, steps) = self.aside(|me| me.closure(k, None));
+                v.unsure(false);
+                v.fixed = None;
+                // an array of none calls it for none
+                self.branch(&Val::named(String::new()), vec![steps, vec![]]);
+                v
+            }
+            _ => self.eval(a),
+        };
+        let args = c.args.iter().map(each).collect();
         self.called_by(&c.func, args, c.span())
+    }
+
+    /// Whether this is one of these functions of Rust's own, by its whole path, and nothing of the program's.
+    fn is_rusts(&self, path: &[String], all: &[&str]) -> bool {
+        let Some(first) = path.first() else { return false };
+        let ours = self.local(first).is_some() || self.names.iter().any(|n| n.contains_key(first));
+        let real = self.world.macros.standard(path).map(|p| p.join("::"));
+        !ours && self.world.macros.rusts(path) && real.is_some_and(|p| all.contains(&p.as_str()))
     }
 
     fn called_by(&mut self, func: &Expr, args: Vec<Val>, at: Span) -> Val {
@@ -3736,6 +3777,9 @@ impl<'w> Reader<'w> {
             if name != "transmute" || !to.contains('<') || to.contains("mut") || to.contains('*') {
                 return Self::astray();
             }
+        }
+        if self.is_rusts(path, &LOOKS) {
+            return Val::blur(&args);
         }
         // `other::identity((&mut loan.collateral, amount))` can do anything with what it is lent. `Some` can't.
         let made = path.len() == 1 && ["Some", "Ok", "Err"].contains(&name);
