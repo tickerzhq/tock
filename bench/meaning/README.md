@@ -1,5 +1,27 @@
 # Meaning in Lean
 
+**Four AIs each invented a language with no words and wrote what it means in Lean. Fresh AIs learned each one from examples
+alone and wrote 96 of 96 new programs that work. A third AI, with no tools, then proved every one of them right on every
+list, 48 of 48, and Lean's kernel checked each proof.** Run on 2026-12-31, with each step's rules committed before it ran.
+
+| total definitions (the run that counts) | |
+|---|---|
+| inventions through the gate | 4 of 4 |
+| veiled learners, the result | 96 of 96 |
+| `foreign` learners, the control | 0 of 96, every one answered null |
+| programs proved right on every list | 48 of 48, all in the first round |
+
+- **What is proved:** `∀ l : List Int, run "<program>" l = refQk l`, where `run` is the inventor's Lean, the program is the
+  learner's, and `refQk` is the asked behaviour, written by us. Our statements, not the prover's. The only axioms are
+  `propext`, `Classical.choice` and `Quot.sound`. Among them: each inventor's own sort proved equal to Lean's merge sort, by
+  sortedness and permutation lemmas the provers wrote.
+- **What it took:** telling the inventor to write total definitions. In the first run, two of three languages used
+  `partial def`, which Lean's logic cannot see into, and nothing about them could be proved (below).
+- **What is still trusted:** that `refQk` means what the question showed. That is 23 lines of Lean, `REFS` in `prove.mjs`,
+  checked against bench/wordless on its 27 hidden lists per question. And the Lean kernel.
+- **What it is not:** inventors, learners and provers are one model family, and the programs are small: two to five steps,
+  no conditions or loops. The grammar is the easiest kind, one symbol per operation.
+
 **Can an AI invent a language and say what it means in Lean, as well as it does in JavaScript?**
 
 In [bench/wordless](../wordless/README.md) the inventor writes its interpreter in JavaScript. That interpreter is the only
@@ -23,7 +45,12 @@ null to every question and one tried four, so the 0 shows there was nothing to l
 control, below, broke and stays on record. Next: a learner's program proved equal to the asked behaviour on every list,
 with its rules written before it runs.
 
-## Total definitions, fixed before it ran (2026-12-31)
+## Total definitions: it worked (2026-12-31)
+
+All three bars hold: 4 of 4 through the gate, 96 of 96 veiled against 0 of 96 foreign, and 48 of 48 proved. The
+`scrambled` arm also ran, by default, and scored 0 of 96: with these languages, learners gave up on it.
+
+### Its rules, fixed before it ran
 
 - **The one change from the first run:** the Lean inventor is told every definition must be total (no `partial def`), and
   the gate refuses one that is not. Four inventors: `gale`, `heath`, `isle`, `juniper`.

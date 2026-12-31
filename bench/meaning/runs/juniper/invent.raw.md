@@ -1,0 +1,34 @@
+```lean
+def insertAsc (x : Int) : List Int → List Int
+  | [] => [x]
+  | y :: ys => if x ≤ y then x :: y :: ys else y :: insertAsc x ys
+
+def sortAsc : List Int → List Int
+  | [] => []
+  | x :: xs => insertAsc x (sortAsc xs)
+
+def sumAll : List Int → Int
+  | [] => 0
+  | x :: xs => x + sumAll xs
+
+def step (l : List Int) (c : Char) : List Int :=
+  if c = '+' then l.map (fun x => x + 1)
+  else if c = '*' then l.map (fun x => x * 2)
+  else if c = '-' then l.map (fun x => -x)
+  else if c = '^' then l.map (fun x => x * x)
+  else if c = '>' then l.filter (fun x => decide (x > 0))
+  else if c = '%' then l.filter (fun x => decide (x % 2 = 0))
+  else if c = '/' then sortAsc l
+  else if c = '~' then l.reverse
+  else if c = '!' then l.drop 1
+  else if c = '∑' then [sumAll l]
+  else if c = '#' then [Int.ofNat l.length]
+  else l
+
+def run (program : String) (list : List Int) : List Int :=
+  program.toList.foldl step list
+```
+
+```json
+["+", "*", "-", ">", "%", "/", "∑", "+^", "*+", "/~", "~-", ">#", "!∑", "/!", "%∑"]
+```
