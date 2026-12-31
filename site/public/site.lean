@@ -54,6 +54,7 @@ def publicPaths : List String := [
   "/benchmarks/lang-bench",
   "/benchmarks/compiler",
   "/research",
+  "/research/world",
   "/research/distance",
   "/research/mind",
   "/research/new-publisher",
