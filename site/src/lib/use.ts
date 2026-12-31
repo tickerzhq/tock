@@ -24,6 +24,7 @@ async function seated<T>(work: () => Promise<T>): Promise<T | Trouble> {
 const big = (program: string, input: Json = null) =>
   bytes(program) > LIMITS.program ? trouble("size", `A program can be ${LIMITS.program / 1024} KB here.`)
     : bytes(JSON.stringify(input)) > LIMITS.input ? trouble("size", `An input can be ${LIMITS.input / 1024} KB here.`) : null;
+const tooBig = trouble("size", `An answer can be ${LIMITS.answer / 1024 / 1024} MB here.`);
 const other = "This is a contract or a counting rule, which is checked, not run. Send it to check.";
 
 export async function runProgram(program: string, input: Json = null) {
@@ -32,7 +33,7 @@ export async function runProgram(program: string, input: Json = null) {
   if (kind(program) !== "program") return trouble("syntax", other);
   return seated(async () => {
     const answer = await run(program, input, LIMITS);
-    if (bytes(JSON.stringify(answer)) > LIMITS.answer) return trouble("size", `An answer can be ${LIMITS.answer / 1024 / 1024} MB here.`);
+    if (bytes(JSON.stringify(answer)) > LIMITS.answer) return tooBig;
     return { ok: true as const, answer };
   });
 }
@@ -57,8 +58,11 @@ export async function checkSource(source: string) {
   const read = check(source);
   if (!read.ok) return { ok: false, language, examples: [], problems: [{ line: 0, column: 0, code: null, message: read.error!, help: null, text: read.error! }] };
   return seated(async () => {
-    const { examples } = await test(source, LIMITS);
-    return { ok: examples.every((x) => x.ok), language, examples, problems: [] as Problem[] };
+    const { ok, examples } = await test(source, LIMITS);
+    if (bytes(JSON.stringify(examples)) > LIMITS.answer) return tooBig;
+    // With no example, nothing about the program has been shown to be right.
+    const none = "It has no example, so nothing was checked. Write one above main: example INPUT -> OUTPUT";
+    return { ok, language, examples, problems: examples.length ? [] : [{ line: 0, column: 0, code: null, message: none, help: null, text: none }] };
   });
 }
 

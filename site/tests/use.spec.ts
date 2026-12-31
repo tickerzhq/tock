@@ -35,6 +35,9 @@ test("the API runs a program, checks all three kinds of file and refuses the res
   expect((await run({ program: "#".repeat(70_000) })).status()).toBe(413);
   expect((await run({ program: "fn main(n) { return n }", input: "x".repeat(800_000) })).status()).toBe(413);
   expect(await (await check("example 1 -> 3\nfn main(n) { return n * 2 }")).json()).toMatchObject({ ok: false, language: "program", examples: [{ ok: false, answer: 2 }] });
+  // No example is not a pass, and an example's answer is held to the same size as a run's.
+  expect(await (await check("fn main(n) { return n }")).json()).toMatchObject({ ok: false, language: "program", examples: [], problems: [{ message: expect.stringContaining("no example") }] });
+  expect((await check("example 200000 -> []\nfn main(n) { return range(n) }")).status()).toBe(413);
   const contract = 'declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");\n\nprogram counter {\n    account Counter { owner: Pubkey, total: u64 }\n    accounts Add { #[account(mut)] counter: Account<Counter>, owner: Signer }\n    instruction fn add(ctx, amount: u64) -> Result<()> { add!(counter.total, amount); Ok(()) }\n}\n';
   const refused = await (await check(contract)).json();
   expect(refused).toMatchObject({ ok: false, language: "contract", rust: null });

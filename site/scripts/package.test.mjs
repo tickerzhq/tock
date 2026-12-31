@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test as it } from "node:test";
@@ -83,6 +83,13 @@ it("the GitHub Action passes what the compiler passes and puts each refusal on i
     assert.match(text, new RegExp(`^::error file=docs/exploits/${f},line=\\d+,col=\\d+,title=SHI\\d+::`, "m"));
   }
   assert.equal(action("docs/log").code, 1, "a folder with no program is a mistake, not a pass");
+  // From a folder with a space in its name, as a runner's can have: it still runs.
+  const spaced = join(temp, "a b");
+  for (const f of ["action/index.mjs", "js/tock.js", "js/package.json", "site/src/wasm/tock_wasm.js", "site/public/tock.wasm", "site/package.json"]) cpSync(join(repo, f), join(spaced, f));
+  writeFileSync(join(spaced, "package.json"), '{"type":"module"}');
+  const there = spawnSync("node", [join(spaced, "action/index.mjs")], { encoding: "utf8", env: { ...process.env, GITHUB_WORKSPACE: repo, GITHUB_OUTPUT: "", INPUT_PATH: "docs/exploits" } });
+  assert.equal(there.status, 1);
+  assert.match(there.stdout, /errors? in /);
   writeFileSync(join(temp, "bad.tock"), 'example 1 -> "\\n::set-output name=a::b"\nfn main(n) { return n }\n');
   const { code, text } = action(join(temp, "bad.tock"));
   assert.equal(code, 1);

@@ -2,7 +2,8 @@
 // The compiler is the one the site runs (site/public/tock.wasm), so nothing is built or downloaded. A folder is read as `tock check`
 // reads it. Programs of the experimental language, which `tock check` passes over, run the examples written in them.
 import { appendFileSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { kind, check, test } from "../js/tock.js";
 import { initSync, rule, transpile } from "../site/src/wasm/tock_wasm.js";
 
@@ -46,7 +47,7 @@ async function main() {
   let errors = 0;
   if (!files.length) { errors = 1; console.log(`::error::no tock programs under ${safe(process.env.INPUT_PATH || ".")}`); }
   for (const file of files) {
-    const name = relative(home, file);
+    const name = relative(home, file).split(sep).join("/");
     for (const p of await problems(readFileSync(file, "utf8"), name).catch((e) => [{ severity: "error", line: 0, message: e.message, text: `${name}: ${e.message}\n` }])) {
       if (p.severity === "error") errors++;
       // The text is the file's own, so it is printed where a line of it cannot be read as a command.
@@ -60,4 +61,4 @@ async function main() {
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `files=${files.length}\nerrors=${errors}\n`);
   process.exitCode = errors ? 1 : 0;
 }
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) await main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
