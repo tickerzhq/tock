@@ -26,6 +26,17 @@ before any of that: does writing the meaning in Lean make the language worse?
   results from behaviours that no program in the language computes, so no permutation explains them.
 - One model family as inventor and learner. Six inventors, twenty learners.
 
+## The second control, fixed before it ran (2026-12-31)
+
+- **`foreign`:** the same veiled programs, each shown beside what a behaviour from outside the language does to the same
+  lists: absolute value, triple, halve, mod 3, rotate, double each entry, max, min and seven pairs of them. None of the 15
+  tables matches any program of one to three of the eleven parts on its lists (1,463 programs checked), so no reshuffling of
+  the pairs explains them.
+- **Two fresh learners for each of the five inventions that passed,** graded as before.
+- **It works as a control if** foreign learners solve at most one in ten. If it does, bars 1 to 3 are read again with it in
+  place of `scrambled`, and the proof step's rules are written next. If it does not, this style of test is past its ceiling
+  for today's model, and that is the result.
+
 ## Fixed before the first run (2026-12-31)
 
 - **The task is bench/wordless's,** unchanged: the same 15 shown behaviours, the same 12 asked ones, the same lists, the same

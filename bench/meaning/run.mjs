@@ -2,6 +2,7 @@
 // The wordless test again, with one change: the inventor writes what its notation means in Lean, not JavaScript.
 //   node bench/meaning/run.mjs invent <name> lean|js   one model call
 //   node bench/meaning/run.mjs learn <name>            four model calls: two veiled learners, two scrambled
+//   node bench/meaning/run.mjs learn <name> foreign    two model calls: learners for the second control
 //   node bench/meaning/run.mjs grade                   no model: grades every saved answer again and prints the table
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -70,6 +71,23 @@ const block = (lang) => lang === "lean"
   : "First a js block that defines function run(program, list) and returns the new list, plain JavaScript with no imports or exports.";
 export const inventPrompt = (lang) => `Invent a notation for programs that turn one list of whole numbers into another.\n\nRules\n- A program is a string with no letters, no digits and no spaces, in any script. Symbols only.\n- Another mind will learn your notation from programs and what they do to lists. Nobody will explain it, and it will never see your interpreter. It will then have to write programs for behaviours that are not below but are built from the same kinds of parts, some of them longer.\n- So make it easy to work out from examples alone.\n\nWrite programs for these ${train.length} behaviours. Each must hold for every list of whole numbers, the empty list included.\n\n${train.map((t, k) => `(${k + 1})\n${table(t, shown(k))}`).join("\n\n")}\n\nAnswer with two code blocks and nothing else. ${block(lang)} Then a json block: an array of ${train.length} program strings, in order.`;
 
+
+// The second control (2026-12-31, frozen before it ran): each program is shown beside what a behaviour from outside the
+// language does. None of these can be built from the eleven parts, so no reshuffling of the pairs explains them.
+const foreignSteps = {
+  abs: (l) => l.map((x) => Math.abs(x)), triple: (l) => l.map((x) => 3 * x), half: (l) => l.map((x) => Math.floor(x / 2)),
+  mod3: (l) => l.map((x) => ((x % 3) + 3) % 3), rotl: (l) => (l.length ? [...l.slice(1), l[0]] : []), dup: (l) => l.flatMap((x) => [x, x]),
+  max: (l) => (l.length ? [Math.max(...l)] : []), min: (l) => (l.length ? [Math.min(...l)] : []),
+};
+export const foreign = ["abs", "triple", "half", "mod3", "rotl", "dup", "max", "min", "abs triple", "rotl dup", "half abs", "mod3 max", "triple rotl", "dup min", "abs mod3"].map((s) => s.split(" "));
+const foreignApply = (p, l) => p.reduce((v, s) => foreignSteps[s](v), l).map((x) => x + 0);
+const foreignTable = (p, ins) => ins.map((i) => `${JSON.stringify(i)} -> ${JSON.stringify(foreignApply(p, i))}`).join("\n");
+const asked = (k) => inputs(500 + k, 6);
+export function foreignPrompt(inv, seed) {
+  const v = veil(inv, seed), body = "Each block is a program in a notation you have never seen, then what it does to some lists.\n\n" + inv.programs.map((p, k) => `${v.hide(p)}\n${foreignTable(foreign[k], shown(k))}`).join("\n\n");
+  return `${body}\n\nNow the other way round. For each numbered block, write one program in the same notation that does this to every list, not only the ones shown.\n\n${held.map((t, k) => `(${k + 1})\n${table(t, asked(k))}`).join("\n\n")}\n\nAnswer with one json code block: an array of ${held.length} strings, in order. Only symbols that appear above in programs. Use null where you cannot.`;
+}
+
 export function gradeAnswer(inv, seed, arm, raw) {
   const v = veil(inv, seed); let list = [];
   try { list = JSON.parse(raw.match(/```(?:json)?\n([\s\S]*?)```/)?.[1] ?? raw); } catch { /* floor: an unreadable answer solves nothing */ list = []; }
@@ -85,7 +103,7 @@ export function regrade() {
     const failed = gate(inv);
     if (failed.length) { rows.push({ name, lang, arm: "gate", failed }); continue; }
     rows.push({ name, lang, arm: "gate", failed: [] });
-    for (const f of readdirSync(dir).filter((f) => /^(veiled|scrambled)-\d\.raw\.md$/.test(f)).sort()) {
+    for (const f of readdirSync(dir).filter((f) => /^(veiled|scrambled|foreign)-\d\.raw\.md$/.test(f)).sort()) {
       const [arm, n] = f.split(".")[0].split("-"), ok = gradeAnswer(inv, seedOf(name), arm, readFileSync(join(dir, f), "utf8"));
       rows.push({ name, lang, arm, learner: +n, solved: ok.filter(Boolean).length, of: held.length, ok: ok.map(Number).join("") });
     }
@@ -104,7 +122,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.log(failed.length ? `refused\n${failed.join("\n")}` : "passed the gate");
   } else if (cmd === "learn") {
     const inv = readInvention(readFileSync(join(dir, "invent.raw.md"), "utf8"), langOf(dir)); if (gate(inv).length) throw new Error("this invention did not pass the gate");
-    const p = prompts(inv, seedOf(name)), all = ["veiled", "scrambled"].flatMap((arm) => [1, 2].map((n) => [`${arm}-${n}`, p[arm]])).filter(([f]) => !existsSync(join(dir, `${f}.raw.md`)));
+    const p = { ...prompts(inv, seedOf(name)), foreign: foreignPrompt(inv, seedOf(name)) }, arms = lang === "foreign" ? ["foreign"] : ["veiled", "scrambled"], all = arms.flatMap((arm) => [1, 2].map((n) => [`${arm}-${n}`, p[arm]])).filter(([f]) => !existsSync(join(dir, `${f}.raw.md`)));
     await Promise.all(all.map(async ([f, q]) => save(dir, f, q, await ask(q))));
   }
   if (cmd !== "invent") console.table(regrade());
