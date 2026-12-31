@@ -1,5 +1,5 @@
 {
-  "sourceHash": "05465bb51471c925cc320a1e50580efb24d84a5bf43750d41e34d575144081ec",
+  "sourceHash": "31d189fd124151a436ceb79d45e56df3b08f56de6d8f78dc21b037c023e34803",
   "home": {
     "title": "tock · A language that doesn’t say anything",
     "description": "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data."
@@ -83,7 +83,7 @@
       "path": "/exploits",
       "priority": 0.8,
       "title": "exploits",
-      "description": "8 real exploits, about $469M and 1,027 SOL of losses, rewritten in tock. None of them compile, a fixed version of each does, and near misses that still compile show where the checks stop."
+      "description": "11 real exploits, about $1.49 billion and 1,027 SOL of losses, rewritten in tock. None of them compile, a fixed version of each does, and near misses that still compile show where the checks stop."
     },
     {
       "path": "/keywords",
@@ -95,105 +95,97 @@
       "path": "/roadmap",
       "priority": 0.6,
       "title": "roadmap",
-      "description": "What tock does today, what it is building next, the targets measured on a public scoreboard, and clearly labeled projections from five to forty years out."
+      "description": "What tock does today, what it is building next, the targets measured in public, and clearly labeled projections from five to forty years out."
     },
     {
-      "path": "/scoreboard",
-      "priority": 0.8,
-      "title": "scoreboard",
-      "description": "Can agents use less code and make fewer mistakes? Inspect the programs, agent replies and compiler checks behind the results."
+      "path": "/benchmarks",
+      "priority": 0.9,
+      "title": "benchmarks",
+      "description": "tock beside 22 other languages on eight measures, on other people’s test suites, and every run with its date, its machine and what it loses."
+    },
+    {
+      "path": "/benchmarks/[slug]",
+      "priority": 0.6
+    },
+    {
+      "path": "/research",
+      "priority": 0.9,
+      "title": "research",
+      "description": "Can one AI teach another a language nobody wrote? Every experiment, with its question, its answer and its data, the failures too."
+    },
+    {
+      "path": "/research/[slug]",
+      "priority": 0.6
+    },
+    {
+      "path": "/proofs",
+      "priority": 0.9,
+      "title": "proofs",
+      "description": "Check tock without trusting us: Lean proofs that six outside kernels accept, an answer with a proof your browser checks, and real hacks the compiler refuses."
+    },
+    {
+      "path": "/docs",
+      "priority": 0.95,
+      "title": "docs",
+      "description": "Install tock, write a first program, look up a word or a check, and set it up for your AI."
+    },
+    {
+      "path": "/docs/[slug]",
+      "priority": 0.8
     },
     {
       "path": "/history",
       "priority": 0.5,
       "title": "history",
-      "description": "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind 8 real exploits. The slang is gone, and one command rewrites an old program in the words of today."
+      "description": "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind 11 real exploits. The slang is gone, and one command rewrites an old program in the words of today."
+    },
+    {
+      "path": "/use",
+      "priority": 0.9,
+      "title": "use tock",
+      "description": "Run tock in your own code, give it to your AI agent, call it from any language, or check it on every push."
     }
   ],
   "nav": {
     "main": [
       {
-        "href": "/origin",
-        "label": "Origin",
-        "line": "A language that doesn’t say anything",
-        "icon": "Route"
-      },
-      {
-        "href": "/#recount",
-        "label": "Tickerz",
-        "line": "Recount real city records",
-        "icon": "ChartColumn"
-      },
-      {
-        "href": "/genesis",
-        "label": "Genesis",
-        "line": "Turn a discovery into a program",
-        "icon": "Route"
-      },
-      {
-        "href": "/world",
-        "label": "First contact",
-        "line": "Two populations, four signals, no dictionary",
-        "icon": "Route"
-      },
-      {
-        "href": "/live",
-        "label": "Live",
-        "line": "Watch neural networks exchange signals",
-        "icon": "ChartColumn"
-      },
-      {
-        "href": "/play/lean",
-        "label": "Proofs",
-        "line": "Try your own CSV and export a Lean proof",
-        "icon": "FileCheck2"
-      },
-      {
-        "href": "/scoreboard",
-        "label": "Scoreboard",
-        "line": "Syntax evolution and benchmark results",
-        "icon": "ChartColumn"
-      },
-      {
-        "href": "/history",
-        "label": "History",
-        "line": "Where tock started: a Solana language",
+        "href": "/docs",
+        "label": "Docs",
+        "line": "Install it, learn it, look something up",
         "icon": "BookOpen"
+      },
+      {
+        "href": "/use",
+        "label": "Use it",
+        "line": "In your code, your agent or your checks",
+        "icon": "Code"
+      },
+      {
+        "href": "/play",
+        "label": "Playground",
+        "line": "Write tock in your browser",
+        "icon": "SquareTerminal"
+      },
+      {
+        "href": "/benchmarks",
+        "label": "Benchmarks",
+        "line": "tock beside 22 other languages",
+        "icon": "ChartColumn"
+      },
+      {
+        "href": "/research",
+        "label": "Research",
+        "line": "Every experiment and its answer",
+        "icon": "Route"
+      },
+      {
+        "href": "/proofs",
+        "label": "Proofs",
+        "line": "Check it without trusting us",
+        "icon": "FileCheck2"
       }
     ],
     "more": [
-      {
-        "href": "/#symbols",
-        "label": "Symbols"
-      },
-      {
-        "href": "/lab",
-        "label": "Signal lab"
-      },
-      {
-        "href": "/#vision",
-        "label": "Vision"
-      },
-      {
-        "href": "/roadmap",
-        "label": "Roadmap"
-      },
-      {
-        "href": "/built",
-        "label": "How it's built"
-      },
-      {
-        "href": "https://github.com/tickerzhq/tock/tree/main/docs/checks",
-        "label": "The checks"
-      },
-      {
-        "href": "/llms.txt",
-        "label": "llms.txt"
-      },
-      {
-        "href": "https://github.com/tickerzhq/tock/releases",
-        "label": "Releases"
-      },
       {
         "href": "https://github.com/tickerzhq/tock",
         "label": "GitHub"
@@ -201,15 +193,69 @@
       {
         "href": "https://tickerz.com",
         "label": "Tickerz"
-      },
-      {
-        "href": "https://labs.tickerz.com",
-        "label": "Tickerz Labs"
       }
     ],
     "groups": [
       {
-        "label": "Learn",
+        "label": "Language",
+        "links": [
+          {
+            "href": "/docs/start",
+            "label": "Get started"
+          },
+          {
+            "href": "/docs",
+            "label": "Docs"
+          },
+          {
+            "href": "/use",
+            "label": "Use it"
+          },
+          {
+            "href": "/tour",
+            "label": "Tour"
+          },
+          {
+            "href": "/play",
+            "label": "Playground"
+          },
+          {
+            "href": "/keywords",
+            "label": "Keywords"
+          },
+          {
+            "href": "/opinions",
+            "label": "Opinions"
+          }
+        ]
+      },
+      {
+        "label": "Evidence",
+        "links": [
+          {
+            "href": "/benchmarks",
+            "label": "Benchmarks"
+          },
+          {
+            "href": "/research",
+            "label": "Research"
+          },
+          {
+            "href": "/proofs",
+            "label": "Proofs"
+          },
+          {
+            "href": "/exploits",
+            "label": "Exploits"
+          },
+          {
+            "href": "/play/lean",
+            "label": "Prove a count"
+          }
+        ]
+      },
+      {
+        "label": "Experiments",
         "links": [
           {
             "href": "/origin",
@@ -224,78 +270,12 @@
             "label": "First contact"
           },
           {
-            "href": "/#symbols",
-            "label": "Symbols"
-          },
-          {
             "href": "/live",
-            "label": "Live experiments"
+            "label": "Live signals"
           },
           {
             "href": "/lab",
             "label": "Signal lab"
-          },
-          {
-            "href": "/play/lean",
-            "label": "Lean replay"
-          }
-        ]
-      },
-      {
-        "label": "History",
-        "links": [
-          {
-            "href": "/history",
-            "label": "Where it started"
-          },
-          {
-            "href": "/tour",
-            "label": "Tour"
-          },
-          {
-            "href": "/play",
-            "label": "Playground"
-          },
-          {
-            "href": "/exploits",
-            "label": "Exploits"
-          },
-          {
-            "href": "/opinions",
-            "label": "Opinions"
-          },
-          {
-            "href": "/keywords",
-            "label": "Keywords"
-          },
-          {
-            "href": "https://github.com/tickerzhq/tock/tree/main/docs/checks",
-            "label": "The checks"
-          }
-        ]
-      },
-      {
-        "label": "Build",
-        "links": [
-          {
-            "href": "/built",
-            "label": "How it's built"
-          },
-          {
-            "href": "https://github.com/tickerzhq/tock/blob/main/docs/rules.md",
-            "label": "Counting rules"
-          },
-          {
-            "href": "/llms.txt",
-            "label": "llms.txt"
-          },
-          {
-            "href": "/tokens/tock.resolver.json",
-            "label": "Design tokens"
-          },
-          {
-            "href": "https://github.com/tickerzhq/tock/releases",
-            "label": "Releases"
           }
         ]
       },
@@ -303,28 +283,70 @@
         "label": "Project",
         "links": [
           {
-            "href": "/#vision",
-            "label": "Vision"
-          },
-          {
-            "href": "/scoreboard",
-            "label": "Scoreboard"
+            "href": "/built",
+            "label": "How it’s built"
           },
           {
             "href": "/roadmap",
             "label": "Roadmap"
           },
           {
-            "href": "https://github.com/tickerzhq/tock",
-            "label": "GitHub"
+            "href": "/history",
+            "label": "History"
           },
           {
-            "href": "https://github.com/tickerzhq/tock/blob/main/CHANGELOG.md",
+            "href": "/docs/changelog",
             "label": "Changelog"
           },
           {
+            "href": "https://github.com/tickerzhq/tock",
+            "label": "GitHub"
+          }
+        ]
+      },
+      {
+        "label": "For agents",
+        "links": [
+          {
+            "href": "/use#agent",
+            "label": "MCP server"
+          },
+          {
+            "href": "/docs/agents",
+            "label": "Agent skill"
+          },
+          {
+            "href": "/llms.txt",
+            "label": "llms.txt"
+          },
+          {
+            "href": "/library.json",
+            "label": "Every study, as data"
+          },
+          {
+            "href": "/openapi.json",
+            "label": "API"
+          },
+          {
+            "href": "/tokens/tock.resolver.json",
+            "label": "Design tokens"
+          }
+        ]
+      },
+      {
+        "label": "Tickerz",
+        "links": [
+          {
             "href": "https://tickerz.com",
             "label": "Tickerz"
+          },
+          {
+            "href": "https://tickerz.com/virgil",
+            "label": "Virgil"
+          },
+          {
+            "href": "https://oracle.tickerz.com",
+            "label": "The Oracle"
           },
           {
             "href": "https://labs.tickerz.com",

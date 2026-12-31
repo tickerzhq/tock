@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Recount published qubit codes with the proved distance checker.
 
-    python3 lean/proven/Distance/recount.py [--budget GB] [--jobs N] [--fresh]     writes Distance/records.json
+    python3 lean/proven/Distance/recount.py [--budget GB|disk] [--jobs N] [--fresh]     writes Distance/records.json
 
-Fetches three CC BY 4.0 records from Zenodo and two from GitHub into Distance/out/records (their checksums are
-pinned below), reads
-every code with an odd distance d of 5 or 7, writes the certificate for t = (d - 1) / 2 and streams it into
-Distance/out/checker, hashing it as it goes. A certificate whose size passes --budget (in GB, default 4) is not
-run and keeps its row. A code already in records.json with a verdict, from the same file bytes and the same checker,
+Fetches four CC BY 4.0 records from Zenodo and two from GitHub into Distance/out/records (their checksums are
+pinned below), reads every code with an odd distance d of 5 or 7, and of 9 in version 1.1.0 of Turgut's record,
+writes the certificate for t = (d - 1) / 2 and streams it into Distance/out/checker, hashing it as it goes. A
+certificate whose size passes --budget (in GB, default 4; `disk` is the free disk where the records are, measured at
+the start) is not run and keeps its row. A file of version 1.1.0 with the same bytes as a file of version 1.0.0 that
+has a verdict keeps that verdict, with `same_bytes_as` naming the row it came from. A code already in records.json
+with a verdict, from the same file bytes and the same checker,
 is kept, unless --fresh. A 0 is checked again with the brute force of differential.py, which shares nothing with
 the checker or certify.py, so a 0 is a finding and not a fault of the pipeline.
 
@@ -25,6 +27,8 @@ import subprocess
 import sys
 import threading
 import time
+import shutil
+import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -57,6 +61,15 @@ SOURCES = {
         "doi": "10.5281/zenodo.25108366",
         "licence": "CC BY 4.0",
         "files": {"matrices.zip": "2ff8bc3319528ce468f2e173e3b71e15", "codes.csv": "e8f80dbff88d3e0123fdd0d7ea42e7f3"},
+    },
+    "turgut-1.1.0": {
+        "who": "Arda Turgut",
+        "title": "195 qubit stabilizer codes improving the lower bounds of codetables.de, version 1.1.0",
+        "record": "https://zenodo.org/records/25647439",
+        "doi": "10.5281/zenodo.25647439",
+        "concept_doi": "10.5281/zenodo.25108365",
+        "licence": "CC BY 4.0",
+        "files": {"matrices.zip": "f4226eb95f35220c13a6cb4c2da51819", "codes.csv": "99729c9423d108191670894bea3c791d"},
     },
     "volokitin": {
         "who": "Eugene Volokitin",
@@ -91,10 +104,19 @@ SOURCES = {
 NAMES = {
     "demin": re.compile(r"(?:.*/)?code_(\d+)_(\d+)_(\d+)\.txt"),
     "turgut": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
+    "turgut-1.1.0": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
     "volokitin": re.compile(r"(?:.*/)?matrices/q2_n(\d+)_k(\d+)_d(\d+)_stabilizer\.txt"),
     "girard": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
     "marchesi": re.compile(r"(?:.*/)?n(\d+)_k(\d+)_d(\d+)\.txt"),
 }
+# The distances recounted in each record. d = 9 (t = 4) only where it was asked for.
+DISTANCES = {"turgut-1.1.0": (5, 7, 9)}
+
+
+def wanted(source, d):
+    return d in DISTANCES.get(source, (5, 7))
+
+
 GIT = ("girard", "marchesi")
 
 
@@ -156,8 +178,10 @@ def fetch_girard():
 
 
 def fetch():
-    fetch_girard()
-    fetch_marchesi()
+    if "girard" in SOURCES:
+        fetch_girard()
+    if "marchesi" in SOURCES:
+        fetch_marchesi()
     for source, info in SOURCES.items():
         if source in GIT:
             continue
@@ -166,16 +190,23 @@ def fetch():
         record = info["record"].replace("/records/", "/api/records/")
         for name, md5 in info["files"].items():
             path = folder / name
-            if not path.exists():
-                with urllib.request.urlopen(f"{record}/files/{name}/content", timeout=120) as got:
-                    path.write_bytes(got.read())
+            for wait in (60, 120, 240, None):  # Zenodo answers 429 to a burst: wait and try again, three times
+                if path.exists():
+                    break
+                try:
+                    with urllib.request.urlopen(f"{record}/files/{name}/content", timeout=120) as got:
+                        path.write_bytes(got.read())
+                except urllib.error.HTTPError as e:
+                    if e.code != 429 or wait is None:
+                        raise
+                    time.sleep(wait)
             assert hashlib.md5(path.read_bytes()).hexdigest() == md5, (source, name)
 
 
 def codes():
     """Every code of the three records: source, member name, its bytes, n, k, d."""
     out = []
-    for source in GIT:
+    for source in (s for s in GIT if s in SOURCES):
         for path in sorted((store / source).glob("*.txt")):
             m = NAMES[source].fullmatch(path.name)
             if m:
@@ -228,7 +259,7 @@ def rows_of(source, data, n):
         lines = text.split()
         assert int(lines[0]) == n
         rows = lines[2:2 + int(lines[1])]
-    elif source == "turgut":  # 2n bits a line: X on qubits 1..n, then Z
+    elif source.startswith("turgut"):  # 2n bits a line: X on qubits 1..n, then Z
         rows = []
         for line in text.split():
             assert len(line) == 2 * n and set(line) <= set("01")
@@ -305,14 +336,15 @@ def one(code, budget, before):
         row["note"] = f"{len(rows)} rows, not n - k = {n - k}"
     estimate = total(n, t) * (n + len(rows) + 2)
     if estimate > budget:
-        row.update(verdict=None, estimated_bytes=estimate)
+        row.update(verdict=None, estimated_bytes=estimate,
+                   not_run=f"the certificate, about {size(estimate)}, passes the budget of {size(budget)}")
         return row
-    verdict, size, sha, seconds = check(rows, t)
-    row.update(verdict=verdict, certificate_bytes=size, certificate_sha256=sha, seconds=seconds,
+    verdict, got, sha, seconds = check(rows, t)
+    row.update(verdict=verdict, certificate_bytes=got, certificate_sha256=sha, seconds=seconds,
                checker_sha256=checker_sha)
     if verdict != 1:
         row["brute_force_distinct"] = differential.brute_masks(rows, t)
-    print(f"{source} {n} {k} {d}: {verdict} in {seconds} s, {size:,} bytes", flush=True)
+    print(f"{source} {n} {k} {d}: {verdict} in {seconds} s, {got:,} bytes", flush=True)
     with saving, progress.open("a") as f:
         f.write(json.dumps(row) + "\n")
     return row
@@ -332,6 +364,8 @@ def table():
             verdict, cert, secs = "not run", f"{size(r['estimated_bytes'])} (estimated)", ""
         else:
             verdict, cert, secs = str(r["verdict"]), size(r["certificate_bytes"]), str(r["seconds"])
+            if r.get("same_bytes_as"):
+                verdict += ", same bytes as 1.0.0"
             if r["verdict"] != 1:
                 verdict += f", brute force: {'distinct' if r['brute_force_distinct'] else 'a shared syndrome'}"
         name = r["file"].rsplit("/", 1)[-1]
@@ -342,15 +376,20 @@ def table():
 
 def main():
     args = argparse.ArgumentParser()
-    args.add_argument("--budget", type=float, default=4.0, help="largest certificate to run, in GB")
+    args.add_argument("--budget", default="4", help="largest certificate to run, in GB, or `disk` for the free disk")
     args.add_argument("--jobs", type=int, default=3)
     args.add_argument("--table", action="store_true", help="print records.json as a markdown table")
     args.add_argument("--fresh", action="store_true", help="run every code again, even with a verdict")
+    args.add_argument("--sources", default=",".join(SOURCES), help="the records to read, by name, comma separated")
     a = args.parse_args()
+    for s in [s for s in SOURCES if s not in a.sources.split(",")]:
+        del SOURCES[s]
     if a.table:
         sys.stdout.write(table())
         return
     fetch()
+    budget = shutil.disk_usage(store).free / 1e9 if a.budget == "disk" else float(a.budget)
+    budget = float(f"{budget:.1f}")
     before = {}
     global checker_sha
     checker_sha = hashlib.sha256(checker.read_bytes()).hexdigest()
@@ -363,23 +402,43 @@ def main():
             before[(r["source"], r["file"], r["sha256"], r["t"])] = r
     else:
         progress.unlink(missing_ok=True)
-    todo = sorted((c for c in codes() if c[5] in (5, 7)), key=lambda c: total(c[3], (c[5] - 1) // 2) * c[3])
+    todo = sorted((c for c in codes() if wanted(c[0], c[5])), key=lambda c: total(c[3], (c[5] - 1) // 2) * c[3])
+    # A file of version 1.1.0 with the bytes of a file of version 1.0.0 is that code: it is not run, and keeps the
+    # row of version 1.0.0 from this run, with same_bytes_as naming it. This holds with --fresh too.
+    v100 = {(hashlib.sha256(c[2]).hexdigest(), c[1]): c for c in todo if c[0] == "turgut"}
+    same = [c for c in todo if c[0] == "turgut-1.1.0" and (hashlib.sha256(c[2]).hexdigest(), c[1]) in v100]
+    todo = [c for c in todo if c not in same]
     with ThreadPoolExecutor(a.jobs) as pool:
-        rows = list(pool.map(lambda c: one(c, a.budget * 1e9, before), todo))
+        rows = list(pool.map(lambda c: one(c, budget * 1e9, before), todo))
+    first = {(r["sha256"], r["file"], r["t"]): r for r in rows if r["source"] == "turgut"}
+    for c in same:
+        r = first[(hashlib.sha256(c[2]).hexdigest(), c[1], (c[5] - 1) // 2)]
+        rows.append({**r, "source": "turgut-1.1.0", "same_bytes_as": f"turgut {c[1]}"})
     rows.sort(key=lambda r: (r["source"], r["n"], r["k"], r["d"]))
     by_author = listed()
     for r in rows:
         r["sha256_as_listed"] = by_author.get((r["source"], r["file"].rsplit("/", 1)[-1])) == r["sha256"]
-    skipped = {s: sum(1 for c in codes() if c[0] == s and c[5] not in (5, 7)) for s in SOURCES}
+    older = {hashlib.sha256(c[2]).hexdigest() for c in codes() if c[0] == "turgut"}
+    for r in rows:
+        if r["source"] == "turgut-1.1.0":
+            r["in_version_1_0_0"] = r["sha256"] in older
+    skipped = {s: sum(1 for c in codes() if c[0] == s and not wanted(s, c[5])) for s in SOURCES}
+    # Girard's files are fetched only for d of 5 or 7, so his own table counts the rest.
+    if "girard" in skipped:
+        skipped["girard"] = sum(1 for r in girard_table() if int(r["d"]) not in (5, 7))
+    beyond = {s: "d = 11" if s == "turgut-1.1.0" else "d of 9 or more" if s == "girard" else "d = 9" for s in SOURCES}
     out = {
-        "note": "Written by Distance/recount.py. Each code with an odd distance d of 5 or 7, recounted at "
-        "t = (d - 1) / 2 by the proved checker. verdict 1 proves that every Pauli of weight at most t has its own "
-        "syndrome for these rows, so the pure distance is at least 2t + 1 = d. verdict null: not run, the "
-        "certificate would pass the budget. sha256_as_listed: the file's sha256 is the one its author lists "
-        "(SHA256SUMS.txt or codes.csv in the record).",
-        "budget_gb": a.budget,
+        "note": "Written by Distance/recount.py. Each code with an odd distance d of 5 or 7, and of 9 in version "
+        "1.1.0 of Turgut's record, recounted at t = (d - 1) / 2 by the proved checker. verdict 1 proves that every "
+        "Pauli of weight at most t has its own syndrome for these rows, so the pure distance is at least "
+        "2t + 1 = d. verdict null: not run, the certificate would pass the budget (not_run says by how much). "
+        "sha256_as_listed: the file's sha256 is the one its author lists (SHA256SUMS.txt or codes.csv in the "
+        "record). same_bytes_as: a file of version 1.1.0 with the same bytes as one of version 1.0.0, whose "
+        "verdict it keeps. in_version_1_0_0: the file's bytes are in version 1.0.0.",
+        "budget_gb": budget,
+        "budget": "the free disk where the records are, at the start of the run" if a.budget == "disk" else "set",
         "sources": SOURCES,
-        "left_out": {s: f"{v} with an even d or d = 9" for s, v in skipped.items()},
+        "left_out": {s: f"{v} with an even d or {beyond[s]}" for s, v in skipped.items()},
         "codes": rows,
     }
     (here / "records.json").write_text(json.dumps(out, indent=1) + "\n")

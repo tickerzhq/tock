@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Regenerate everything written from examples/vintage/*.shi: the words, the JSON and the counter beside
+# Regenerate everything written from examples/vintage/*.tock: the words, the JSON and the counter beside
 # each rule, and its settlement program. tests/vintage.rs fails when one is stale.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --quiet --locked
 bin="${CARGO_TARGET_DIR:-target}/debug/tock"
-for rule in examples/vintage/*.shi; do
-  dir="${rule%.shi}"
+for rule in examples/vintage/*.tock; do
+  dir="${rule%.tock}"
   mkdir -p "$dir"
   "$bin" rule "$rule" --emit text > "$dir/RULE.md"
   "$bin" rule "$rule" --emit json > "$dir/rule.json"

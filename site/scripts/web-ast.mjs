@@ -1,4 +1,4 @@
-// Read declarative site data from the Rust that tock emits. Nothing in a .shi file is executed.
+// Read declarative site data from the Rust that tock emits. Nothing in a .tock file is executed.
 import { readFileSync } from "node:fs";
 import { rustLanguage } from "@codemirror/lang-rust";
 import { initSync, transpile } from "../src/wasm/tock_wasm.js";
@@ -8,7 +8,7 @@ initSync({ module: readFileSync(new URL("../public/tock.wasm", import.meta.url))
 function compile(source, filename) {
   const result = JSON.parse(transpile(source, false));
   if (!result.ok || result.diags.length) {
-    const diagnostic = result.diags.map((d) => d.rendered.replace("lib.shi:", () => `${filename}:`)).join("\n");
+    const diagnostic = result.diags.map((d) => d.rendered.replace("lib.tock:", () => `${filename}:`)).join("\n");
     throw new Error(`${filename}: tock rejected the web source\n${diagnostic}`);
   }
   return result.rust;
@@ -33,8 +33,8 @@ function items(text, filename) {
 // The compiler always supplies the Anchor prelude and its ErrorCode enum. Compare them
 // to the empty program rather than silently discarding arbitrary imports, enums or attributes.
 const boilerplate = (rust, nodes) => nodes.filter((n) => n.name !== "ConstItem").map((n) => rust.slice(n.from, n.to)).join("\n");
-const empty = compile("", "empty.shi");
-const generated = boilerplate(empty, items(empty, "empty.shi"));
+const empty = compile("", "empty.tock");
+const generated = boilerplate(empty, items(empty, "empty.tock"));
 
 export function readShi(source, filename) {
   const rust = compile(source, filename);

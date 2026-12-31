@@ -1,0 +1,14 @@
+name: tock
+description: Check every .tock file. Contracts and rules go through the compiler, programs run the examples written in them.
+author: Tickerz
+branding: { icon: check-circle, color: gray-dark }
+inputs:
+  path:
+    description: A file or a folder
+    default: .
+outputs:
+  files: { description: How many files were checked }
+  errors: { description: How many problems were found }
+runs:
+  using: node24
+  main: action/index.mjs

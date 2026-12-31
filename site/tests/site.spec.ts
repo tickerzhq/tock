@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
+import { refusal } from "../src/lib/refusal";
 import content from "../src/generated/content.json" with { type: "json" };
 
 const term = (page: Page) => page.getByRole("log", { name: "compiler output" });
@@ -57,7 +58,7 @@ test("a mistake is refused, with the reason and the line", async ({ page }) => {
   await page.keyboard.press("End");
   await page.keyboard.type("\nset!(counter.count);");
   await expect(term(page)).toContainText("error: ");
-  await expect(term(page)).toContainText("--> lib.shi:");
+  await expect(term(page)).toContainText("--> lib.tock:");
   await expect(term(page)).toContainText(/\bfailed\b/);
   await expect(page.locator(".cm-lintRange-error").first()).toBeVisible();
 });
@@ -144,7 +145,7 @@ test("a broken example never shows another program's Rust", async ({ page }) => 
   await expect(term(page)).toContainText(/\bfailed\b/);
   await showRust(page);
   const rust = page.getByRole("textbox", { name: /generated Anchor Rust/ });
-  await expect(rust).toContainText("lib.shi doesn't compile");
+  await expect(rust).toContainText("lib.tock doesn't compile");
   await expect(rust).not.toContainText("pub mod counter");
 });
 
@@ -162,13 +163,9 @@ test("every check's try-it link opens a program the compiler refuses with that c
   }
 });
 
-test("the home checks an edited index rule and shows the compiler’s real outputs", async ({ page }) => {
-  await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A language that doesn’t say anything.");
-  await page.getByRole("heading", { name: "One program, three languages" }).click();
-  await page.getByRole("heading", { name: "What it does for Tickerz" }).click();
-  await expect(page.locator("#language").getByRole("link", { name: "Run the experiment" })).toHaveAttribute("href", "/lab");
-  await expect(page.locator("#language").getByRole("link", { name: "Syntax pilot results" })).toHaveAttribute("href", "/scoreboard#evolution");
+test("the proofs page checks an edited index rule and shows the compiler’s real outputs", async ({ page }) => {
+  await page.goto("/#recount"); // where it was until Dec 29 2026
+  await expect(page).toHaveURL(/\/proofs#recount$/);
   const tabs = page.getByRole("tablist", { name: "what the compiler does" });
   const panel = (name: string) => tabs.locator("..").getByRole("tabpanel", { name });
   await tabs.getByRole("tab", { name: "Rules" }).click();
@@ -199,8 +196,8 @@ test("the home checks an edited index rule and shows the compiler’s real outpu
 
   await page.keyboard.press("ArrowRight");
   await expect(tabs.getByRole("tab", { name: "Solana" })).toHaveAttribute("aria-selected", "true");
-  for (const [shi, rs] of content.phrasebook) {
-    await expect(panel("Solana")).toContainText(shi);
+  for (const [tock, rs] of content.phrasebook) {
+    await expect(panel("Solana")).toContainText(tock);
     await expect(panel("Solana")).toContainText(rs);
   }
   await page.keyboard.press("ArrowRight");
@@ -210,29 +207,64 @@ test("the home checks an edited index rule and shows the compiler’s real outpu
   await expect(page.getByRole("heading", { name: "Proof, not trust." })).toBeVisible();
 });
 
+test("spot the hack: every line it wants is the line the compiler points to, and three wrong ones end a round", async ({ page }) => {
+  const size = (e: (typeof content.exploits)[number]) => e.repair.broken.split("\n").length;
+  const hacks = [...content.exploits].sort((a, b) => size(a) - size(b));
+  await page.goto("/exploits#spot");
+  const game = page.locator("#spot"), code = game.locator("[data-program]");
+  await game.getByRole("button", { name: `Start with ${hacks[0].name}` }).click();
+  for (const [i, h] of hacks.entries()) {
+    const lines = h.repair.broken.split("\n"), bad = h.repair.bad[0];
+    const wrong = lines.map((l, j) => j).filter((j) => lines[j].trim() && !lines[j].startsWith("declare_id!") && j !== bad), line = (j: number) => code.locator(`[data-line="${j}"]`);
+    if (i === 0) {
+      // the arrow keys walk the lines
+      await code.getByRole("button").first().focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(line(wrong[1])).toBeFocused();
+    }
+    for (const j of i === 1 ? wrong.slice(0, 3) : []) await line(j).click();
+    if (i !== 1) await line(bad).click();
+    await expect(game.getByRole("status")).toBeInViewport();
+    await expect(game.getByRole("status")).toContainText(i === 1 ? "It was the marked line." : "Found, in");
+    await expect(game.getByRole("status")).toContainText("tock took", { timeout: 15_000 });
+    await expect(code.locator("[data-bad]")).toHaveText(lines[bad].trim());
+    await game.getByRole("button", { name: i + 1 < hacks.length ? `Next: ${hacks[i + 1].name}` : "Your score" }).click();
+  }
+  await expect(game.getByRole("status")).toContainText(`You found ${hacks.length - 1} of ${hacks.length}, ${hacks.length - 1} on the first try.`);
+  await expect(game.getByRole("link", { name: "Post your score" })).toHaveAttribute("href", /x\.com\/intent\/post\?text=I%20found/);
+});
+
 test("the exploit and opinion pages show the compiler’s own output", async ({ page }) => {
   const top = content.exploits[0];
   await page.goto(`/exploits#${top.id}`);
   await expect(page.locator(`#${top.id} pre`)).toContainText(top.rendered.split("\n")[0]);
   await page.goto("/opinions");
-  const { code, says } = content.checks[0];
-  await page.getByRole("heading", { name: new RegExp(`^${code}`) }).click();
-  await expect(page.locator("#checks-h pre").first()).toHaveText(says);
+  // Every check shows the line it refuses, the reason and the way out, as the compiler prints them, with nothing to open first.
+  for (const { code, says } of content.checks) {
+    const row = page.locator(`#${code}`), no = refusal(says);
+    await expect(row.locator("code").first()).toHaveText(no.before + no.wrong + no.after);
+    expect(says).toContain(no.before + no.wrong + no.after);
+    await expect(row).toContainText(no.why.replaceAll("`", ""), { ignoreCase: true });
+    await expect(row).toContainText(no.fix.replaceAll("`", ""), { ignoreCase: true });
+  }
+  const { code } = content.checks[0];
   await page.getByRole("link", { name: new RegExp(`Try it ?: ${code}`) }).click();
   await expect(term(page)).toContainText(`error[${code}]`, { timeout: 15_000 });
 });
 
-test("the home stays short: the docs live on their own pages", async ({ page }) => {
+test("the home stays short: the docs live on their own pages", async ({ page, isMobile }) => {
   await page.goto("/");
   const tall = await page.evaluate(() => document.documentElement.scrollHeight);
-  // Objects first, everything else closed (Dec 25 2026). A program to run and the race joined them (Dec 28 2026), then the loop (Dec 29 2026).
-  expect(tall).toBeLessThanOrEqual(7.5 * page.viewportSize()!.height);
+  // Objects first, everything else closed (Dec 25 2026). A program to run and the race joined them (Dec 28 2026), then the loop (Dec 29 2026),
+  // then how the language came to be (Dec 29 2026), which is two to three screens of the total.
+  // The proofs and the newest studies have a section each since tock and Labs became one site, and the footer lists every page.
+  expect(tall).toBeLessThanOrEqual((isMobile ? 13 : 9.5) * page.viewportSize()!.height);
   await page.goto("about:blank");
-  await page.goto("/#history");
-  await page.getByRole("link", { name: "Open history" }).click();
+  await page.goto("/#history"); // an old address
   await expect(page).toHaveURL(/\/history$/);
   // the archive keeps the Solana blocks, each leading to its page
   for (const [id, name, path] of [["exploits", "Open exploits", "/exploits"], ["tour", "Open tour", "/tour"]] as const) {
+    await page.goto("about:blank"); // opened fresh, as an old link is: a jump inside a page that is still starting is lost by the router
     await page.goto(`/history#${id}`);
     await page.getByRole("link", { name }).click();
     await expect(page).toHaveURL(new RegExp(`${path}$`));

@@ -30,8 +30,8 @@ for (const width of WIDTHS) {
     await page.goto("/");
     const grid = await lines(page);
 
-    // 1. The claim, the demo's heading, every closed row and the foot start on the gutter; nothing passes the right edge.
-    const edges = await page.evaluate(() => [...document.querySelectorAll("#hero-h, #teach-h, main .drawer, footer > nav")].map((el) => {
+    // 1. The claim, every section's frame and the foot start on the gutter; nothing passes the right edge.
+    const edges = await page.evaluate(() => [...document.querySelectorAll("#hero-h, .sec-head, footer nav")].map((el) => {
       const r = el.getBoundingClientRect();
       return { what: el.textContent!.trim().slice(0, 24), left: r.left, right: r.right };
     }));
@@ -42,19 +42,18 @@ for (const width of WIDTHS) {
     }
 
     // 2. The object and the claim share the first window, the claim whole and the way in on screen.
-    const start = (await page.getByRole("link", { name: "See it begin" }).boundingBox())!;
+    const start = (await page.locator("main").getByRole("link", { name: "Get started" }).first().boundingBox())!;
     expect(start.y + start.height).toBeLessThanOrEqual(900);
     const art = (await page.locator(".plate-art img").boundingBox())!, claim = (await page.locator("#hero-h").boundingBox())!;
     expect(art.width).toBeGreaterThan(width * 0.5);
     if (width >= 900) expect(claim.x + claim.width, "the words stay off the stone").toBeLessThan(art.x + art.width * 0.2);
 
-    // 3. Closed rows are one height unless their title takes two lines, and an open one uses the grid's two halves.
-    const rows1 = await page.evaluate(() => [...document.querySelectorAll("main .drawer > summary")].map((s) => s.getBoundingClientRect().height));
-    for (const h of rows1) expect(h).toBeGreaterThanOrEqual(width >= 900 ? 112 : 76);
-    if (width >= 900) {
-      await page.locator("#language > summary").click();
-      const editor = (await page.locator("#views").boundingBox())!;
-      expect(Math.abs(editor.x - grid.starts[grid.starts.length / 2]), "the editor starts on the second half").toBeLessThan(1);
+    // 3. One rhythm: every section has the same space above and below, on every page that has sections.
+    for (const path of ["/", "/docs", "/benchmarks", "/research", "/proofs", "/use"]) {
+      await page.goto(path);
+      const rhythm = await page.evaluate(() => [...document.querySelectorAll(".sec > .frame")].map((el) => { const s = getComputedStyle(el); return `${s.paddingTop} ${s.paddingBottom} ${el.getBoundingClientRect().left}`; }));
+      expect(rhythm.length, path).toBeGreaterThan(2);
+      expect([...new Set(rhythm)], `${path}: sections share one rhythm and one edge`).toHaveLength(1);
     }
 
     // 4. The archive keeps the old homepage blocks. The exploit cards: one size per row, the same gap
@@ -89,43 +88,23 @@ for (const width of WIDTHS) {
   });
 }
 
-test("navigation fits and the first exchange stays in place as the proof opens", async ({ page }, info) => {
+test("the bar fits and the first exchange stays in place as the proof opens", async ({ page }, info) => {
   test.setTimeout(60_000);
   test.skip(info.project.name !== "desktop", "sets its own viewport");
   await page.emulateMedia({ reducedMotion: "reduce" }); // measured at rest
-  await page.goto("/#contact"); // the exchange lives in a closed row; its address opens it
+  await page.goto("/world#translate");
   await page.evaluate(() => document.fonts.ready);
-  const hero = page.locator("main");
-  const button = page.getByRole("button", { name: "Translate signals" });
-  const undo = page.getByRole("button", { name: "Undo translation" });
-  const mark = page.locator("header").getByText("tock", { exact: true });
-  const nav = page.getByRole("navigation", { name: "primary", includeHidden: true });
-  const top = (selector: string) => page.locator(selector).evaluate(el => el.getBoundingClientRect().top + window.scrollY);
-  await page.getByRole("button", { name: "Previous world" }).click();
-  await expect(page.locator("#contact")).toContainText("128 / 128");
-
-  for (const width of [320, 360, 390, 599, 600, 899, 900, 901, 1024, 1099, 1100, 1440, 1920]) {
+  const demo = page.locator("#translate"), button = demo.getByRole("button", { name: "Translate signals" }), undo = demo.getByRole("button", { name: "Undo translation" });
+  const mark = page.locator("header").getByText("tock", { exact: true }), nav = page.getByRole("navigation", { name: "primary", includeHidden: true });
+  const top = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  for (const width of [320, 360, 390, 599, 600, 899, 900, 901, 1023, 1024, 1099, 1100, 1440, 1920]) {
     await page.setViewportSize({ width, height: 1000 });
-    const grid = await lines(page);
-    expect(await mark.evaluate(e => e.scrollWidth <= e.clientWidth), `wordmark fits at ${width}`).toBe(true);
-    expect(await nav.isVisible()).toBe(width >= 1024);
-    const headline = (await hero.locator("#hero-h").boundingBox())!;
-    expect(Math.abs(headline.x - grid.left)).toBeLessThan(1);
-    const start = (await hero.getByRole("link", { name: "See it begin" }).boundingBox())!;
-    const live = (await hero.getByRole("link", { name: "Watch live" }).boundingBox())!;
-    expect(start.y, `actions align at ${width}`).toBeCloseTo(live.y, 1);
-    const first = (await hero.locator("#contact").getByRole("link", { name: "First contact" }).boundingBox())!;
-    const next = (await hero.getByRole("button", { name: "Next world" }).boundingBox())!;
-    expect(first.y, `world selector fits at ${width}`).toBeCloseTo(next.y, 1);
-    const titleY = await top("#hero-h");
-    const buttonY = await top("#contact button[aria-label='Translate signals']");
-    const labelY = await top("#contact a[href='#findings']");
-    expect(labelY - buttonY, `score and action share a row at ${width}`).toBeGreaterThanOrEqual(0);
-    expect(labelY - buttonY).toBeLessThan(44);
+    expect(await mark.evaluate((e) => e.scrollWidth <= e.clientWidth), `wordmark fits at ${width}`).toBe(true);
+    expect(await nav.isVisible(), `the five places are in the bar at ${width}`).toBe(width >= 1024);
+    const before = await top("#translate button[aria-label='Translate signals']");
     await button.click();
     await expect(undo).toBeVisible();
-    expect(Math.abs(await top("#hero-h") - titleY), `headline stays put at ${width}`).toBeLessThan(1);
-    expect(Math.abs(await top("#contact button[aria-label='Undo translation']") - buttonY), `control stays put at ${width}`).toBeLessThan(1);
+    expect(Math.abs(await top("#translate button[aria-label='Undo translation']") - before), `control stays put at ${width}`).toBeLessThan(1);
     await undo.click();
   }
 });
@@ -135,7 +114,7 @@ test("the open menu reflows with large type and returns focus", async ({ page },
   await page.goto("/");
   const menu = page.getByRole("button", { name: "Open the menu" });
   const dialog = page.getByRole("dialog", { name: "Menu" });
-  for (const [width, scale] of [[320, 100], [320, 200], [390, 200], [901, 100], [1440, 100]]) {
+  for (const [width, scale] of [[320, 100], [320, 200], [390, 200], [901, 100], [1000, 100]]) {
     await page.setViewportSize({ width, height: 640 });
     await page.evaluate(s => { document.documentElement.style.fontSize = s + "%"; }, scale);
     await menu.click();

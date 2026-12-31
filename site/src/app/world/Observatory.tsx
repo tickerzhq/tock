@@ -48,7 +48,7 @@ function Pair({ world, stop }: { world: World; stop: () => void }) {
         })}</tbody>
       </table>
       <div className="flex flex-wrap items-center gap-x-4 border-t border-line pt-2">
-        <a className={plain + " px-0"} href={file(relaySource(a, b))} download="relay.shi" onClick={stop}><Glyph name="code" /> Save .shi</a>
+        <a className={plain + " px-0"} href={file(relaySource(a, b))} download="relay.tock" onClick={stop}><Glyph name="code" /> Save .tock</a>
         <a className={plain + " px-0"} href={file(relayProof(a, b))} download="relay.lean" onClick={stop}><Glyph name="proof" /> Lean proof</a>
       </div>
       <p className="m-0 text-small text-ink-2">Lean can check this pair’s eight deliveries, four in each direction.</p>

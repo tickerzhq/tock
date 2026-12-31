@@ -7,12 +7,12 @@ import s from "./Keywords.module.css";
 
 const FEW = 6;
 
-export default function Keywords({ rows }: { rows: { shi: string; rust: string; lesson?: string | null }[] }) {
+export default function Keywords({ rows }: { rows: { tock: string; rust: string; lesson?: string | null }[] }) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   const query = useDeferredValue(q.trim().toLowerCase());
   const id = useId();
-  const shown = query ? rows.filter((r) => (r.shi + " " + r.rust).toLowerCase().includes(query)) : rows;
+  const shown = query ? rows.filter((r) => (r.tock + " " + r.rust).toLowerCase().includes(query)) : rows;
   return (
     <div>
       <label htmlFor={id} className="visually-hidden">
@@ -36,9 +36,9 @@ export default function Keywords({ rows }: { rows: { shi: string; rust: string; 
           <thead className="visually-hidden"><tr><th scope="col">tock</th><th scope="col">Rust or Anchor</th></tr></thead>
           <tbody>
             {(all || query ? shown : shown.slice(0, FEW)).map((r) => (
-              <tr key={r.shi}>
+              <tr key={r.tock}>
                 <td>
-                  <Inline text={r.shi} />
+                  <Inline text={r.tock} />
                   {r.lesson && (
                     <Link href={`/tour/${r.lesson}`} className={s.lesson}>
                       lesson

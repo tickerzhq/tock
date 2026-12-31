@@ -2,9 +2,9 @@
   "receipt": "typeshi-intent/1",
   "ticker": "HOURS70",
   "verdict": "meets its intent",
-  "program": {"path": "rules/hours70.shi", "sha256": "b2f790271f6f14527044422fdf1de16a5ee005195b2ef91d91dce156ebc385e6", "rule_hash": "aeb530fd49568d9f2d54a2905842a0c5b86ffc4bc88528cc36d6a51aaf206995", "code_hash": "3e2cecaacb58fda7ed7bc03c3b841697edff4eff3670d34637a7a714a00c2ee9"},
-  "intent": {"path": "rules/hours70.intent", "sha256": "cf280d1e2ee4973298d59ea8fd3a95da6d315f7a6f1d6788188ac6af362cc656"},
-  "proof": {"lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)", "sha256": "3bf08f399011f56ce9eba4bedc181ba65734b4acb4593f6490d952bcef9add62", "kernel": "Lean 4, core only; rerun `lean` on the file to check every theorem below"},
+  "program": {"path": "rules/hours70.tock", "sha256": "0a7343bb1f6ef42322cdeb34c2559490b6fe47bc14932f3db4e201fc26e89f96", "rule_hash": "aeb530fd49568d9f2d54a2905842a0c5b86ffc4bc88528cc36d6a51aaf206995", "code_hash": "3e2cecaacb58fda7ed7bc03c3b841697edff4eff3670d34637a7a714a00c2ee9"},
+  "intent": {"path": "rules/hours70.intent", "sha256": "99e1b6a0672b239339b2f00afeb368a055e2791ce8ec67f227c207452cce8c12"},
+  "proof": {"lean": "Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)", "sha256": "92478e0fc85c1d5f082dc0ea6179d55ccbd11b0b867d527e456a063b7ac760c8", "kernel": "Lean 4, core only; rerun `lean` on the file to check every theorem below"},
   "replay": {"data_sha256": "d3c9c21064b47f55fa74d74f6f5d7bc66006969bc0e0ae59a3186c275c17acb7", "rows": 719, "days": 24, "through": "2026-12-24"},
   "compiler": "tock 0.1.0",
   "claims": [

@@ -80,10 +80,10 @@ fn one_word_is_reported_once_with_the_command_that_fixes_the_file() {
         "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\ndeadass A: u64 = 1;\ndeadass B: u64 = 2;\n";
     let d = transpile(src, &Options::default()).unwrap_err();
     assert_eq!(d.len(), 1, "{d:?}");
-    let said = d[0].render("lib.shi", src, false);
+    let said = d[0].render("lib.tock", src, false);
     for want in [
         "error[SHI011]: `deadass` is an old word (2 places).",
-        " --> lib.shi:2:1",
+        " --> lib.tock:2:1",
         "write `pub const`",
         "`tock plain <file> --write` rewrites the whole file",
     ] {
@@ -133,7 +133,7 @@ fn a_published_rule_keeps_its_hash_through_the_rewrite() {
         .remove(0);
     let shipped = std::fs::read_to_string(root().join("rules/layoffs/rule.json")).unwrap();
     assert_eq!(now.json(), shipped.trim_end());
-    let today = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let today = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     assert_eq!(now.hash(), tock::rule::from_source(&today).unwrap()[0].hash());
 }
 
@@ -179,7 +179,7 @@ fn strings_stay_and_the_money_comment_is_reworded() {
 #[test]
 fn every_program_in_the_repository_is_already_in_todays_words() {
     let listed = Command::new("git")
-        .args(["ls-files", "--", "*.shi"])
+        .args(["ls-files", "--", "*.tock", "*.shi"])
         .current_dir(root())
         .output();
     let Ok(listed) = listed else { return };
@@ -220,7 +220,7 @@ fn check_refuses_an_old_file_and_old_words_reads_it() {
         text(&refused.stderr)
     );
     let read = hash(&["rule", rule, "--emit", "hash", "--old-words"]);
-    let today = hash(&["rule", "rules/layoffs.shi", "--emit", "hash"]);
+    let today = hash(&["rule", "rules/layoffs.tock", "--emit", "hash"]);
     assert!(read.status.success(), "{}", text(&read.stderr));
     assert_eq!(text(&read.stdout), text(&today.stdout));
 
@@ -350,7 +350,7 @@ fn the_frozen_compiler_is_the_one_the_studies_ran_on() {
 #[test]
 fn a_stored_owner_is_still_an_owner_under_its_old_name() {
     for name in ["admin", "caller", "signer", "cabal", "ser", "anon"] {
-        let src = fixture("open_vault.shi")
+        let src = fixture("open_vault.tock")
             .replace("admin: Pubkey", &format!("{name}: Pubkey"))
             .replace("        admin,\n", "        who,\n");
         let found = transpile(&src, &Options::default()).unwrap_err();

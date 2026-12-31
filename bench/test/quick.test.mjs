@@ -1,4 +1,4 @@
-// The quick build gives the answers of the full build, stops included, and builds its runtime once.
+// The quick build, which on Linux for x86-64 is the one without Rust's standard library, gives the answers of the full build with it, stops included, and builds its runtime once.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -15,7 +15,7 @@ test("the quick build answers as the full build does", () => {
     const stops = { program: 'fn main(input) { if input == 1 { return input / 0 }\n if input == 2 { while true { } }\n return [input, "\\u00e9", {"k": null}] }', inputs: [0, 1, 2, "x"] };
     const programs = [...["auction", "seats"].map((t) => ({ program: one(t).program, inputs: hidden(FRESH.find((f) => f.id === t)).map((x) => x[0]) })), stops], age = [];
     for (const [i, p] of programs.entries()) {
-      writeFileSync(join(dir, "in.json"), JSON.stringify(p.inputs)); const rows = [build, quick].map((how) => { how(p.program, join(dir, "prog")); execFileSync(join(dir, "prog"), ["in.json", "0"], { cwd: dir }); return JSON.parse(readFileSync(join(dir, "out.json"), "utf8")).rows; });
+      writeFileSync(join(dir, "in.json"), JSON.stringify(p.inputs)); const rows = [false, true].map((sooner) => { (sooner ? quick : build)(p.program, join(dir, "prog"), ...(sooner ? [] : [false])); execFileSync(join(dir, "prog"), ["in.json", "0"], { cwd: dir }); return JSON.parse(readFileSync(join(dir, "out.json"), "utf8")).rows; });
       assert.equal(rows[0].length, p.inputs.length); assert.deepEqual(rows[1], rows[0]); if (p === stops) assert.deepEqual(rows[1].map((r) => "ok" in r), [true, false, false, true]);
       const kept = readdirSync(join(dir, "cache/tock")); assert.equal(kept.length, 1); age.push(statSync(join(dir, "cache/tock", kept[0], "librt.rlib")).mtimeMs);
     }

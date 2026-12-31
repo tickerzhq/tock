@@ -4,10 +4,10 @@ import Link from "next/link";
 import type { RefObject } from "react";
 import Glyph from "@/components/ui/Glyph";
 import Sheet, { SheetClose } from "@/components/ui/Sheet";
-import { THINGS } from "@/lib/objects";
+import { GROUPS, PAGES } from "@/lib/pages";
 import { Mark } from "./SiteHeader";
 
-/** The menu at every size: the whole collection, one object a page. The X sits where the button was. */
+/** The menu where the bar has no room: the five places large, then the footer's map. The X sits where the button was. */
 export default function PhoneMenu({ open, onOpenChange, here, button }: {
   open: boolean; onOpenChange: (open: boolean) => void; here: (href: string) => boolean; button: RefObject<HTMLElement | null>;
 }) {
@@ -23,17 +23,24 @@ export default function PhoneMenu({ open, onOpenChange, here, button }: {
         </div>
       </div>
       <nav aria-label="pages" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <ul className="menu-grid">
-          {THINGS.map((t) => (
-            <li key={t.href}>
-              <Link href={t.href} onClick={close} aria-current={here(t.href) ? "page" : undefined}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/objects/${t.object}-400.avif`} alt="" width={400} height={400} decoding="async" />
-                <span>{t.name}</span>
+        <ul className="frame m-0 list-none">
+          {PAGES.map((p) => (
+            <li key={p.href} className="border-b border-line">
+              <Link href={p.href} onClick={close} aria-current={here(p.href) ? "page" : undefined} className="block py-4 text-ink no-underline">
+                <span className="block font-display text-section leading-tight">{p.label}</span>
+                <span className="mt-1 block text-small text-ink-2">{p.line}</span>
               </Link>
             </li>
           ))}
         </ul>
+        <div className="frame foot-groups">
+          {GROUPS.map((g) => (
+            <div key={g.label}>
+              <p>{g.label}</p>
+              <ul>{g.links.map(([href, label]) => <li key={href}><a href={href} onClick={close}>{label}</a></li>)}</ul>
+            </div>
+          ))}
+        </div>
       </nav>
     </Sheet>
   );

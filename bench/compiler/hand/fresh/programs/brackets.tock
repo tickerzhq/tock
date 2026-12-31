@@ -1,0 +1,15 @@
+fn main(s) {
+  let open = []
+  let deepest = 0
+  for c at i in s {
+    if c == "(" or c == "[" or c == "{" {
+      push(open, c)
+      deepest = max(deepest, len(open))
+    } else if c == ")" or c == "]" or c == "}" {
+      let want = c == ")" ? "(" : c == "]" ? "[" : "{"
+      if len(open) == 0 or open[-1] != want { return {"bad": i, "deepest": deepest} }
+      pop(open)
+    }
+  }
+  return {"bad": len(open) > 0 ? len(s) : -1, "deepest": deepest}
+}

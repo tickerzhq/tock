@@ -1,0 +1,46 @@
+# The mark that talks on the home page. It is film/launch/kit.tock, which goes in front of this, and what a page asks of it:
+# one row of a picture of the mark with its mouth so far open, or the knock it makes. scripts/voice.mjs compiles both to WebAssembly.
+let CLOCK = 0
+let LAST = 2000
+let SONG = [[0, 0], [2000, 0]]
+let HITS = []
+fn beats(t) { return false }
+fn hot(t) { return false }
+fn keys() { return [] }
+fn scenes(W, t) { return }
+# Two knocks, a second apart: a sign that stands up, and one that is turned over.
+fn strikes() {
+  let S = []
+  tock(S, 0, 16)
+  push(S, [1000, 290 * 16, 190 * 16, 170, 0, WOOD])
+  push(S, [1000, 69 * 16, 210 * 16, 280, 0, DRUM])
+  push(S, [1003, pitch(110 * 16, 0), 90 * 16, 900, 0, STONES])
+  return S
+}
+# What the cap and the bowl are made of: the first AI is bone and clay, a stranger is dark stone.
+let WHO = [[0, 1], [2, 2]]
+# Red, green, blue and how solid, for each point of row y in a picture `w` points wide, each as one whole number.
+fn row(q) {
+  let T = table()
+  let n = q["w"]
+  let px = 1920 * P / n
+  let Y = q["y"] * px + px / 2 - 420 * P
+  let who = WHO[q["who"]]
+  let gap = 3 + q["open"] * 22 / ONE
+  # once over black and once over white: what differs is how much shows through
+  let dark = [T, 0, Y, px, n, repeat([0], n), repeat([0], n), repeat([0], n), [960 * P, 540 * P, ONE, 1]]
+  let light = [T, 0, Y, px, n, repeat([ONE], n), repeat([ONE], n), repeat([ONE], n), [960 * P, 540 * P, ONE, 1]]
+  token(dark, 960, 540, 690, gap, 0, 0, who[0], who[1], ONE, q["open"], 256)
+  token(light, 960, 540, 690, gap, 0, 0, who[0], who[1], ONE, q["open"], 256)
+  let out = []
+  for i in n {
+    let a = ONE - light[6][i] + dark[6][i]
+    a = a < 0 ? 0 : a > ONE ? ONE : a
+    let k = a < 16 ? 16 : a
+    let red = shown(dark[5][i] * ONE / k, 0)
+    let green = shown(dark[6][i] * ONE / k, 0)
+    let blue = shown(dark[7][i] * ONE / k, 0)
+    push(out, ((red * 256 + green) * 256 + blue) * 256 + a * 255 / ONE)
+  }
+  return out
+}

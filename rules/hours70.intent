@@ -1,6 +1,6 @@
-// hours70.intent: what $HOURS70 is meant to do, written apart from rules/hours70.shi.
+// hours70.intent: what $HOURS70 is meant to do, written apart from rules/hours70.tock.
 // `tock intent rules/hours70.intent --write` proves each claim in Lean and writes rules/hours70/receipt.json.
-intent HOURS70 for "rules/hours70.shi" {
+intent HOURS70 for "rules/hours70.tock" {
     counts rows where "unusual trading score" >= 70 over 7 days;
     at most 168 with at most 24 rows a day;
     a higher bar never counts more;

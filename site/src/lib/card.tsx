@@ -89,6 +89,8 @@ function Mark() {
 
 const AIR = 20;
 const SIZES = [144, 132, 120, 108, 96, 84, 72, 64];
+/** A write-up is named in its own words, so its card may go smaller than a page's. */
+const LONG = [84, 72, 64, 56, 50, 44];
 
 /** True when no pixel of the words comes within AIR of the stone, or runs up into the mark. */
 function stands(words: Buffer, stone: Buffer | null) {
@@ -103,7 +105,7 @@ function stands(words: Buffer, stone: Buffer | null) {
 
 /** A page's card. `page` picks the object (lib/objects.ts); `line` is the page's own headline, as large as the ground
  * beside the stone allows. A line that fits at no size fails the build. */
-export async function card({ page, line, tile }: { page: string; line: string; tile?: number }) {
+export async function card({ page, line, tile, long }: { page: string; line: string; tile?: number; long?: boolean }) {
   const { object } = thing(page);
   const field = FIELD.has(object);
   const art = await carving(object, tile);
@@ -111,7 +113,7 @@ export async function card({ page, line, tile }: { page: string; line: string; t
   const frame = { width: "100%", height: "100%", display: "flex", padding: `${PAD - 8}px ${PAD}px` } as const;
   const mark = await draw(<div style={{ ...frame, alignItems: "flex-start" }}><Mark /></div>);
   for (const width of [520, 580])
-    for (const fontSize of SIZES) {
+    for (const fontSize of long ? LONG : SIZES) {
       const words = await draw(
         <div style={{ ...frame, alignItems: "flex-end" }}>
           <div style={{ display: "flex", width, fontFamily: DISPLAY, fontSize, lineHeight: 0.98, letterSpacing: "-0.03em", color: c["text-primary"] }}>{line}</div>

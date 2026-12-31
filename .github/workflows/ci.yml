@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - run: node --test bench/test/wordless.test.mjs bench/test/nested.test.mjs bench/test/families.test.mjs bench/test/unfenced.test.mjs bench/test/unknown.test.mjs bench/test/depth.test.mjs bench/test/grammar.test.mjs bench/test/woven.test.mjs
+      - run: node --test bench/test/wordless.test.mjs bench/test/nested.test.mjs bench/test/families.test.mjs bench/test/unfenced.test.mjs bench/test/unknown.test.mjs bench/test/depth.test.mjs bench/test/grammar.test.mjs bench/test/woven.test.mjs bench/test/outside.test.mjs bench/test/mind.test.mjs
       # The harder test of the language loop: every committed raw answer graded again gives the committed results. No model is asked.
       - run: |
           npm ci --prefix site --ignore-scripts
@@ -126,29 +126,8 @@ jobs:
           node --test bench/test/judge.test.mjs
           # The race on the home page: 23 languages, and every table and place follows from what was measured.
           node --test bench/test/wide.test.mjs
-
-  blood:
-    name: blood counter (pre-alpha)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master (2026-11-14)
-        with:
-          toolchain: stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # Blood 0.0.22 (src/rule/blood.rs, BLOOD_VERSION) with its std-store, checked against the release's
-      # SHA256SUMS.txt. It builds with the runner's Clang. The Blood counter is for checking, never for settling.
-      - run: |
-          cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
-            https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-linux-x86_64.tar.gz \
-            -o blood.tar.gz
-          echo 'f2189452575967f00d754e8a9c67dc6a915f9d8e8110b65514dcf52547e20b7b  blood.tar.gz' | sha256sum --check
-          mkdir blood && tar -xzf blood.tar.gz -C blood
-          blood/blood --version
-      - run: TOCK_BLOOD="$RUNNER_TEMP/blood/blood" cargo test --locked --test blood
+          # Suites other people wrote, with tock added: the pages follow from the results, and the programs are right.
+          node --test bench/test/suites.test.mjs
 
   msrv:
     name: msrv (1.85)
@@ -185,6 +164,26 @@ jobs:
       # The paper record's rules in tock, run on the golden tables tickerz's rules.ts wrote.
       - run: cargo test --locked --manifest-path examples/trenches/Cargo.toml -p paper_rules
 
+  # Labs: every number on its pages comes from a public file, and the build that Vercel runs.
+  labs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: labs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: labs/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
   site:
     name: site (wasm, build, e2e)
     runs-on: ubuntu-latest
@@ -212,6 +211,9 @@ jobs:
       # The design tokens: the generated CSS and TS match tokens/*.json, no hand-set colors, sizes or
       # space, and every text pair passes WCAG 2.2 AA in every theme.
       - run: npm test
+      # The action other repositories use, on our own rules.
+      - uses: ./
+        with: { path: rules }
       # The teaching loop's gates, grader and replay, with a scripted model. No model is called.
       - run: node --test ../bench/test/teach.test.mjs
       # The prebuild sync fails if the committed wasm no longer writes the committed example .rs,

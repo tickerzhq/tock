@@ -4,13 +4,102 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Use tock in your own code
+
+- [tock.tickerz.com/use](https://tock.tickerz.com/use): run a program of the experimental language inside your own app, with a JavaScript package of one file and no dependencies. It runs in a thread of its own and stops after a second ([every function and limit](docs/use.md)).
+- An MCP server at `https://tock.tickerz.com/mcp`, no key: an agent learns the language, runs a program and checks any `.tock` file.
+- The same over HTTP: `POST /api/run` and `POST /api/check`.
+- A GitHub Action, `uses: tickerzhq/tock@main`: contracts and rules go through the compiler, programs run the examples written in them, and each error lands on its line.
+
+### One site that writes itself
+
+- [tock.tickerz.com](https://tock.tickerz.com) has five places: Docs, Playground, Benchmarks, Research and Proofs, with search on every page. Labs is its Research section now. Every old address still opens, and Labs' data and API stay where they were.
+- Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page.
+- Get started is one page: [install, first program, first count](docs/start.md).
+
+### Spot the hack
+
+- A game on [the exploits page](https://tock.tickerz.com/exploits#spot): eleven real hacks, one line in each that lost the money, three tries. Then the compiler reads the same program in your browser and shows its time beside yours.
+
+### One model to another in twelve bits
+
+- One frozen model reads a request, a tock program turns its state into 12 bits, and a model from another maker names the topic from those bits and a dictionary it made from 15,000 other requests: 529 of 1,500, where guessing gets 10. Evolving the program did not beat a textbook method, and the page says so ([the study](bench/mind/README.md)).
+
+### A program is a `.tock` file
+
+- Programs end in `.tock`. A `.shi` file still opens in every command and in the editor, and builds to the same Rust. A folder that holds the same program under both names is an error, because both would write one `.rs`.
+- A file of the experimental language, which has the same ending, is passed over in a folder and named when it is asked for.
+- What stands in a raw string (`r##".."##`) or in a comment inside a comment does not decide which of the two languages a file is in. A program with a line that begins with `let` in one was passed over. So was one with nothing but a comment where a function's arguments go.
+- No rule's hash changed. The two published rules answer at their old addresses too.
+
+### Speed
+
+- The compiler checks the kinds of a program's input while it reads it, and keeps numbers the size they need to be. In the race of 23 languages tock is level with C on time and first on start and memory. On ten programs its compiler was never worked on with, C is still about twice as fast ([the numbers](bench/compiler/hand/wide/README.md)).
+
+### Removed
+
+- `tock rule --emit blood` and `--emit blood-package`. A rule is checked by `tock count`, by the TypeScript counter and in Lean.
+
+### An answer with a proof
+
+- A program in the experimental language can give its answer with a proof that the program gave it, made with RISC Zero 3.2.0. Anyone can check it, in a browser too, without the input ([proof](proof/README.md)). [/proofs](https://tock.tickerz.com/proofs#sealed) has one to check: an auction with sealed bids.
+- An input can come in parts, each with its own fingerprint, so one part can stay sealed and still be shown to be the same in every proof.
+
+### Checked by people who didn't write it
+
+- Every Lean proof here is accepted by six kernels, two of them written outside the Lean project, and each of the six refuses a false proof first. GitHub's machine makes the record again and signs it ([docs/outside.md](docs/outside.md)).
+- The signature check behind `tock verify` gives the right answer to all 210 of Project Wycheproof's cases for ML-DSA-65.
+
+### Three more hacks that don't compile
+
+- The exploit benchmark has eleven real incidents, up from eight, and their losses add up to about $1.49 billion. New: Poly Network (about $610M, most of it returned), Cetus (about $223M) and Euler Finance (about $197M, most of it returned). Each has a fixed version that compiles.
+- Two near misses of these still compile and are kept as known gaps, seven in all.
+- `SHI012` refuses a left shift (`<<`, `<<=`, `checked_shl` and the others, or `Shl::shl` by its name) that can drop the top bits of a number. It follows types, casts, masks and the bounds the code checks first, so a widened, masked or packed value still shifts. It knows what `array::from_fn`, `iter::repeat`, `iter::zip` and others like them in Rust's own library make, and trusts none of another crate's by the same name. A type of that library is known under the name a `use` gives it too.
+- `SHI013` refuses an instruction that lets the caller lower a field, or raise a debt, without the check another instruction makes on the same two fields. The error names the instruction that does check. A `false` or a number passed to a helper is followed into it, so a check that is switched off there does not count. A check in a loop that never runs, in a macro the program wrote itself, or in a fn written inside another is read for what it does. A name written `r#name` is the same name as without the `r#`, for every check. An error nobody passes on (`let _ = covered(loan);`) checks nothing, and neither does a `?` on something that fails for another reason. A closure kept in a `static` or a `const` is read like any fn. Another crate's function that is handed the account counts only after the move, and one from Rust's own library never does. Setting a field to the caller's number, or handing `&mut` of it to another crate, counts as moving it.
+- `SHI012` and `SHI013` read every program Rust can build from a file, so a check under a `#[cfg]` that is off is no check. A `#[cfg]` tock can't follow is an error, and so is an account written twice for a `#[cfg]` to pick from.
+- An attribute from another crate is an error, on anything a check reads: Rust hands it the code after tock has checked it, and it can write something else. Rust's own attributes, Anchor's, `#[derive(..)]` and its notes (`#[serde(..)]`) are fine, and so is any attribute on a test. A tool's (`#[rustfmt::skip]`) is refused, because a crate can take a tool's name.
+- In a program with a debt check, `SHI013` refuses code tock can't read: `mod helper;`, a macro or a derive from a crate it doesn't know, `use other::*` and `#[macro_use]` on another crate. An `impl Drop` in any of them could lower collateral after the last check, and no call shows where. This refuses safe programs too.
+- `SHI013` follows an account wherever a reference to it goes, reads a whole account put in its place (`*loan = Loan { .. }`), and counts a check only on the account that moved. `SHI012` reads blocks with names of their own, iterators and ranges that are named before they are used, what `map` makes of each item, how large a negative number can be, and the type written on a call (`collect::<Vec<u8>>()`).
+- A program can't give one of Rust's own names (`Some`, `Ok`, `u8`, `Option`, `cmp`) to something else: the checks know those by name, so a function called `Some` was read as Rust's. A type or number the caller picks can't have the name of one the program declares, for the same reason.
+- An alias that is given a type is followed (`type Same<T> = T;` and `Same<Account<Vault>>`), so every check of an account sees it. An account's type that a macro or a trait makes is an error, because no check can read it.
+- Every check on accounts reads a type however it is written: `Account<'info, Loan>`, `InterfaceAccount<Loan>`, a path, an alias, `use .. as ..`, and accounts written as plain Rust (`#[account] struct`, `#[derive(Accounts)] struct`). Only the bare `Account<Loan>` was read before, so `SHI001` and `SHI013` missed the rest. A list of accounts inside another and a `#[program] mod` in plain Rust are refused, because no check could see into them.
+- `SHI013` follows an account the code opens itself, from `ctx.remaining_accounts` or from its bytes. `loan.reload()?` counts as putting another account in its place, since anything may have written the bytes it reads.
+- `SHI013` lets a repayment make up for collateral that leaves only when both go down by the same amount, once each, every time. `collateral -= amount; debt -= 1` passed before. A constraint on an account counts for what it says: `constraint = loan.debt == 0` is a loan with no debt, and `constraint = loan.debt == loan.debt` is nothing.
+- `SHI013` takes an instruction for someone else's (a lender who seizes, an admin who settles) only when a constraint shows that a key kept in the account, or in one it points to, signs. Naming the key was enough before. A limit that several instructions check belongs to all of their signers.
+- The compiler runs with room of its own, so a program with calls or blocks many deep can't make the program that asked run out of stack.
+- `SHI012` knows the type of what `reduce` and `fold` give, of a field in a struct that is given a type (`Byte<u8>`), of what is in a variant of an `enum`, of what stands beside a `..` or on either side of a `|` in a pattern, of what a function handed by its name gives (`.map(byte)`), and of what one with a type of its own gives (`first::<u8>(x)`).
+- `SHI012` knows what an iterator gives when only its type says so (`impl Iterator<Item = u8>`, `Box<dyn Iterator<..>>`, `I: Iterator<Item = u8>`), and what is in a `Cell`, a `RefCell`, a `Mutex` and the others like them. It reads `scan`, `flatten` and `rfold`, and closures with a `return` in them, and leaves out a branch that never gives a value. `let b;` is of the type of what is put in it later (`b = x`). A list or a map made empty (`Vec::new()`, `vec![]`) holds what is put in it (`bs.push(x)`). A function is found under every name a `use` or an `extern crate` gives it or its module.
+- `SHI013` takes `identity`, `black_box`, `min` and `from` for Rust's own only when the path or a `use` says they are. `other::identity((&mut loan.collateral, amount))` compiled before.
+- `SHI013` takes a method on a number for Rust's own only when it has to be. A trait from code tock hasn't read can give a number a `borrow_mut` or an `add` that lowers it, and on a `&mut` even a `checked_sub`: `loan.collateral.borrow_mut(amount)` compiled before. On a `&mut`, `(*x).checked_add(n)` is Rust's own.
+- `SHI013` follows the caller's number into a field and out again: `loan.locked = amount; loan.collateral -= loan.locked` is a withdrawal, in one instruction or in two. It follows it through other accounts too: `market.fees = amount` in one instruction and `loan.collateral -= market.fees` in the next compiled, and so did a request of the caller's own.
+- A `static` that can be written is an error. Solana has nowhere to keep one, and `SHI013` lost the caller's number when it went through one: Euler's loss compiled that way.
+- `SHI013` follows a function handed to a method by its name (`Some(loan).map(take)`) and an account handed beside a closure (`.fold(loan, |loan, n| ..)`). A check in a closure that may never be called doesn't count.
+- `SHI013` reads a method the program gives to numbers, whatever else has its name (`loan.collateral.borrow_mut(amount)`).
+- `SHI013` holds the instruction that makes the check to it as well. `if !skip { require!(debt <= collateral) }` passed there before.
+- `SHI012` and `SHI013` know every method Rust's integers have (`x.reverse_bits()`, `x.to_be()`, `x.isqrt()`), called on a number or by its path. `u8::cast_signed(x)` was read as a `u8`, and it can be below zero.
+- `SHI012` knows the type of one element however a program gets to it (`get_mut`, `split_first_mut`, `chunks_mut`, `drain`, `first_chunk` and the rest), and of what a closure or a pointer to a function gives (`let f: fn(u8) -> u8`). A check made through a `&mut` no longer counts, because the value can be written after it: `if *v < 4 { *v = x; .. *v << 60 }` compiled.
+- `SHI012` keeps what `Err` holds apart from what `Ok` holds. In a `Result<u8, u64>` the error was taken for a byte, so a shift that drops 56 bits of it compiled. It also knows the type of what a `break` takes out of a `loop` or a named block, and of a `const { .. }`.
+- `SHI012` knows what a literal is given (`Byte { v: x }` of a `struct Byte<T>`, `Value::A(x)` of an `enum Value<T>`), that `bytes[r]` is a list when `r` is a range, and that a `Box`, an `Rc` or an `Arc` is what is in it.
+- `SHI012` knows what a map holds (`HashMap<u64, u8>`, `BTreeMap<u64, u8>`): the value under a key, and the key and the value when a loop goes over it. It knows what is in a set, a heap and a linked list too.
+- `SHI012` knows what a type is when it is left out (`Byte` of a `struct Byte<T = u8>`), where the program writes the type, and what `NonZeroU8`, `Wrapping`, `Saturating` and `Reverse` hold.
+- A variant called `None`, `Some`, `Ok` or `Err` is refused only where a `use` brings in that `enum`'s variants, not by any `use helper::*`.
+- `SHI013` remembers which accounts were put in a name, and follows them out: a struct of one field (`Wrap(loan).0.collateral -= amount`), a list the loan was pushed to, an `Option`, a map, a cell, or a name that stood for another account first. All of these compiled without the check. A check made only through what the account is in doesn't count, so check the account itself.
+- `SHI013` no longer takes a name in capitals for a constant. The caller picks what `#[instruction(WHO: Pubkey)]` is, so `seeds = [b"config", WHO.as_ref()]` or `seeds::program = WHO` doesn't make that account the program's own, and its admin's signature doesn't excuse a missing check. A constant in small letters is one too: `match on { off => .. }` compares with `const off`. A check behind a constant that is `false`, or that tock can't read, is no check.
+- `SHI012` knows what is in the two lists `unzip` gives. It refused a byte from one. It knows how many an iterator gives (`xs.iter().count()` is a `usize`), what the type of a method holds in `impl Byte<u8>`, what `into_bytes` gives, and what is left in an `Option` or a `Result` after `transpose`. A helper with a type of its own takes it from what it is handed: `take(x)` with `fn take<T>(x: Byte<T>) -> T` gives a `u8` for a `Byte<u8>`. An error stays what it was through `map` and `and_then`, and `core::primitive::u8` is `u8`.
+- A helper with an attribute on what it is handed, `fn f(#[allow(unused)] x: u8)`, is no longer taken for the experimental language.
+- `SHI013` follows a pointer made with `addr_of_mut!`, and takes a macro from another crate to change the account it is given. Both passed unread.
+- `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
+- `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.
+- `SHI003` and `SHI004` see an unchecked account inside `Option<..>` and `Box<..>` too.
+- `SHI004` no longer takes `address = to` as a pin when `to` is an argument of the instruction: the caller sends both.
+
 ### One set of words
 
 - A person now reads and writes every `.shi` program in one set of plain words: `program`, `account`, `instruction fn`, `transfer!`, `pub const`, `rule` ([docs/words.md](docs/words.md)). They are how a person reads tock, not the point of it ([docs/DIRECTION.md](docs/DIRECTION.md)). The slang it started with no longer compiles. An old word is `error[SHI011]`, which names the word to write.
 - `tock plain <path> --write` rewrites an old file or folder. The Rust does the same thing. Accounts that had no type (`ser`, `cabal`) get new names, the error enum is `ErrorCode` and its messages are plain, and four macros no longer write a joke to the log.
 - A record keeps its words. `--old-words` on a command, or `plain()` in the WebAssembly build, reads one in memory, and [docs/old-words.md](docs/old-words.md) lists who does. A counting rule's hash is over its meaning, so all 11 rules keep theirs.
 - The compiler's messages say what is wrong and how to fix it, and nothing else. It answers `ok` or `failed`. The moves that existed only to be refused are gone.
-- The playground, the tour and every page show one language, with no switch. Old links, drafts and lesson addresses still open. `/opinions` shows the ten checks and the program each one refuses.
+- The playground, the tour and every page show one language, with no switch. Old links, drafts and lesson addresses still open. `/opinions` shows every check and the program each one refuses.
 
 
 ### A month counts every row or none
@@ -67,13 +156,6 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - `tock evolve proposals`: each proposed addition passes a proof gate (standard axioms only), a differential against a plain baseline and a benchmark, or is rejected and kept with its reason in `proposals/ledger.json`. The filter and window of #124 is proposal 0001: first rejected at 6.50x a hand-written Rust baseline, now accepted at about 2.05x (3.00x allowed). A closed window is rejected by Lean.
 - Counting reads rows without copying them: about three times faster against the same baseline on a million JSON rows, same output.
 - `docs/frontier.md`: a dated, sourced comparison with Zerolang, Rattle, Lean 4, Blood and the leaders per use case, a ranked plan, and the decision to keep the name.
-
-### A counter in Blood
-
-- `tock rule r.shi --emit blood` writes the rule's counter in Blood 0.0.22, and `--emit blood-package` its `package.blood`: a third counter, beside `tock count` and the TypeScript one, for `sum over N`, `count rows` and `count rows where ... over N days`. It has its own CSV reader and JSON parser and holds figures exactly at 10^-18. A BLS series or a rule with a `vintage` is refused by name.
-- A filtered rule's Blood counter carries seeded property tests of `lean/WindowCount.lean`: a stricter bar never counts more, and a count is at most the rows in its window. `DECIMALS` and `WINDOW` are refinement types, so `blood check` refuses one out of range.
-- `tests/blood.rs` runs it against `rule::count` on every committed rule and fixture and the seeded files of `tests/window.rs`, when `blood` is on PATH or `TOCK_BLOOD` names one. CI's new blood job installs the pinned release, checked against its SHA-256.
-- Blood is pre-alpha: this counter is for checking, never the one a market settles on, until Blood reaches 1.0. `rules/layoffs/blood/` and `rules/hours70/blood/` are generated and tested for staleness.
 
 ### Filters and windows
 
@@ -185,3 +267,5 @@ Eight checks refuse the bug classes that have drained real programs. Each error 
 
 [Unreleased]: https://github.com/tickerzhq/typeshi/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/tickerzhq/typeshi/releases/tag/v0.1.0
+
+<!-- site: group=Project slug=changelog order=60 -->

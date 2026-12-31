@@ -85,7 +85,7 @@ export default function LeanReplay({ example }: { example: LeanReplayRequest }) 
       <form onSubmit={(event) => { event.preventDefault(); void generate(input); }} aria-describedby={`${id}-sample`}>
         <div className={s.panes}>
           <label className={s.pane}>
-            <span>Tock rule <code>.shi</code></span>
+            <span>Tock rule <code>.tock</code></span>
             <textarea value={input.src} spellCheck={false} autoCapitalize="off" maxLength={65_536} required onChange={(event) => set({ ...input, src: event.target.value })} />
           </label>
           <label className={s.pane}>
@@ -114,7 +114,7 @@ export default function LeanReplay({ example }: { example: LeanReplayRequest }) 
             <div className={s.actions}>
               <CopyButton className={controls.btn} text={result.proof} label="Lean proof" />
               {local && <>
-                <button type="button" className={controls.btn} onClick={() => download("local.shi", input.src, "text/plain")}>Download .shi</button>
+                <button type="button" className={controls.btn} onClick={() => download("local.tock", input.src, "text/plain")}>Download .tock</button>
                 <button type="button" className={controls.btn} onClick={() => download("dates.csv", input.csv, "text/csv")}>Download .csv</button>
               </>}
               <button type="button" className={controls.btn} onClick={() => download("replay.lean", result.proof, "text/plain")}>Download .lean</button>

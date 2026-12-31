@@ -144,7 +144,7 @@ export default function TickerzRecount() {
       </div>
       <p className="mt-3 mb-0 text-small text-ink-2">
         <a href={`/recount/${slug}.rows.json`} download>City rows</a>{" · "}
-        <a href={`/recount/${slug}.shi`} download>Rule</a>{" · "}
+        <a href={`/recount/${slug}.tock`} download>Rule</a>{" · "}
         <a href={`${SOURCE}/${slug}.count.ts`}>Counter</a>{" · "}
         <a href={`/recount/${slug}.json`} download>Tickerz snapshot</a>
       </p>

@@ -74,7 +74,7 @@ impl Diag {
     ///
     /// ```text
     /// error: `add!` needs a target
-    ///  --> lib.shi:7:9
+    ///  --> lib.tock:7:9
     ///   |
     /// 7 |         add!(    );
     ///   |         ^^^^ never checked

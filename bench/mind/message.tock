@@ -1,0 +1,16 @@
+fn main(state, lists) {
+  let best = -1
+  let least = 0
+  for list at m in lists {
+    let far = 0
+    for a at i in list {
+      let d = state[i] - a
+      far = far + d * d
+    }
+    if best < 0 or far < least {
+      best = m
+      least = far
+    }
+  }
+  return best
+}

@@ -1,0 +1,17 @@
+[package]
+name = "tockguest"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+risc0-zkvm = { version = "=3.2.0", default-features = false, features = ["std"] }
+
+[profile.release]
+debug = false
+panic = "abort"
+lto = true
+codegen-units = 1
+opt-level = 3

@@ -1,0 +1,134 @@
+// ChaCha20 (RFC 8439): encrypt a message. A benchmark, not production crypto: use a vetted library for that.
+// The language has no bit operations and no 32 bit words. A word is two numbers under 65536, `high` and `low`.
+// The xor of two bytes is read from a table, and a rotation is a multiplication, a division and a remainder.
+
+// BEGIN ALGORITHM
+// The xor of any two bytes a and b, at place a * 256 + b.
+fn xorTable() {
+  let table = [0]
+  let size = 1
+  while size < 256 {
+    let next = repeat([0], 4 * size * size)
+    for a in range(0, size) {
+      for b in range(0, size) {
+        let x = table[a * size + b]
+        next[a * 2 * size + b] = x
+        next[a * 2 * size + b + size] = x + size
+        next[(a + size) * 2 * size + b] = x + size
+        next[(a + size) * 2 * size + b + size] = x
+      }
+    }
+    table = next
+    size = size * 2
+  }
+  return table
+}
+
+// The xor of two numbers under 65536.
+fn xor(table, a, b) {
+  return table[a / 256 * 256 + b / 256] * 256 + table[a % 256 * 256 + b % 256]
+}
+
+fn quarterRound(table, high, low, a, b, c, d) {
+  let ah = high[a]
+  let al = low[a]
+  let bh = high[b]
+  let bl = low[b]
+  let ch = high[c]
+  let cl = low[c]
+  let dh = high[d]
+  let dl = low[d]
+  let h = 0
+  let l = 0
+  al += bl
+  ah = (ah + bh + al / 65536) % 65536
+  al = al % 65536
+  h = xor(table, dh, ah)
+  l = xor(table, dl, al)
+  dh = l
+  dl = h
+  cl += dl
+  ch = (ch + dh + cl / 65536) % 65536
+  cl = cl % 65536
+  h = xor(table, bh, ch)
+  l = xor(table, bl, cl)
+  bh = (h * 4096 + l / 16) % 65536
+  bl = (l * 4096 + h / 16) % 65536
+  al += bl
+  ah = (ah + bh + al / 65536) % 65536
+  al = al % 65536
+  h = xor(table, dh, ah)
+  l = xor(table, dl, al)
+  dh = (h * 256 + l / 256) % 65536
+  dl = (l * 256 + h / 256) % 65536
+  cl += dl
+  ch = (ch + dh + cl / 65536) % 65536
+  cl = cl % 65536
+  h = xor(table, bh, ch)
+  l = xor(table, bl, cl)
+  bh = (h * 128 + l / 512) % 65536
+  bl = (l * 128 + h / 512) % 65536
+  high[a] = ah
+  low[a] = al
+  high[b] = bh
+  low[b] = bl
+  high[c] = ch
+  low[c] = cl
+  high[d] = dh
+  low[d] = dl
+}
+
+fn main(input) {
+  let key, nonce, counter, data = input
+  let table = xorTable()
+  let startHigh = [24944, 13088, 31074, 27424]
+  let startLow = [30821, 25710, 11570, 25972]
+  for i in range(0, 32, 4) {
+    push(startLow, ord(key[i]) + ord(key[i + 1]) * 256)
+    push(startHigh, ord(key[i + 2]) + ord(key[i + 3]) * 256)
+  }
+  push(startLow, 0)
+  push(startHigh, 0)
+  for i in range(0, 12, 4) {
+    push(startLow, ord(nonce[i]) + ord(nonce[i + 1]) * 256)
+    push(startHigh, ord(nonce[i + 2]) + ord(nonce[i + 3]) * 256)
+  }
+  let high = copy(startHigh)
+  let low = copy(startLow)
+  let out = []
+  let size = len(data)
+  for at in range(0, size, 64) {
+    startLow[12] = counter % 65536
+    startHigh[12] = counter / 65536
+    for i in range(0, 16) {
+      high[i] = startHigh[i]
+      low[i] = startLow[i]
+    }
+    for round in range(0, 10) {
+      quarterRound(table, high, low, 0, 4, 8, 12)
+      quarterRound(table, high, low, 1, 5, 9, 13)
+      quarterRound(table, high, low, 2, 6, 10, 14)
+      quarterRound(table, high, low, 3, 7, 11, 15)
+      quarterRound(table, high, low, 0, 5, 10, 15)
+      quarterRound(table, high, low, 1, 6, 11, 12)
+      quarterRound(table, high, low, 2, 7, 8, 13)
+      quarterRound(table, high, low, 3, 4, 9, 14)
+    }
+    let place = at
+    for i in range(0, 16) {
+      let l = low[i] + startLow[i]
+      let h = (high[i] + startHigh[i] + l / 65536) % 65536
+      l = l % 65536
+      if place + 4 <= size {
+        push(out, chr(table[ord(data[place]) * 256 + l % 256]) + chr(table[ord(data[place + 1]) * 256 + l / 256]) + chr(table[ord(data[place + 2]) * 256 + h % 256]) + chr(table[ord(data[place + 3]) * 256 + h / 256]))
+      } else {
+        let rest = [l % 256, l / 256, h % 256, h / 256]
+        for j in range(place, size) { push(out, chr(table[ord(data[j]) * 256 + rest[j - place]])) }
+      }
+      place += 4
+    }
+    counter = (counter + 1) % 4294967296
+  }
+  return join(out)
+}
+// END ALGORITHM

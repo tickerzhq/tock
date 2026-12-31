@@ -1,10 +1,11 @@
 # What tock is, and where it is going
 
-Read this first. It was written on 2026-12-25, the day typeshi was renamed tock.
+tock is a language that AI invents, changes and teaches to other AI. Read this before the rest. It was written
+on 2026-12-25, the day typeshi was renamed tock.
 
 ## The idea
 
-**tock is a language that AI invents, changes and teaches to other AI.** It does not have to look like
+It does not have to look like
 anything a person would write, and it does not have to contain words. Programs are the first test, because
 a program either runs correctly or it does not, so nobody has to take a model's word for what it meant.
 
@@ -31,6 +32,7 @@ signal means something?
 | Was that the grammar, or too few examples of depth? | Too few, it suggests (2026-12-26). In the same two languages, six nested programs more gave 47 of those 64. Six flat ones gave 25. One language carries most of the gap: in the other, two of the four nested learners ran out of time. One model family | [bench/depth](../bench/depth/README.md) |
 | Can an AI invent a grammar that matches no known way, when every way we listed is named and banned? | Not by the rules we set (2026-12-26). All six inventors wove their parts through each other, which was not on our list. A search found that rule already described for an esoteric language. So no learner was asked in that run. One model family | [bench/grammar](../bench/grammar/README.md) |
 | Can a woven grammar be learned from examples? | Yes, it suggests (2026-12-26). Eight fresh learners solved 124 of 128 in two of those languages, and 29 of the 32 questions for which no answer without a weave inside a weave was found. With the marks of each program in another order, 4 of 64. The grammar is not new, and learners and inventors are one model family | [bench/woven](../bench/woven/README.md) |
+| Can a language models of two companies grow be learned by a company that took no part? | Yes, by the bar set first, for a code and not a grammar (2026-12-31). OpenAI's and Alibaba's small models grew one mark a step, chose it by reading each other, and wrote messages for 20 new meanings. Four fresh Claude learners read 92 of 160 right, all 92 of those that kept the book's rule, and 0 of 80 with the book scrambled. The inventors read each other 22 of 80. The winning book was written by OpenAI's model alone, Alibaba's kept its rule in 3 of 20 messages, and Ministral was too weak to tell | [bench/world](../bench/world/README.md) |
 | Can models redesign tock and teach each version on? | Yes, three times. All 48 programs passed. Only size improved | [bench/teach](../bench/teach/README.md) |
 | Does a redesigned language make a model better at hard tasks? | Not shown: 32 of 72 against 22, p = 0.051. Plain TypeScript got 28 | [bench/solve](../bench/solve/README.md) |
 | Does it hold for other model families? | Not shown. The redesigned language beat the starting one on one open model of three, 444 of 1,200 programs against 204, and changed nothing on the other two. TypeScript solved 687 on that same model | [bench/gpu](../bench/gpu/BEDROCK.md) |
@@ -45,8 +47,8 @@ signal means something?
 
 - **The language lab** is the frontier: the wordless programs, the teaching loop, and the experiments at
   [tock.tickerz.com](https://tock.tickerz.com).
-- **The compiler** is the working ground. It reads `.shi` files and writes Rust, TypeScript, Solana programs and
-  counters in Blood. Its first uses are money and counting, described below. Tickerz uses its counting rules in production.
+- **The compiler** is the working ground. It reads `.tock` files and writes Rust, TypeScript and Solana
+  programs. Its first uses are money and counting, described below. Tickerz uses its counting rules in production.
 - **The proof** is how anyone checks the result: Lean checks a count or a stated intent, and a receipt ties the
   program to what was proved.
 
@@ -56,13 +58,14 @@ Counting public numbers is a use of tock, not the point of it. New language work
 
 1. The woven grammar again, with a large model from another company. One model family invented it and learned it, so nobody knows whether another can
    ([bench/woven](../bench/woven/README.md)). Its rules have to be set first.
-2. The harder tasks with enough learners to settle the 32 against 22, on several model families.
-3. Then the gain itself: a language that lets a model solve what it could not solve before.
+2. A world whose meanings need a grammar and not one mark a step, where both companies must write the book, with the control of results no step computes ([bench/world](../bench/world/README.md)).
+3. The harder tasks with enough learners to settle the 32 against 22, on several model families.
+4. Then the gain itself: a language that lets a model solve what it could not solve before.
 
 ## Names
 
-The repository is `tickerzhq/tock`, the command is `tock` and the site is tock.tickerz.com. Source files still
-end in `.shi`. Old addresses forward. Some signed names, hashes and program addresses still contain `typeshi`,
+The repository is `tickerzhq/tock`, the command is `tock` and the site is tock.tickerz.com. Source files end
+in `.tock`; `.shi`, the name until December 2026, still opens. Old addresses forward. Some signed names, hashes and program addresses still contain `typeshi`,
 because changing them would break every proof made under them. Leave those alone.
 
 # The first use: a type system for money
@@ -85,7 +88,7 @@ about every amount and every account, on every target it compiles to.
    Sui and Aptos through linear types; tock checks it for the plain integers a Solana
    program keeps its balances in.
 
-A person reads a `.shi` program in plain words that say what they do. They are not the point of the language. The refusals are coded (`SHI001`),
+A person reads a `.tock` program in plain words that say what they do. They are not the point of the language. The refusals are coded (`SHI001`),
 explained (`tock explain`), and every explanation's examples are tests.
 
 ## Why this, with evidence
@@ -103,7 +106,8 @@ explained (`tock explain`), and every explanation's examples are tests.
   ([Cyfrin](https://www.cyfrin.io/blog/inside-the-223m-cetus-exploit-root-cause-and-impact-analysis)).
   Off-chain, Citi sent about $900M instead of $7.8M to Revlon's lenders
   ([SDNY](https://www.nysd.uscourts.gov/sites/default/files/2021-02/20cv6539%20Citibank%20Opinion.pdf)).
-  No language checked refuses unit or scale mismatches in money, on any chain.
+  No language checked refuses unit or scale mismatches in money, on any chain. tock refuses
+  both: `SHI002` and `SHI007` for units, `SHI012` for the shift.
 - **Code bugs are most incidents.** In the first half of 2026, code vulnerabilities were 204
   of 344 incidents ([CertiK](https://www.certik.com/certik-report/hack3d/certik-hack3d-h1-2026-report)).
 - **AI writes more of this code, and attacks it.** LLMs chose the insecure option in 45% of
@@ -135,16 +139,18 @@ explained (`tock explain`), and every explanation's examples are tests.
    two different units. Prices too (2026-11-24): `price SOL_USDC = 8 USDC / SOL;`, and
    `SHI007` follows every `*` and `/` to the unit and decimals a conversion comes out in.
 3. **The rest of Solana's gaps.** Done (2026-11-24): `SHI003` unchecked raw accounts
-   (Wormhole, Crema), `SHI004` program accounts the caller picks (Loopscale), `SHI005`
-   `init_if_needed`.
+   (Wormhole, Crema), `SHI004` program accounts the caller picks (Loopscale, Poly Network),
+   `SHI005` `init_if_needed`. Added 2026-12-29: `SHI012` a left shift that drops the top of a
+   number (Cetus) and `SHI013` an instruction that skips a limit another one checks (Euler).
 4. **Conservation.** Done (2026-11-24): `SHI006`, with `transfer!` (SPL transfers whose
    signer seeds tock writes) as the way money comes in and goes out, and
    `#[mints]` for an instruction that mints on purpose. Each way through an
    `if`/`else` is checked on its own, and the error names the one that doesn't add up.
    `#[owed]` marks money owed, so lending adds up. Next: loops and `match`.
-5. **The proof.** Done (2026-11-24): `docs/exploits` holds eight real incidents rewritten in
-   tock, about $469M and 1,027 SOL of losses, each refused with the check that would have
-   stopped it. `cargo test` and the site build both fail if one ever compiles. Shown at
+5. **The proof.** Done (2026-11-24): `docs/exploits` holds real incidents rewritten in tock,
+   eleven since 2026-12-29, about $1.49 billion and 1,027 SOL of losses, each refused with the
+   check that would have stopped it. `cargo test` and the site build both fail if one ever
+   compiles. Shown at
    [tock.tickerz.com/exploits](https://tock.tickerz.com/exploits).
 6. **Agent spending policies.** Started (2026-11-24): `allowance` compiles one allowance
    (per-transfer caps in whole units, recipients) to Coinbase CDP, Turnkey and Privy policies,
@@ -154,7 +160,7 @@ explained (`tock explain`), and every explanation's examples are tests.
 8. **Counting rules.** Started (2026-12-07): `rule` writes one index rule once and compiles
    it to the words and hash a market lists on, a TypeScript counter, the Rust counter behind
    `tock count`, and an Anchor program that settles only on a final print under that hash.
-   `SHI009` refuses a rule whose words and code disagree. Proof: `rules/layoffs.shi` compiles
+   `SHI009` refuses a rule whose words and code disagree. Proof: `rules/layoffs.tock` compiles
    byte for byte to the live Tickerz rule for $LAYOFFS (hash `366fbd018f16...`), and both
    counters reproduce every published week since 2026-08-01 from the Labor Department's own
    file. Why this is ours: the oracles price feeds use hash a job (Switchboard) or a binary
@@ -171,3 +177,5 @@ explained (`tock explain`), and every explanation's examples are tests.
 - **The dollars are in keys.** Lead with incident counts and AI-written code, not headline
   losses.
 - **Too wide.** Each step above ships on its own and is useful alone.
+
+<!-- site: group=Project order=61 -->

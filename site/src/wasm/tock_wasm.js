@@ -169,7 +169,7 @@ export function table_check(table, src) {
 }
 
 /**
- * Transpile `.shi` source. Returns JSON:
+ * Transpile `.tock` source. Returns JSON:
  * `{ ok, rust, program, fns: [[name, lines]], diags: [...] }`.
  * @param {string} src
  * @param {boolean} strip_logs

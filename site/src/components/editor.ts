@@ -84,8 +84,8 @@ const theme = EditorView.theme({
     textUnderlineOffset: "4px",
     textDecorationSkipInk: "none",
   },
-  ".cm-shi-word, .cm-shi-word span": { color: v("syntax-word") },
-  ".cm-shi-account, .cm-shi-account span": { color: v("syntax-type"), fontStyle: "italic" },
+  ".cm-tock-word, .cm-tock-word span": { color: v("syntax-word") },
+  ".cm-tock-account, .cm-tock-account span": { color: v("syntax-type"), fontStyle: "italic" },
 });
 
 /**
@@ -97,13 +97,13 @@ function ownWords(words: EditorWords): Extension {
   const alt = (xs: string[]) => [...new Set(xs)].sort((a, b) => b.length - a.length).join("|");
   const at = (place: WordPlace) => alt(words.places.filter(([, p]) => p === place).map(([w]) => w));
   const groups: [string, string][] = [
-    [`\\b(?:${at("Block")})\\b(?=\\s+[A-Za-z_][\\w.]*\\s*\\{)`, "cm-shi-word"],
-    [`\\b(?:${at("BareBlock")})\\b(?=\\s*\\{)`, "cm-shi-word"],
-    [`\\b(?:${at("Alias")})\\b(?=\\s+[A-Za-z_]\\w*\\s*=)`, "cm-shi-word"],
-    [`\\b(?:${at("Fn")})\\b(?=\\s+fn\\b)`, "cm-shi-word"],
-    [`\\b(?:${alt(words.macros)})!`, "cm-shi-word"],
-    [`(?<=#\\[\\s*)(?:${at("Attr")})(?=\\s*\\])`, "cm-shi-word"],
-    [`\\b(?:${alt([...words.accounts, ...words.attributes])})\\b`, "cm-shi-account"],
+    [`\\b(?:${at("Block")})\\b(?=\\s+[A-Za-z_][\\w.]*\\s*\\{)`, "cm-tock-word"],
+    [`\\b(?:${at("BareBlock")})\\b(?=\\s*\\{)`, "cm-tock-word"],
+    [`\\b(?:${at("Alias")})\\b(?=\\s+[A-Za-z_]\\w*\\s*=)`, "cm-tock-word"],
+    [`\\b(?:${at("Fn")})\\b(?=\\s+fn\\b)`, "cm-tock-word"],
+    [`\\b(?:${alt(words.macros)})!`, "cm-tock-word"],
+    [`(?<=#\\[\\s*)(?:${at("Attr")})(?=\\s*\\])`, "cm-tock-word"],
+    [`\\b(?:${alt([...words.accounts, ...words.attributes])})\\b`, "cm-tock-account"],
   ];
   const re = new RegExp(groups.map(([g]) => `(${g})`).join("|"), "g");
   const marks = groups.map(([, cls]) => Decoration.mark({ class: cls }));
@@ -161,7 +161,7 @@ export function sourceEditor(opts: {
           indentWithTab,
         ]),
         EditorView.contentAttributes.of({
-          "aria-label": "tock source, lib.shi. Press Escape then Tab to leave the editor.",
+          "aria-label": "tock source, lib.tock. Press Escape then Tab to leave the editor.",
           spellcheck: "false",
           autocapitalize: "off",
           autocorrect: "off",

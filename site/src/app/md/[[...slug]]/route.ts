@@ -1,10 +1,10 @@
-import { markdown, twins } from "@/lib/markdown";
+import { everyTwin, markdown } from "@/lib/markdown";
 
 export const dynamic = "force-static";
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return twins.map(({ path }) => ({ slug: path === "/" ? [] : path.slice(1).split("/") }));
+  return everyTwin.map(({ path }) => ({ slug: path === "/" ? [] : path.slice(1).split("/") }));
 }
 
 export async function GET(_: Request, { params }: { params: Promise<{ slug?: string[] }> }) {

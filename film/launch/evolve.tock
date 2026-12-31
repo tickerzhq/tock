@@ -1,0 +1,247 @@
+# The evolution film: how a language with no words came to be, told by the marks that speak it. Every step is a kept record:
+# round.json (two networks and a stranger), bench/wordless, bench/teach, bench/nested, bench/compiler and the live loop.
+let MEET = 3500
+let STRANGE = 11000
+let MARKS = 17000
+let REWRITE = 22000
+let GRAMMAR = 29000
+let FAST = 34500
+let LOOP = 39000
+let END = 46000
+let LAST = 51500
+let CLOCK = 500
+# When the first one speaks, and how long each try is given.
+let TRIES = [MEET, MEET + 2250, MEET + 4000, MEET + 5500]
+let ENDWORDS = [END + 2000, END + 2500, END + 2750, END + 3500]
+
+fn mouth(t, words) {
+  let open = 0
+  for w in words {
+    let u = t - w
+    if u > 0 - 90 and u < 330 { open = u < 0 ? whip(u, 0 - 90, 0) : ONE - ease(u, 90, 330) }
+  }
+  return open
+}
+# The day it happened, on a line that runs through the whole film.
+fn day(G, text, t, when) {
+  say(G, text, 1, 100, 130, 40, BONE, 256, 0, t, when)
+}
+fn try(t) {
+  let e = 0
+  for k in 4 { if t >= TRIES[k] { e = k } }
+  return e
+}
+
+fn scenes(W, t) {
+  let still = 0 - 1
+  let G = W
+  if t < STRANGE + 400 {
+    G = at(W, 0, 0)
+    let sun = ease(t, 0, 1400)
+    let e = try(t)
+    let since = t - TRIES[e]
+    # the first one opens for every light it sends, the other when it has understood
+    let speaks = t < MEET ? mouth(t, [1000, 1500]) : 0
+    if t >= MEET { for k in 8 { let m = mouth(since, [120 + 90 * k])
+        if m > speaks { speaks = bit(HEARD[e][SHOWN][0], k) == 1 ? m : m / 3 } } }
+    let hears = t < MEET ? mouth(t, [2000, 2500]) : e == 3 ? mouth(since, [1300, 1550, 2050]) : 0
+    let far = 620 * (ONE - whip(t, 200, 1100)) / ONE
+    haze(G, 380, 560, 520, [520, 260, 130], sun / 4 + speaks / 2)
+    haze(G, 1540, 560, 520, [130, 330, 280], sun / 4 + hears / 2)
+    token(G, 380 - far, 560, 190, 3 + speaks * 20 / ONE, 160, 0, 0, 1, sun, speaks, 256)
+    token(G, 1540 + far, 560, 190, 3 + hears * 20 / ONE, 0, 0, 2, 3, sun, hears, 256)
+    if t < MEET {
+      say(G, "Two AIs.", 0, 960, 540, 150, WHITE, 256, 1, t, 700)
+      say(G, "No words.", 0, 960, 700, 150, BONE, 256, 1, t, 1900)
+    } else {
+      day(G, DAYS[0], t, MEET - 40)
+      let wrong = 0
+      for k in 8 {
+        let on = bit(TEST[SHOWN], k)
+        let got = bit(HEARD[e][SHOWN][1], k)
+        if on != got { wrong += 1 }
+        # what the first one sees
+        disc(G, 184 + 56 * k, 270, 21, on == 1 ? 0 : 3, on == 1 ? WHITE : LINE, 256)
+        # each sign crosses the dark between them
+        let sent = since - 120 - 90 * k
+        let u = ease(sent, 0, 620)
+        if sent > 0 and sent < 620 {
+          let x = 600 + 720 * u / ONE
+          let y = 560 - sine(u / 2) * 130 / ONE
+          mark(G, x, y, 34, 2, bit(HEARD[e][SHOWN][0], k), BONE, CLAY, 256)
+          haze(G, x, y, 120, [520, 260, 130], 2600)
+        }
+        if sent > 620 {
+          disc(G, 1344 + 56 * k, 270, 21, got == 1 ? 0 : 3, got != on ? CLAY : got == 1 ? WHITE : LINE, 256)
+          if got != on { box(G, 1344 + 56 * k - 12, 312, 1344 + 56 * k + 12, 316, 2, CLAY, 256) }
+        } else { disc(G, 1344 + 56 * k, 270, 21, 2, LINE, 120) }
+      }
+      say(G, "One sees", 1, 162, 210, 34, SOFT, 256, 0, 0, still)
+      say(G, "The other understands", 1, 1322, 210, 34, SOFT, 256, 0, 0, still)
+      if since > 1300 { say(G, wrong == 0 ? "Understood." : digits(wrong) + " of 8 wrong.", 0, 960, 960, 150, wrong == 0 ? BONE : WHITE, 256, 1, t, TRIES[e] + 1300) }
+      else if e == 0 { say(G, "They make up a signal.", 0, 960, 960, 120, SOFT, 256, 1, t, MEET + 100) }
+      else { say(G, "They practice.", 0, 960, 960, 120, SOFT, 256, 1, 0, still) }
+    }
+  }
+  if t >= STRANGE - 400 and t < MARKS + 400 {
+    G = at(W, 2600, 0)
+    let e = t < STRANGE + 2500 ? 0 : t < STRANGE + 2875 ? 1 : t < STRANGE + 3250 ? 2 : t < STRANGE + 3625 ? 3 : 4
+    let when = STRANGE + 2125 + 375 * e
+    for i in 64 {
+      let late = 24 * (i % 8 + i / 8)
+      let right = TOLD[e][i] == TEST[i]
+      let before = e > 0 and TOLD[e - 1][i] == TEST[i]
+      let u = right and not before ? whip(t, when + late, when + late + 420) : right ? ONE : 0
+      if t > STRANGE - 200 + late { mark(G, 1076 + 104 * (i % 8), 176 + 104 * (i / 8), 40, 21 * (ONE - u) / ONE, 0, u > 0 ? BONE : MUTE, u > 0 ? CLAY : LINE, 256) }
+    }
+    day(G, DAYS[0], 0, still)
+    let got = e == 4 ? mouth(t, [STRANGE + 4100, STRANGE + 4600, STRANGE + 4850]) : 0
+    token(G, 925, 250, 78, 3 + got * 20 / ONE, 0, 0, 2, 4, ease(t, STRANGE, STRANGE + 900), got, 256)
+    say(G, "A stranger", 0, 96, 330, 150, WHITE, 256, 0, t, STRANGE - 60)
+    say(G, "hears them.", 0, 96, 480, 150, WHITE, 256, 0, t, STRANGE + 250)
+    if e == 0 { say(G, "It understands nothing.", 0, 96, 640, 84, SOFT, 256, 0, t, STRANGE + 1100) }
+    else { say(G, digits(e) + (e == 1 ? " example." : " examples."), 0, 96, 640, 110, BONE, 256, 0, 0, still) }
+    let right = 0
+    for i in 64 { if TOLD[e][i] == TEST[i] { right += 1 } }
+    if t > STRANGE + 1100 { say(G, digits(right) + " of 64", 0, 96, 880, 210, e == 4 ? BONE : MUTE, 256, 0, e == 4 ? t : 0, e == 4 ? when - 40 : still) }
+  }
+  if t >= MARKS - 400 and t < REWRITE + 400 {
+    G = at(W, 5200, 0)
+    day(G, DAYS[1], t, MARKS - 40)
+    say(G, "Then AIs wrote programs.", 0, 96, 300, 150, WHITE, 256, 0, t, MARKS - 40)
+    haze(G, 960, 560, 800, [520, 260, 130], 1500 * whip(t, MARKS + 700, MARKS + 1500) / ONE)
+    let k = 0
+    for v in SHORTONE {
+      let when = MARKS + 900 + 500 * k
+      signs(G, [v], 330 + 560 * k, 470, 220, BONE, t, when, 0)
+      say(G, SHORTSAYS[k], 1, 380 + 560 * k, 890, 44, SOFT, 256, 1, t, when + 60)
+      k += 1
+    }
+    say(G, "Other AIs saw only examples. They solved " + digits(SOLVED[0]) + " of " + digits(SOLVED[1]) + " new ones.", 1, 96, 1010, 40, WHITE, 256, 0, t, MARKS + 2900)
+  }
+  if t >= REWRITE - 400 and t < GRAMMAR + 400 {
+    G = at(W, 7800, 0)
+    let g = t < REWRITE + 2000 ? 0 : t < REWRITE + 3500 ? 1 : t < REWRITE + 5000 ? 2 : 3
+    let when = [REWRITE + 300, REWRITE + 2000, REWRITE + 3500, REWRITE + 5000][g]
+    day(G, DAYS[2], t, REWRITE - 40)
+    say(G, "An AI rewrote", 0, 96, 300, 138, WHITE, 256, 0, t, REWRITE - 40)
+    say(G, "tock itself.", 0, 96, 440, 138, WHITE, 256, 0, t, REWRITE + 200)
+    # the same program in each version: the old one falls away as the new one is set
+    let i = 0
+    let rows = len(VERSIONS[g])
+    for line in VERSIONS[g] {
+      say(G, line, 2, 1010, 190 + (g == 0 ? 27 : 46) * i, g == 0 ? 20 : 27, g == 3 ? WHITE : SOFT, 256, 0, t, when + (g == 0 ? 0 : 260) + 18 * i)
+      i += 1
+    }
+    if g > 0 {
+      let gone = ease(t, when, when + 330)
+      i = 0
+      for line in VERSIONS[g - 1] {
+        let drop = 900 * gone / ONE * gone / ONE
+        if gone < ONE { say(G, line, 2, 1010, 190 + (g == 1 ? 27 : 46) * i + drop, g == 1 ? 20 : 27, MUTE, 256 - gone / 17, 0, 0, still) }
+        i += 1
+      }
+    }
+    say(G, digits(SIZES[g]), 0, 84, 770, 290, BONE, 256, 0, t, when)
+    say(G, g == 0 ? "tokens a program" : "tokens. Version " + digits(g) + ".", 0, 96, 915, 84, SOFT, 256, 0, 0, still)
+    small(G, "Fresh AIs solved every task in every version.")
+  }
+  if t >= GRAMMAR - 400 and t < FAST + 400 {
+    G = at(W, 10400, 0)
+    day(G, DAYS[3], t, GRAMMAR - 40)
+    say(G, "Then came a grammar.", 0, 96, 300, 150, WHITE, 256, 0, t, GRAMMAR - 40)
+    haze(G, 960, 560, 900, [520, 260, 130], 1500 * whip(t, GRAMMAR + 500, GRAMMAR + 1500) / ONE)
+    let k = 0
+    for v in LONGONE {
+      let when = GRAMMAR + 750 + 250 * k
+      signs(G, [v], 130 + 248 * k, 480, 150, k == 0 or k == 4 or k == 6 ? CLAY : BONE, t, when, 0)
+      say(G, LONGSAYS[k], 1, 163 + 248 * k, 780, 34, k == 0 or k == 4 or k == 6 ? CLAY : SOFT, 256, 1, t, when + 60)
+      k += 1
+    }
+    say(G, digits(SOLVED[2]) + " of " + digits(SOLVED[3]), 0, 96, 990, 170, BONE, 256, 0, t, GRAMMAR + 3000)
+    say(G, "learned from examples alone", 1, 830, 985, 46, SOFT, 256, 0, t, GRAMMAR + 3250)
+  }
+  if t >= FAST - 400 and t < LOOP + 400 {
+    G = at(W, 13000, 0)
+    day(G, DAYS[4], t, FAST - 40)
+    say(G, "Then it got fast.", 0, 96, 275, 140, WHITE, 256, 0, t, FAST - 40)
+    # both stones do the same work. The first is there in a blink
+    let u = whip(t, FAST + 1000, FAST + 1220)
+    box(G, 100, 459, 1820, 461, 1, LINE, 256)
+    rolled(G, 160, 1600 * u, 460, 60, 0)
+    box(G, 100, 639, 1820, 641, 1, LINE, 256)
+    rolled(G, 160, (t > FAST + 1000 ? (t - FAST - 1000) * 1600 * ONE / (220 * QUICKER) : 0), 640, 60, 2)
+    say(G, "compiled", 1, 100, 385, 34, WHITE, 256, 0, 0, still)
+    say(G, "before", 1, 100, 565, 34, SOFT, 256, 0, 0, still)
+    say(G, digits(QUICKER) + "~", 0, 84, 940, 280, BONE, 256, 0, t, FAST + 1200)
+    say(G, "as fast as it was", 0, 790, 940, 130, WHITE, 256, 0, t, FAST + 1500)
+  }
+  if t >= LOOP - 400 and t < END + 400 {
+    G = at(W, 15600, 0)
+    day(G, "Now", t, LOOP - 40)
+    if t < LOOP + 3500 {
+      say(G, "It never stopped.", 0, 96, 330, 190, WHITE, 256, 0, t, LOOP - 40)
+      say(G, "A new round every two minutes.", 0, 96, 460, 104, SOFT, 256, 0, t, LOOP + 350)
+      let i = 0
+      let u = ease(t, LOOP + 1700, LOOP + 2100)
+      for line in BEFORE {
+        say(G, line, 2, 100, 720 + 58 * i, 40, u > 2048 ? MUTE : SOFT, 256, 0, t, LOOP + 900 + 40 * i)
+        i += 1
+      }
+      i = 0
+      for line in AFTER {
+        say(G, line, 2, 1010, 720 + 58 * i, 40, WHITE, 256, 0, t, LOOP + 1700 + 60 * i)
+        i += 1
+      }
+      if t > LOOP + 900 { say(G, "Before", 1, 100, 640, 34, MUTE, 256, 0, 0, still) }
+      if t > LOOP + 1700 { say(G, "After. Same answers.", 1, 1010, 640, 34, BONE, 256, 0, 0, still) }
+    } else {
+      let when = LOOP + 3500
+      haze(G, 960, 420, 1100, [520, 260, 130], 1500)
+      count(G, TRIED * whip(t, when, when + 1700) / ONE, 84, 480, 330, BONE)
+      say(G, "programs tried.", 0, 96, 690, 170, WHITE, 256, 0, t, when + 200)
+      say(G, digits(KEPT) + " kept.", 0, 96, 890, 170, SOFT, 256, 0, t, when + 1840)
+    }
+  }
+  if t >= END - 400 {
+    G = at(W, 18200, 0)
+    let open = mouth(t, ENDWORDS)
+    haze(G, 960, 330, 800, [520, 260, 130], 2200 + open)
+    token(G, 960, 320, 210, 3 + 34 * (ONE - whip(t, END, END + 460)) / ONE + open * 20 / ONE, 0, 0, 0, 1, ONE, open, 256)
+    say(G, "What will it say next?", 0, 960, 730, 170, WHITE, 256, 1, t, END + 500)
+    say(G, "tock.tickerz.com", 0, 960, 920, 100, BONE, 256, 1, t, END + 1900)
+  }
+}
+
+# Where the camera is. A key is [when it lands, x, y, how near, how long the move takes].
+fn keys() {
+  return [[0, 0, 0, 4096, 1], [STRANGE, 2600, 0, 4096, 460], [MARKS, 5200, 0, 4096, 460], [REWRITE, 7800, 0, 4096, 460], [GRAMMAR, 10400, 0, 4096, 460], [FAST, 13000, 0, 4096, 460], [LOOP, 15600, 0, 4096, 460], [END, 18200, 0, 4096, 460]]
+}
+let SONG = [[0, 0], [MEET, 0], [MEET + 2250, 1], [MEET + 4000, 2], [MEET + 5500, 3], [STRANGE, 0], [STRANGE + 2500, 1], [STRANGE + 3625, 2], [MARKS, 0], [MARKS + 2500, 1], [REWRITE, 2], [REWRITE + 2000, 3], [REWRITE + 3500, 0], [REWRITE + 5000, 1], [GRAMMAR, 0], [GRAMMAR + 1500, 1], [GRAMMAR + 3000, 2], [FAST, 3], [FAST + 1200, 0], [LOOP, 1], [LOOP + 1500, 2], [LOOP + 3500, 0], [LOOP + 5500, 3], [END, 4], [LAST, 4]]
+let HITS = [[STRANGE, 9], [STRANGE + 3625, 16], [MARKS, 10], [REWRITE, 12], [REWRITE + 2000, 13], [REWRITE + 3500, 13], [REWRITE + 5000, 15], [GRAMMAR, 13], [GRAMMAR + 3000, 15], [FAST, 11], [FAST + 1200, 18], [LOOP, 13], [LOOP + 3500, 15], [LOOP + 5300, 12], [END, 18]]
+fn beats(t) { return t >= MARKS and t < END }
+fn hot(t) { return t >= REWRITE + 2000 and t < GRAMMAR or t >= GRAMMAR + 1500 and t < FAST or t >= FAST + 1200 }
+fn strikes() {
+  let S = band()
+  for w in [1000, 1500] { tock(S, w, 9) }
+  for w in [2000, 2500] { tock(S, w, 6) }
+  for w in ENDWORDS { tock(S, w, 12) }
+  # the first one sings the signal, the other sings back what it understood: a wrong light is a wrong note
+  for e in 4 {
+    for k in 8 {
+      let on = bit(TEST[SHOWN], k)
+      let got = bit(HEARD[e][SHOWN][1], k)
+      let sign = bit(HEARD[e][SHOWN][0], k)
+      let note = CHORDS[e][k % 5] + 12 * (k / 5)
+      push(S, [TRIES[e] + 120 + 90 * k, pitch(147 * 16, note + (sign == 1 ? 12 : 0)), sign == 1 ? 1300 : 700, 600, 0 - 2600, STONES])
+      push(S, [TRIES[e] + 120 + 90 * k, (sign == 1 ? 420 : 300) * 16, 900, 120, 0 - 2600, WOOD])
+      if got == 1 or got != on { push(S, [TRIES[e] + 740 + 90 * k, pitch(294 * 16, note + (on == got ? 0 : 1)), 900, e == 3 ? 1500 : 700, 2600, STONES]) }
+    }
+  }
+  for e in 5 { for i in 64 { if TOLD[e][i] == TEST[i] and (e == 0 or TOLD[e - 1][i] != TEST[i]) { push(S, [STRANGE + 2125 + 375 * e + 24 * (i % 8 + i / 8), pitch(147 * 16, CHORDS[2][(7 - i / 8) % 5] + 12 * ((7 - i / 8) / 5 + i % 2)), 220, 1100, 800 * (i % 8) - 2800, STONES]) } } }
+  for k in 3 { push(S, [MARKS + 900 + 500 * k, pitch(147 * 16, [0, 7, 14][k]), 1700, 1500, 1500 * k - 1500, STONES]) }
+  for k in 7 { push(S, [GRAMMAR + 750 + 250 * k, pitch(147 * 16, [0, 3, 7, 10, 12, 15, 19][k]), 1400, 1200, 800 * k - 2400, STONES]) }
+  for k in 56 { push(S, [LOOP + 3500 + 30 * k, pitch(147 * 16, CHORDS[0][k % 5] + 12 * (k / 19)), 220, 300, 90 * k - 2400, STONES]) }
+  for k in 5 { push(S, [END + 500 + 80 * k, pitch(294 * 16, CHORDS[4][k]), 420, 2600, 1100 * k - 2200, STONES]) }
+  return S
+}

@@ -1,0 +1,11 @@
+{
+ "at": "2026-12-29T07:54:45.388Z",
+ "rounds": 11480,
+ "tried": 228577356,
+ "kept": 961,
+ "example": {
+  "seed": 14976273,
+  "before": "const MASK: u8 = 31;\npub fn predict(x: u8) -> u8 {\n    let x = x & MASK;\n    ((x & 3) != 0) as u8\n}\n",
+  "after": "pub fn predict(x: u8) -> u8 {\n    (x | (x >> 1)) & 1\n}\n"
+ }
+}

@@ -99,7 +99,7 @@ if (import.meta.main) {
   mkdirSync(output, { recursive: true });
   writeFileSync(join(output, "ecology-report.json"), JSON.stringify(report, null, 2) + "\n");
   writeFileSync(join(output, "relay.lean"), relayProof(a[0], b[0]));
-  writeFileSync(join(output, "relay.shi"), relaySource(a[0], b[0]));
+  writeFileSync(join(output, "relay.tock"), relaySource(a[0], b[0]));
   const text = summaryText(report);
   console.log(text + `Report directory ${output}`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);

@@ -94,7 +94,7 @@ else {
   if (cmd === "time") {
     const v = (c, ...a) => execFileSync(c, a, { encoding: "utf8" }).trim().split("\n")[0], times = [], load = [], started = new Date().toISOString();
     for (let r = 0; r < +runs; r++) { for (let w = 0; loadavg()[0] >= 1 && w < +(process.env.WAIT ?? 600); w += 5) await sleep(5000); const before = loadavg()[0], s = performance.now(); times.push(timing(all)); load.push({ before: n3(before), after: n3(loadavg()[0]), seconds: Math.round((performance.now() - s) / 1000) }); console.log(`run ${r + 1}: ${JSON.stringify(load.at(-1))}`); }
-    const r = { date: started.slice(0, 10), started, what: "One algorithm for each task, written by hand by one author (an AI) in every language. tock is the experimental language of bench/, compiled through Rust, not the .shi language.", ...(note ? { note } : {}),
+    const r = { date: started.slice(0, 10), started, what: "One algorithm for each task, written by hand by one author (an AI) in every language. tock is the experimental language of bench/, compiled through Rust, not the .tock language.", ...(note ? { note } : {}),
       machine: { cpu: cpus()[0].model, cores: cpus().length, memory_gb: Math.round(totalmem() / 2 ** 30), os: v("uname", "-sr"), shared: true }, load,
       versions: { tock: mark(join(HERE, "..")),  rust: v("rustc", "-V"), blood: v(BLOOD, "--version"), go: v("go", "version"), typescript: `node ${process.version}, types stripped` },
       flags: { tock: rustc.join(" "), rust: rustc.join(" "), blood: "blood build", go: V3 ? "GOAMD64=v3 go build" : "go build", typescript: "none" },

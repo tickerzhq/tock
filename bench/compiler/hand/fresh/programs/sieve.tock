@@ -1,0 +1,14 @@
+fn main(n) {
+  let out = []
+  let crossed = map(range(0, n + 1), x => false)
+  for i in range(2, n + 1) {
+    if crossed[i] { continue }
+    push(out, i)
+    let j = i * i
+    while j <= n {
+      crossed[j] = true
+      j += i
+    }
+  }
+  return out
+}

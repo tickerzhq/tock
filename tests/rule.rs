@@ -13,7 +13,7 @@ use tock::{transpile, Options};
 const LIVE_HASH: &str = "366fbd018f1631f043a6a21e4145e4ec60296b35de6c89c6f43bbf34f429018f";
 
 fn layoffs() -> Rule {
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let mut rules = rule::from_source(&src).unwrap_or_else(|d| panic!("{d:?}"));
     assert_eq!(rules.len(), 1);
     rules.remove(0)
@@ -31,7 +31,7 @@ fn compiles_to_the_live_rule_byte_for_byte() {
 #[test]
 fn every_generated_file_is_fresh() {
     let r = layoffs();
-    let from = "rules/layoffs.shi";
+    let from = "rules/layoffs.tock";
     let read = |p: &str| std::fs::read_to_string(root().join(p)).unwrap_or_else(|e| panic!("{p}: {e}"));
     let how = "regenerate it: see docs/rules.md, Regenerating";
     assert_eq!(
@@ -66,7 +66,7 @@ fn the_generated_words_come_from_the_code() {
     let r = layoffs();
     assert_eq!(r.rows_text(), "state rows, initial claims (c3), week ending Saturday");
     assert_eq!(r.aggregation_text(), "sum over the 53 jurisdictions");
-    let t = rule::text(&r, "rules/layoffs.shi");
+    let t = rule::text(&r, "rules/layoffs.tock");
     for s in [
         LIVE_HASH,
         "column `c3`",
@@ -163,14 +163,14 @@ fn a_week_not_closed_or_not_complete_is_not_counted() {
 #[test]
 fn a_rule_is_not_a_program() {
     // `tock check` reads a rule file without asking for a program, and finds nothing wrong.
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let o = transpile(&src, &Options::default()).unwrap_or_else(|d| panic!("{d:?}"));
     assert!(o.diags.iter().all(|d| !d.is_error()), "{:?}", o.diags);
 }
 
 #[test]
 fn shi009_refuses_words_that_disagree_with_the_code() {
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let code = |s: &str| {
         rule::from_source(s)
             .err()
@@ -204,7 +204,7 @@ fn shi009_refuses_words_that_disagree_with_the_code() {
 
 #[test]
 fn a_missing_part_is_named() {
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let d = rule::from_source(&src.replace("    still_filling 0;\n", "")).unwrap_err();
     assert!(d.iter().any(|x| x.msg.contains("never says `still_filling`")), "{d:?}");
 }
@@ -223,7 +223,7 @@ const EXACT_CASES: &[(&str, i128)] = &[
 
 #[test]
 fn the_code_hash_covers_the_column_bindings() {
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let base = layoffs();
     let one = |s: &str| rule::from_source(s).unwrap_or_else(|d| panic!("{d:?}")).remove(0);
     let row = one(&src.replace("\"state\" = st;", "\"state\" = state_code;"));
@@ -248,7 +248,7 @@ fn values_are_summed_exactly_whatever_the_row_order() {
     assert_eq!(rule::exact("1e400"), None);
     // Three members, two decimals. In floating point 0.964 + 0.517 + 0.424 rounds to 1.90 or 1.91
     // depending on the order; the exact sum is 1.905, which rounds half up to 1.91 in every order.
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let small = src
         .replace("sum over 53", "sum over 3")
         .replace("all 53 in", "all 3 in")
@@ -295,7 +295,7 @@ fn a_day_that_does_not_exist_is_not_a_period() {
         assert_eq!(rule::civil_from_days(n), d);
     }
     // 2025-02-29 would key a week ending Saturday (it rolls to Saturday Mar 1); it is not counted.
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let small = src
         .replace("sum over 53", "sum over 1")
         .replace("all 53 in", "all 1 in");
@@ -312,14 +312,14 @@ fn a_day_that_does_not_exist_is_not_a_period() {
 
 #[test]
 fn a_monthly_market_opens_only_on_the_first() {
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let monthly = src
         .replace("period week ending saturday = rptdate;", "period month = rptdate;")
         .replace(" The week ends Saturday.", "");
     let r = rule::from_source(&monthly)
         .unwrap_or_else(|d| panic!("{d:?}"))
         .remove(0);
-    let program = rule::anchor(&r, "rules/monthly.shi").unwrap();
+    let program = rule::anchor(&r, "rules/monthly.tock").unwrap();
     assert!(program.contains("day_of_month(period_start / 86_400) == 1"));
     assert!(program.contains("fn day_of_month(days: i64) -> i64"));
     // The generated day_of_month is civil_from_days's day: check it on every day of four years.
@@ -352,7 +352,7 @@ fn ts_run(r: &Rule, csv: &str, since: &str, today: &str) -> Result<Vec<(String, 
     let n = RUN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let dir = std::env::temp_dir().join(format!("tock-ts-{}-{n}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("count.ts"), rule::typescript(r, "rules/test.shi")).unwrap();
+    std::fs::write(dir.join("count.ts"), rule::typescript(r, "rules/test.tock")).unwrap();
     std::fs::write(dir.join("in.csv"), csv).unwrap();
     std::fs::write(
         dir.join("run.mts"),
@@ -394,7 +394,7 @@ fn one_member(src: &str) -> String {
 #[test]
 fn a_total_too_big_for_a_print_is_skipped_by_both_counters() {
     // 10,000,000 at 12 decimals is 10^19 as a scaled integer: past i64, which a print carries.
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let r = rule::from_source(&one_member(&src).replace("decimals 0;", "decimals 12;"))
         .unwrap_or_else(|d| panic!("{d:?}"))
         .remove(0);
@@ -412,7 +412,7 @@ fn a_total_too_big_for_a_print_is_skipped_by_both_counters() {
 
 #[test]
 fn a_month_counts_only_once_it_is_over() {
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let monthly = one_member(&src)
         .replace("period week ending saturday = rptdate;", "period month = rptdate;")
         .replace(" The week ends Saturday.", "");
@@ -445,7 +445,7 @@ fn a_month_counts_only_once_it_is_over() {
 
 #[test]
 fn a_month_is_keyed_by_its_first_day_only() {
-    let src = std::fs::read_to_string(root().join("rules/layoffs.shi")).unwrap();
+    let src = std::fs::read_to_string(root().join("rules/layoffs.tock")).unwrap();
     let monthly = one_member(&src)
         .replace("period week ending saturday = rptdate;", "period month = rptdate;")
         .replace(" The week ends Saturday.", "");
@@ -463,7 +463,7 @@ fn a_month_is_keyed_by_its_first_day_only() {
     };
     let keyed = "st,rptdate,c3\nAK,2026-11-01,5\n";
     refused(&r, &format!("{keyed}AK,2026-11-15,9\n"));
-    assert!(rule::text(&r, "rules/m.shi").contains("refuse the whole file"));
+    assert!(rule::text(&r, "rules/m.tock").contains("refuse the whole file"));
     // Before `since`, no member, no figure and no real day are no rows of the rule: they refuse nothing.
     for extra in [
         "AK,2025-11-15,9",
@@ -542,7 +542,7 @@ fn a_json_rule_says_it_reads_json_and_where() {
         "{}",
         r.json()
     );
-    assert!(rule::text(&r, "rules/e.shi").contains("The rows are the array at `data.items`"));
+    assert!(rule::text(&r, "rules/e.tock").contains("The rows are the array at `data.items`"));
     assert!(r.bindings_json().contains("\"format\":\"json\""));
     // Field names are matched exactly in JSON, so the bindings keep their case.
     assert!(r.bindings_json().contains("\"row\":\"Borough\""));
@@ -711,13 +711,21 @@ fn filings(format: &str) -> String {
 fn lean_replay_checks_every_closed_period() {
     let temp = common::scratch("lean-row-replay");
     let csv = "filed-on\n2026-12-02\n2026-12-01T05:00:00\n2026-11-30\n2026-12-01\ninvalid\n2026-12-03\n";
-    std::fs::write(temp.join("rule.shi"), filings("csv")).unwrap();
+    std::fs::write(temp.join("rule.tock"), filings("csv")).unwrap();
     let emit = |csv: &str, since: &str, today: &str| {
         std::fs::write(temp.join("data.csv"), csv).unwrap();
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_tock"))
             .current_dir(&temp)
             .args([
-                "count", "rule.shi", "data.csv", "--since", since, "--today", today, "--emit", "lean",
+                "count",
+                "rule.tock",
+                "data.csv",
+                "--since",
+                since,
+                "--today",
+                today,
+                "--emit",
+                "lean",
             ])
             .output()
             .unwrap();
@@ -782,7 +790,7 @@ fn a_source_row_limit_is_hashed_and_checks_the_response_before_row_filtering() {
         assert!(r.bindings_json().contains("\"row_limit\":3"));
         assert_ne!(r.hash(), base.hash());
         assert_ne!(r.code_hash(), base.code_hash());
-        assert!(rule::text(&r, "rules/f.shi").contains("row limit of 3"));
+        assert!(rule::text(&r, "rules/f.tock").contains("row limit of 3"));
         for response in &responses[..2] {
             assert_eq!(
                 rule::count(&r, response, "2026-12-01", "2026-12-09").unwrap()["2026-12-01"],
@@ -827,7 +835,7 @@ fn a_rule_can_count_rows_in_json_and_csv() {
     assert!(r.count_rows);
     assert!(r.json().contains("count of the rows in the day"), "{}", r.json());
     assert!(r.json().contains("counted from every row in the day"));
-    assert!(rule::text(&r, "rules/f.shi").contains("Every row with a real day there counts once"));
+    assert!(rule::text(&r, "rules/f.tock").contains("Every row with a real day there counts once"));
     assert!(r.bindings_json().contains("\"count\":\"rows\""));
     let doc = day_doc(&[
         r#"{"filed-on":"2026-12-01","x":1}"#,
@@ -918,14 +926,14 @@ fn a_count_of_rows_by_month_or_week_refuses_a_file_of_daily_dates() {
             let ts = ts_run(&r, &file, from, "2026-12-10").expect_err("daily dates are refused");
             assert!(ts.contains("source_row_on_another_day"), "{ts}");
             // The generated rule says so.
-            let text = rule::text(&r, "rules/f.shi");
+            let text = rule::text(&r, "rules/f.tock");
             assert!(text.contains("refuse the whole file") && text.contains(key), "{text}");
         }
         // The same file by day is what the rule can count.
         let r = filings_by(format, "day");
         let by_day = rule::count(&r, &file, from, "2026-12-10").unwrap();
         assert_eq!((by_day.len(), by_day["2026-08-02"]), (122, 3));
-        assert!(!rule::text(&r, "rules/f.shi").contains("refuse the whole file"));
+        assert!(!rule::text(&r, "rules/f.tock").contains("refuse the whole file"));
     }
 }
 
@@ -1107,15 +1115,15 @@ fn every_production_counter_has_a_fresh_sealed_replay() {
     let bls = "tests/fixtures/rules/bls-2026-12-13.json";
     let ar539 = "tests/fixtures/rules/ar539-from-2026-08-01.csv";
     let cases: [(&str, Vec<&str>); 6] = [
-        ("jobs", vec!["rules/jobs.shi", bls, "--today", "2026-12-13"]),
-        ("unemp", vec!["rules/unemp.shi", bls, "--today", "2026-12-13"]),
-        ("cpi", vec!["rules/cpi.shi", bls, "--today", "2026-12-13"]),
-        ("corecpi", vec!["rules/corecpi.shi", bls, "--today", "2026-12-13"]),
-        ("layoffs", vec!["rules/layoffs.shi", ar539, "--today", "2026-12-13"]),
+        ("jobs", vec!["rules/jobs.tock", bls, "--today", "2026-12-13"]),
+        ("unemp", vec!["rules/unemp.tock", bls, "--today", "2026-12-13"]),
+        ("cpi", vec!["rules/cpi.tock", bls, "--today", "2026-12-13"]),
+        ("corecpi", vec!["rules/corecpi.tock", bls, "--today", "2026-12-13"]),
+        ("layoffs", vec!["rules/layoffs.tock", ar539, "--today", "2026-12-13"]),
         (
             "perm",
             vec![
-                "site/fixtures/lean/perm.shi",
+                "site/fixtures/lean/perm.tock",
                 "site/fixtures/lean/perm.csv",
                 "--since",
                 "2026-12-05",
@@ -1147,7 +1155,7 @@ fn every_production_counter_has_a_fresh_sealed_replay() {
 #[test]
 fn the_vintage_replays_are_fresh() {
     for name in ["jobs_first", "jobs_as_of"] {
-        let rule = format!("examples/vintage/{name}.shi");
+        let rule = format!("examples/vintage/{name}.tock");
         let fresh = replay_of(&[
             &rule,
             "examples/vintage/releases",
@@ -1255,18 +1263,18 @@ fn the_october_recount_carries_the_same_seal_the_cli_writes() {
 fn a_monthly_sum_replay_reports_only_months_that_are_over() {
     // Mid-December, December is complete in the file but not over: count leaves it out, and so must Lean.
     let temp = common::scratch("lean-month-sum");
-    let rule = include_str!("../rules/layoffs.shi")
+    let rule = include_str!("../rules/layoffs.tock")
         .replace("period week ending saturday = rptdate;", "period month = rptdate;")
         .replace("sum over 53 \"jurisdictions\";", "sum over 2 \"states\";")
         .replace("open until all 53 in;", "open until all 2 in;");
     let csv = "st,rptdate,c3\nAL,2026-11-01,5\nAK,2026-11-01,7\nAL,2026-12-01,1\nAK,2026-12-01,2\n";
-    std::fs::write(temp.join("rule.shi"), rule).unwrap();
+    std::fs::write(temp.join("rule.tock"), rule).unwrap();
     std::fs::write(temp.join("data.csv"), csv).unwrap();
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_tock"))
         .current_dir(&temp)
         .args([
             "count",
-            "rule.shi",
+            "rule.tock",
             "data.csv",
             "--since",
             "2026-11-01",

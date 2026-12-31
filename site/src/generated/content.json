@@ -20,31 +20,38 @@
     "title": "today",
     "label": "",
     "note": "",
-    "paragraphs": [],
+    "paragraphs": [
+     "AIs make up signals, and a stranger learns them from a few examples. A compiler refuses eleven real hacks."
+    ],
     "items": [
      "A browser experiment where networks learn to communicate patterns of lights with eight bits. A translator learns from pairs of signals. Lean can check a successful run across all 256 inputs.",
-     "A compiler from `.shi` to plain Anchor 1.2 Rust for Solana, in one Rust crate that also runs in the browser as WebAssembly.",
-     "Ten compile-time checks for the bugs that drain money (`SHI001` to `SHI010`): owners, units, unchecked accounts, conservation, off-by-power-of-ten prices, blank-check agent allowances, a rule whose words disagree with its code, and a market on a number that can still change.",
-     "Eight real exploits, about $469M, rewritten in tock. The build fails if the compiler ever accepts one or refuses its fixed version. Five near misses that still compile are kept as known gaps.",
+     "A compiler from `.tock` to plain Anchor 1.2 Rust for Solana, in one Rust crate that also runs in the browser as WebAssembly.",
+     "Twelve compile-time checks for the bugs that drain money (`SHI001` to `SHI010`, `SHI012` and `SHI013`): owners, units, unchecked accounts, programs the caller picks, conservation, off-by-power-of-ten prices, blank-check agent allowances, a rule whose words disagree with its code, a market on a number that can still change, a shift that drops the top of a number, and a way around a limit.",
+     "Eleven real exploits, about $1.49 billion, rewritten in tock. The build fails if the compiler ever accepts one or refuses its fixed version. Seven near misses that still compile are kept as known gaps.",
      "`rule` counting rules: one file emits the plain-english rule and its hash, a TypeScript counter, a second counter in the compiler for the public recount, and the Anchor program a market settles through. It reads CSV files and JSON documents, and it counts rows. The live `$LAYOFFS` rule on tickerz is one of these.",
      "Native `tock count --emit lean` exports a replay of daily CSV row counts that Lean can check, from normalized dates to the entire list of reported readings.",
      "`tock prove`, the first step: one day of a CSV counting rule becomes a Linux program with a theorem that Lean's kernel checks. For every file under 2^61 bytes the program prints the rule's count, or nothing if a read fails. It is a research demo on a model of the processor by others ([what is proven](docs/proven.md)).",
      "Plain words, so a person can read a tock program. The words from before December 2026 are refused with the word to write, and `tock plain` rewrites an old file.",
      "`allowance`: one agent allowance compiled to Coinbase CDP, Turnkey and Privy policies.",
-     "Planned work includes contract proofs, checks for existing codebases, targets beyond Solana and a package registry."
+     "An experimental tock that AIs made up and rewrote, compiled through Rust. It draws the logo, the films and the voice. The scoreboard has its place in the race of languages, and what two benchmarks by other people say of it."
     ]
    },
    {
     "title": "next",
     "label": "target",
     "note": "",
-    "paragraphs": [],
+    "paragraphs": [
+     "Beat C on programs tock has never seen. Carry an idea from one AI's mind to another's, and prove how much can get through."
+    ],
     "items": [
+     "Speed: on the 14 programs of the race tock ties C and passes Zig. On ten programs written after the tuning, C is twice as fast. Close that, and climb the two outside benchmarks where tock loses today.",
+     "A proof where the data can't be shown. A public file of a few KB is easier to count again than to prove. A score made from private data by a private formula is not: the proof says the same program made it every day, and shows neither.",
+     "Mind to mind: turn what one AI has inside into a few bits that a different AI can act on. Try every message there is, and prove the limit in Lean.",
      "Test whether independently trained agents can share a concept across different tasks, sensors and message formats. Score how well a new partner uses it on problems both sides have never seen.",
      "Rules as the center: the plain-english view grows from a rule's words into a full readable view of any tock program, and every view converts back without loss.",
      "`tock prove` beyond counts: contracts and invariants compile to Lean proof obligations, checked by Lean's kernel. The money, units, ownership and counts library becomes a proven standard library, `tock std`.",
      "`tock check`: proof review for code people already have, starting with one real open-source repo, with the counterexample shown when the code does not meet the rule.",
-     "An MCP server so an agent can check, explain and repair, and a grammar for constrained decoding so it cannot write invalid code."
+     "The [MCP server](docs/use.md) checks and runs. Next it explains and repairs, and there is a grammar for constrained decoding so it cannot write invalid code."
     ]
    },
    {
@@ -116,62 +123,74 @@
   {
    "code": "SHI001",
    "title": "anyone can write an account that has an owner",
-   "says": "error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.\n  --> lib.shi:11:9\n   |\n11 |         vault: Account<Vault>,\n   |         ^^^^^ any signer passes for `admin` here\n   = help: add `has_one = admin` to `vault`'s #[account(...)], or `public` if anyone may write it",
+   "says": "error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.\n  --> lib.tock:11:9\n   |\n11 |         vault: Account<Vault>,\n   |         ^^^^^ any signer passes for `admin` here\n   = help: add `has_one = admin` to `vault`'s #[account(...)], or `public` if anyone may write it",
    "tryCode": "ZY9RS8MwFIXf-yvu5ksCnaAWi90sSMUHCxp92B5kSJZkbbYm1TZxK7L_LmahdOz1O9xzvssFq2gjPiUfoXFM9qV6tGUpbu6it-ci7xZXJM5ExEm2fiIv113-HeVZtonnmzGeBsFXUxcNVfBDbWXgNwAAoIzVVhuYD5jjXEmdALGrrejCHq9oRTUTCdjb6EgPwbCnhYU0JW_obtB18eFTpKzBy547jwQejuHMKaThqcLJiNStaSwzstaw1rDzU4iZfQhU_bc4MwyTFN5FayszQzgdqLTCjJDbvfSvwD0UZxDDxPfhaX_7ukUIY-9zCP4A"
   },
   {
    "code": "SHI002",
    "title": "two different money units in one sum, comparison or write",
-   "says": "error[SHI002]: this adds `vault.usdc` (USDC) and `amount` (SOL).\n  --> lib.shi:19:44\n   |\n19 |         set!(vault.usdc = get!(vault.usdc) + amount);\n   |                                            ^ 6 decimals against 9: off by 1,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose",
+   "says": "error[SHI002]: this adds `vault.usdc` (USDC) and `amount` (SOL).\n  --> lib.tock:19:44\n   |\n19 |         set!(vault.usdc = get!(vault.usdc) + amount);\n   |                                            ^ 6 decimals against 9: off by 1,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose",
    "tryCode": "VY9NT8JAFEX3_RUX3MzEaqISG1raxJS4ECNVIi6MIXVmaAt0ip0ZAjH8d9OPIN2e996953HBNnEpFhnvkb4T7dN8bNJU3A0Hr0_J5PBxEzmhGPAoXD5GL7eHyc9gEoYrZ77qU8-ytmWRlHGOXWw2Gr8WABiZabzPxiF83Hv_aDZ9ho-hZ9UoZqwwUmN-dllznmfSRWS-1-Jgn7BRnLl1asOOnRSFsdgWKjsPuvhshyQ32kYaq0UhBfymgX6dFmt3Fw_N9qgWCuyuUKc0k0qXhumskFhK8KaaML23EedViFs9S3EV4E0os9EjQoMzNSV0j9S119Vf8JF0CcVlm0S909V0TQilrcjR-gM"
   },
   {
    "code": "SHI003",
    "title": "an unchecked account nothing checks",
-   "says": "error[SHI003]: nothing checks what `instructions` is: it's an unchecked account.\n --> lib.shi:6:9\n  |\n6 |         instructions: UncheckedAccount,\n  |         ^^^^^^^^^^^^ any account passes here, a fake one too\n  = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
+   "says": "error[SHI003]: nothing checks what `instructions` is: it's an unchecked account.\n --> lib.tock:6:9\n  |\n6 |         instructions: UncheckedAccount,\n  |         ^^^^^^^^^^^^ any account passes here, a fake one too\n  = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
    "tryCode": "VVBNT4NAEL3zK6Y97SYV_GhCbBVjUGMkUTSxHhu6DLAt3bWzS4WY_ndDS0mdy2Rm3rz3ZlIUZUI4l-mADf24LtYPVVHg1fX4_SWPmq-L2A9xnMZh9hS_XjbRZhyF4dKfLYd86jjfpHNK1rAgmeYIvw4AQCKErpQ1MEOSWdN12_A8D8LnxzCagC0QpDKWKmGlVgZMY7YJ9dDT2QQ-lShQrDC9P3CPepyRuUI61Dtnn1BZaiBTsN3rM2FrDmcBfKCpSnvDeHBiqUQLaWITuAVha_fo3T3Vdy0184Um0j_zFsv43bQnINxUknDA2olbomIcAjgfwVDp_xda3TlqX3dcf1sxxnlnf-f8AQ"
   },
   {
    "code": "SHI004",
    "title": "a program to call that can be any program",
-   "says": "error[SHI004]: `rate_program` can be any program, and whatever it does or returns is trusted.\n --> lib.shi:6:9\n  |\n6 |         rate_program: UncheckedAccount,\n  |         ^^^^^^^^^^^^ a program the attacker wrote passes here\n  = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+   "says": "error[SHI004]: `rate_program` can be any program, and whatever it does or returns is trusted.\n --> lib.tock:6:9\n  |\n6 |         rate_program: UncheckedAccount,\n  |         ^^^^^^^^^^^^ a program the attacker wrote passes here\n  = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
    "tryCode": "TY7dSsNAEIXv9ymmudqFNkENBFstyKqIAU2F6mVZdic_TbppNxtIKHl3iUlr5maYw5lzPoWyEAZ3mZpRJ4ia9PBcpyne3fub9yRsf26igKOvIh6_Rh-3bXjyQ873wffeYStCjqZMjDhAgVqhgTMBABBSlrW2FWzq0uIo9uN5HvC3Fx4uwaYIRliEMeHq6cXdKC5hq2WKMkf1NGTOr74qSzSa4e7I30JtTQuxhlPfS6VtGCzW8IVVXdgHytYTlALtUJUpeARpG_dC7U4J3Bxbylb_b2Uyo46o8kwncO4gLg0IOJpMojO_BE78nzmljI2QHfkF"
   },
   {
    "code": "SHI005",
    "title": "init_if_needed lets a second call reset an account",
-   "says": "error[SHI005]: `init_if_needed` lets a second call reset `claim`.\n  --> lib.shi:10:19\n   |\n10 |         #[account(init_if_needed, payer = caller, space = 8 + Claim::INIT_SPACE,\n   |                   ^^^^^^^^^^^^^^ on a later call the account already holds state\n   = help: create it with `init` in its own instruction, and write it with `mut` everywhere else",
+   "says": "error[SHI005]: `init_if_needed` lets a second call reset `claim`.\n  --> lib.tock:10:19\n   |\n10 |         #[account(init_if_needed, payer = caller, space = 8 + Claim::INIT_SPACE,\n   |                   ^^^^^^^^^^^^^^ on a later call the account already holds state\n   = help: create it with `init` in its own instruction, and write it with `mut` everywhere else",
    "tryCode": "bZBfa8IwFMXf-ynuupeEdcI2wa1aQToHTnDdH7YHkRKTW622aZekzDL87sO2aIXdt5wc7v2dI5AnTGEYiwti94LdOn0s1mu8e-i-Pq-m5ddN0POxKwI_egpmt-X0uzv1_U3vc2PTvmXlKlsploJQWQ6_FgAA4zwrpAE_YXHaaIfJfiQqF4JiucXSOcr8YEPhwjLLklreW-1FGsbSoGptupw3XySWsQnjKJSIAoUDOStRgQecJQkqB3TOOIIH93BV87juZDb5CN-DkT8-MZxGIwoNHsyXdgVmO82uzhZLQjtMhwojQhcOLIs0p4vzHC6MarJBdW3YilkTHd-61AbTsOnvLHcstVEFN3EmIZKAh_SEmx2F6yG8oS4SMyB02CpEo7kgFUCnahk8WFVSdZTW7LT_n7-pHzyIWKKxZXrZEkJpA7a3_gA"
   },
   {
    "code": "SHI006",
    "title": "money that comes from nowhere or goes nowhere",
-   "says": "error[SHI006]: `deposit` creates `amount` USDC out of nothing: balances go up by more than comes in.\n  --> lib.shi:17:20\n   |\n17 |     instruction fn deposit(ctx, amount: USDC) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose",
+   "says": "error[SHI006]: `deposit` creates `amount` USDC out of nothing: balances go up by more than comes in.\n  --> lib.tock:17:20\n   |\n17 |     instruction fn deposit(ctx, amount: USDC) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose",
    "tryCode": "VZBbT8JAEIXf-yuG-rKbVBK1sZECiWnjg020atQHQsiyO9BCb-5FaQz_3ZS2CPt4duY754xAnjGJi1QMiO3FuyQPTZLgzZ378riO6s-r2AvQFXGweoifruvoy42CYON9bGzqW1Yly7VkOXwzk2n4tQAATJFqeH8LA5jArW8dNMZ5aQoNcalSnZZFN9q88qdAOYLYLLdYO0fZKMFHB0yr7c9ACkKsGtYJ6GLWfZLcaAcUolAwgdnSrjpX2wHOsgzlcIs1oUOmFhJXhM4dWJq8ovMjq98YwX3LHPfJp_8RW9ZZvLRQWhp-qLgqQLQhCdc7B1jegNpOFC6n8IrKZHpM6PSkBRNiQHr7YXOFfpP6x6HnLSGUdsZ76w8"
   },
   {
    "code": "SHI007",
    "title": "a conversion that comes out in the wrong unit or off by a power of ten",
-   "says": "error[SHI007]: `value` comes out 100x too big: this has 8 decimals of USDC, and `value` has 6.\n  --> lib.shi:21:25\n   |\n21 |         let value: USDC = amount * get!(market.price) / 1_000_000_000;\n   |                         ^ divide by 100 more\n   = help: decimals add when you multiply and subtract when you divide: an amount with 9 times a price with 8 has 17, so divide by 10 to the ones you don't keep",
+   "says": "error[SHI007]: `value` comes out 100x too big: this has 8 decimals of USDC, and `value` has 6.\n  --> lib.tock:21:25\n   |\n21 |         let value: USDC = amount * get!(market.price) / 1_000_000_000;\n   |                         ^ divide by 100 more\n   = help: decimals add when you multiply and subtract when you divide: an amount with 9 times a price with 8 has 17, so divide by 10 to the ones you don't keep",
    "tryCode": "VVFNT8JAFLz3VzzwsmuqgBKRlpKYEg-CUiTqwZhmbR-00C-WXUJj-O-mXSj0sJd5M_Nm3vroRYyjG_oN0uw5-yAeySDA-3539rIc518dp2dj13fsxbPzdpePN92xba96n6smNTUt4-mSsxhixtco4E8DAJBJKOBjPrLBggfzDM2nE7Cgr5CMhx4WkHtkPipJq8BMreQwz0tlIuD10r0c-HGYGODI3zXmegWXnkZleh54LDPgDB1q9luYyVTghf3V93FEArZ10wTBUivpT8VRjQ14UsyByjjU6xlr-zARPIdFAptiH_HEXgcWF-oyM4WbIbzjVkZiQOjwIk-EAnYskmiczqpkcA1LFA2istyW9Sm0oOO22-3TMysbjhsZcmyQ0gsGVk3tsYzq0Ex3yEEEWNys-OKTeLomhNJjnYP2Dw"
   },
   {
    "code": "SHI008",
    "title": "an agent allowance that is a blank check",
-   "says": "error[SHI008]: `USDC` has no cap: that is a blank check.\n --> lib.shi:2:10\n  |\n2 |     unit USDC = 6;\n  |          ^^^^ no cap\n  = help: add `cap USDC = ...;`, the most one transfer may send, in whole USDC",
+   "says": "error[SHI008]: `USDC` has no cap: that is a blank check.\n --> lib.tock:2:10\n  |\n2 |     unit USDC = 6;\n  |          ^^^^ no cap\n  = help: add `cap USDC = ...;`, the most one transfer may send, in whole USDC",
    "tryCode": "PcvdCoIwGADQe5_iY2-gbNWQApvLQIpgSVB0MX8qzczZ1Fb07kFFtweOLMtrL6skA93INGvgaQEAtFWuIRI-gzEM3A9d8upPiK-K2SZNidcelBAqWzhqad8fJpY1GwW450Fw3vZm7Wu7Q99fS_PrE9ih4Qlj2VLh-L0Jj158y-qow4SGhCZ8PlWc8kIwzWwS52jvWi_rDQ"
   },
   {
    "code": "SHI009",
    "title": "a counting rule whose words and code disagree",
-   "says": "error[SHI009]: the rule says the week ends Friday, the code ends it on Saturday.\n --> lib.shi:4:12\n  |\n4 |     counts \"People filing a first claim for unemployment insurance in the week, added across the 50 states, DC, Puerto Rico and the Virgin Islands. Not seasonally adjusted. The week ends Friday.\";\n  |            ^ these words and the `period` line can't both be true\n  = help: make the sentence and `period week ending ...` name the same day",
+   "says": "error[SHI009]: the rule says the week ends Friday, the code ends it on Saturday.\n --> lib.tock:4:12\n  |\n4 |     counts \"People filing a first claim for unemployment insurance in the week, added across the 50 states, DC, Puerto Rico and the Virgin Islands. Not seasonally adjusted. The week ends Friday.\";\n  |            ^ these words and the `period` line can't both be true\n  = help: make the sentence and `period week ending ...` name the same day",
    "tryCode": "jVTBbhs3EL37Kx720osiyVZUxzVcwG1ioK3TGrbToCdhRI4kxlzOYkhqoRT594JcKZaLHLKX3Z0ZDN97M4-aPeP2-p-_bm4e8O8JAGxZo5OAU6xUWjRn07MfX51OX03Pm8taoNnzUuQJzf3hazsdn43wtfL1vtJIDimiuWPpPGPlvAtrEFZOY4Lx5FqsRJEDt52XXcshwYWYlYJhuIC0YfTMTyOQtWxBRiXGGp5PERMljiO8_XWEu8yaBPfOCCjYWvK307UL-C16CjaO8ackRKYogbzfgeynHBPbMR73x4CDjbhRZ2k33pPIwSU0FWyzf8d9yrJxLfmI6fC_VrIM5RUrB8OXJzUaJathNB8e8JY70lRpygq3tBQd4d3jNeaziwrA7wZZYhGLRwNDqPSx2Y-nPB2tGc0mpS7-NJlIdmMrnhON17KdHMScDI3GFLs93PIk1jZWLGvZsoaKpRd9GqHLS-8MrLTkwoH9l4GDuvUmRRjPFI6A1G6Ll3D6vi9wKpY1B1byE1pKTlb8xEi3q72OIBlPOTKa95RYXZHTKFNii-WujnHFtnQ5RkzK2Df3OxRRi6Cl-AWLugkt7bBk5Mh2BOVOxWZTdilYWBeTumUup_UubSQndKyti8UD4yOUymQXEr7hh71Ekwn6DStXFJYSwUjLsbro5NABJm6_Y3JxOyGdzy7GJm6PBy-BFyr9omNFU3ejwRVieobZsTqxX5e5-C1Sympphytolywlfi7fks-MxgWXHPn97pWeZvZ_chvp4RJcHGzNdlju3KKMBfMZmk9ZXbTOJCfh4JHwwnOLg-cOSajkCnMIxOS8X6ycrzfF9PJY2lCON15isXwZXr-himflAvnhwinZI72q71G3D6dTWNpF0CoV9cqUhvvjh-q1o1FLxwE5JOdB3hdmLjxnAxe6Q-ern7EVZ492WVR54A_qOg72WzISWtInLsKk5DlCCrdBgBopgSieAqF5M3tj7Mf33fLsI18_vo4pneuafjH9O_P7Zv7ZPVzcXdz_ccuP_bk0g05VkMuTLyf_AQ"
   },
   {
    "code": "SHI010",
    "title": "a market that settles on a number that can still change",
-   "says": "error[SHI010]: a market settles on this number, and the rule never says which version of it.\n  --> lib.shi:25:5\n   |\n25 |     settle on solana \"838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o\" when final;\n   |     ^^^^^^ the source can revise it after it is published, and the answer can change\n   = help: add `vintage first_published;`, or `vintage as_of \"2026-12-31\";` with the last day a revision counts",
+   "says": "error[SHI010]: a market settles on this number, and the rule never says which version of it.\n  --> lib.tock:25:5\n   |\n25 |     settle on solana \"838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o\" when final;\n   |     ^^^^^^ the source can revise it after it is published, and the answer can change\n   = help: add `vintage first_published;`, or `vintage as_of \"2026-12-31\";` with the last day a revision counts",
    "tryCode": "dZJPT9wwEMXv-ymect4_YWkLdE8F7YVSteqCUE9o4kwSg-OJ7DFhW_W7V8kC3W2FD5Y8fjP-eeaF5BiXX883-DUBgEcO0YrHElWQFtkyX36YHS1ny-NsNQpCclyIPCBbP1HbOZ7iP42R5DUiu24YrXht3BamIV8zrIeKkoMXX1Fo0dE2iHPgtnOybdnrqGkYN94ql9goKccpIlMUT85tQeV9isrldJDeSxHnzw8nbxXZvRTZuMfncMnGtuQi8t25DlQyAlcc2BteTcZolBQMI7vZ4DwFpgSpcEWFhJHBRrUmTnGRQhgo13-B968jB8sRF-tN_rKOsufmDqujmpE1ql38uFiUpDQvXJzX8rhQ2_IufXGYvnrNVg5tHBFreeTgx-d7CQ9TdKlw1qCUlqx_acjv3deCrRuNMI7J77GM1e4Oifq-fwWSLhULI912zJ9ZX0loSa34eaPtHpZxlCIj-yEJFBhVYIYKhqCkcMiGlpSDJYfeaiNJETs2trIGHYfWxsGAU5AbLusGPaMUUHyANqTYSoKxyqNH3h4UKI6K3VTne7CBqbwT_-LtfJaf_NMtphKFi8jenGJgxxR5cG20ujefQD4OXXr2-93TUZ7nB9UjqzqGeERx5AnZ6fGpKW-_dMXylj9dv4uqJ6Gmc9OvzWXz_qfdnH07-_75iq_7E8nQN-xRWU9uNfk9-QM"
+  },
+  {
+   "code": "SHI012",
+   "title": "a left shift that can drop the top of a number",
+   "says": "error[SHI012]: `liquidity << 64` can drop the top bits of `liquidity`, and nothing stops it.\n  --> lib.tock:17:21\n   |\n17 |         let owed = (liquidity << 64) / get!(pool.sqrt_price);\n   |                     ^^^^^^^^^^^^^^^ only a value under 2^64 survives this, and `liquidity` can be larger\n   = help: write `liquidity.checked_mul(1 << 64)`, which is None when bits would be lost. overflow checks and `checked_shl` only look at the shift. to shift anyway, widen the value first (`as u128`), check it is small enough, or mask off the bits you mean to drop",
+   "tryCode": "VVDLToNAFN3zFQfcDAk-WonVSpsYjAubKHWhC2MIwuXRUqYMMymk6b8bSm3p5i7Ouedxb0RhHgjys0hnxsir09WzSlO6fbDnr8ms-Rp4I5fsyHPjF-9t2MxKe-a6i9HnwjAfNW0teCKCFdac59hqABCEIVeFhHeC9nC0yooxPPW7pMY6wlUppL8WWUhjqMHwvmN2Wt-qwlxxST2zi-8DxdKg8nlBmHQB5s9xp600xlO357RtptZ5m7MsKqRoEBco2ywWytpCnpUqizLZdN1MXE7xQZXKpcPMaa-PoFJlgnR2VMCZ4KaO4zj2zwccB3e2BUNyjjwQCbWP_DfKSYJvKMIEfa9WYuIaCUmdtYddnf7WV_NEZwbfUIXtzrD2Tj36fcmYaR6O3ml_"
+  },
+  {
+   "code": "SHI013",
+   "title": "a way around a limit another instruction checks",
+   "says": "error[SHI013]: `donate` lowers `loan.collateral` and never checks it against `loan.debt`.\n  --> lib.tock:36:14\n   |\n36 |         set!(loan.collateral = get!(loan.collateral) - amount);\n   |              ^^^^^^^^^^^^^^^ `withdraw` makes that check (line 31), and this is a way around it\n   = help: after `loan.collateral` changes, check it against `loan.debt` the way `withdraw` does. put the check in a fn that both call, so the next instruction can't forget it",
+   "tryCode": "vVPLTsMwELznK7bhYksGFaioKG0lVMSB8gggwaFClRMvSWhiFz8oFeLfUZpCzVMcEL551juz47EFJgXXOM5Fg4Tt6DErD1yW4fZu6_woHc6vN6P2AFsiGtweRqdb8-F9azgY3LWv7kK6FwRTrVLNSyhQilym8BQAAPAkUU5aOOF6gnYJVkujQf2ApgNup8UW8HPwruVYcek1qJlE3YHIxROcszc4UUXBLWpeeEzVWhupGYqbt73A2H4rZuA6t5nQfOYpro2WVVI6yyDjZqwkQq8eha6oC8VlB_brw91q7j77OPdlnkrUX2sfKMkt_rnyBxaDKAz0YBSH5SKN8IZB7Mqpx1cXVox1bL9yk0tjtUtsriTcSpgt75Mk9pEBLyu6xfVTWO_DBRpX2C6hfc-1QdsglaONVajQg_QLmML6kpPueU_q3uUaG2TVUYVOoduDeGp83GNisDtuNpuUQSiVBZTKpZn3rEJP4WxCCKU_uBaLJP_RMxeiQerUNl6_FPt87N3gz8EL"
   }
  ],
  "fixedErrors": [
@@ -215,8 +234,8 @@
    "id": "print_feed",
    "title": "print feed",
    "blurb": "an append-only feed. a print is written once.",
-   "path": "examples/trenches/programs/print_feed/src/lib.shi",
-   "source": "// print_feed.shi: a feed of numbers, each written once and never changed.\n\ndeclare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram print_feed {\n    /// Eight bytes of ticker, e.g. b\"CPI\\0\\0\\0\\0\\0\".\n    pub type Ticker = [u8; 8];\n\n    /// The largest value a print can carry: 1,000,000 bps (10,000%).\n    #[immutable]\n    const MAX_PRINT: Bps = 1_000_000;\n\n    /// One feed per ticker. It counts its prints.\n    account Feed {\n        ticker: Ticker,\n        admin: Pubkey,\n        prints: u64,\n    }\n\n    /// One print. Written once, at init.\n    #[immutable]\n    account PrintRecord {\n        feed: Pubkey,\n        seq: u64,\n        value: Bps,\n        printed_by: Pubkey,\n        printed_at: i64,\n    }\n\n    /// What an indexer sees when a value is printed.\n    event Printed {\n        ticker: Ticker,\n        seq: u64,\n        value: Bps,\n        pretty: String,\n    }\n\n    #[instruction(ticker: Ticker)]\n    accounts ListTicker {\n        #[account(init, payer = payer, space = 8 + Feed::INIT_SPACE,\n                  seeds = [b\"feed\", ticker.as_ref()], bump)]\n        feed: Account<Feed>,\n        payer,\n        system_program,\n    }\n\n    accounts Print {\n        #[account(mut, has_one = admin, seeds = [b\"feed\", feed.ticker.as_ref()], bump)]\n        feed: Account<Feed>,\n        #[account(init, payer = payer, space = 8 + PrintRecord::INIT_SPACE,\n                  seeds = [b\"print\", feed.key().as_ref(), &feed.prints.to_le_bytes()], bump)]\n        print: Account<PrintRecord>,\n        admin,\n        payer,\n        system_program,\n    }\n\n    accounts Count {\n        feed: Account<Feed>,\n    }\n\n    /// List a ticker. Whoever lists it is its admin.\n    instruction fn list_ticker(ctx, ticker: Ticker) -> Result<()> {\n        require!(ticker[0] != 0, \"a ticker needs a name\");\n        set!(feed.ticker = ticker);\n        set!(feed.admin = get!(payer).key());\n        log!(\"ticker listed\");\n        Ok(())\n    }\n\n    /// Print a value.\n    #[no_logs]\n    instruction fn print(ctx, value: Bps) -> Result<()> {\n        require!(value > 0, \"a print of zero is not a print\");\n        require!(value <= MAX_PRINT, ErrorCode::OutOfRange);\n        let seq = get!(feed.prints);\n        let feed_key = get!(feed).key();\n        set!(print.feed = feed_key);\n        set!(print.seq = seq);\n        set!(print.value = value);\n        set!(print.printed_by = get!(admin).key());\n        set!(print.printed_at = Clock::get()?.unix_timestamp);\n        add!(feed.prints);\n        log!(\"print #{}\", seq); // #[no_logs] leaves this out: a log costs compute\n        log!(Printed {\n            ticker: get!(feed.ticker),\n            seq,\n            value,\n            pretty: compact!(value),\n        });\n        Ok(())\n    }\n\n    /// Log how many prints the feed has. It only reads, so it is an `entry fn`.\n    entry fn count(ctx) -> Result<()> {\n        log!(\"{} prints\", compact!(get!(feed.prints)));\n        Ok(())\n    }\n\n    /// There is no edit instruction. This says why.\n    internal fn edit(_print: &PrintRecord, _value: Bps) -> Result<()> {\n        err!(\"a print is written once\")\n    }\n\n    #[cfg(test)]\n    mod tests {\n        use super::*;\n\n        fn a_print() -> PrintRecord {\n            PrintRecord { feed: Pubkey::default(), seq: 0, value: 425, printed_by: Pubkey::default(), printed_at: 0 }\n        }\n\n        #[test]\n        fn a_print_cannot_be_edited() {\n            assert!(edit(&a_print(), 9_000).is_err());\n        }\n\n        #[test]\n        fn compact_numbers() {\n            assert_eq!(compact!(425u64), \"425\");\n            assert_eq!(compact!(1_234_567u64), \"1.23M\");\n        }\n\n        #[test]\n        fn the_first_six_codes_are_fixed() {\n            assert_eq!(u32::from(ErrorCode::Failed), 1);\n            assert_eq!(u32::from(ErrorCode::InsufficientLamports), 6);\n        }\n    }\n}\n",
+   "path": "examples/trenches/programs/print_feed/src/lib.tock",
+   "source": "// print_feed.tock: a feed of numbers, each written once and never changed.\n\ndeclare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram print_feed {\n    /// Eight bytes of ticker, e.g. b\"CPI\\0\\0\\0\\0\\0\".\n    pub type Ticker = [u8; 8];\n\n    /// The largest value a print can carry: 1,000,000 bps (10,000%).\n    #[immutable]\n    const MAX_PRINT: Bps = 1_000_000;\n\n    /// One feed per ticker. It counts its prints.\n    account Feed {\n        ticker: Ticker,\n        admin: Pubkey,\n        prints: u64,\n    }\n\n    /// One print. Written once, at init.\n    #[immutable]\n    account PrintRecord {\n        feed: Pubkey,\n        seq: u64,\n        value: Bps,\n        printed_by: Pubkey,\n        printed_at: i64,\n    }\n\n    /// What an indexer sees when a value is printed.\n    event Printed {\n        ticker: Ticker,\n        seq: u64,\n        value: Bps,\n        pretty: String,\n    }\n\n    #[instruction(ticker: Ticker)]\n    accounts ListTicker {\n        #[account(init, payer = payer, space = 8 + Feed::INIT_SPACE,\n                  seeds = [b\"feed\", ticker.as_ref()], bump)]\n        feed: Account<Feed>,\n        payer,\n        system_program,\n    }\n\n    accounts Print {\n        #[account(mut, has_one = admin, seeds = [b\"feed\", feed.ticker.as_ref()], bump)]\n        feed: Account<Feed>,\n        #[account(init, payer = payer, space = 8 + PrintRecord::INIT_SPACE,\n                  seeds = [b\"print\", feed.key().as_ref(), &feed.prints.to_le_bytes()], bump)]\n        print: Account<PrintRecord>,\n        admin,\n        payer,\n        system_program,\n    }\n\n    accounts Count {\n        feed: Account<Feed>,\n    }\n\n    /// List a ticker. Whoever lists it is its admin.\n    instruction fn list_ticker(ctx, ticker: Ticker) -> Result<()> {\n        require!(ticker[0] != 0, \"a ticker needs a name\");\n        set!(feed.ticker = ticker);\n        set!(feed.admin = get!(payer).key());\n        log!(\"ticker listed\");\n        Ok(())\n    }\n\n    /// Print a value.\n    #[no_logs]\n    instruction fn print(ctx, value: Bps) -> Result<()> {\n        require!(value > 0, \"a print of zero is not a print\");\n        require!(value <= MAX_PRINT, ErrorCode::OutOfRange);\n        let seq = get!(feed.prints);\n        let feed_key = get!(feed).key();\n        set!(print.feed = feed_key);\n        set!(print.seq = seq);\n        set!(print.value = value);\n        set!(print.printed_by = get!(admin).key());\n        set!(print.printed_at = Clock::get()?.unix_timestamp);\n        add!(feed.prints);\n        log!(\"print #{}\", seq); // #[no_logs] leaves this out: a log costs compute\n        log!(Printed {\n            ticker: get!(feed.ticker),\n            seq,\n            value,\n            pretty: compact!(value),\n        });\n        Ok(())\n    }\n\n    /// Log how many prints the feed has. It only reads, so it is an `entry fn`.\n    entry fn count(ctx) -> Result<()> {\n        log!(\"{} prints\", compact!(get!(feed.prints)));\n        Ok(())\n    }\n\n    /// There is no edit instruction. This says why.\n    internal fn edit(_print: &PrintRecord, _value: Bps) -> Result<()> {\n        err!(\"a print is written once\")\n    }\n\n    #[cfg(test)]\n    mod tests {\n        use super::*;\n\n        fn a_print() -> PrintRecord {\n            PrintRecord { feed: Pubkey::default(), seq: 0, value: 425, printed_by: Pubkey::default(), printed_at: 0 }\n        }\n\n        #[test]\n        fn a_print_cannot_be_edited() {\n            assert!(edit(&a_print(), 9_000).is_err());\n        }\n\n        #[test]\n        fn compact_numbers() {\n            assert_eq!(compact!(425u64), \"425\");\n            assert_eq!(compact!(1_234_567u64), \"1.23M\");\n        }\n\n        #[test]\n        fn the_first_six_codes_are_fixed() {\n            assert_eq!(u32::from(ErrorCode::Failed), 1);\n            assert_eq!(u32::from(ErrorCode::InsufficientLamports), 6);\n        }\n    }\n}\n",
    "ok": true,
    "rustLines": 200,
    "diags": []
@@ -225,8 +244,8 @@
    "id": "vault",
    "title": "vault",
    "blurb": "a USDC vault with a fee. every instruction's money adds up (SHI006).",
-   "path": "examples/trenches/programs/vault/src/lib.shi",
-   "source": "// vault.shi: a USDC vault with a fee, written in tock.\n// Every amount has a unit, and every instruction's money adds up (SHI006).\n\ndeclare_id!(\"BeT1qRvekfsCJfhv4Hg6dftzqm95UabkdhnDXvpbVx7m\");\n\nprogram vault {\n    unit USDC = 6;\n\n    /// The vault's books: who runs it, which mint it holds, its fee and the fees it has earned.\n    account Treasury {\n        admin: Pubkey,\n        mint: Pubkey,\n        fee_bps: u64,\n        fees: USDC,\n    }\n\n    /// One depositor's balance.\n    account Position {\n        owner: Pubkey,\n        usdc: USDC,\n    }\n\n    accounts Launch {\n        #[account(init, payer = admin, space = 8 + Treasury::INIT_SPACE, seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        admin: Signer,\n        system_program,\n    }\n\n    accounts Open {\n        #[account(init, payer = owner, space = 8 + Position::INIT_SPACE,\n                  seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        #[account(mut)]\n        owner: Signer,\n        system_program,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        #[account(mut, public, seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault_tokens.owner == vault.key() && vault_tokens.mint == treasury.mint)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the vault's signer, a PDA that holds no data\n        #[account(seeds = [b\"vault\"], bump)]\n        vault: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        #[account(seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault_tokens.owner == vault.key() && vault_tokens.mint == treasury.mint)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the vault's signer, a PDA that holds no data\n        #[account(seeds = [b\"vault\"], bump)]\n        vault: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts CollectFees {\n        #[account(mut, has_one = admin, seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault_tokens.owner == vault.key() && vault_tokens.mint == treasury.mint)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the vault's signer, a PDA that holds no data\n        #[account(seeds = [b\"vault\"], bump)]\n        vault: UncheckedAccount,\n        admin,\n        token_program,\n    }\n\n    /// Set up the books once: the mint, and a fee of at most 1%.\n    instruction fn launch(ctx, mint: Pubkey, fee_bps: u64) -> Result<()> {\n        require!(fee_bps <= 100, \"the fee may be at most 1%\");\n        set!(treasury.admin = get!(admin).key());\n        set!(treasury.mint = mint);\n        set!(treasury.fee_bps = fee_bps);\n        set!(treasury.fees = 0);\n        Ok(())\n    }\n\n    instruction fn open(ctx) -> Result<()> {\n        set!(position.owner = get!(owner).key());\n        set!(position.usdc = 0);\n        Ok(())\n    }\n\n    /// The fee goes to the treasury and the rest to the depositor: together, exactly what came in.\n    // moves money\n    instruction fn deposit(ctx, amount: USDC) -> Result<()> {\n        require!(amount > 0, \"a deposit of nothing\");\n        let fee: USDC = bps!(amount, get!(treasury.fee_bps));\n        transfer!(from => vault_tokens, amount, owner);\n        if fee > 0 {\n            add!(position.usdc, amount - fee);\n            add!(treasury.fees, fee);\n        } else {\n            add!(position.usdc, amount);\n        }\n        Ok(())\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: USDC) -> Result<()> {\n        require!(amount <= get!(position.usdc), \"you can't withdraw what you don't have\");\n        set!(position.usdc = get!(position.usdc) - amount);\n        transfer!(vault_tokens => to, amount, vault);\n        Ok(())\n    }\n\n    /// The admin takes the fees, and only the fees.\n    // moves money\n    instruction fn collect_fees(ctx) -> Result<()> {\n        let fees: USDC = get!(treasury.fees);\n        set!(treasury.fees = get!(treasury.fees) - fees);\n        transfer!(vault_tokens => to, fees, vault);\n        Ok(())\n    }\n}\n",
+   "path": "examples/trenches/programs/vault/src/lib.tock",
+   "source": "// vault.tock: a USDC vault with a fee, written in tock.\n// Every amount has a unit, and every instruction's money adds up (SHI006).\n\ndeclare_id!(\"BeT1qRvekfsCJfhv4Hg6dftzqm95UabkdhnDXvpbVx7m\");\n\nprogram vault {\n    unit USDC = 6;\n\n    /// The vault's books: who runs it, which mint it holds, its fee and the fees it has earned.\n    account Treasury {\n        admin: Pubkey,\n        mint: Pubkey,\n        fee_bps: u64,\n        fees: USDC,\n    }\n\n    /// One depositor's balance.\n    account Position {\n        owner: Pubkey,\n        usdc: USDC,\n    }\n\n    accounts Launch {\n        #[account(init, payer = admin, space = 8 + Treasury::INIT_SPACE, seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        admin: Signer,\n        system_program,\n    }\n\n    accounts Open {\n        #[account(init, payer = owner, space = 8 + Position::INIT_SPACE,\n                  seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        #[account(mut)]\n        owner: Signer,\n        system_program,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        #[account(mut, public, seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault_tokens.owner == vault.key() && vault_tokens.mint == treasury.mint)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the vault's signer, a PDA that holds no data\n        #[account(seeds = [b\"vault\"], bump)]\n        vault: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        #[account(seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault_tokens.owner == vault.key() && vault_tokens.mint == treasury.mint)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the vault's signer, a PDA that holds no data\n        #[account(seeds = [b\"vault\"], bump)]\n        vault: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts CollectFees {\n        #[account(mut, has_one = admin, seeds = [b\"treasury\"], bump)]\n        treasury: Account<Treasury>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault_tokens.owner == vault.key() && vault_tokens.mint == treasury.mint)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the vault's signer, a PDA that holds no data\n        #[account(seeds = [b\"vault\"], bump)]\n        vault: UncheckedAccount,\n        admin,\n        token_program,\n    }\n\n    /// Set up the books once: the mint, and a fee of at most 1%.\n    instruction fn launch(ctx, mint: Pubkey, fee_bps: u64) -> Result<()> {\n        require!(fee_bps <= 100, \"the fee may be at most 1%\");\n        set!(treasury.admin = get!(admin).key());\n        set!(treasury.mint = mint);\n        set!(treasury.fee_bps = fee_bps);\n        set!(treasury.fees = 0);\n        Ok(())\n    }\n\n    instruction fn open(ctx) -> Result<()> {\n        set!(position.owner = get!(owner).key());\n        set!(position.usdc = 0);\n        Ok(())\n    }\n\n    /// The fee goes to the treasury and the rest to the depositor: together, exactly what came in.\n    // moves money\n    instruction fn deposit(ctx, amount: USDC) -> Result<()> {\n        require!(amount > 0, \"a deposit of nothing\");\n        let fee: USDC = bps!(amount, get!(treasury.fee_bps));\n        transfer!(from => vault_tokens, amount, owner);\n        if fee > 0 {\n            add!(position.usdc, amount - fee);\n            add!(treasury.fees, fee);\n        } else {\n            add!(position.usdc, amount);\n        }\n        Ok(())\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: USDC) -> Result<()> {\n        require!(amount <= get!(position.usdc), \"you can't withdraw what you don't have\");\n        set!(position.usdc = get!(position.usdc) - amount);\n        transfer!(vault_tokens => to, amount, vault);\n        Ok(())\n    }\n\n    /// The admin takes the fees, and only the fees.\n    // moves money\n    instruction fn collect_fees(ctx) -> Result<()> {\n        let fees: USDC = get!(treasury.fees);\n        set!(treasury.fees = get!(treasury.fees) - fees);\n        transfer!(vault_tokens => to, fees, vault);\n        Ok(())\n    }\n}\n",
    "ok": true,
    "rustLines": 240,
    "diags": []
@@ -235,8 +254,8 @@
    "id": "lend",
    "title": "lend",
    "blurb": "borrow USDC against SOL: a price, a health check and debts, every conversion checked (SHI007).",
-   "path": "examples/trenches/programs/lend/src/lib.shi",
-   "source": "// lend.shi: borrow USDC against SOL, written in tock.\n// Amounts have units, prices say what they are a price of, debts are marked as owed,\n// and every conversion and every instruction's money is checked when it compiles.\n\ndeclare_id!(\"4sXn4Bx5sScKDDR5Cmj46vXiinV5sUQfocz3TgxKhPVh\");\n\nprogram lend {\n    unit USDC = 6;\n    unit SOL = 9;\n    /// 8 decimals of USDC per whole SOL, as most price feeds give it.\n    price SOL_USDC = 8 USDC / SOL;\n\n    /// The most you can borrow against your collateral: 75%.\n    pub const MAX_LTV_BPS: u64 = 7_500;\n\n    /// The market: who sets the price, and the price.\n    account Market {\n        admin: Pubkey,\n        price: SOL_USDC,\n    }\n\n    /// One borrower: the SOL they put up, and the USDC they owe.\n    account Loan {\n        owner: Pubkey,\n        collateral: SOL,\n        #[owed]\n        debt: USDC,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        admin,\n    }\n\n    accounts Open {\n        #[account(init, payer = owner, space = 8 + Loan::INIT_SPACE,\n                  seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        owner: Signer,\n        system_program,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = sol_vault.owner == pool.key())]\n        sol_vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts Borrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(mut, has_one = owner, seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = usdc_vault.owner == pool.key())]\n        usdc_vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts Repay {\n        #[account(mut, has_one = owner, seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = usdc_vault.owner == pool.key())]\n        usdc_vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    instruction fn set_price(ctx, price: SOL_USDC) -> Result<()> {\n        require!(price > 0, \"the price must be more than zero\");\n        set!(market.price = price);\n        Ok(())\n    }\n\n    instruction fn open(ctx) -> Result<()> {\n        set!(loan.owner = get!(owner).key());\n        set!(loan.collateral = 0);\n        set!(loan.debt = 0);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: SOL) -> Result<()> {\n        transfer!(from => sol_vault, amount, owner);\n        add!(loan.collateral, amount);\n        Ok(())\n    }\n\n    /// The collateral, priced in USDC: SOL (9 decimals) times SOL_USDC (8) is 17 decimals,\n    /// so divide by 10^11 for USDC (6). tock checks that arithmetic (SHI007).\n    // moves money\n    instruction fn borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = ((get!(loan.collateral) as u128)\n            * (get!(market.price) as u128)\n            / 10u128.pow(SOL_DECIMALS as u32 + SOL_USDC_DECIMALS as u32 - USDC_DECIMALS as u32)) as u64;\n        let max: USDC = bps!(value, MAX_LTV_BPS);\n        require!(get!(loan.debt) + amount <= max, \"that's more than your collateral covers\");\n        add!(loan.debt, amount);\n        transfer!(usdc_vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn repay(ctx, amount: USDC) -> Result<()> {\n        require!(amount <= get!(loan.debt), \"you don't owe that much\");\n        transfer!(from => usdc_vault, amount, owner);\n        set!(loan.debt = get!(loan.debt) - amount);\n        Ok(())\n    }\n}\n",
+   "path": "examples/trenches/programs/lend/src/lib.tock",
+   "source": "// lend.tock: borrow USDC against SOL, written in tock.\n// Amounts have units, prices say what they are a price of, debts are marked as owed,\n// and every conversion and every instruction's money is checked when it compiles.\n\ndeclare_id!(\"4sXn4Bx5sScKDDR5Cmj46vXiinV5sUQfocz3TgxKhPVh\");\n\nprogram lend {\n    unit USDC = 6;\n    unit SOL = 9;\n    /// 8 decimals of USDC per whole SOL, as most price feeds give it.\n    price SOL_USDC = 8 USDC / SOL;\n\n    /// The most you can borrow against your collateral: 75%.\n    pub const MAX_LTV_BPS: u64 = 7_500;\n\n    /// The market: who sets the price, and the price.\n    account Market {\n        admin: Pubkey,\n        price: SOL_USDC,\n    }\n\n    /// One borrower: the SOL they put up, and the USDC they owe.\n    account Loan {\n        owner: Pubkey,\n        collateral: SOL,\n        #[owed]\n        debt: USDC,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        admin,\n    }\n\n    accounts Open {\n        #[account(init, payer = owner, space = 8 + Loan::INIT_SPACE,\n                  seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        owner: Signer,\n        system_program,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = sol_vault.owner == pool.key())]\n        sol_vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts Borrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(mut, has_one = owner, seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = usdc_vault.owner == pool.key())]\n        usdc_vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts Repay {\n        #[account(mut, has_one = owner, seeds = [b\"loan\", owner.key().as_ref()], bump)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = usdc_vault.owner == pool.key())]\n        usdc_vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    instruction fn set_price(ctx, price: SOL_USDC) -> Result<()> {\n        require!(price > 0, \"the price must be more than zero\");\n        set!(market.price = price);\n        Ok(())\n    }\n\n    instruction fn open(ctx) -> Result<()> {\n        set!(loan.owner = get!(owner).key());\n        set!(loan.collateral = 0);\n        set!(loan.debt = 0);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: SOL) -> Result<()> {\n        transfer!(from => sol_vault, amount, owner);\n        add!(loan.collateral, amount);\n        Ok(())\n    }\n\n    /// The collateral, priced in USDC: SOL (9 decimals) times SOL_USDC (8) is 17 decimals,\n    /// so divide by 10^11 for USDC (6). tock checks that arithmetic (SHI007).\n    // moves money\n    instruction fn borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = ((get!(loan.collateral) as u128)\n            * (get!(market.price) as u128)\n            / 10u128.pow(SOL_DECIMALS as u32 + SOL_USDC_DECIMALS as u32 - USDC_DECIMALS as u32)) as u64;\n        let max: USDC = bps!(value, MAX_LTV_BPS);\n        require!(get!(loan.debt) + amount <= max, \"that's more than your collateral covers\");\n        add!(loan.debt, amount);\n        transfer!(usdc_vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn repay(ctx, amount: USDC) -> Result<()> {\n        require!(amount <= get!(loan.debt), \"you don't owe that much\");\n        transfer!(from => usdc_vault, amount, owner);\n        set!(loan.debt = get!(loan.debt) - amount);\n        Ok(())\n    }\n}\n",
    "ok": true,
    "rustLines": 219,
    "diags": []
@@ -245,8 +264,8 @@
    "id": "desk",
    "title": "every word",
    "blurb": "every word of the language in one program.",
-   "path": "examples/trenches/programs/desk/src/lib.shi",
-   "source": "// desk.shi: every tock keyword in one program, so the compiler checks all of them.\n// It shows the words, not a design: do not run a desk on it.\n\ndeclare_id!(\"7nTB3oS3PmJn5JkDppPbnESpm59zdbBCDPmi53djce6P\");\n\n// The panic handler. Build with `--features custom-panic` to turn it on.\npanic_handler!();\n\nprogram desk {\n    errors {\n        DeskClosed = \"the desk is closed\",\n    }\n\n    /// The desk's fee: 2.5%.\n    pub const FEE_BPS: Bps = 250;\n\n    account Desk {\n        admin: Pubkey,\n        traders: [Pubkey; 4],\n        locked: bool,\n        version: u8,\n        opens_at: i64,\n        closes_at: i64,\n        last_price: u64,\n        high: u64,\n        low: u64,\n    }\n\n    /// A position belongs to its owner and to the desk it sits on. The desk's admin can close it.\n    account Position {\n        owner: Pubkey,\n        desk: Pubkey,\n        points: u64,\n    }\n\n    /// Who opened a position, and at what price. Written once.\n    #[immutable]\n    account Ticket {\n        owner: Pubkey,\n        price: u64,\n    }\n\n    event Traded {\n        price: u64,\n        size: u64,\n    }\n\n    accounts OpenDesk {\n        #[account(init, payer = payer, space = 8 + Desk::INIT_SPACE, seeds = [b\"desk\"], bump)]\n        desk: Account<Desk>,\n        payer,\n        system_program,\n    }\n\n    accounts Trade {\n        #[account(mut, has_one = admin)]\n        desk: Account<Desk>,\n        admin,\n        caller,\n        recipient,\n        system_program,\n    }\n\n    accounts Issue {\n        #[account(has_one = admin)]\n        desk: Account<Desk>,\n        #[account(init, payer = payer, space = 8 + Ticket::INIT_SPACE, seeds = [b\"ticket\", desk.key().as_ref()], bump)]\n        ticket: Account<Ticket>,\n        #[account(mut)]\n        mint: Account<anchor_spl::token::Mint>,\n        #[account(mut)]\n        tokens: Account<anchor_spl::token::TokenAccount>,\n        admin,\n        payer,\n        system_program,\n        token_program,\n    }\n\n    accounts Grow {\n        #[account(mut, has_one = admin, resize = 8 + Desk::INIT_SPACE + 64)]\n        desk: Account<Desk>,\n        admin,\n        payer,\n        system_program,\n    }\n\n    accounts HandOver {\n        #[account(mut, has_one = admin)]\n        desk: Account<Desk>,\n        #[account(mut, has_one = desk)]\n        first: Account<Position>,\n        #[account(mut, has_one = desk)]\n        second: Account<Position>,\n        #[account(mut)]\n        admin,\n    }\n\n    accounts Retire {\n        #[account(mut, has_one = admin, close = admin)]\n        desk: Account<Desk>,\n        #[account(mut)]\n        admin,\n    }\n\n    accounts Balance {\n        desk: Account<Desk>,\n        signer,\n    }\n\n    instruction fn open_desk(ctx, opens_at: i64, closes_at: i64) -> Result<()> {\n        forbid!(closes_at <= opens_at, \"the desk closes before it opens\");\n        let me = get!(payer).key();\n        set!(desk.admin = me);\n        set!(desk.traders = [me; 4]);\n        set!(desk.locked = true);\n        set!(desk.opens_at = opens_at);\n        set!(desk.closes_at = closes_at);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn trade(ctx, price: u64, size: u64) -> Result<()> {\n        not_before!(get!(desk.opens_at));\n        not_after!(get!(desk.closes_at), ErrorCode::DeskClosed);\n        require_in!(get!(caller).key() in get!(desk.traders));\n        let fee = bps!(size, FEE_BPS);\n        let quote = bonding_curve!(size, price, 1);\n        require!(lamports!(caller) >= fee, ErrorCode::InsufficientLamports);\n        transfer_lamports!(caller => recipient, fee);\n        set!(desk.last_price = price);\n        if price > get!(desk.high) {\n            set!(desk.high = price);\n        } else if price < get!(desk.low) {\n            set!(desk.low = price);\n        }\n        log!(\"quote: {}\", compact!(quote));\n        log!(Traded { price, size });\n        Ok(())\n    }\n\n    // moves money\n    #[mints]\n    #[no_logs]\n    instruction fn issue(ctx, amount: u64) -> Result<()> {\n        set!(ticket.owner = get!(admin).key());\n        set!(ticket.price = get!(desk.last_price));\n        mint!(mint => tokens, amount, admin);\n        burn!(tokens => mint, amount / 2, admin);\n        revoke_mint!(mint, admin);\n        revoke_freeze!(mint, admin);\n        log!(\"issued {}\", amount); // #[no_logs] leaves this out\n        Ok(())\n    }\n\n    instruction fn grow(ctx) -> Result<()> {\n        add!(desk.version);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn hand_over(ctx, next: Pubkey) -> Result<()> {\n        set!(desk.admin = next);\n        close!(first, second => admin);\n        Ok(())\n    }\n\n    /// Closes the desk. `close = admin` sends its rent back to the admin.\n    instruction fn retire(ctx) -> Result<()> {\n        Ok(())\n    }\n\n    entry fn balance(ctx) -> Result<()> {\n        if !get!(desk.locked) {\n            panic!(\"the desk is not locked\");\n        }\n        let fee: u64 = fee_on(lamports!(signer)).unwrap_or_default();\n        log!(\"fee: {}\", fee);\n        Ok(())\n    }\n\n    internal fn fee_on(amount: u64) -> Result<u64> {\n        let fee = bps!(amount, FEE_BPS);\n        if fee > 1_000_000_000_000 {\n            fail!(\"this fee is too large\");\n        }\n        Ok(or_fail!(u64::try_from(fee), \"this fee does not fit in 64 bits\"))\n    }\n\n    internal fn closed() -> Result<()> {\n        fail!(ErrorCode::DeskClosed)\n    }\n\n    internal fn not_today() -> Result<()> {\n        err!(ErrorCode::DeskClosed)\n    }\n}\n",
+   "path": "examples/trenches/programs/desk/src/lib.tock",
+   "source": "// desk.tock: every tock keyword in one program, so the compiler checks all of them.\n// It shows the words, not a design: do not run a desk on it.\n\ndeclare_id!(\"7nTB3oS3PmJn5JkDppPbnESpm59zdbBCDPmi53djce6P\");\n\n// The panic handler. Build with `--features custom-panic` to turn it on.\npanic_handler!();\n\nprogram desk {\n    errors {\n        DeskClosed = \"the desk is closed\",\n    }\n\n    /// The desk's fee: 2.5%.\n    pub const FEE_BPS: Bps = 250;\n\n    account Desk {\n        admin: Pubkey,\n        traders: [Pubkey; 4],\n        locked: bool,\n        version: u8,\n        opens_at: i64,\n        closes_at: i64,\n        last_price: u64,\n        high: u64,\n        low: u64,\n    }\n\n    /// A position belongs to its owner and to the desk it sits on. The desk's admin can close it.\n    account Position {\n        owner: Pubkey,\n        desk: Pubkey,\n        points: u64,\n    }\n\n    /// Who opened a position, and at what price. Written once.\n    #[immutable]\n    account Ticket {\n        owner: Pubkey,\n        price: u64,\n    }\n\n    event Traded {\n        price: u64,\n        size: u64,\n    }\n\n    accounts OpenDesk {\n        #[account(init, payer = payer, space = 8 + Desk::INIT_SPACE, seeds = [b\"desk\"], bump)]\n        desk: Account<Desk>,\n        payer,\n        system_program,\n    }\n\n    accounts Trade {\n        #[account(mut, has_one = admin)]\n        desk: Account<Desk>,\n        admin,\n        caller,\n        recipient,\n        system_program,\n    }\n\n    accounts Issue {\n        #[account(has_one = admin)]\n        desk: Account<Desk>,\n        #[account(init, payer = payer, space = 8 + Ticket::INIT_SPACE, seeds = [b\"ticket\", desk.key().as_ref()], bump)]\n        ticket: Account<Ticket>,\n        #[account(mut)]\n        mint: Account<anchor_spl::token::Mint>,\n        #[account(mut)]\n        tokens: Account<anchor_spl::token::TokenAccount>,\n        admin,\n        payer,\n        system_program,\n        token_program,\n    }\n\n    accounts Grow {\n        #[account(mut, has_one = admin, resize = 8 + Desk::INIT_SPACE + 64)]\n        desk: Account<Desk>,\n        admin,\n        payer,\n        system_program,\n    }\n\n    accounts HandOver {\n        #[account(mut, has_one = admin)]\n        desk: Account<Desk>,\n        #[account(mut, has_one = desk)]\n        first: Account<Position>,\n        #[account(mut, has_one = desk)]\n        second: Account<Position>,\n        #[account(mut)]\n        admin,\n    }\n\n    accounts Retire {\n        #[account(mut, has_one = admin, close = admin)]\n        desk: Account<Desk>,\n        #[account(mut)]\n        admin,\n    }\n\n    accounts Balance {\n        desk: Account<Desk>,\n        signer,\n    }\n\n    instruction fn open_desk(ctx, opens_at: i64, closes_at: i64) -> Result<()> {\n        forbid!(closes_at <= opens_at, \"the desk closes before it opens\");\n        let me = get!(payer).key();\n        set!(desk.admin = me);\n        set!(desk.traders = [me; 4]);\n        set!(desk.locked = true);\n        set!(desk.opens_at = opens_at);\n        set!(desk.closes_at = closes_at);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn trade(ctx, price: u64, size: u64) -> Result<()> {\n        not_before!(get!(desk.opens_at));\n        not_after!(get!(desk.closes_at), ErrorCode::DeskClosed);\n        require_in!(get!(caller).key() in get!(desk.traders));\n        let fee = bps!(size, FEE_BPS);\n        let quote = bonding_curve!(size, price, 1);\n        require!(lamports!(caller) >= fee, ErrorCode::InsufficientLamports);\n        transfer_lamports!(caller => recipient, fee);\n        set!(desk.last_price = price);\n        if price > get!(desk.high) {\n            set!(desk.high = price);\n        } else if price < get!(desk.low) {\n            set!(desk.low = price);\n        }\n        log!(\"quote: {}\", compact!(quote));\n        log!(Traded { price, size });\n        Ok(())\n    }\n\n    // moves money\n    #[mints]\n    #[no_logs]\n    instruction fn issue(ctx, amount: u64) -> Result<()> {\n        set!(ticket.owner = get!(admin).key());\n        set!(ticket.price = get!(desk.last_price));\n        mint!(mint => tokens, amount, admin);\n        burn!(tokens => mint, amount / 2, admin);\n        revoke_mint!(mint, admin);\n        revoke_freeze!(mint, admin);\n        log!(\"issued {}\", amount); // #[no_logs] leaves this out\n        Ok(())\n    }\n\n    instruction fn grow(ctx) -> Result<()> {\n        add!(desk.version);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn hand_over(ctx, next: Pubkey) -> Result<()> {\n        set!(desk.admin = next);\n        close!(first, second => admin);\n        Ok(())\n    }\n\n    /// Closes the desk. `close = admin` sends its rent back to the admin.\n    instruction fn retire(ctx) -> Result<()> {\n        Ok(())\n    }\n\n    entry fn balance(ctx) -> Result<()> {\n        if !get!(desk.locked) {\n            panic!(\"the desk is not locked\");\n        }\n        let fee: u64 = fee_on(lamports!(signer)).unwrap_or_default();\n        log!(\"fee: {}\", fee);\n        Ok(())\n    }\n\n    internal fn fee_on(amount: u64) -> Result<u64> {\n        let fee = bps!(amount, FEE_BPS);\n        if fee > 1_000_000_000_000 {\n            fail!(\"this fee is too large\");\n        }\n        Ok(or_fail!(u64::try_from(fee), \"this fee does not fit in 64 bits\"))\n    }\n\n    internal fn closed() -> Result<()> {\n        fail!(ErrorCode::DeskClosed)\n    }\n\n    internal fn not_today() -> Result<()> {\n        err!(ErrorCode::DeskClosed)\n    }\n}\n",
    "ok": true,
    "rustLines": 362,
    "diags": []
@@ -255,7 +274,7 @@
    "id": "open_vault",
    "title": "open vault",
    "blurb": "anyone can drain it. tock refuses (SHI001).",
-   "path": "tests/fixtures/open_vault.shi",
+   "path": "tests/fixtures/open_vault.tock",
    "source": "// A vault anyone can drain: `vault.admin` is never checked against the signer.\n// tock refuses it with SHI001. Run `tock explain SHI001`.\n\ndeclare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram vault {\n    account Vault {\n        admin: Pubkey,\n        balance: u64,\n    }\n\n    accounts Withdraw {\n        #[account(mut)]\n        vault: Account<Vault>,\n        admin,\n    }\n\n    instruction fn withdraw(ctx, amount: u64) -> Result<()> {\n        set!(vault.balance = get!(vault.balance) - amount);\n        Ok(())\n    }\n}\n",
    "ok": false,
    "rustLines": 0,
@@ -264,7 +283,7 @@
      "severity": "error",
      "message": "anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.",
      "label": "any signer passes for `admin` here",
-     "rendered": "error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.\n  --> lib.shi:14:9\n   |\n14 |         vault: Account<Vault>,\n   |         ^^^^^ any signer passes for `admin` here\n   = help: add `has_one = admin` to `vault`'s #[account(...)], or `public` if anyone may write it\n\n"
+     "rendered": "error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.\n  --> lib.tock:14:9\n   |\n14 |         vault: Account<Vault>,\n   |         ^^^^^ any signer passes for `admin` here\n   = help: add `has_one = admin` to `vault`'s #[account(...)], or `public` if anyone may write it\n\n"
     }
    ]
   },
@@ -272,7 +291,7 @@
    "id": "mixed_units",
    "title": "mixed units",
    "blurb": "1 SOL credits 1,000 USDC. tock refuses (SHI002).",
-   "path": "tests/fixtures/mixed_units.shi",
+   "path": "tests/fixtures/mixed_units.tock",
    "source": "// one SOL deposited credits 1,000 USDC: `amount` is SOL, `vault.usdc` is USDC.\n// tock refuses it (SHI002). run `tock explain SHI002`.\n\ndeclare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram vault {\n    unit USDC = 6;\n    unit SOL = 9;\n\n    account Vault {\n        admin: Pubkey,\n        usdc: USDC,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = admin)]\n        vault: Account<Vault>,\n        admin,\n    }\n\n    instruction fn deposit(ctx, amount: SOL) -> Result<()> {\n        set!(vault.usdc = get!(vault.usdc) + amount);\n        Ok(())\n    }\n}\n",
    "ok": false,
    "rustLines": 0,
@@ -281,13 +300,13 @@
      "severity": "error",
      "message": "`deposit` creates `amount` USDC out of nothing: balances go up by more than comes in.",
      "label": "balances change by amount, money in or out is 0",
-     "rendered": "error[SHI006]: `deposit` creates `amount` USDC out of nothing: balances go up by more than comes in.\n  --> lib.shi:21:20\n   |\n21 |     instruction fn deposit(ctx, amount: SOL) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose\n\n"
+     "rendered": "error[SHI006]: `deposit` creates `amount` USDC out of nothing: balances go up by more than comes in.\n  --> lib.tock:21:20\n   |\n21 |     instruction fn deposit(ctx, amount: SOL) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose\n\n"
     },
     {
      "severity": "error",
      "message": "this adds `vault.usdc` (USDC) and `amount` (SOL).",
      "label": "6 decimals against 9: off by 1,000x",
-     "rendered": "error[SHI002]: this adds `vault.usdc` (USDC) and `amount` (SOL).\n  --> lib.shi:22:44\n   |\n22 |         set!(vault.usdc = get!(vault.usdc) + amount);\n   |                                            ^ 6 decimals against 9: off by 1,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose\n\n"
+     "rendered": "error[SHI002]: this adds `vault.usdc` (USDC) and `amount` (SOL).\n  --> lib.tock:22:44\n   |\n22 |         set!(vault.usdc = get!(vault.usdc) + amount);\n   |                                            ^ 6 decimals against 9: off by 1,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose\n\n"
     }
    ]
   },
@@ -295,7 +314,7 @@
    "id": "edit_a_print",
    "title": "edit a print",
    "blurb": "#[immutable] means nobody can edit it.",
-   "path": "tests/fixtures/edit_a_print.shi",
+   "path": "tests/fixtures/edit_a_print.tock",
    "source": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram print_feed {\n    #[immutable]\n    account PrintRecord { value: u64 }\n\n    accounts Edit {\n        #[account(mut)]\n        print: Account<PrintRecord>,\n        caller,\n    }\n\n    instruction fn edit(ctx, value: u64) -> Result<()> {\n        set!(print.value = value);\n        Ok(())\n    }\n}\n",
    "ok": false,
    "rustLines": 0,
@@ -304,7 +323,7 @@
      "severity": "error",
      "message": "`print` can't be written here: `PrintRecord` is #[immutable].",
      "label": "it is written once, at init",
-     "rendered": "error: `print` can't be written here: `PrintRecord` is #[immutable].\n --> lib.shi:8:19\n  |\n8 |         #[account(mut)]\n  |                   ^^^ it is written once, at init\n\n"
+     "rendered": "error: `print` can't be written here: `PrintRecord` is #[immutable].\n --> lib.tock:8:19\n  |\n8 |         #[account(mut)]\n  |                   ^^^ it is written once, at init\n\n"
     }
    ]
   },
@@ -312,7 +331,7 @@
    "id": "moves_money",
    "title": "moves money",
    "blurb": "moves money without saying `// moves money`.",
-   "path": "tests/fixtures/moves_money.shi",
+   "path": "tests/fixtures/moves_money.tock",
    "source": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram shill {\n    account Vault { tvl: u64 }\n\n    accounts Promote {\n        #[account(mut)]\n        vault: Account<Vault>,\n        caller,\n        recipient,\n        system_program,\n    }\n\n    instruction fn promote(ctx, fee: u64) -> Result<()> {\n        transfer_lamports!(caller => recipient, fee);\n        set!(vault.tvl = 0);\n        Ok(())\n    }\n}\n",
    "ok": false,
    "rustLines": 0,
@@ -321,7 +340,7 @@
      "severity": "error",
      "message": "`promote` moves money and doesn't say so.",
      "label": "add a `// moves money` comment above it",
-     "rendered": "error: `promote` moves money and doesn't say so.\n  --> lib.shi:14:20\n   |\n14 |     instruction fn promote(ctx, fee: u64) -> Result<()> {\n   |                    ^^^^^^^ add a `// moves money` comment above it\n\n"
+     "rendered": "error: `promote` moves money and doesn't say so.\n  --> lib.tock:14:20\n   |\n14 |     instruction fn promote(ctx, fee: u64) -> Result<()> {\n   |                    ^^^^^^^ add a `// moves money` comment above it\n\n"
     }
    ]
   }
@@ -360,207 +379,207 @@
  ],
  "keywords": [
   {
-   "shi": "`program Name { }`",
+   "tock": "`program Name { }`",
    "rust": "the program, `#[program] pub mod name`",
    "lesson": "program-id"
   },
   {
-   "shi": "`account Name { }`",
+   "tock": "`account Name { }`",
    "rust": "account data, `#[account] #[derive(InitSpace)] pub struct`",
    "lesson": "account"
   },
   {
-   "shi": "`accounts Name { }`",
+   "tock": "`accounts Name { }`",
    "rust": "an instruction's accounts, `#[derive(Accounts)]`, lifetimes added for you",
    "lesson": "accounts"
   },
   {
-   "shi": "`event Name { }`",
+   "tock": "`event Name { }`",
    "rust": "an event, `#[event]`",
    "lesson": "events"
   },
   {
-   "shi": "`rule Name { }`",
+   "tock": "`rule Name { }`",
    "rust": "a counting rule, compiled by `tock rule`. Words that disagree with the code fail with SHI009",
    "lesson": null
   },
   {
-   "shi": "`allowance Name { }`",
+   "tock": "`allowance Name { }`",
    "rust": "an AI agent's allowance, compiled by `tock allowance` to wallet policies. One with no cap fails with SHI008",
    "lesson": null
   },
   {
-   "shi": "`errors { }`",
+   "tock": "`errors { }`",
    "rust": "your own error codes, in `enum ErrorCode`. tock writes that enum, so a file can't hold its own",
    "lesson": "errors"
   },
   {
-   "shi": "`unit Name = ...;`",
+   "tock": "`unit Name = ...;`",
    "rust": "a money unit, `unit USDC = 6;`: `pub type USDC = u64;` and `USDC_DECIMALS`. Mixing two units fails with SHI002",
    "lesson": "units"
   },
   {
-   "shi": "`price Name = ...;`",
+   "tock": "`price Name = ...;`",
    "rust": "a price, `price SOL_USDC = 8 USDC / SOL;`: a `u64`. A conversion in the wrong unit or decimals fails with SHI007",
    "lesson": null
   },
   {
-   "shi": "`instruction fn`",
+   "tock": "`instruction fn`",
    "rust": "an instruction that writes an account, or it fails to compile",
    "lesson": "accounts"
   },
   {
-   "shi": "`entry fn`",
+   "tock": "`entry fn`",
    "rust": "any instruction",
    "lesson": "entry"
   },
   {
-   "shi": "`internal fn`",
+   "tock": "`internal fn`",
    "rust": "a private helper, not an instruction",
    "lesson": "internal"
   },
   {
-   "shi": "`declare_id!`",
+   "tock": "`declare_id!`",
    "rust": "the program's address",
    "lesson": "program-id"
   },
   {
-   "shi": "`get!`",
+   "tock": "`get!`",
    "rust": "`get!(vault.balance)` reads `ctx.accounts.vault.balance`",
    "lesson": "entry"
   },
   {
-   "shi": "`set!`",
+   "tock": "`set!`",
    "rust": "`set!(vault.balance = v)` writes `ctx.accounts.vault.balance`",
    "lesson": "get-and-set"
   },
   {
-   "shi": "`add!`",
+   "tock": "`add!`",
    "rust": "`add!(vault.count)` adds one, `add!(x, n)` adds `n`: a checked add",
    "lesson": "accounts"
   },
   {
-   "shi": "`transfer!`",
+   "tock": "`transfer!`",
    "rust": "`transfer!(from => to, n, authority)`: an SPL token transfer. Signed by a signer it is money in; signed by an account with `seeds` it is money out, and the signer seeds are written for you",
    "lesson": null
   },
   {
-   "shi": "`transfer_lamports!`",
+   "tock": "`transfer_lamports!`",
    "rust": "`transfer_lamports!(a => b, n)`: a System Program transfer. It fails with 0x6 when the payer has too little",
    "lesson": "moves-money"
   },
   {
-   "shi": "`mint!`",
+   "tock": "`mint!`",
    "rust": "`mint!(mint => account, n, authority)`: SPL `mint_to`",
    "lesson": "mint"
   },
   {
-   "shi": "`burn!`",
+   "tock": "`burn!`",
    "rust": "`burn!(account => mint, n, authority)`: SPL `burn`",
    "lesson": null
   },
   {
-   "shi": "`close!`",
+   "tock": "`close!`",
    "rust": "`close!(a, b => to)` closes accounts and sends their lamports to `to`",
    "lesson": null
   },
   {
-   "shi": "`revoke_mint!`",
+   "tock": "`revoke_mint!`",
    "rust": "`revoke_mint!(mint, authority)`: nobody can mint again",
    "lesson": null
   },
   {
-   "shi": "`revoke_freeze!`",
+   "tock": "`revoke_freeze!`",
    "rust": "`revoke_freeze!(mint, authority)`: nobody can freeze an account again",
    "lesson": null
   },
   {
-   "shi": "`lamports!`",
+   "tock": "`lamports!`",
    "rust": "an account's lamports",
    "lesson": "lamports"
   },
   {
-   "shi": "`require!`",
+   "tock": "`require!`",
    "rust": "`require!(cond, \"msg\")`: Anchor `require!`, the message becoming a new error code",
    "lesson": "checks"
   },
   {
-   "shi": "`require_in!`",
+   "tock": "`require_in!`",
    "rust": "`require_in!(key in list)`: fails unless the list has it",
    "lesson": "allowlist"
   },
   {
-   "shi": "`forbid!`",
+   "tock": "`forbid!`",
    "rust": "fails when the condition is true (0x2)",
    "lesson": null
   },
   {
-   "shi": "`not_before!`",
+   "tock": "`not_before!`",
    "rust": "fails before a Unix timestamp (0x4)",
    "lesson": "time"
   },
   {
-   "shi": "`not_after!`",
+   "tock": "`not_after!`",
    "rust": "fails after a deadline",
    "lesson": "time"
   },
   {
-   "shi": "`fail!`",
+   "tock": "`fail!`",
    "rust": "`return err!`, the message becoming a new error code",
    "lesson": "errors"
   },
   {
-   "shi": "`err!`",
+   "tock": "`err!`",
    "rust": "the same error as a value, without the `return`",
    "lesson": null
   },
   {
-   "shi": "`or_fail!`",
+   "tock": "`or_fail!`",
    "rust": "`or_fail!(x, \"msg\")`: the value inside, or the error",
    "lesson": "or-fail"
   },
   {
-   "shi": "`log!`",
+   "tock": "`log!`",
    "rust": "`msg!`, or `emit!` for an event",
    "lesson": "entry"
   },
   {
-   "shi": "`bps!`",
+   "tock": "`bps!`",
    "rust": "`bps!(amount, 250)`: 2.5% of an amount, multiplied before it is divided",
    "lesson": "constants"
   },
   {
-   "shi": "`bonding_curve!`",
+   "tock": "`bonding_curve!`",
    "rust": "`bonding_curve!(supply, base, slope)`: `base + slope * supply`, overflow checked",
    "lesson": null
   },
   {
-   "shi": "`compact!`",
+   "tock": "`compact!`",
    "rust": "`compact!(1_234_567)` is `\"1.23M\"`",
    "lesson": null
   },
   {
-   "shi": "`panic_handler!`",
+   "tock": "`panic_handler!`",
    "rust": "a panic handler for `--features custom-panic`",
    "lesson": null
   },
   {
-   "shi": "`#[mints]`",
+   "tock": "`#[mints]`",
    "rust": "on an instruction: it mints or burns on purpose, so SHI006 does not require its balances to add up",
    "lesson": null
   },
   {
-   "shi": "`#[owed]`",
-   "rust": "on an account field: money owed to the program, so SHI006 counts it the other way",
+   "tock": "`#[owed]`",
+   "rust": "on an account field: money owed to the program, so SHI006 counts it the other way, and SHI013 asks for the limit on it wherever the caller can raise it",
    "lesson": null
   },
   {
-   "shi": "`#[immutable]`",
+   "tock": "`#[immutable]`",
    "rust": "on an account: any `mut` on it fails to compile",
    "lesson": "immutable"
   },
   {
-   "shi": "`#[no_logs]`",
+   "tock": "`#[no_logs]`",
    "rust": "on an instruction: its logs are left out. Events stay",
    "lesson": null
   }
@@ -1351,6 +1370,41 @@
  ],
  "exploits": [
   {
+   "id": "poly-network",
+   "name": "Poly Network",
+   "note": "Ethereum, BNB Chain and Polygon, in Solidity; the same mistake, written in tock",
+   "date": "2021-08-10",
+   "lost": "about $610M, most of it returned",
+   "check": "SHI004",
+   "checkTitle": "a program to call that can be any program",
+   "source": "https://blog.kraken.com/product/security/abusing-smart-contracts-to-steal-600-million-how-the-poly-network-hack-actually-happened",
+   "what": "the cross-chain manager called any contract and method a message named, signed as itself, so the attacker had it call the contract that holds the keepers' keys, put in their own key and signed the withdrawals. They sent most of the money back.",
+   "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cross_chain_manager {\n    use anchor_lang::solana_program::{instruction::Instruction, program::invoke_signed};\n\n    account Manager {\n        keepers: Pubkey,\n        bump: u8,\n    }\n\n    #[instruction(to: Pubkey)]\n    accounts Execute {\n        #[account(has_one = keepers, seeds = [b\"manager\"], bump = manager.bump)]\n        manager: Account<Manager>,\n        keepers: Signer,\n        /// CHECK: \"the contract the message names\"\n        #[account(address = to)]\n        to_program: UncheckedAccount,\n    }\n\n    entry fn execute(ctx, to: Pubkey, method: [u8; 8], args: Vec<u8>) -> Result<()> {\n        let mut accounts = vec![];\n        for a in ctx.remaining_accounts {\n            let signs = a.key() == get!(manager).key();\n            accounts.push(AccountMeta { pubkey: a.key(), is_signer: signs, is_writable: a.is_writable });\n        }\n        let call = Instruction { program_id: to, accounts, data: [method.to_vec(), args].concat() };\n        let bump = [get!(manager.bump)];\n        invoke_signed(&call, ctx.remaining_accounts, &[&[b\"manager\", &bump]])?;\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "The manager calls one program, pinned to a constant, and one method of it, so a message can't point it at the program that holds the keepers' keys.",
+    "says": "error[SHI004]: `to_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.tock:18:9\n   |\n18 |         to_program: UncheckedAccount,\n   |         ^^^^^^^^^^ the caller picks `to`, so a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cross_chain_manager {\n    use anchor_lang::solana_program::{instruction::Instruction, program::invoke_signed};\n\n    account Manager {\n        keepers: Pubkey,\n        bump: u8,\n    }\n\n    #[instruction(to: Pubkey)]\n    accounts Execute {\n        #[account(has_one = keepers, seeds = [b\"manager\"], bump = manager.bump)]\n        manager: Account<Manager>,\n        keepers: Signer,\n        /// CHECK: \"the contract the message names\"\n        #[account(address = to)]\n        to_program: UncheckedAccount,\n    }\n\n    entry fn execute(ctx, to: Pubkey, method: [u8; 8], args: Vec<u8>) -> Result<()> {\n        let mut accounts = vec![];\n        for a in ctx.remaining_accounts {\n            let signs = a.key() == get!(manager).key();\n            accounts.push(AccountMeta { pubkey: a.key(), is_signer: signs, is_writable: a.is_writable });\n        }\n        let call = Instruction { program_id: to, accounts, data: [method.to_vec(), args].concat() };\n        let bump = [get!(manager.bump)];\n        invoke_signed(&call, ctx.remaining_accounts, &[&[b\"manager\", &bump]])?;\n        Ok(())\n    }\n}",
+    "bad": [
+     17
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cross_chain_manager {\n    use anchor_lang::solana_program::{instruction::Instruction, program::invoke_signed};\n\n    pub const LOCK_PROXY: Pubkey = pubkey!(\"Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS\");\n    pub const UNLOCK: [u8; 8] = *b\"unlock__\";\n\n    account Manager {\n        keepers: Pubkey,\n        bump: u8,\n    }\n\n    accounts Execute {\n        #[account(has_one = keepers, seeds = [b\"manager\"], bump = manager.bump)]\n        manager: Account<Manager>,\n        keepers: Signer,\n        /// CHECK: pinned to the one program that unlocks tokens\n        #[account(address = LOCK_PROXY)]\n        to_program: UncheckedAccount,\n    }\n\n    entry fn execute(ctx, method: [u8; 8], args: Vec<u8>) -> Result<()> {\n        require!(method == UNLOCK, \"not a method messages may call\");\n        let mut accounts = vec![];\n        for a in ctx.remaining_accounts {\n            let signs = a.key() == get!(manager).key();\n            accounts.push(AccountMeta { pubkey: a.key(), is_signer: signs, is_writable: a.is_writable });\n        }\n        let call = Instruction { program_id: LOCK_PROXY, accounts, data: [method.to_vec(), args].concat() };\n        let bump = [get!(manager.bump)];\n        invoke_signed(&call, ctx.remaining_accounts, &[&[b\"manager\", &bump]])?;\n        Ok(())\n    }\n}",
+    "good": [
+     5,
+     6,
+     7,
+     17,
+     18,
+     22,
+     23,
+     29
+    ]
+   },
+   "rendered": "error[SHI004]: `to_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.tock:25:9\n   |\n25 |         to_program: UncheckedAccount,\n   |         ^^^^^^^^^^ the caller picks `to`, so a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+   "usdM": 610,
+   "amount": "$610M",
+   "tryCode": "dVRtb-M2DP6eX8Hmhs4B7DjtimvnNB12uQ53K9pl63b7EAQBI7O2zrbkSXQTo8h_H2Q7b3vRN1Hk85APSYUh0KbMteQIZjqv4Yl4rU0G3j2nZKgqfPjw9AGmKUoFqOLGK9HKB6ngWecyllyPgVMCiwVBIS1jRj6sjWQm5dxYi2zQC0OIkSmCy9HlRTC6CS5GzpZryxHgSlcM37y_GD36UGjLoF9AMhjiyiiKnadISWQRPH_6PBpdOYPVlREUQcpc2igMV7lOhpnBjNRQ6CIsjY4rwaElURnJdYirykqVBLZAw4HQig0KtgHrwDJhHrwfjYJC5rnUKkj1OuCUglLndaBaWYIURRag4ArzvA5SLEvqslunyFGjgzDa2kA0ihWoMCEDAvOcYkBVw462UbMgTnUMCAVZiwmBwoJiH6xMlPO3INlS_uKD1Q04MqPIyECKsRPIAbesO1hOkSHVeWwbe0ZUkrHfQka19aGsuGlJStKAXitnbjLpGF3IWnIaG1xjbofwe0o1WFK8b4tzKbSiGlYosmGvF5PI0dBSxmde_3q2SYuPVZrSd99f_fpz8lD_eTG7ntJVPJu-_DR7uqwf_rp6mE6_Xn_52h-Me73S6MRg0cq2bGRb7mR76wEAVJYAlUi1WeaokiiyOkeFyy4yit6ksmwqwVKrKPp8uPiw95HqVWe0bMvcjnsNMgqhK8XweMLnTidbBLNqlVHt7x9WVVFGUN20lm2L825-lIHHehc2WBzTWLjfkKiYjnjezbtHL0W71IpgsuP2wRLFFiYwX_U7RfoLv8kAJrvRGrprx-NOZ47gxxb3tqvtzv93bc9ODHN4CMMQpp_upw8R9P8xU3Qyobb_HwVgHBuyLl_WRwmx3jcK_lDNElPcJXciIik2NbwooFYlT_DGh4OYfrctEcyrmzHcLHxAk9gIvpC4rW7uBhDcwW9kq5xvvcHdkcg5MRQVH_owgVcSZ_PFeO_yog2g2wzBm6GhAqWSKlnuIw5gO0A3SQ4JhxnV3gAmE0iIz7yuAYPWPD6J28ENy8qmXifCIzHCG5RNkdEOzwdp22k1UcvVWNy3iqucnN_RFbZHTNuTwpsfYgJHW-HI2o4sZRwBa3-fmO_-aIxg3ko9ZL18JeGycVIvhkIrgewNYDs-Ielmcn6sQDeZB8eTFfTOXWL-_-jtw_n8_GjsfTh3aIvF4IcD3i-Z5w0G3Qhte38D"
+  },
+  {
    "id": "wormhole",
    "name": "Wormhole",
    "note": null,
@@ -1361,10 +1415,79 @@
    "source": "https://kudelskisecurity.com/research/quick-analysis-of-the-wormhole-attack",
    "what": "verify_signatures read the instructions sysvar through an account it never checked, so the attacker passed their own and minted wrapped ETH with nothing behind it.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    accounts VerifySignatures {\n        /// CHECK: \"the instructions sysvar\"\n        instruction_sysvar: UncheckedAccount,\n        signer,\n    }\n\n    entry fn verify_signatures(ctx) -> Result<()> {\n        let data = ctx.accounts.instruction_sysvar.try_borrow_data()?;\n        require!(data.len() > 0, \"no signatures to verify\");\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI003]: nothing checks what `instruction_sysvar` is: it's an unchecked account.\n  --> lib.shi:13:9\n   |\n13 |         instruction_sysvar: UncheckedAccount,\n   |         ^^^^^^^^^^^^^^^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
+   "repair": {
+    "change": "The instructions account is pinned to the sysvar's address, so an account the attacker made fails.",
+    "says": "error[SHI003]: nothing checks what `instruction_sysvar` is: it's an unchecked account.\n --> lib.tock:6:9\n  |\n6 |         instruction_sysvar: UncheckedAccount,\n  |         ^^^^^^^^^^^^^^^^^^ any account passes here, a fake one too\n  = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    accounts VerifySignatures {\n        /// CHECK: \"the instructions sysvar\"\n        instruction_sysvar: UncheckedAccount,\n        signer,\n    }\n\n    entry fn verify_signatures(ctx) -> Result<()> {\n        let data = ctx.accounts.instruction_sysvar.try_borrow_data()?;\n        require!(data.len() > 0, \"no signatures to verify\");\n        Ok(())\n    }\n}",
+    "bad": [
+     5
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    accounts VerifySignatures {\n        /// CHECK: \"the instructions sysvar\", pinned to its address\n        #[account(address = anchor_lang::solana_program::sysvar::instructions::ID)]\n        instruction_sysvar: UncheckedAccount,\n        signer,\n    }\n\n    entry fn verify_signatures(ctx) -> Result<()> {\n        let data = ctx.accounts.instruction_sysvar.try_borrow_data()?;\n        require!(data.len() > 0, \"no signatures to verify\");\n        Ok(())\n    }\n}",
+    "good": [
+     4,
+     5
+    ]
+   },
+   "rendered": "error[SHI003]: nothing checks what `instruction_sysvar` is: it's an unchecked account.\n  --> lib.tock:13:9\n   |\n13 |         instruction_sysvar: UncheckedAccount,\n   |         ^^^^^^^^^^^^^^^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
    "usdM": 320,
    "amount": "$320M",
    "tryCode": "dVLva9swEP3uv-I17IMNceymhTJ36xhZR7awLVu79mNQ5EukxpHS07mOGf3fh5O0K5QJgbh79-Pd02UZaLupvJUCt57XxlcUZRlKJVRgmA-Had7dzlf5IAWOh3k_z3M0l9fjPtTc14I3J8P8WxeiDelVgavxlzw_6RzB16ypgBHZhCLLVnVJVVjZQLpmK-1A-3XGFEixNtl9bfUqVU5VbbAh9YtUDKXNgVeqRJRedWUbo6TAA7FdtLNgl05JzRTApEqIIVgXhGst1ruA0IYHxRDDvl4aKAelta-dwAocPRDviVPZR_C7_H0rYmxUCLSraRm-cVCuxNo6oRINq82GSlxej9FYMXBejHVLzMlYV8LKIIpK0pVimtnyKO6dTbdm_ak2hk7env78upy0t8fTsxGdltPR4vP0-7Cd3J9ORqO7s5u7XnIeRRv2S1ZrzNmWS8KfCMAT-4CbnQBX_-bf493Jsgyj8eVoUqD3H0F6z8EvwNkeK_DbHTT5uO_Wf47u9Cbe24_R7iEn3GLhXn9JrGWbIL3ALwp1Je_i5OIFy4qkWzWF99CyHTwNNnhNaCDczuae2TezLiNOPpw_l2G6ry3TUdwhg4pcnOACeR895_FiPcQfCHbaPiX_WMVxkhymeYz-Ag"
+  },
+  {
+   "id": "cetus",
+   "name": "Cetus",
+   "note": "on Sui, in Move; the same mistake, written in tock",
+   "date": "2025-05-22",
+   "lost": "about $223M, of which about $162M was frozen on Sui",
+   "check": "SHI012",
+   "checkTitle": "a left shift that can drop the top of a number",
+   "source": "https://www.cyfrin.io/blog/inside-the-223m-cetus-exploit-root-cause-and-impact-analysis",
+   "what": "a fixed point number was shifted left by 64 after a check with the wrong bound, so its top bits were dropped, and the pool asked for one token in return for a huge amount of liquidity.",
+   "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Pool {\n        admin: Pubkey,\n        sqrt_price: u128,\n    }\n\n    account Position {\n        owner: Pubkey,\n        liquidity: u128,\n        owed_a: u64,\n    }\n\n    accounts AddLiquidity {\n        pool: Account<Pool>,\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    /// `n` as a number with 64 bits after the point.\n    internal fn to_fixed(n: u128) -> Result<u128> {\n        require!(n <= 0xffff_ffff_ffff_ffff << 64, \"too large\");\n        Ok(n << 64)\n    }\n\n    instruction fn add_liquidity(ctx, liquidity: u128, price_gap: u128) -> Result<()> {\n        let top = liquidity.checked_mul(price_gap).ok_or(ErrorCode::TooLarge)?;\n        let owed = to_fixed(top)? / get!(pool.sqrt_price) + 1;\n        add!(position.liquidity, liquidity);\n        let owed = or_fail!(u64::try_from(owed), \"the amount is too large\");\n        add!(position.owed_a, owed);\n        Ok(())\n    }\n\n    errors { TooLarge = \"the amount is too large\" }\n}",
+   "repair": {
+    "change": "The shift is a checked multiplication by 2^64, which stops the instruction when a bit would be lost.",
+    "says": "error[SHI012]: `n << 64` can drop the top bits of `n`, and nothing stops it.\n  --> lib.tock:25:12\n   |\n25 |         Ok(n << 64)\n   |            ^^^^^^^ only a value under 2^64 survives this, and `n` can be larger\n   = help: write `n.checked_mul(1 << 64)`, which is None when bits would be lost. overflow checks and `checked_shl` only look at the shift. to shift anyway, widen the value first (`as u128`), check it is small enough, or mask off the bits you mean to drop",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Pool {\n        admin: Pubkey,\n        sqrt_price: u128,\n    }\n\n    account Position {\n        owner: Pubkey,\n        liquidity: u128,\n        owed_a: u64,\n    }\n\n    accounts AddLiquidity {\n        pool: Account<Pool>,\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    /// `n` as a number with 64 bits after the point.\n    internal fn to_fixed(n: u128) -> Result<u128> {\n        require!(n <= 0xffff_ffff_ffff_ffff << 64, \"too large\");\n        Ok(n << 64)\n    }\n\n    instruction fn add_liquidity(ctx, liquidity: u128, price_gap: u128) -> Result<()> {\n        let top = liquidity.checked_mul(price_gap).ok_or(ErrorCode::TooLarge)?;\n        let owed = to_fixed(top)? / get!(pool.sqrt_price) + 1;\n        add!(position.liquidity, liquidity);\n        let owed = or_fail!(u64::try_from(owed), \"the amount is too large\");\n        add!(position.owed_a, owed);\n        Ok(())\n    }\n\n    errors { TooLarge = \"the amount is too large\" }\n}",
+    "bad": [
+     24
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Pool {\n        admin: Pubkey,\n        sqrt_price: u128,\n    }\n\n    account Position {\n        owner: Pubkey,\n        liquidity: u128,\n        owed_a: u64,\n    }\n\n    accounts AddLiquidity {\n        pool: Account<Pool>,\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    /// `n` as a number with 64 bits after the point.\n    internal fn to_fixed(n: u128) -> Result<u128> {\n        Ok(n.checked_mul(1 << 64).ok_or(ErrorCode::TooLarge)?)\n    }\n\n    instruction fn add_liquidity(ctx, liquidity: u128, price_gap: u128) -> Result<()> {\n        let top = liquidity.checked_mul(price_gap).ok_or(ErrorCode::TooLarge)?;\n        let owed = to_fixed(top)? / get!(pool.sqrt_price) + 1;\n        add!(position.liquidity, liquidity);\n        let owed = or_fail!(u64::try_from(owed), \"the amount is too large\");\n        add!(position.owed_a, owed);\n        Ok(())\n    }\n\n    errors { TooLarge = \"the amount is too large\" }\n}",
+    "good": [
+     23
+    ]
+   },
+   "rendered": "error[SHI012]: `n << 64` can drop the top bits of `n`, and nothing stops it.\n  --> lib.tock:32:12\n   |\n32 |         Ok(n << 64)\n   |            ^^^^^^^ only a value under 2^64 survives this, and `n` can be larger\n   = help: write `n.checked_mul(1 << 64)`, which is None when bits would be lost. overflow checks and `checked_shl` only look at the shift. to shift anyway, widen the value first (`as u128`), check it is small enough, or mask off the bits you mean to drop",
+   "usdM": 223,
+   "amount": "$223M",
+   "tryCode": "dVRNc-NEEL37V3QCB6mQrETxOqB8bG0ZKJZswBAKDhSlHWta1qylaWWmZ2Wzlf9OjbRx5E24qKSe7tf9Xr9RkgBu25oUZ7BAdhYC0nDnVARKwy19xAvgCsGKBqFRlsUGI-iMYkbtU5iKTThJEpCCMYP0JH0Vn7yK09THarKcgViRY_g6Tc9uI6ASukoV1WP0dJ7eQicslIb-RQ1Dd19cVFhsMrj76e3JaY9myZkCM6iYW5slSdd102JXGqWnipJVTetEaaskxlxhnKZnTVx4SvFnhrEh4rgQzmIstIxV04qCY6FFvbPK-hZdJfzAUKotSmhJaQbtmhWafkZbqZJRQo0lw2oH8xmIktGAGKaFTnHV69UZ0mtYkdMyAkug2AJTCyv_0qFBkIbaFmUEQsu-pCWqQdgNSijJAGkEps2gskF2RvdxAZVbI4iGnGYvZ63unZKKd9PJRGJRC4O5kkfB8flyWzXfu6rCs-9mv_28vtn9dbo8X-BMLhflj8tf0t3N_exmsfhw_ueH4_BiMmkNrY1ooKibBj5NAABEUfR9ln64IdSHZaN0Bku32uAu2oftveG8NcpvyZ2m3w4nD5MvoKxiRXoER51G8xxuz2yMNuSjzEUGbj57qYWFN1K-eywe9fESZ_BmyLr0nK6fQL_6-3N50DiOoBI29zu4GqYL_xmhDATGSEPkOvqS0p1aazQHQyZJAu_1exAWxN5c3jfz2WCPwVKDJZTmaV-lNKPRoobS37m8N2igB2FCiK_hd7Su5kv_fT2ibPDeKYNHgYbLKzjZlmVZ5ocPuLyE-SyCYyaCWpg1ejc8Avy68aU-IxyzUNqycUW_yFKDkDLfrysoeBs92x70xsjXon0-dRCOZ66R-8tyNfJ2f79Q5o2rgz1QOKVNTib4wRgyC5KYZX8QvfMUwtcXB3jeMnD1JB1TG76GBNbIR4H3xfTJvCF8A6cXI7NLnzKseLofacQwfLEXmbwUqj4K3HyWZWx2eWmoCfxp6NWu9rdY-Z_DC9ofdh5cH_XwhwsKwoPdoJfDwid4FAOu_r8dPEweJv8B"
+  },
+  {
+   "id": "euler",
+   "name": "Euler Finance",
+   "note": "on Ethereum, in Solidity; the same mistake, written in tock",
+   "date": "2023-03-13",
+   "lost": "about $197M, most of it returned",
+   "check": "SHI013",
+   "checkTitle": "a way around a limit another instruction checks",
+   "source": "https://blocksec.com/blog/euler-finance-incident-the-largest-hack-of-2023",
+   "what": "donateToReserves lowered a user's collateral without the health check every other path makes, so the attacker put their own loan under water and liquidated it at a discount.",
+   "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lending {\n    unit DAI = 18;\n\n    pub const MAX_LTV_BPS: Bps = 9_000;\n\n    account Market {\n        reserves: DAI,\n    }\n\n    account Loan {\n        owner: Pubkey,\n        collateral: DAI,\n        #[owed]\n        debt: DAI,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault.owner == pool.key())]\n        vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts DonateToReserves {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        transfer!(vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn donate_to_reserves(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        add!(market.reserves, amount);\n        Ok(())\n    }\n}",
+   "repair": {
+    "change": "A donation leaves the loan healthy or it doesn't happen, the same check a withdrawal makes.",
+    "says": "error[SHI013]: `donate_to_reserves` lowers `loan.collateral` and never checks it against `loan.debt`.\n  --> lib.tock:51:14\n   |\n51 |         set!(loan.collateral = get!(loan.collateral) - amount);\n   |              ^^^^^^^^^^^^^^^ `withdraw` makes that check (line 44), and this is a way around it\n   = help: after `loan.collateral` changes, check it against `loan.debt` the way `withdraw` does. put the check in a fn that both call, so the next instruction can't forget it",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lending {\n    unit DAI = 18;\n\n    pub const MAX_LTV_BPS: Bps = 9_000;\n\n    account Market {\n        reserves: DAI,\n    }\n\n    account Loan {\n        owner: Pubkey,\n        collateral: DAI,\n        #[owed]\n        debt: DAI,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault.owner == pool.key())]\n        vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts DonateToReserves {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        transfer!(vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn donate_to_reserves(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        add!(market.reserves, amount);\n        Ok(())\n    }\n}",
+    "bad": [
+     50
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lending {\n    unit DAI = 18;\n\n    pub const MAX_LTV_BPS: Bps = 9_000;\n\n    account Market {\n        reserves: DAI,\n    }\n\n    account Loan {\n        owner: Pubkey,\n        collateral: DAI,\n        #[owed]\n        debt: DAI,\n    }\n\n    accounts Withdraw {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut)]\n        to: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, constraint = vault.owner == pool.key())]\n        vault: Account<anchor_spl::token::TokenAccount>,\n        /// CHECK: the pool's signer, a PDA that holds no data\n        #[account(seeds = [b\"pool\"], bump)]\n        pool: UncheckedAccount,\n        owner: Signer,\n        token_program,\n    }\n\n    accounts DonateToReserves {\n        #[account(mut, has_one = owner)]\n        loan: Account<Loan>,\n        #[account(mut, seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn withdraw(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        transfer!(vault => to, amount, pool);\n        Ok(())\n    }\n\n    // moves money\n    instruction fn donate_to_reserves(ctx, amount: DAI) -> Result<()> {\n        set!(loan.collateral = get!(loan.collateral) - amount);\n        require!(get!(loan.debt) <= bps!(get!(loan.collateral), MAX_LTV_BPS), \"the loan would be under water\");\n        add!(market.reserves, amount);\n        Ok(())\n    }\n}",
+    "good": [
+     51
+    ]
+   },
+   "rendered": "error[SHI013]: `donate_to_reserves` lowers `loan.collateral` and never checks it against `loan.debt`.\n  --> lib.tock:58:14\n   |\n58 |         set!(loan.collateral = get!(loan.collateral) - amount);\n   |              ^^^^^^^^^^^^^^^ `withdraw` makes that check (line 51), and this is a way around it\n   = help: after `loan.collateral` changes, check it against `loan.debt` the way `withdraw` does. put the check in a fn that both call, so the next instruction can't forget it",
+   "usdM": 197,
+   "amount": "$197M",
+   "tryCode": "vVXvb9s2EP3uv-LFHVAJkCznB5BFiQOkTop2aTqvydoBQWHQ4tliJZEOeYpjDP3fC0pOrXbpgA3Y9EXQ8e7du8e7U5KAHpalUZzioi7J4qXSQmeEwGhccE6W6iqC0rg2pZKK18fgnOBERaiUY1FQhJVVzKS9G5usCHtJAimYUuwN9_bj4X68u-9tpXGcQsxMzfhp9-jwKkJlHMPMoRiWuLaapPfMcsqKFNevXg_bUGdqm1GKnHnp0iSZlSYrHGWDzFT-Y5GQ5x_PW_6x0pmSpDnmnOJS2AU5jnORFbGZx56VB13lglNIowXTjXlHjuw9OZRmRZYkBGpH9rlDZspSMFlRYqU49_S9CDmJkvOWK-ie7BrGS4al4ByVKMhFcKbxFcwiK_xZG6wszEqjNEKj1pIsVj4DhJYo1V2tvH7SyyIYAlK5zNSaB72epKwUlqZK7gT9w8lDXp3XeU77Rwe__bK4XH_YnRyO6UBOxvOXk7d768u7g8vx-NPh-0_98LjXW1qzsKJCSVoqvcCfPQCotWKcn73GCLs_H_ca27KeITPaMa7O_pi-uXk_fTG5TvFi6TDC0XQ4HG4cRdZQw5WwBfEG0T92I2jqoaPG_PnbkDe-_G2AWWmyKSb1rKB19NW8lb-D5J9nt2ZF8uPXb0kz_mEyhw-Kc2nFqpPx2e3mNKhqjpALNzWaMGqphFtof1EpzlrnE8_7NHoapRPEZhsidJYbO3XLMk3ZFKTT9Ma_Nuc_QovaO7BCacYI96IuedCQw2iEpTHloKB1EHayNj7_JnGSJBi_uhhfpk3LevDnDk4tNNkIApPzM3AuGLkppYM2fsjFE7wdkfRdcjvre5D-xwizulp2OHpzit91MzskN1yi7zvhus3dEbQgPd308NOXfP79NP-nlx2hU2vVDMAT1bYHW8R2Uk7_ttxNXUmCyvgyKqNp3ZiU74c6Y2U05rrZSL6rg4wfIojKZ2iGIER8infk6pJPgvC0I4Qj3gl8kYPOZhth8YQ5RLzBDI87g31XK0s7wTbCj16IkxFmS9e1d5Ci7iIJI_R9kzULcGXqUmJG3U3Y7-RjK7Sbk90Jmt7G6BRsHmuNmmbqeP9aBEEY_jMR23_AlM30cWn9j3IKKXeCtkcGj-mjv7p9U9fn3hc"
   },
   {
    "id": "qubit",
@@ -1377,7 +1500,24 @@
    "source": "https://medium.com/@QubitFin/protocol-exploit-report-305c34540fa3",
    "what": "a leftover deposit path credited bridged ETH without taking any in (the transfer it called was a no-op), so the attacker minted xETH from nothing and borrowed the lending market dry.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    unit WETH = 18;\n\n    account Bridged {\n        owner: Pubkey,\n        weth: WETH,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"bridged\", owner.key().as_ref()], bump)]\n        bridged: Account<Bridged>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n        add!(bridged.weth, amount);\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI006]: `deposit` creates `amount` WETH out of nothing: balances go up by more than comes in.\n  --> lib.shi:25:20\n   |\n25 |     instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose",
+   "repair": {
+    "change": "The deposit takes the tokens in with `transfer!` before it credits them. The mint constraint is the part SHI006 cannot ask for; gaps/qubit-any-token.tock compiles without it.",
+    "says": "error[SHI006]: `deposit` creates `amount` WETH out of nothing: balances go up by more than comes in.\n  --> lib.tock:18:20\n   |\n18 |     instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    unit WETH = 18;\n\n    account Bridged {\n        owner: Pubkey,\n        weth: WETH,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"bridged\", owner.key().as_ref()], bump)]\n        bridged: Account<Bridged>,\n        owner: Signer,\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n        add!(bridged.weth, amount);\n        Ok(())\n    }\n}",
+    "bad": [
+     17
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram bridge {\n    unit WETH = 18;\n\n    account Bridged {\n        owner: Pubkey,\n        weth: WETH,\n    }\n\n    accounts Deposit {\n        #[account(mut, has_one = owner, seeds = [b\"bridged\", owner.key().as_ref()], bump)]\n        bridged: Account<Bridged>,\n        #[account(mut, constraint = from.mint == vault_tokens.mint)]\n        from: Account<anchor_spl::token::TokenAccount>,\n        #[account(mut, seeds = [b\"vault\"], bump)]\n        vault_tokens: Account<anchor_spl::token::TokenAccount>,\n        owner: Signer,\n        token_program,\n    }\n\n    // moves money\n    instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n        transfer!(from => vault_tokens, amount, owner);\n        add!(bridged.weth, amount);\n        Ok(())\n    }\n}",
+    "good": [
+     13,
+     14,
+     15,
+     16,
+     18,
+     23
+    ]
+   },
+   "rendered": "error[SHI006]: `deposit` creates `amount` WETH out of nothing: balances go up by more than comes in.\n  --> lib.tock:25:20\n   |\n25 |     instruction fn deposit(ctx, amount: WETH) -> Result<()> {\n   |                    ^^^^^^^ balances change by amount, money in or out is 0\n   = help: take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, or mark the fn `#[mints]` if it mints on purpose",
    "usdM": 80,
    "amount": "$80M",
    "tryCode": "XVJdT9swFH3Pr7h0e0ikpCltWVkKaGsBsaGxMqbxgBBy7dvGS2xn9g1tNPHfJzeBsfnx3OPzce00BdxWpZGUwXW9lATXMyvFGiE8oxwt1grIwOxqBvOcSR2D1HBjSikkNVOgHMExhaCkI1ZgDBsriVB7GhleREGagmCEGQwHw2Ey2E-GE4-VxlEGbGlqgreHgy8e4znyIoObi0-DwTsPOFNbjhnkRJXL0lShkLXqc6PSD7u051KnlTVkuCmTrkhisTKWktHggI_GB-PBio282CZn3hFKXJF5RAsCK-MkQcUoB25RSEIBy119AWffL2AjKfcBiRVSr4HpxvcKfWuyTLsVWpAEnJUlCtgwBwy0SUwVxeDMbjuMiPECLSipvfzW666sUaAN5a2qgKWx1mxQ7K6UqIUfKGYLJBC26QeBQF4yiw9S7IW9yWKbq9M6z3H0fnz9eX3Z3O4vJnMci8V8db64GjaXv8aX8_nPyY-fvWgaBJU1a8tUVw5-BwAAtZYEtz7PMewfToMdyDg3tSaYdWtoqf6YjUabwaJeFtjEL_AGKc92Mi329I-Og9Nuy3-F3tx1w1DVFEPO3IPRCMetQwwOUTg4hrtlr3uMXtzO-gU2YdRn7sHiKozuY1jWqoruX6Q7fgYfW4ejrsZJ_H-NG7n2Zq8jpyko84gOlNHY7CCpHdmakzQaVvr5x4SctjEw5R3a6hEkJ_ANXV3SURidvCrLhNgLu1h9v6vni9H0hfO1CMMo6qI8BX8A"
@@ -1393,7 +1533,20 @@
    "source": "https://www.certik.com/blog/cashio-app-incident-analysis",
    "what": "the collateral's accounts were never tied together, so a chain of fake accounts passed every check and printed stablecoins with nothing behind them.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cashio {\n    account Bank {\n        authority: Pubkey,\n        collateral_mint: Pubkey,\n        cash_supply: u64,\n    }\n\n    account Collateral {\n        mint: Pubkey,\n        value: u64,\n    }\n\n    accounts PrintCash {\n        #[account(mut)]\n        bank: Account<Bank>,\n        collateral: Account<Collateral>,\n        caller,\n    }\n\n    instruction fn print_cash(ctx, amount: u64) -> Result<()> {\n        require!(get!(collateral.value) >= amount, \"not enough collateral\");\n        add!(bank.cash_supply, amount);\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI001]: anyone can write `bank`: nothing checks `bank.authority`.\n  --> lib.shi:24:9\n   |\n24 |         bank: Account<Bank>,\n   |         ^^^^ `bank` has an owner and `PrintCash` never asks for it\n   = help: add the owner as a signer and `has_one = authority`, tie `bank` to an account that is checked (`has_one = <that account>`), or mark it `public` if anyone may write it",
+   "repair": {
+    "change": "The collateral is tied to the bank's collateral mint. Anyone may mint against real collateral, so `bank` is `public`. SHI001 only asked for the `public`; the tie is the actual fix, and gaps/cashio-public.tock shows tock accepts the program without it.",
+    "says": "error[SHI001]: anyone can write `bank`: nothing checks `bank.authority`.\n  --> lib.tock:17:9\n   |\n17 |         bank: Account<Bank>,\n   |         ^^^^ `bank` has an owner and `PrintCash` never asks for it\n   = help: add the owner as a signer and `has_one = authority`, tie `bank` to an account that is checked (`has_one = <that account>`), or mark it `public` if anyone may write it",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cashio {\n    account Bank {\n        authority: Pubkey,\n        collateral_mint: Pubkey,\n        cash_supply: u64,\n    }\n\n    account Collateral {\n        mint: Pubkey,\n        value: u64,\n    }\n\n    accounts PrintCash {\n        #[account(mut)]\n        bank: Account<Bank>,\n        collateral: Account<Collateral>,\n        caller,\n    }\n\n    instruction fn print_cash(ctx, amount: u64) -> Result<()> {\n        require!(get!(collateral.value) >= amount, \"not enough collateral\");\n        add!(bank.cash_supply, amount);\n        Ok(())\n    }\n}",
+    "bad": [
+     16
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram cashio {\n    account Bank {\n        authority: Pubkey,\n        collateral_mint: Pubkey,\n        cash_supply: u64,\n    }\n\n    account Collateral {\n        mint: Pubkey,\n        value: u64,\n    }\n\n    accounts PrintCash {\n        #[account(mut, public)]\n        bank: Account<Bank>,\n        #[account(constraint = collateral.mint == bank.collateral_mint)]\n        collateral: Account<Collateral>,\n        caller,\n    }\n\n    instruction fn print_cash(ctx, amount: u64) -> Result<()> {\n        require!(get!(collateral.value) >= amount, \"not enough collateral\");\n        add!(bank.cash_supply, amount);\n        Ok(())\n    }\n}",
+    "good": [
+     15,
+     17
+    ]
+   },
+   "rendered": "error[SHI001]: anyone can write `bank`: nothing checks `bank.authority`.\n  --> lib.tock:24:9\n   |\n24 |         bank: Account<Bank>,\n   |         ^^^^ `bank` has an owner and `PrintCash` never asks for it\n   = help: add the owner as a signer and `has_one = authority`, tie `bank` to an account that is checked (`has_one = <that account>`), or mark it `public` if anyone may write it",
    "usdM": 52.8,
    "amount": "$52.8M",
    "tryCode": "dVJhjxIxEP2-v2JAE3cTYDlA0fUkUS5GJSpqoh-MIaU7bHvbbffa6cHG3H83BQ72kvNj38y8ee9N0xRwVysjKYM5c0KaKE0hZ4QZjIajUX847o_GAVPGUQZPn48GLz-HNxfIywx-fPg4HF4EwBlvOWYgiGqXpel2ux1wtCTLATdVulamSPl-RZ_VdV9qLnPU1GeaqcZJFzi2glEGJBC4UYoRWqaeOWCcG6_JwRYtgsZbtEAScyBTIAm0PXAGGHDBpAazgQ0r8TxVM-cwhzDWHHQD0znUVmrCHByxtUJupHawlSRAGxJSF7BGIXUe5FSDKMqRK2ZxJfNO3J0ud6K68kLg-NXk26di0fy6WE7nOMmX88375ZdRs7iZLObz6-nP627yOopqawrLKjgkAH8jALhXCO-YLo_QHvYkjJXUZLD06xKb3ql0jmVVSU2PNDAnVs7XtWoy8C8mh8pd9GDf_MTS2vo43y1THv_L5GAZQgw_p8X05PexHFeekj8nfM10mcHbQ-0ymJ495uzcctbZbmRKoX2gRmpH1nOSRsNGHw67CknEnHY9YFVg25tIoD-D7-i8oss4mbVEW7zx0mInLpA68VnNYJ9AArM3R54edLUhQG18IVqyw5lPF8zzThzsDlr3uBfS6vtaxnGSHK3cRf8A"
@@ -1409,7 +1562,20 @@
    "source": "https://www.coindesk.com/tech/2022/07/04/solana-defi-protocol-crema-loses-88m-in-exploit",
    "what": "the fee claim read a tick account whose owner check the attacker got around by writing a real tick's address into a fake account, so it claimed fees that were never earned.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Position {\n        owner: Pubkey,\n        fees_owed: u64,\n    }\n\n    accounts ClaimFees {\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        /// CHECK: \"the pool's tick\"\n        tick: UncheckedAccount,\n        owner: Signer,\n    }\n\n    instruction fn claim_fees(ctx) -> Result<()> {\n        let data = ctx.accounts.tick.try_borrow_data()?;\n        let fee_growth = u64::from_le_bytes(data[8..16].try_into().unwrap());\n        set!(position.fees_owed = fee_growth);\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI003]: nothing checks what `tick` is: it's an unchecked account.\n  --> lib.shi:20:9\n   |\n20 |         tick: UncheckedAccount,\n   |         ^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
+   "repair": {
+    "change": "The tick account is pinned to a PDA this program derives, so a fake one fails the seeds check.",
+    "says": "error[SHI003]: nothing checks what `tick` is: it's an unchecked account.\n  --> lib.tock:13:9\n   |\n13 |         tick: UncheckedAccount,\n   |         ^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Position {\n        owner: Pubkey,\n        fees_owed: u64,\n    }\n\n    accounts ClaimFees {\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        /// CHECK: \"the pool's tick\"\n        tick: UncheckedAccount,\n        owner: Signer,\n    }\n\n    instruction fn claim_fees(ctx) -> Result<()> {\n        let data = ctx.accounts.tick.try_borrow_data()?;\n        let fee_growth = u64::from_le_bytes(data[8..16].try_into().unwrap());\n        set!(position.fees_owed = fee_growth);\n        Ok(())\n    }\n}",
+    "bad": [
+     12
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram clmm {\n    account Position {\n        owner: Pubkey,\n        fees_owed: u64,\n    }\n\n    accounts ClaimFees {\n        #[account(mut, has_one = owner)]\n        position: Account<Position>,\n        /// CHECK: \"the pool's tick\", a PDA this program derives\n        #[account(seeds = [b\"tick\", position.key().as_ref()], bump)]\n        tick: UncheckedAccount,\n        owner: Signer,\n    }\n\n    instruction fn claim_fees(ctx) -> Result<()> {\n        let data = ctx.accounts.tick.try_borrow_data()?;\n        let fee_growth = u64::from_le_bytes(data[8..16].try_into().unwrap());\n        set!(position.fees_owed = fee_growth);\n        Ok(())\n    }\n}",
+    "good": [
+     11,
+     12
+    ]
+   },
+   "rendered": "error[SHI003]: nothing checks what `tick` is: it's an unchecked account.\n  --> lib.tock:20:9\n   |\n20 |         tick: UncheckedAccount,\n   |         ^^^^ any account passes here, a fake one too\n   = help: give it a type (`Account<T>`, `Sysvar<T>`, `Program<T>`) or pin it with `address = ...`, `owner = ...` or `seeds = [...]`. a `/// CHECK:` comment checks nothing",
    "usdM": 8.8,
    "amount": "$8.8M",
    "tryCode": "XVJdb9NAEHz3r9gGpNpSbKdp1AS3KUKGqhABgQp4qCrrct7E19i34W6NE6H-d3TOR1Pu7eZ2Z2dmL44B16uSFCeQGqwE3CgttEQvjiEXjAn0e_1-2BuGvb7DSrKcgJhRzfB6FI0-O1AWKJcJ3N1-7PXOHWCpNhITKJhXNonjpmkiSUrnaJeRpCpmlEXsmOPeMO4NYkul0CLMca7ClSEmSWUonaCwJIs2HI2qUOlwJ9bNaArBCXCBMEcEWQpVgUGRgwBWcglCSqo1Q1OQRaBGo9kKbXsEs5BLNLAgBmGo1jnMNtAYxUovQDiqsiU6tSDy3KC1oDQTCJiLJe7pu2AJFG_nY-60WOBCMDRoEDT-QQMojMY88rwcZSkMZio_8TvD6bqo3tdFgedvBt8-LSabX2fTYYqDfJrOb6Zf-pvJ78EkTR-HPx87waXnrQwtjKhAllUFfz0AOJicklWsSO9gd1rHCUzr2RI33QPsBGbUYJ5AfTHY4k_eMZmF1Jm5cU6e6V7d7579quYuFMJmpBHG2znBw6FwtZOSwLttw9Ve3PWzijiOIb39kE4S6Lh1rIjKU9vm3TkUuVsCP3S7Ncx3dN3_Hd6phUbzwonSlk0t20TmeruczDn3Ja8DCK_hO9q65Cs_uD7yWCK7Ty9gDJLX0T6PyAmJ2GyyGRlDTeZq_ODt5YvGOWK2MNRwAWMXbZLMDVVZidlsw2h913Q_iqKzi4eWy30mP4hq3Rix8oPgmc0in_j7GKPDwmB8NOOo_OvS94NgZ__J-wc"
@@ -1425,7 +1591,22 @@
    "source": "https://blog.loopscale.com/posts/postmortem",
    "what": "the program ids of the RateX programs used to price collateral were not checked on one path, so a spoofed program returned an inflated price.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lender {\n    account Loan {\n        borrower: Pubkey,\n        collateral_value: u64,\n    }\n\n    accounts PriceCollateral {\n        #[account(mut, has_one = borrower)]\n        loan: Account<Loan>,\n        /// CHECK: \"the RateX program\"\n        rate_program: UncheckedAccount,\n        borrower: Signer,\n    }\n\n    instruction fn price_collateral(ctx, quoted: u64) -> Result<()> {\n        log!(\"priced by {}\", ctx.accounts.rate_program.key());\n        set!(loan.collateral_value = quoted);\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI004]: `rate_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.shi:20:9\n   |\n20 |         rate_program: UncheckedAccount,\n   |         ^^^^^^^^^^^^ a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+   "repair": {
+    "change": "The pricing program is pinned to one program id with `address`, so a spoofed program fails.",
+    "says": "error[SHI004]: `rate_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.tock:13:9\n   |\n13 |         rate_program: UncheckedAccount,\n   |         ^^^^^^^^^^^^ a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lender {\n    account Loan {\n        borrower: Pubkey,\n        collateral_value: u64,\n    }\n\n    accounts PriceCollateral {\n        #[account(mut, has_one = borrower)]\n        loan: Account<Loan>,\n        /// CHECK: \"the RateX program\"\n        rate_program: UncheckedAccount,\n        borrower: Signer,\n    }\n\n    instruction fn price_collateral(ctx, quoted: u64) -> Result<()> {\n        log!(\"priced by {}\", ctx.accounts.rate_program.key());\n        set!(loan.collateral_value = quoted);\n        Ok(())\n    }\n}",
+    "bad": [
+     12
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram lender {\n    pub const RATEX_PROGRAM: Pubkey = pubkey!(\"Fg6PaFpoGXkYsidMpWTK6W2BeZ7FEfcYkg476zPFsLnS\");\n\n    account Loan {\n        borrower: Pubkey,\n        collateral_value: u64,\n    }\n\n    accounts PriceCollateral {\n        #[account(mut, has_one = borrower)]\n        loan: Account<Loan>,\n        /// CHECK: \"the RateX program\", pinned to its id\n        #[account(address = RATEX_PROGRAM)]\n        rate_program: UncheckedAccount,\n        borrower: Signer,\n    }\n\n    instruction fn price_collateral(ctx, quoted: u64) -> Result<()> {\n        log!(\"priced by {}\", ctx.accounts.rate_program.key());\n        set!(loan.collateral_value = quoted);\n        Ok(())\n    }\n}",
+    "good": [
+     3,
+     4,
+     13,
+     14
+    ]
+   },
+   "rendered": "error[SHI004]: `rate_program` can be any program, and whatever it does or returns is trusted.\n  --> lib.tock:20:9\n   |\n20 |         rate_program: UncheckedAccount,\n   |         ^^^^^^^^^^^^ a program the attacker wrote passes here\n   = help: name the program (`Program<Token>`, `Program<System>`), or pin it: `address = <program id>`",
    "usdM": 5.8,
    "amount": "$5.8M",
    "tryCode": "bVFdb9pAEHz3r9jQPtgS2JSS0DoJUuU2Skva0kT9kKoKHXcLdjhunbu9AIr475XBfPTDD36YnZudmU0SwGWpqeAUbohKJ4XGIElACcYUOu3OaavdbXXOKkyT4xTEmDzD89P41UcItWC0YFHSI1pUUUWTOcpZCnfX79vtbgU48lZiCjlz6dIkGWuaxnq3LZY0T0py7Db_OVnGefVskQtOgXOE0tLUijkUygFNNtCtYPyxGzjwDhUwQWkLiSBJb4wJDQu0CIZ46woVkAEyCKXgvAmOQIAriSao9lsssrcGFQgDhZlUSmorHAeBQqmFxVGhTsJGb7jM5299nuPL190vH6aD1fcXw16GXTXMJlfDT53V4KE7yLL73rf7RnQeBLsVGo1CC08BAICQkrxhuCFhaqj6xmQtLdCmMPTjGa6a-8kh3uhRaI8p-LPudrwOjiUdDCvb2aGOg_yznzUpnHtuQi7cqOrlcr83-rXnahImhTdb_kXls39wkyQJZNfvskEKjX8u09jTrGAc1WgKX019j1q0-Z_Yd8XUoP0jV2EcWy-5IAMTsz3K6FBHKHnZhAdPjGpTSgStPtyi85ovwqh_FF_T9CRsbAQUjFfwtG40QfIy3lUXHxuOZ7gKo-h8_9whn4RVLfHfx4DL2sAR-_MsDKOoDrIOfgM"
@@ -1441,7 +1622,28 @@
    "source": "https://forum.moonwell.fi/t/mip-x43-cbeth-oracle-incident-summary/2068",
    "what": "the oracle used the raw cbETH/ETH exchange rate as cbETH's USD price, so cbETH was priced at about $1.12 instead of about $2,200 and liquidators took the collateral.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit CBETH_ETH = 18;\n    unit CBETH_USD = 8;\n\n    account Market {\n        admin: Pubkey,\n        cbeth_price: CBETH_USD,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin)]\n        market: Account<Market>,\n        admin: Signer,\n    }\n\n    instruction fn set_price(ctx, cbeth_eth: CBETH_ETH) -> Result<()> {\n        set!(market.cbeth_price = cbeth_eth);\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI002]: this writes `cbeth_eth` (CBETH_ETH) into `market.cbeth_price` (CBETH_USD).\n  --> lib.shi:26:33\n   |\n26 |         set!(market.cbeth_price = cbeth_eth);\n   |                                 ^ 8 decimals against 18: off by 10,000,000,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose",
+   "repair": {
+    "change": "The cbETH/ETH rate is multiplied by an ETH/USD price before it is written as cbETH's USD price, with the power of ten from the `_DECIMALS` constants.",
+    "says": "error[SHI002]: this writes `cbeth_eth` (CBETH_ETH) into `market.cbeth_price` (CBETH_USD).\n  --> lib.tock:19:33\n   |\n19 |         set!(market.cbeth_price = cbeth_eth);\n   |                                 ^ 8 decimals against 18: off by 10,000,000,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit CBETH_ETH = 18;\n    unit CBETH_USD = 8;\n\n    account Market {\n        admin: Pubkey,\n        cbeth_price: CBETH_USD,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin)]\n        market: Account<Market>,\n        admin: Signer,\n    }\n\n    instruction fn set_price(ctx, cbeth_eth: CBETH_ETH) -> Result<()> {\n        set!(market.cbeth_price = cbeth_eth);\n        Ok(())\n    }\n}",
+    "bad": [
+     18
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USD = 0;\n    unit ETH = 18;\n    unit CBETH = 18;\n    price CBETH_ETH = 18 ETH / CBETH;\n    price ETH_USD = 8 USD / ETH;\n    price CBETH_USD = 8 USD / CBETH;\n\n    account Market {\n        admin: Pubkey,\n        cbeth_price: CBETH_USD,\n    }\n\n    accounts SetPrice {\n        #[account(mut, has_one = admin)]\n        market: Account<Market>,\n        admin: Signer,\n    }\n\n    instruction fn set_price(ctx, cbeth_eth: CBETH_ETH, eth_usd: ETH_USD) -> Result<()> {\n        let price: CBETH_USD = ((cbeth_eth as u128) * (eth_usd as u128)\n            / 10u128.pow(CBETH_ETH_DECIMALS as u32)) as u64;\n        set!(market.cbeth_price = price);\n        Ok(())\n    }\n}",
+    "good": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     21,
+     22,
+     23,
+     24
+    ]
+   },
+   "rendered": "error[SHI002]: this writes `cbeth_eth` (CBETH_ETH) into `market.cbeth_price` (CBETH_USD).\n  --> lib.tock:26:33\n   |\n26 |         set!(market.cbeth_price = cbeth_eth);\n   |                                 ^ 8 decimals against 18: off by 10,000,000,000x\n   = help: convert one with a price first, or write `as u64` if you are converting on purpose",
    "usdM": 1.78,
    "amount": "$1.78M",
    "tryCode": "XZFRb9owFIXf8ytuu0lLpISElBUWSqWVMrFV3djotodpQsa-EDeJTe1rAZr636ckqKV99DlHx9-x4xhwtym1pAxutVZbLEvwtYIrZjEEqWCuSykk7YdAOYJlFUIlLbECQ9gaSYSqjpHmReDFMQhGmEGapOdRkkbd97VWaksZvO12-oNb0CtYMgECl1R7PEdeZDCffk6StBasdoZjBjnRxmZxvNLGVZ3qANdZyZjiSm6iXe8s4kukPNKG8RIjqbgUqCiyrqqY2cdpcj6oG7c5o6zBb5PgLIrmbNgW-HJyN40nd1PAHc-ZWtcyITDbWu8s_Jxfw8ZIjiFY3aqwZbbVBDACttSO6oXdFKSyhEzUQw9yGqZJAkwJKOWDk4KRNhZI66Kh4LosGaFhZcfzBPKSGVxIceKf9me7vLp2eY5nH3rfv6xv9r-7s_4Ye2I2Xn2afU33Nw-9m_H4vv_r_jQYet7G6LVhFVTMFEjwzwMAcEoSjK8md9NFTT6C7mD42qgnjmAw9BqDca6dIrg9rmkMUUmVwcwtC9yHT3LzD4vmObLnwtZ_fFFpYY40q4NHrW_-HFy_chRCzuxCK4RRe13w9ynYzsrgYxu_aPkuw9d8c7lWaF7cX_-KcZykVrBSYJFaXp_TLjwMQMqz54cKILqEH2hdSRd-cHnEa5FO_JalczQdRs89wfAp_a3w_SA4sDx6_wE"
@@ -1457,7 +1659,20 @@
    "source": "https://blog.verichains.io/p/morpho-protocol-market-oracle-price",
    "what": "the market's oracle was set up as if PAXG had 8 decimals instead of 18 and USDC 8 instead of 6, which priced PAXG 10^12 times too high, so $350 of collateral borrowed $230K.",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USDC = 6;\n    unit PAXG = 18;\n    price PAXG_USDC = 8 USDC / PAXG;\n\n    account Market {\n        admin: Pubkey,\n        price: PAXG_USDC,\n    }\n\n    account Position {\n        owner: Pubkey,\n        collateral: PAXG,\n    }\n\n    accounts CanBorrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    entry fn can_borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n        require!(amount <= value, \"not enough collateral\");\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI007]: `value` comes out 1,000,000,000,000x too big: this has 18 decimals of USDC, and `value` has 6.\n  --> lib.shi:34:25\n   |\n34 |         let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n   |                         ^ divide by 1,000,000,000,000 more\n   = help: decimals add when you multiply and subtract when you divide: an amount with 9 times a price with 8 has 17, so divide by 10 to the ones you don't keep",
+   "repair": {
+    "change": "The power of ten comes from the `_DECIMALS` constants (18 + 8 - 6 = 20), not a literal 10^8.",
+    "says": "error[SHI007]: `value` comes out 1,000,000,000,000x too big: this has 18 decimals of USDC, and `value` has 6.\n  --> lib.tock:27:25\n   |\n27 |         let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n   |                         ^ divide by 1,000,000,000,000 more\n   = help: decimals add when you multiply and subtract when you divide: an amount with 9 times a price with 8 has 17, so divide by 10 to the ones you don't keep",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USDC = 6;\n    unit PAXG = 18;\n    price PAXG_USDC = 8 USDC / PAXG;\n\n    account Market {\n        admin: Pubkey,\n        price: PAXG_USDC,\n    }\n\n    account Position {\n        owner: Pubkey,\n        collateral: PAXG,\n    }\n\n    accounts CanBorrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    entry fn can_borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n        require!(amount <= value, \"not enough collateral\");\n        Ok(())\n    }\n}",
+    "bad": [
+     26
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram market {\n    unit USDC = 6;\n    unit PAXG = 18;\n    price PAXG_USDC = 8 USDC / PAXG;\n\n    account Market {\n        admin: Pubkey,\n        price: PAXG_USDC,\n    }\n\n    account Position {\n        owner: Pubkey,\n        collateral: PAXG,\n    }\n\n    accounts CanBorrow {\n        #[account(seeds = [b\"market\"], bump)]\n        market: Account<Market>,\n        #[account(has_one = owner, seeds = [b\"position\", owner.key().as_ref()], bump)]\n        position: Account<Position>,\n        owner: Signer,\n    }\n\n    entry fn can_borrow(ctx, amount: USDC) -> Result<()> {\n        let value: USDC = ((get!(position.collateral) as u128) * (get!(market.price) as u128)\n            / 10u128.pow(PAXG_DECIMALS as u32 + PAXG_USDC_DECIMALS as u32 - USDC_DECIMALS as u32)) as u64;\n        require!(amount <= value, \"not enough collateral\");\n        Ok(())\n    }\n}",
+    "good": [
+     26,
+     27
+    ]
+   },
+   "rendered": "error[SHI007]: `value` comes out 1,000,000,000,000x too big: this has 18 decimals of USDC, and `value` has 6.\n  --> lib.tock:34:25\n   |\n34 |         let value: USDC = get!(position.collateral) * get!(market.price) / 100_000_000;\n   |                         ^ divide by 1,000,000,000,000 more\n   = help: decimals add when you multiply and subtract when you divide: an amount with 9 times a price with 8 has 17, so divide by 10 to the ones you don't keep",
    "usdM": 0.23,
    "amount": "$230K",
    "tryCode": "bVJrb9NAEPyeXzENSNjIiZ20tMFpKkF4R4VAxUNCEF3sre8a-87cnZtGqP8d2ZeHEXy4L7O7szOzF4aguzJXwsa4VLrkCvNn316Hn69eTFEwvSILT0m8tJw0VUUAJqE0S3KCIWuFzMawnGBYQSiEsWxFAdZaWEsSQsKqZOV3whApsxRjGA1PeoOoNziusVwZG4MtVWXxcHgczbBUWqs1pWAZE9JYPDx-EkFdN7LqkYRTsopx9eZtFJ3VgFGVTigGt7Y0cRguc5X1b0mLhNcMfaHCMiwab71SK6sSlfectZ5z0iu1SKjmWnNm48aPa3hkdmbXzNSGUZVgBsLpAWcpRkgpEQXLDWrBxNJa7mAEJlM0OY7ahdMAay4SjmZp6ngG0c_BEFYUZGCVAhcZD2DU3n2i8pxZ0iw_JNQE1u90Ukpypmkh0iOveza_48WLinM6fnry8V0223wdzM-mdJLOp9ev5u-Hm9mvk9l0enP25abrjzudUqtMs2J37N8dAKiksE77BKfjA9SInWAwclhjoQEX2-aRmwobcNxpuliSqEpaXLY3NIW0EDLGvFquaBPs4YY1PtC6yv3fZHNlhBVKtujUWpL-l-4QneP8H53BlMnnTbAtwgfft2XPEKUGE3xfdl1O3R8BllVR-j_23a4Q45mbOXd2L4L_0HFmFkoSJk5zgBZ_uTXWDVyxv6KN5_eZWWi69vx_9-4GDpt32bR2b7O5Elm9r50ASas3uJZImFy4v-Ul9i4AK2qyuDmoj94FPpGpcnvu-RetjHKyuGV5RfHuv2Rkj7ydqP4hfR-PXc0F1W_O7CPEIIoWkXvjPa-mX5XQdOQ5GTifuDUBulJZkFRVxlu3rf_ybvbDyvN8f2vyvvMH"
@@ -1473,14 +1688,27 @@
    "source": "https://jonlu.ca/posts/candy-machine",
    "what": "the program accepted accounts that were already initialized, so an attacker rewrote a machine's state and took its funds (reported by an independent researcher).",
    "program": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram candy {\n    account Machine {\n        authority: Pubkey,\n        price: u64,\n    }\n\n    accounts Initialize {\n        #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n                  seeds = [b\"machine\", caller.key().as_ref()], bump)]\n        machine: Account<Machine>,\n        caller,\n        system_program,\n    }\n\n    instruction fn initialize(ctx, price: u64) -> Result<()> {\n        set!(machine.authority = get!(caller).key());\n        set!(machine.price = price);\n        Ok(())\n    }\n}",
-   "rendered": "error[SHI005]: `init_if_needed` lets a second call reset `machine`.\n  --> lib.shi:17:19\n   |\n17 |         #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n   |                   ^^^^^^^^^^^^^^ on a later call the account already holds state\n   = help: create it with `init` in its own instruction, and write it with `mut` everywhere else",
+   "repair": {
+    "change": "`init` instead of `init_if_needed`, so a second call to initialize fails instead of rewriting the machine.",
+    "says": "error[SHI005]: `init_if_needed` lets a second call reset `machine`.\n  --> lib.tock:10:19\n   |\n10 |         #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n   |                   ^^^^^^^^^^^^^^ on a later call the account already holds state\n   = help: create it with `init` in its own instruction, and write it with `mut` everywhere else",
+    "broken": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram candy {\n    account Machine {\n        authority: Pubkey,\n        price: u64,\n    }\n\n    accounts Initialize {\n        #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n                  seeds = [b\"machine\", caller.key().as_ref()], bump)]\n        machine: Account<Machine>,\n        caller,\n        system_program,\n    }\n\n    instruction fn initialize(ctx, price: u64) -> Result<()> {\n        set!(machine.authority = get!(caller).key());\n        set!(machine.price = price);\n        Ok(())\n    }\n}",
+    "bad": [
+     9
+    ],
+    "fixed": "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");\n\nprogram candy {\n    account Machine {\n        authority: Pubkey,\n        price: u64,\n    }\n\n    accounts Initialize {\n        #[account(init, payer = caller, space = 8 + Machine::INIT_SPACE,\n                  seeds = [b\"machine\", caller.key().as_ref()], bump)]\n        machine: Account<Machine>,\n        caller,\n        system_program,\n    }\n\n    instruction fn initialize(ctx, price: u64) -> Result<()> {\n        set!(machine.authority = get!(caller).key());\n        set!(machine.price = price);\n        Ok(())\n    }\n}",
+    "good": [
+     9
+    ]
+   },
+   "rendered": "error[SHI005]: `init_if_needed` lets a second call reset `machine`.\n  --> lib.tock:17:19\n   |\n17 |         #[account(init_if_needed, payer = caller, space = 8 + Machine::INIT_SPACE,\n   |                   ^^^^^^^^^^^^^^ on a later call the account already holds state\n   = help: create it with `init` in its own instruction, and write it with `mut` everywhere else",
    "usdM": 0,
    "amount": "1,027 SOL",
    "tryCode": "bVLRbtNAEHz3V0zDA7Zw4iQNBNymUhWKCKVtoAgeqiq63G3qa5w7c7emMaj_jtw4aZC4J9_s7szsnJMEtC5yqznFBbEoclpjLIyqcCFkpg3hVy9IEijBlKLf7ffb3V67O6ix3HpOcRgPhl2sNt0eygltSMXoxd3-ENdXnyGFz0jBllxPyYzkMsX1x0m3-7oGvC2dpBQZc-HTJLm3Ji87UiSF9ewTWbtpN_x1_0MmOAVnhMLZOydWEFJSwaTqD1sa9uBMMB7IEUTuSKgK2mjWIte_a2_eQhgIZiGX5ODowVkmiO0aLz08ixoxCmztEpo9FqVRHqGjwrpabV7VLNooKsgoMgxHnoSTGbmoEwSKZC4czbQ6CFvD6TpbvS-zjA7fDb58ujuvfvSmwzEN1HS8-DC97FfnPwfn4_H98Pt9KzoKgu1yT_vjTwBgu9_ubTboU6XkzDrNVYppOV9SFe9KhdN1vOWbwQZ7DPa5PCa7ZPb4Xtw09bAObqYXM0Ok6uwKUZHDCFLkObkYvhCSMMJbvNr6StPJ5eTb7Hp6Oj579vF8PJHyGOFm3moCb8UNX2dJVRh1hJ85WoTRbYx5uSqi2x1LM5DidOPvuNE8eRZqnO3uvvJMq1kT6D8haOPZlZK1NViYvZ8klLyO96KL0D7BV_JlzsdhdLKXlCc-CBtXnd0zYIS7urDxEm3Wio7-P_Ukg9FGbq_pahmGUdT4fQz-Ag"
   }
  ],
  "exploitTotal": {
-  "usdM": 469,
+  "usdM": 1499,
+  "usd": "$1.49 billion",
   "sol": 1027,
   "checks": [
    "SHI001",
@@ -1489,7 +1717,9 @@
    "SHI004",
    "SHI005",
    "SHI006",
-   "SHI007"
+   "SHI007",
+   "SHI012",
+   "SHI013"
   ]
  },
  "checkTitles": {
@@ -1503,11 +1733,13 @@
   "SHI008": "an agent allowance that is a blank check",
   "SHI009": "a counting rule whose words and code disagree",
   "SHI010": "a market that settles on a number that can still change",
-  "SHI011": "an old word the language no longer reads"
+  "SHI011": "an old word the language no longer reads",
+  "SHI012": "a left shift that can drop the top of a number",
+  "SHI013": "a way around a limit another instruction checks"
  },
  "rule": {
-  "file": "rules/layoffs.shi",
-  "src": "// layoffs.shi: the rule $LAYOFFS is counted under, written once.\n// no cap: the words, the counter, the recount and the contract all come from this file.\n//\n//   tock rule rules/layoffs.shi                  the rule in plain English, and its hash\n//   tock rule rules/layoffs.shi --emit json      the canonical JSON the hash is taken of\n//   tock rule rules/layoffs.shi --emit ts        the counter, for the site and the recount\n//   tock rule rules/layoffs.shi --emit anchor    the program a market settles through\n//   tock count rules/layoffs.shi ar539.csv       count the Labor Department's file under it\n\nrule LAYOFFS {\n    version 1 from \"2026-10-07\";\n    rulebook \"Rulebook v0.2, 2026-10-04\";\n    counts \"People filing a first claim for unemployment insurance in the week, added across the 50 states, DC, Puerto Rico and the Virgin Islands. Not seasonally adjusted. The week ends Saturday.\";\n    unit \"claim\" \"claims\";\n    decimals 0;\n    grade reference;\n\n    source \"US Department of Labor, ETA 539 weekly claims file, state rows\" {\n        page \"https://oui.doleta.gov/unemploy/claims.asp\";\n        terms \"US government work, public domain.\";\n    }\n\n    rights clean {\n        terms_page \"https://www.dol.gov/general/aboutdol/copyright\";\n        clause \"Materials created by the federal government are generally part of the public domain and may be used, reproduced and distributed without permission.\";\n        read_on \"2026-10-07\";\n    }\n\n    // where the data comes from\n    read csv \"https://oui.doleta.gov/unemploy/csv/ar539.csv\" {\n        one_row_per \"state\" = st;\n        period week ending saturday = rptdate;\n        value \"initial claims\" = c3;\n    }\n\n    // how it is counted\n    sum over 53 \"jurisdictions\";\n    not seasonally_adjusted;\n    no rounding;\n    still_filling 0;\n\n    // when it closes, and what is final\n    close {\n        lands about 10 days after \"the states' file\";\n        open until all 53 in;\n        never lands => void;\n        corrections append;\n    }\n\n    // how a market settles on it\n    settle on solana \"838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o\" when final;\n}\n",
+  "file": "rules/layoffs.tock",
+  "src": "// layoffs.tock: the rule $LAYOFFS is counted under, written once.\n// no cap: the words, the counter, the recount and the contract all come from this file.\n//\n//   tock rule rules/layoffs.tock                  the rule in plain English, and its hash\n//   tock rule rules/layoffs.tock --emit json      the canonical JSON the hash is taken of\n//   tock rule rules/layoffs.tock --emit ts        the counter, for the site and the recount\n//   tock rule rules/layoffs.tock --emit anchor    the program a market settles through\n//   tock count rules/layoffs.tock ar539.csv       count the Labor Department's file under it\n\nrule LAYOFFS {\n    version 1 from \"2026-10-07\";\n    rulebook \"Rulebook v0.2, 2026-10-04\";\n    counts \"People filing a first claim for unemployment insurance in the week, added across the 50 states, DC, Puerto Rico and the Virgin Islands. Not seasonally adjusted. The week ends Saturday.\";\n    unit \"claim\" \"claims\";\n    decimals 0;\n    grade reference;\n\n    source \"US Department of Labor, ETA 539 weekly claims file, state rows\" {\n        page \"https://oui.doleta.gov/unemploy/claims.asp\";\n        terms \"US government work, public domain.\";\n    }\n\n    rights clean {\n        terms_page \"https://www.dol.gov/general/aboutdol/copyright\";\n        clause \"Materials created by the federal government are generally part of the public domain and may be used, reproduced and distributed without permission.\";\n        read_on \"2026-10-07\";\n    }\n\n    // where the data comes from\n    read csv \"https://oui.doleta.gov/unemploy/csv/ar539.csv\" {\n        one_row_per \"state\" = st;\n        period week ending saturday = rptdate;\n        value \"initial claims\" = c3;\n    }\n\n    // how it is counted\n    sum over 53 \"jurisdictions\";\n    not seasonally_adjusted;\n    no rounding;\n    still_filling 0;\n\n    // when it closes, and what is final\n    close {\n        lands about 10 days after \"the states' file\";\n        open until all 53 in;\n        never lands => void;\n        corrections append;\n    }\n\n    // how a market settles on it\n    settle on solana \"838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o\" when final;\n}\n",
   "ticker": "LAYOFFS",
   "hash": "366fbd018f1631f043a6a21e4145e4ec60296b35de6c89c6f43bbf34f429018f",
   "codeHash": "eb68bc2942c9f993aba2aac3fc6fc5fea0e1b58d8c975eb3dd7e56fce818b958",
@@ -1554,7 +1786,7 @@
    "said": "The week ends Saturday.",
    "drift": "The week ends Friday.",
    "message": "error[SHI009]: the rule says the week ends Friday, the code ends it on Saturday.",
-   "at": "--> layoffs.shi:13:12",
+   "at": "--> layoffs.tock:13:12",
    "help": "= help: make the sentence and `period week ending ...` name the same day"
   },
   "source": [
@@ -1649,7 +1881,7 @@
  ],
  "preview": [
   "error[SHI001]: anyone can write `vault`: `vault.admin` is never checked against the `admin` signing.",
-  "  --> vault.shi:14:9",
+  "  --> vault.tock:14:9",
   "   |",
   "14 |         vault: Account<Vault>,",
   "   |         ^^^^^ any signer passes for `admin` here",

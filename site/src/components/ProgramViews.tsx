@@ -239,8 +239,8 @@ export default function ProgramViews({ trials }: { trials: Syntax[] }) {
           </div>
           <p className="m-0 mt-1 text-ink-2" id={`${id}-hint`}>
             {error ? "Fix or undo this edit to switch views." : trial
-              ? <Link href="/scoreboard#evolution">How the experiment works</Link>
-              : <><Link href="/scoreboard#views-h">Prototype</Link> · {HINT[view]}</>}
+              ? <Link href="/research#evolution">How the experiment works</Link>
+              : <><Link href="/benchmarks#views-h">Prototype</Link> · {HINT[view]}</>}
           </p>
         </div>
         <button type="button" onClick={error ? () => setEditor({ program, draft: null, error: "" }) : changeOperation}

@@ -1,9 +1,13 @@
+import { Children } from "react";
+import Film from "@/components/Film";
+import Moved from "@/components/Moved";
 import Sign, { type Cut } from "@/components/Sign";
 import Glyph from "@/components/ui/Glyph";
-import { Drawer, Drawers, PageEnd, Plate } from "@/components/Plate";
+import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
 import content from "@/generated/content.json";
+import films from "@/generated/films.json";
 import web from "@/generated/web.json";
-import { builtSource, fontKB, npm, PAGES, tokenCount, wasmGzipKB, wasmKB } from "@/lib/built";
+import { builtSource, filmLines, fontKB, npm, PAGES, tokenCount, wasmGzipKB, wasmKB } from "@/lib/built";
 import s from "./built.module.css";
 
 const { crates, edition, msrv } = content.stack;
@@ -11,7 +15,7 @@ const { crates, edition, msrv } = content.stack;
 const STEPS = [
   {
     name: "Write a program",
-    text: <>tock reads <code>.shi</code> as Rust tokens, so errors point to the line and column you wrote.</>,
+    text: <>tock reads <code>.tock</code> as Rust tokens, so errors point to the line and column you wrote.</>,
     n: `${content.keywords.length} keywords`,
   },
   {
@@ -37,7 +41,7 @@ const STACK: { title: string; rows: Row[] }[] = [
     title: "the compiler",
     rows: [
       { name: "Rust", v: `${edition} edition`, what: `builds on Rust ${msrv} and up, checked on every pull request.`, href: "https://www.rust-lang.org" },
-      { name: "proc-macro2", v: crates["proc-macro2"], what: "reads .shi as Rust tokens, with real lines and columns.", href: "https://crates.io/crates/proc-macro2" },
+      { name: "proc-macro2", v: crates["proc-macro2"], what: "reads .tock as Rust tokens, with real lines and columns.", href: "https://crates.io/crates/proc-macro2" },
       { name: "syn", v: crates.syn, what: "parses the Rust it writes.", href: "https://crates.io/crates/syn" },
       { name: "prettyplease", v: crates.prettyplease, what: "prints it like a human wrote it.", href: "https://crates.io/crates/prettyplease" },
       { name: "Anchor", v: "1.2", what: "the Solana framework the output is for.", href: "https://www.anchor-lang.com" },
@@ -105,14 +109,41 @@ const OPEN = [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  // The films stand open, and the proof after them. Every other block is a drawer.
+  const [open, ...drawers] = Children.toArray(children);
   return (
     <>
-      <Plate page="/built" title="Built with itself." action={{ href: "#source-h", label: "Read this page’s source" }}>
+      <Moved to={{ sealed: "/proofs#sealed" }} />
+      <Plate page="/built" title="Built with itself." action={{ href: "#films", label: "Watch what it drew" }}>
         tock writes the pages of this site. The same compiler runs in your browser.
       </Plate>
-      <Drawers><div className={s.page}>{children}</div></Drawers>
+      {open}
+      <Drawers><div className={s.page}>{drawers}</div></Drawers>
       <PageEnd from="/built" />
     </>
+  );
+}
+
+type FilmText = { id: keyof typeof films; title: string; line: string };
+/** The two films, played from here. Nothing but the still is loaded until a reader presses play. */
+export function Films({ title, description, films: list, source }: { title: string; description: string; films: FilmText[]; source: { href: string; label: string } }) {
+  return (
+    <Scene id="films" title={title}>
+      <p className="-mt-3 mb-6 max-w-[56ch] text-lede text-ink-2 md:-mt-6 md:mb-10">{description}</p>
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-2 lg:gap-6">
+        {list.map((f) => (
+          <figure key={f.id} className="m-0 min-w-0">
+            <Film title={f.title} line={f.line} src={`/film/${f.id}.mp4?v=${films[f.id].film}`} still={`/film/${f.id}.webp?v=${films[f.id].still}`} />
+            <figcaption className="pt-4">
+              <h3 className="m-0 text-section">{f.title}</h3>
+              <p className="m-0 mt-1 text-body text-ink-2">{f.line}</p>
+              <p className="m-0 mt-1 text-small text-ink-3">{films[f.id].seconds} seconds, {filmLines[f.id]} lines of tock</p>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <p className="m-0 mt-6 text-small text-ink-2">Both are drawn with one library of {filmLines.kit.toLocaleString("en-US")} lines, also in tock. tock here is the experimental one. <a href={source.href} className="inline-flex min-h-11 items-center">{source.label}</a></p>
+    </Scene>
   );
 }
 
@@ -125,7 +156,7 @@ export function Source() {
       </p>
       <figure className="m-0 mb-6 overflow-hidden rounded-card border border-line-strong bg-raised">
         <figcaption className="flex flex-wrap justify-between gap-2 border-b border-line px-4 py-3 font-mono text-label">
-          <span className="text-brand-text">built.shi</span>
+          <span className="text-brand-text">built.tock</span>
           <span className="text-ink-2">/built</span>
         </figcaption>
         <pre className="m-0 whitespace-pre-wrap p-4 text-code leading-relaxed">{builtSource}</pre>

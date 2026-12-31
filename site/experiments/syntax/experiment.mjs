@@ -161,7 +161,7 @@ if (main) {
     const result = { outputs, pairs: { AC: paired("A"), BC: paired("B") },
       pilotPass: B.gate.ok && B.correct >= A.correct && B.correct * A.tokens > A.correct * B.tokens };
     const report = JSON.stringify(result, null, 2) + "\n";
-    const target = file("../../src/app/scoreboard/pilot.json");
+    const target = file("../../src/data/pilot.json");
     if (mode === "write") writeFileSync(target, report);
     else if (report !== readFileSync(target, "utf8")) throw Error("Stale pilot report");
     console.log(report);

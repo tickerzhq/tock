@@ -1,5 +1,11 @@
 import {test,expect} from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import {readFileSync} from "node:fs";
+// The number of codes comes from the committed data, so a new record does not break this test.
+const distanceRecords=JSON.parse(readFileSync(new URL("../public/distance/records.json",import.meta.url),"utf8"));
+// A file of Turgut's version 1.1.0 with the bytes of a version 1.0.0 file is the same code and has no row of its own.
+const distanceCounted=distanceRecords.codes.filter((c:{same_bytes_as?:string})=>!c.same_bytes_as).length;
+const distanceRun=distanceRecords.codes.filter((c:{same_bytes_as?:string,verdict:number|null})=>!c.same_bytes_as&&c.verdict!==null).length;
 test("use the experiment at desktop and phone sizes",async({page})=>{
   const errors:string[]=[];
   page.on("pageerror",e=>errors.push(e.message));
@@ -133,15 +139,15 @@ test("the distance page shows every code at phone and desktop sizes",async({page
   await page.goto("/distance");
   await expect(page.locator("h1")).toHaveText("Does the code catch every error?");
   await page.locator("#result > summary").click();
-  await expect(page.locator('table[aria-label="Every code recounted"] tbody tr')).toHaveCount(126);
+  await expect(page.locator('table[aria-label="Every code recounted"] tbody tr')).toHaveCount(distanceCounted);
   await page.locator("#exact > summary").click();
-  await expect(page.locator('table[aria-label="Every code, exact distance"] tbody tr')).toHaveCount(126);
+  await expect(page.locator('table[aria-label="Every code, exact distance"] tbody tr')).toHaveCount(distanceRun);
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:900});
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBe(width);
   }
-  expect((await (await page.request.get("/distance/records.json")).json()).codes.length).toBe(126);
-  expect((await (await page.request.get("/distance/exact.json")).json()).summary.exact).toBe(126);
+  expect((await (await page.request.get("/distance/records.json")).json()).codes.length).toBe(distanceRecords.codes.length);
+  expect((await (await page.request.get("/distance/exact.json")).json()).summary.exact).toBe(distanceRun);
   expect(errors).toEqual([]);
   const axe=await new AxeBuilder({page}).withTags(["wcag2a","wcag2aa","wcag21aa"]).analyze();
   expect(axe.violations.map(v=>[v.id,v.nodes.map(n=>n.target).slice(0,4)])).toEqual([]);

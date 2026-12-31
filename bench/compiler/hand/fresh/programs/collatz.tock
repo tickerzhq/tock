@@ -1,0 +1,17 @@
+fn main(input) {
+  let best = 0
+  let longest = 0
+  for start in range(input["from"], input["to"] + 1) {
+    let n = start
+    let steps = 0
+    while n != 1 {
+      n = n % 2 == 0 ? n / 2 : 3 * n + 1
+      steps += 1
+    }
+    if steps > longest {
+      longest = steps
+      best = start
+    }
+  }
+  return {"start": best, "steps": longest}
+}
