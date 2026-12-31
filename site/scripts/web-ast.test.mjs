@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { readShi } from "./web-ast.mjs";
 
-const read = (src) => readShi(src, "home.shi");
+const read = (src) => readShi(src, "home.tock");
 
 test("web: the real compiler preserves declaration order, nested blocks and string literals", () => {
   const source = String.raw`
@@ -30,16 +30,16 @@ test("web: the real compiler preserves declaration order, nested blocks and stri
 });
 
 test("web: tock diagnostics retain the source filename and location", () => {
-  assert.throws(() => read("\npub const HOME: Page = Page::new(add!());"), /add!`[\s\S]*home\.shi:2:/);
-  assert.throws(() => read("pub const HOME: Page = ;"), /home\.shi: tock rejected/);
+  assert.throws(() => read("\npub const HOME: Page = Page::new(add!());"), /add!`[\s\S]*home\.tock:2:/);
+  assert.throws(() => read("pub const HOME: Page = ;"), /home\.tock: tock rejected/);
 });
 
 test("web: refuse duplicate declarations, extra code and rules erased by the compiler", () => {
   const page = "pub const HOME: Page = Block::Tour;";
   assert.throws(() => read(page + page), /duplicate declaration HOME/);
-  const rule = readFileSync(new URL("../fixtures/lean/perm.shi", import.meta.url), "utf8");
+  const rule = readFileSync(new URL("../fixtures/lean/perm.tock", import.meta.url), "utf8");
   for (const extra of [rule, "fn run() {}", "const OTHER: Page = Block::Tour;", "use anchor_lang::prelude::*;"])
-    assert.throws(() => read(page + "\n" + extra), /home\.shi/, extra);
+    assert.throws(() => read(page + "\n" + extra), /home\.tock/, extra);
   assert.throws(() => read("// no page"), /expected only pub const/);
   assert.throws(() => read("pub const HOME: Page<T> = Block::Tour;"), /expected pub const/);
 });
@@ -50,6 +50,6 @@ test("web: only literal data and scoped constructors are valid, including inside
     "-1", "1.5", "9007199254740992", "2u64", "true", "[0]", "&mut [0]", "&[0; 2]",
     "r#\"raw\"#", '"\\x20"', "{ Block::Tour }",
   ]) {
-    assert.throws(() => read(`pub const HOME: Page = Page::new(&[Block::Hero(${expr})]);`), /home\.shi/, expr);
+    assert.throws(() => read(`pub const HOME: Page = Page::new(&[Block::Hero(${expr})]);`), /home\.tock/, expr);
   }
 });

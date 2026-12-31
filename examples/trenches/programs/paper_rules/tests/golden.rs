@@ -1,4 +1,4 @@
-//! Runs every rule in paper_rules.shi on the golden tables that tickerz's own src/lib/paper/rules.ts
+//! Runs every rule in paper_rules.tock on the golden tables that tickerz's own src/lib/paper/rules.ts
 //! wrote from engine/paper-rules.json (tests/fixtures/paper, written by scripts/paper-golden.mts at
 //! the commit in source.json). A row that disagrees fails with its line. Three columns rules.ts does
 //! not export come from the lines that state them (source.json, `derived`): `enters` from

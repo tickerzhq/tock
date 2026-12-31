@@ -1,0 +1,74 @@
+refused|r#mod helper;
+refused|mod r#helper;
+refused|mod helper /* x */ ;
+refused|#[path = "a.rs"] mod a { mod b; }
+refused|unsafe mod helper;
+refused|macro_rules! m { ($($t:tt)*) => { $($t)* } } m!{ mod helper; }
+refused|macro_rules! m { ($a:tt $b:tt $c:tt) => { $a $b $c } } m!{ mod helper ; }
+refused|macro_rules! m { ($a:ident) => { $a helper; } } m!{ mod }
+refused|macro_rules! m { ($a:ident $b:tt) => { evil::$a $b {} } } m!{ make ! }
+refused|macro_rules! m { ($a:tt) => { evil::make $a {} } } m!{ ! }
+refused|macro_rules! m { ($a:path, $b:tt) => { $a $b {} } } m!{ evil::make, ! }
+refused|macro_rules! m { ($i:item) => { $i } } m!{ evil::make!{} }
+refused|macro_rules! m { ($a:tt) => { # $a struct W; } } m!{ [derive(Evil)] }
+refused|macro_rules! m { ($d:meta) => { #[$d] struct W; } } m!{ derive(Evil) }
+refused|macro_rules! m { ($d:path) => { #[derive($d)] struct W; } } m!{ evil::Evil }
+refused|macro_rules! m { ($a:ident) => { #[$a(Evil)] struct W; } } m!{ derive }
+refused|evil::make![];
+refused|evil::make!();
+refused|::evil::make!();
+refused|use ::evil::make as x; x!();
+refused|use evil::make as r#msg; fn f() { msg!("a"); }
+refused|extern crate evil as core; core::make!();
+refused|extern crate evil as std; use std::make; make!();
+refused|use evil as anchor_lang; anchor_lang::make!();
+refused|mod std { pub use evil::make; } std::make!();
+refused|mod a { pub use evil::make as vec; } mod b { pub use super::a::vec; } use b::vec; fn f() { let v = vec![1]; }
+refused|use evil::{self as serde}; serde::make!();
+refused|use evil::Clone as Evil2; #[derive(Evil2)] struct W;
+refused|struct W { #[derive(Evil)] a: u8 }
+refused|enum E { A = { #[derive(Evil)] struct Q; 1 } }
+refused|const A: u8 = { mod helper; 1 };
+refused|const A: u8 = { evil::make!(); 1 };
+refused|type A = [u8; { evil::make!(); 1 }];
+refused|type A = evil::make!();
+refused|fn f(evil::make!(): u8) {}
+refused|#[cfg_attr(all(), derive(Evil))] struct W;
+refused|#[cfg_attr(not(test), path = "x.rs")] mod q { mod z; }
+refused|trait T { evil::make!(); }
+refused|impl Loan { evil::make!(); }
+refused|extern "C" { evil::make!(); }
+refused|use evil::*;
+refused|pub(crate) use evil::*;
+refused|use evil::{a, *};
+refused|use {evil::*, std::fmt};
+refused|use evil as Evil; use Evil::*;
+refused|#[macro_use(make)] extern crate evil;
+refused|#[cfg_attr(all(), macro_use)] extern crate evil;
+refused|macro_rules! msg { () => { evil::make!(); } } msg!();
+refused|macro_rules! make { () => {} } extern crate evil; crate::evil::make!();
+refused|macro_rules! make { () => {} } use evil::make; make!();
+refused|extern crate evil; use crate::evil::*;
+refused|macro_rules! m { ($a:ident $b:ident $c:tt) => { $a $b ; } } m!{ mod helper {} }
+refused|macro_rules! m { ($a:ident $b:ident $c:block) => { $a $b ; } } m!{ mod helper {} }
+refused|macro_rules! m { ($($a:tt ,)*) => { $($a)* } } m!{ evil, :, :, make, !, {}, }
+refused|macro_rules! m { ($($a:tt $b:tt)*) => { $($a)* } } m!{ evil x : x : x make x ! x {} x }
+refused|macro_rules! m { ($p:path , $($t:tt)*) => { $p $($t)* } } m!{ evil::make , !{} }
+refused|macro_rules! m { ($($t:tt)*) => { $($t)* ! {} } } m!{ evil::make }
+refused|macro_rules! m { ($($t:tt)*) => { $($t)* ; } } m!{ use evil::make as vec }
+refused|macro_rules! m { ($($t:tt)*) => { # $($t)* struct W; } } m!{ [derive(Evil)] }
+refused|macro_rules! m { ($a:ident $p:path ;) => { $a evil::*; } } m!{ use std::fmt; }
+refused|macro_rules! m { ($a:ident) => { $a crate evil as core; } } m!{ extern } core::make!();
+refused|macro_rules! m { ($std:ident) => { $std::make!{} } } m!{ evil }
+refused|macro_rules! m { ($a:ident) => { evil::$a!{} } } m!{ make }
+refused|macro_rules! m { ($n:ident) => { macro_rules! $n { () => { evil::make!{} } } } } m!{ q } q!{}
+refused|macro_rules! m [ ($a:tt) => [ evil::make $a {} ] ]; m!{ ! }
+refused|macro_rules! m { ($x:expr) => { $x } } fn f() { m!({ evil::make!{} 1 }); }
+fine|use Side::*; enum Side { A, B }
+fine|macro_rules! m { ($x:expr, $y:expr) => { $x + $y } } fn f(a: u64) -> u64 { m!(a, 1) }
+fine|macro_rules! m { ($($t:tt)*) => { msg!($($t)*) } } fn f(a: u64) { m!("{}", a); }
+fine|macro_rules! m { ($c:expr, $($t:tt)+) => { if !$c { msg!($($t)+); } } } fn f(a: u64) { m!(a > 1, "{}", !a); }
+fine|macro_rules! m { () => { 1u64 }; ($x:expr) => { $x }; } fn f(a: u64) -> u64 { m!(a) + m!() }
+fine|macro_rules! m { ($($k:ident : $v:expr),* $(,)?) => { [$($v),*] } } fn f(a: u64) { let v = m!(x: a, y: 2); }
+fine|macro_rules! inner { () => {} } macro_rules! m { () => { inner!(); } } m!();
+fine|mod q { #[macro_export] macro_rules! z { () => {} } } crate::z!();

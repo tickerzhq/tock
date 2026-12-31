@@ -1,0 +1,225 @@
+both|xs: &[@]|((*xs.get(0).unwrap()) as u64) << 56
+both|xs: &mut [@]|((*xs.get_mut(0).unwrap()) as u64) << 56
+both|xs: &mut [@]|(({ let b = xs.get_mut(0).unwrap(); *b }) as u64) << 56
+both|xs: &mut [@]|(({ let Some(b) = xs.get_mut(0) else { return 0; }; *b }) as u64) << 56
+both|xs: &mut [@]|((xs.get_mut(0..2).unwrap()[0]) as u64) << 56
+both|xs: &[@]|((xs.get(0..2).unwrap()[0]) as u64) << 56
+both|xs: &[@], i: usize|((*xs.get(i).unwrap()) as u64) << 56
+both|xs: &[@], r: core::ops::Range<usize>|((xs.get(r).unwrap()[0]) as u64) << 56
+both|xs: &[@]|((*xs.first().unwrap()) as u64) << 56
+both|xs: &mut [@]|((*xs.first_mut().unwrap()) as u64) << 56
+both|xs: &mut [@]|((*xs.last_mut().unwrap()) as u64) << 56
+both|xs: &[@]|(({ let (a, _) = xs.split_first().unwrap(); *a }) as u64) << 56
+both|xs: &[@]|(({ let (_, r) = xs.split_first().unwrap(); r[0] }) as u64) << 56
+both|xs: &mut [@]|(({ let (a, _) = xs.split_first_mut().unwrap(); *a }) as u64) << 56
+both|xs: &mut [@]|(({ let (_, r) = xs.split_last_mut().unwrap(); r[0] }) as u64) << 56
+both|xs: &mut [@]|(({ let (a, _) = xs.split_at_mut(1); a[0] }) as u64) << 56
+both|xs: &[@]|(({ let (a, _) = xs.split_at_checked(1).unwrap(); a[0] }) as u64) << 56
+both|xs: &[@]|((xs.first_chunk::<2>().unwrap()[0]) as u64) << 56
+both|xs: &[@]|((xs.last_chunk::<2>().unwrap()[1]) as u64) << 56
+both|xs: &[@]|(({ let (a, r) = xs.split_first_chunk::<2>().unwrap(); a[0] | r[0] }) as u64) << 56
+both|xs: &[@]|(({ let (a, r) = xs.split_last_chunk::<2>().unwrap(); a[0] | r[0] }) as u64) << 56
+both|xs: &[@]|(({ let (a, r) = xs.as_chunks::<2>(); a[0][0] | r[0] }) as u64) << 56
+both|xs: &[@]|((xs.as_array::<2>().unwrap()[0]) as u64) << 56
+both|xs: &[@]|((xs.to_vec()[0]) as u64) << 56
+both|xs: &[@]|((xs.repeat(2)[0]) as u64) << 56
+both|xs: &[@]|((xs.strip_prefix(&[1]).unwrap()[0]) as u64) << 56
+both|xs: &[@]|((xs.strip_suffix(&[1]).unwrap()[0]) as u64) << 56
+both|xs: &[@]|let mut t = 0u64; for c in xs.chunks(2) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.rchunks(2) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.chunks_exact(2) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &mut [@]|let mut t = 0u64; for c in xs.chunks_mut(2) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &mut [@]|let mut t = 0u64; for c in xs.chunks_exact_mut(2) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.windows(2) { t |= ((c[1]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.array_windows::<2>() { t |= ((c[1]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.split(|b| *b == 0) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.rsplit(|b| *b == 0) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.splitn(2, |b| *b == 0) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for c in xs.chunk_by(|a, b| a == b) { t |= ((c[0]) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for b in xs.iter().fuse() { t |= ((*b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for b in xs.iter().inspect(|_| ()) { t |= ((*b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for b in xs.iter().cycle().take(9) { t |= ((*b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for b in xs.iter().map_while(|b| Some(*b)) { t |= ((b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for b in xs.iter().copied().chain([1, 2]) { t |= ((b) as u64) << 56; } t
+both|xs: &mut [@]|let mut t = 0u64; for b in xs.iter_mut() { t |= ((*b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for (i, b) in xs.iter().enumerate().skip(1) { t |= ((*b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for (i, b) in xs.iter().enumerate().rev() { t |= ((*b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for (i, b) in xs.iter().enumerate().filter(|(i, _)| i % 2 == 0) { t |= ((*b) as u64) << 56; } t
+both|xs: &[@]|let mut t = 0u64; for (a, b) in xs.iter().zip(xs.iter()) { t |= ((*a | *b) as u64) << 56; } t
+both|xs: &[@]|((xs.iter().copied().nth(2).unwrap()) as u64) << 56
+both|xs: &[@]|((*xs.iter().next_back().unwrap()) as u64) << 56
+both|xs: &[@]|((*xs.iter().rfind(|b| **b > 1).unwrap()) as u64) << 56
+both|xs: &[@]|((xs.iter().copied().reduce(|a, b| a | b).unwrap()) as u64) << 56
+both|xs: &[@]|((xs.iter().copied().fold(0, |a: @, b| a | b)) as u64) << 56
+both|xs: &[@]|((xs.iter().copied().try_fold(0, |a: @, b| a.checked_add(b)).unwrap()) as u64) << 56
+both|xs: &[@]|((xs.iter().copied().sum::<@>()) as u64) << 56
+both|xs: &[@]|((xs.iter().find_map(|b| b.checked_add(1)).unwrap()) as u64) << 56
+both|xs: &[@]|((xs.iter().copied().collect::<Vec<_>>()[0]) as u64) << 56
+both|xs: &[@]|((xs.iter().copied().partition::<Vec<@>, _>(|b| *b > 1).0[0]) as u64) << 56
+both|xs: &[@]|((xs.iter().as_slice()[0]) as u64) << 56
+both|xs: &[@]|(({ let mut i = xs.iter(); let a = i.next().unwrap(); *a }) as u64) << 56
+both|xs: &[@]|(({ let mut i = xs.iter().peekable(); **i.peek().unwrap() }) as u64) << 56
+both|xs: &[@]|(({ let mut i = xs.iter().peekable(); *i.next_if(|b| **b > 1).unwrap() }) as u64) << 56
+both|mut xs: Vec<@>|((xs.pop().unwrap()) as u64) << 56
+both|mut xs: Vec<@>|((xs.pop_if(|b| *b > 1).unwrap()) as u64) << 56
+both|mut xs: Vec<@>|((xs.remove(0)) as u64) << 56
+both|mut xs: Vec<@>|((xs.swap_remove(0)) as u64) << 56
+both|mut xs: Vec<@>|let mut t = 0u64; for b in xs.drain(..) { t |= ((b) as u64) << 56; } t
+both|mut xs: Vec<@>|((xs.split_off(1)[0]) as u64) << 56
+both|mut xs: Vec<@>|((*xs.last_mut().unwrap()) as u64) << 56
+both|mut xs: Vec<@>|((xs.as_mut_slice()[0]) as u64) << 56
+both|xs: Vec<@>|((xs.as_slice()[0]) as u64) << 56
+both|xs: Vec<@>|((xs.into_boxed_slice()[0]) as u64) << 56
+both|xs: Vec<@>|((xs.clone()[0]) as u64) << 56
+both|xs: [@; 4]|((xs.map(|b| b | 1)[0]) as u64) << 56
+both|xs: [@; 4]|((*xs.each_ref()[0]) as u64) << 56
+both|xs: [@; 4]|((xs.as_slice()[0]) as u64) << 56
+both|mut xs: [@; 4]|((*xs.get_mut(2).unwrap()) as u64) << 56
+both|xs: [@; 4]|((xs.iter().copied().max().unwrap()) as u64) << 56
+both|x: Option<@>|((x.unwrap_or_else(|| 0)) as u64) << 56
+both|x: Option<@>|((x.map_or_default(|b| b)) as u64) << 56
+both|x: Option<@>|((x.zip(Some(1u8)).unwrap().0) as u64) << 56
+both|x: Option<@>|((x.as_slice()[0]) as u64) << 56
+both|x: Option<@>|((x.and(Some(1)).or(x).unwrap()) as u64) << 56
+both|x: Option<@>|((x.xor(None).unwrap()) as u64) << 56
+both|x: Option<@>|((x.or_else(|| Some(1)).unwrap()) as u64) << 56
+both|x: Option<@>|((x.filter(|b| *b > 1).unwrap()) as u64) << 56
+both|x: Option<@>|((x.into_iter().next().unwrap()) as u64) << 56
+both|x: Option<@>|((x.ok_or(1u8).unwrap()) as u64) << 56
+both|x: Option<@>|((x.ok_or(1u8).ok().unwrap()) as u64) << 56
+both|mut x: Option<@>|((x.take().unwrap()) as u64) << 56
+both|mut x: Option<@>|((x.replace(1).unwrap()) as u64) << 56
+both|mut x: Option<@>|((*x.insert(1)) as u64) << 56
+both|mut x: Option<@>|((*x.get_or_insert(1)) as u64) << 56
+both|mut x: Option<@>|((*x.get_or_insert_with(|| 1)) as u64) << 56
+both|mut x: Option<@>|((*x.get_or_insert_default()) as u64) << 56
+both|mut x: Option<@>|((x.take_if(|b| *b > 1).unwrap()) as u64) << 56
+both|mut x: Option<@>|((*x.as_mut().unwrap()) as u64) << 56
+both|x: Option<&@>|((*x.unwrap()) as u64) << 56
+both|x: Option<&@>|((x.copied().unwrap()) as u64) << 56
+both|x: Option<Option<@>>|((x.flatten().unwrap()) as u64) << 56
+both|x: Result<@, u64>|((x.unwrap()) as u64) << 56
+both|x: Result<@, u64>|((x.unwrap_or_default()) as u64) << 56
+both|x: Result<@, u64>|((x.unwrap_or_else(|_| 0)) as u64) << 56
+both|x: Result<@, u64>|((x.ok().unwrap()) as u64) << 56
+both|x: Result<@, u64>|((x.map_err(|e| e + 1).unwrap()) as u64) << 56
+both|x: Result<@, u64>|((x.map_or_else(|_| 0, |b| b)) as u64) << 56
+both|x: Result<@, u64>|((x.and_then(|b| b.checked_add(1).ok_or(9)).unwrap()) as u64) << 56
+both|x: Result<@, u64>|((x.or_else(|_| Err::<@, u8>(1)).unwrap()) as u64) << 56
+both|x: Box<@>|((*x) as u64) << 56
+both|x: Box<@>|((*x.as_ref()) as u64) << 56
+both|x: Box<[@]>|((x[0]) as u64) << 56
+both|x: @|(({ let f = |v: @| v; f(x) }) as u64) << 56
+both|x: @|(({ let f = |v: @| -> @ { v }; f(x) }) as u64) << 56
+both|x: @|(({ let f: fn(@) -> @ = |v| v; f(x) }) as u64) << 56
+both|x: @, f: fn(@) -> @|((f(x)) as u64) << 56
+both|x: @, f: impl Fn(@) -> @|((f(x)) as u64) << 56
+both|x: @, f: &dyn Fn(@) -> @|((f(x)) as u64) << 56
+both|x: @, f: Box<dyn Fn(@) -> @>|((f(x)) as u64) << 56
+both|x: @, f: &mut dyn FnMut(@) -> @|((f(x)) as u64) << 56
+both|x: @, f: fn(@) -> Option<@>|((f(x).unwrap()) as u64) << 56
+both|x: @, f: fn(@) -> [@; 2]|((f(x)[0]) as u64) << 56
+both|x: Option<@>, f: fn(@) -> @|((x.map(f).unwrap()) as u64) << 56
+both|x: @, f: (fn(@) -> @, u8)|(((f.0)(x)) as u64) << 56
+both|x: @, f: [fn(@) -> @; 2]|((f[0](x)) as u64) << 56
+both|x: &@|((*x) as u64) << 56
+both|x: &mut @|((*x) as u64) << 56
+both|x: &@|((x.clone()) as u64) << 56
+both|x: @|((core::mem::take(&mut { x })) as u64) << 56
+both|x: &mut @|((core::mem::replace(x, 1)) as u64) << 56
+both|x: &mut @|((core::mem::take(x)) as u64) << 56
+both|x: @|((core::convert::identity(x)) as u64) << 56
+both|x: @|(({ let a = [x; 3]; a[1] }) as u64) << 56
+both|x: @|(({ let a = vec![x, 1]; a[1] }) as u64) << 56
+both|x: @|(({ let a = vec![x; 3]; a[1] }) as u64) << 56
+loses|x: u64|let mut n = 1u64; let mut f = || { n += x; n }; f(); f() << 60
+loses|x: u64|if x < 4 { let f = || x; return f() << 3; } 0
+loses|x: u64|let f = |v: u64| v; f(x) << 8
+loses|x: u64|let f = |v: u8| v as u64 + x; f(1) << 8
+loses|x: u64|let f: fn(u8) -> u64 = |v| v as u64 * 99999999999; f(200) << 56
+loses|x: u64, f: fn(u8) -> u64|f(1) << 8
+loses|x: u64, f: &dyn Fn(u8) -> u64|f(1) << 8
+loses|x: u64, f: Option<fn(u8) -> u64>|f.unwrap()(1) << 8
+loses|x: u64, f: (fn(u8) -> u64, fn(u8) -> u8)|(f.0)(1) << 8
+loses|x: u64, f: [fn(u8) -> u64; 2]|f[1](1) << 8
+loses|x: u64|let mut g: &dyn Fn() -> u64 = &|| 1; g = &|| u64::MAX; g() << 3
+loses|x: u64|let g; if x > 3 { g = 1u64 } else { g = x + u64::MAX / 2 } g << 3
+loses|x: u64|let f = |v: u64| { if v > 9 { return v; } 1 }; f(x) << 60
+loses|x: u64|let f = |v: u64| -> u64 { if v > 9 { return v; } 1 }; f(x) << 60
+loses|x: u64|let a = |v: u8| v as u64; let f = if x > 9 { |v: u64| v } else { |v: u64| v >> 60 }; f(x) << 4
+loses|x: u64|let pick = |v: u8| v; { let pick = |v: u64| v; pick(x) << 8 }
+loses|x: u64|let b = &mut [1u64, 2]; let c = b.first_mut().unwrap(); *c = x; *c << 60
+loses|x: u64|let mut v = vec![1u64, 2]; let c = v.get_mut(0).unwrap(); *c = x; *c << 60
+loses|x: u64|let mut v = vec![1u64, 2]; v.get_mut(0..2).unwrap()[0] = x; v[0] << 60
+loses|x: u64|let mut v = vec![1u64, 2]; for c in v.chunks_mut(1) { c[0] = x; } v[0] << 60
+loses|x: u64|let mut v = vec![1u64, 2]; let (a, b) = v.split_at_mut(1); a[0] = x; a[0] << 60
+loses|x: u64|let mut v = vec![1u64, 2]; let (a, b) = v.split_first_mut().unwrap(); *a = x; *a << 60
+loses|x: u64|let mut t = 0; vec![1u64].pop_if(|c| { *c = x; t = *c << 60; true }); t
+loses|x: u64|let mut t = 0; Some(1u64).take_if(|c| { *c = x; t = *c << 60; true }); t
+loses|x: u64, v: Option<u64>|v.as_slice()[0] << 8
+loses|x: u64, v: Option<u64>|v.zip(Some(1u8)).unwrap().0 << 8
+loses|x: u64, v: Option<u8>|v.zip(Some(x)).unwrap().1 << 8
+loses|x: u64, v: Option<u8>|v.and(Some(x)).unwrap() << 8
+loses|x: u64, v: Option<u64>|v.xor(None).unwrap() << 8
+loses|x: u64, v: Option<u64>|Some(1).or(v).unwrap() << 8
+loses|x: u64, v: Option<u64>|v.map_or_default(|b| b) << 8
+loses|x: u64, v: Result<u64, u8>|v.map_or_else(|_| 0, |b| b) << 8
+loses|x: u64, v: Result<u8, u64>|v.map_or_else(|e| e, |b| b as u64) << 8
+loses|x: u64, v: &[u64]|v.iter().fold(0, |a: u64, b| a | b) << 8
+loses|x: u64, v: &[u8]|v.iter().fold(0, |a: u64, b| a * 256 + *b as u64) << 8
+loses|x: u64, v: &[u64]|v.iter().try_fold(0, |a: u64, b| a.checked_add(*b)).unwrap() << 8
+loses|x: u64, v: std::collections::VecDeque<u64>|v.front().unwrap() << 8
+loses|x: u64, r: core::ops::Range<u64>|let mut t = 0; for i in r { t |= i << 8; } t
+loses|x: u64, v: &[u64], r: core::ops::Range<usize>|v.get(r).unwrap()[0] << 8
+loses|x: u64|let mut y = 1u64; let z = core::mem::replace(&mut y, x); y << 60
+loses|x: u64|let mut y = x; core::mem::take(&mut y) << 60
+loses|x: u64|core::convert::identity(x) << 60
+loses|x: u64, v: &[[u64; 2]; 2]|v.concat()[0] << 8
+loses|x: u64, v: &[u64]|v.as_chunks::<2>().0[0][1] << 8
+loses|x: u64, v: &[u64]|v.iter().peekable().peek().map(|b| **b).unwrap() << 8
+loses|x: u64, v: &mut u64|if *v < 4 { *v = x; return *v << 60; } 0
+loses|x: u64, v: &mut [u64]|let c = v.get_mut(0).unwrap(); if *c < 4 { *c = x; return *c << 60; } 0
+loses|x: u64, mut v: Box<u64>|if *v < 4 { *v = x; return *v << 60; } 0
+loses|x: u64, v: std::rc::Rc<std::cell::RefCell<Vec<u64>>>|v.borrow().as_slice()[0] << 8
+loses|x: u64, v: std::collections::BTreeMap<u8, Vec<u64>>|v.get(&1).unwrap().to_vec()[0] << 8
+loses|x: u64, v: &mut [u64]|for a in v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, v: &mut [u64]|for a in v.iter_mut() { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Vec<u64>|for a in &mut v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, v: &mut [u64]|for (i, a) in v.iter_mut().enumerate() { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, v: &mut [u64; 2]|let [a, _] = v; if *a < 4 { *a = x; return *a << 60; } 0
+loses|x: u64, v: &mut (u64, u8)|let (a, _) = v; if *a < 4 { *a = x; return *a << 60; } 0
+loses|x: u64, v: &mut Option<u64>|if let Some(a) = v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Option<u64>|if let Some(a) = &mut v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Option<u64>|if let Some(a) = v.as_mut() { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Option<u64>|if let Some(ref mut a) = v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Option<u64>|let a = v.get_or_insert(1); if *a < 4 { *a = x; return *a << 60; } 0
+loses|x: u64, v: &mut u64|match *v { 0..=3 => { *v = x; *v << 60 } _ => 0 }
+loses|x: u64, v: &mut u64|if v.leading_zeros() >= 62 { *v = x; return *v << 60; } 0
+loses|x: u64, v: &mut u64|if (0..4).contains(&*v) { *v = x; return *v << 60; } 0
+loses|x: u64, v: &mut u64|let w = v; if *w < 4 { *w = x; return *w << 60; } 0
+loses|x: u64, mut v: Vec<u64>|let (a, _) = v.split_first_mut().unwrap(); if *a < 4 { *a = x; return *a << 60; } 0
+loses|x: u64, mut v: Vec<u64>|v.iter_mut().for_each(|a| { if *a < 4 { *a = x; let _ = *a << 60; } }); 0
+loses|x: u64, mut v: Vec<u64>|for c in v.chunks_mut(2) { let [a, _] = c else { return 0; }; if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Vec<u64>|let f = |a: &mut u64| { if *a < 4 { *a = x; return *a << 60; } 0 }; f(&mut v[0])
+loses|x: u64, v: (&mut u64, u8)|if *v.0 < 4 { *v.0 = x; return *v.0 << 60; } 0
+loses|x: u64, v: Vec<&mut u64>|for a in v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Option<(u64, u8)>|if let Some((a, _)) = &mut v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Vec<(u64, u8)>|for (a, _) in v.iter_mut() { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Vec<(u64, u8)>|for (a, _) in &mut v { if *a < 4 { *a = x; return *a << 60; } } 0
+loses|x: u64, mut v: Vec<(u64, u8)>|let (a, _) = v.last_mut().unwrap(); if *a < 4 { *a = x; return *a << 60; } 0
+fits|v: &mut u64|let w = *v; if w < 4 { return w << 60; } 0
+fits|v: &u64|if *v < 4 { return *v << 60; } 0
+fits|v: &[u64]|for a in v { if *a < 4 { return *a << 60; } } 0
+fits|v: &mut [u64]|for a in v.iter() { if *a < 4 { return *a << 60; } } 0
+fits|v: &mut [u64]|for a in v.iter().copied() { if a < 4 { return a << 60; } } 0
+fits|v: &mut [u64]|let a = v[0]; if a < 4 { return a << 60; } 0
+fits|v: &mut Vec<u64>|let a = v.pop().unwrap(); if a < 4 { return a << 60; } 0
+fits|v: &mut Option<u64>|let a = v.take().unwrap(); if a < 4 { return a << 60; } 0
+fits|v: &mut (u64, u8)|let (a, _) = *v; if a < 4 { return a << 60; } 0
+fits|v: &mut (u64, u8)|let a = v.0; if a < 4 { return a << 60; } 0
+fits|v: Vec<u64>|for a in v { if a < 4 { return a << 60; } } 0
+fits|v: &mut u64|let w = v.clone(); if w < 4 { return w << 60; } 0
+fits|v: &mut u64|let w = *v & 15; w << 60
+fits|v: &mut u8|(*v as u64) << 56
+fits|v: &mut [u8]|let mut t = 0u64; for (i, b) in v.iter_mut().enumerate().take(8) { t |= (*b as u64) << (8 * i); } t
+fits|v: Option<&u64>|if let Some(a) = v { if *a < 4 { return *a << 60; } } 0

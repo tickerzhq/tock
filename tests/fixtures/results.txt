@@ -1,0 +1,90 @@
+loses|x: Result<u8, u64>|match x { Err(b) => (b as u64) << 56, Ok(_) => 0 }
+loses|x: Result<u8, u64>|{ if let Err(b) = x { return (b as u64) << 56; } 0 }
+loses|x: Result<u8, u64>|{ let Err(b) = x else { return 0 }; (b as u64) << 56 }
+loses|x: Result<u8, u64>|x.map(|v| v as u64).unwrap_or_else(|e| (e as u64) << 56)
+loses|x: Result<u8, u64>|x.map_or_else(|e| (e as u64) << 56, |v| v as u64)
+loses|x: Result<u8, u64>|{ let _ = x.map_err(|e| (e as u64) << 56); 0 }
+loses|x: Result<u8, u64>|(x.unwrap_err() as u64) << 56
+loses|x: Result<u8, u64>|(x.expect_err("no") as u64) << 56
+loses|x: Result<u8, u64>|(x.err().unwrap_or(0) as u64) << 56
+loses|x: Result<u8, u64>|{ let _ = x.or_else(|e| if (e as u64) << 56 == 0 { Ok(1) } else { Err(e) }); 0 }
+loses|x: Result<u8, u64>|{ if x.is_err_and(|e| (e as u64) << 56 == 0) { return 1; } 0 }
+loses|x: Result<u8, u64>|{ let y = x.as_ref(); match y { Err(b) => (*b as u64) << 56, Ok(_) => 0 } }
+loses|x: Option<Result<u8, u64>>|match x { Some(Err(b)) => (b as u64) << 56, _ => 0 }
+loses|x: Result<Result<u8, u64>, u8>|match x { Ok(Err(b)) => (b as u64) << 56, _ => 0 }
+loses|x: Result<Option<Result<u8, u64>>, u8>|match x { Ok(Some(Err(b))) => (b as u64) << 56, _ => 0 }
+loses|x: Option<u8>, y: u64|{ let r = x.ok_or(y); match r { Err(b) => (b as u64) << 56, _ => 0 } }
+loses|x: Result<u8, u8>, y: u64|{ let r = x.ok().ok_or(y); match r { Err(b) => (b as u64) << 56, _ => 0 } }
+loses|x: Result<u8, u8>, y: u64|{ let r = x.map_err(|_| y); match r { Err(b) => (b as u64) << 56, _ => 0 } }
+loses|x: Result<u8, u8>, y: u64|{ let r = x.or(Err::<u8, u64>(y)); match r { Err(b) => (b as u64) << 56, _ => 0 } }
+loses|x: Result<u8, u64>|{ let r: Result<_, u8> = Ok(x); match r { Ok(Err(b)) => (b as u64) << 56, _ => 0 } }
+loses|x: Vec<Result<Result<u8, u64>, u8>>|{ for r in x.into_iter().flatten() { if let Err(b) = r { return (b as u64) << 56; } } 0 }
+loses|x: Vec<Result<Result<u8, u64>, u8>>|{ let v: Result<Vec<_>, _> = x.into_iter().collect(); if let Ok(v) = v { for r in v { if let Err(b) = r { return (b as u64) << 56; } } } 0 }
+loses|x: Result<u8, u64>|{ let y = x; let z = match y { Ok(v) => v as u64, Err(b) => b }; (z as u64) << 56 }
+loses|x: Result<u8, u64>|{ match x { Ok(_) | Err(_) if false => 0, Err(b) => (b as u64) << 56, _ => 0 } }
+loses|x: Result<u8, (u8, u64)>|match x { Err((_, b)) => (b as u64) << 56, _ => 0 }
+fits|x: Result<(), u8>|match x { Err(b) => (b as u64) << 56, Ok(()) => 0 }
+fits|x: Result<u64, u8>|match x { Err(b) => (b as u64) << 56, Ok(_) => 0 }
+fits|x: Result<u64, u8>|{ if let Err(b) = x { return (b as u64) << 56; } 0 }
+fits|x: Result<u64, u8>|{ let Err(b) = x else { return 0 }; (b as u64) << 56 }
+fits|x: Result<u64, u8>|{ if let Err(b) = &x { return (*b as u64) << 56; } 0 }
+fits|x: Result<u64, u8>|{ if let Err(b) = x.as_ref() { return (*b as u64) << 56; } 0 }
+fits|x: Option<Result<u64, u8>>|match x { Some(Err(b)) => (b as u64) << 56, _ => 0 }
+fits|x: Result<u64, (u8, u64)>|match x { Err((b, _)) => (b as u64) << 56, _ => 0 }
+fits|x: Vec<Result<u64, u8>>|{ for r in x { if let Err(b) = r { return (b as u64) << 56; } } 0 }
+fits|x: Result<u64, u8>|x.map_or_else(|e| (e as u64) << 56, |_| 0)
+fits|x: Result<u64, u8>|x.map_err(|e| (e as u64) << 56).unwrap_or(0)
+fits|x: Result<u64, u8>|(x.unwrap_err() as u64) << 56
+fits|x: Result<u64, u8>|(x.expect_err("no") as u64) << 56
+fits|x: Result<u64, u8>|(x.err().unwrap_or(0) as u64) << 56
+fits|x: Result<u64, u8>|{ if x.is_err_and(|e| (e as u64) << 56 == 0) { return 1; } 0 }
+fits|x: Result<u8, u64>|(x.unwrap_or(0) as u64) << 56
+fits|x: Result<u8, u64>|match x { Ok(b) => (b as u64) << 56, Err(_) => 0 }
+fits|x: Result<u8, u64>|{ let r: Result<u64, u8> = Err(3); if let Err(b) = r { return (b as u64) << 56; } x.is_ok() as u64 }
+fits|x: u8|{ let b = const { 7u8 }; (b as u64) << 56 | x as u64 }
+fits|x: u8|{ let b = const { let a = 7u8; a }; (b as u64) << 56 | x as u64 }
+loses|x: u64|{ let b = const { 7u64 }; (b + x) << 56 }
+loses|r: &mut Result<u64, u64>, x: u64|{ if let Err(v) = r { if *v < 4 { *v = x; return *v << 60; } } 0 }
+loses|r: &mut Result<u8, u64>|{ if let Err(v) = r.as_mut() { return (*v as u64) << 56; } 0 }
+loses|x: Result<Result<u8, u64>, u8>|{ if let Err(b) = x.unwrap() { return (b as u64) << 56; } 0 }
+loses|x: Result<Result<u8, u64>, u8>|{ let y = x.unwrap_or(Ok(1)); if let Err(b) = y { return (b as u64) << 56; } 0 }
+loses|x: Result<Result<u8, u64>, u8>|{ for r in x.iter() { if let Err(b) = r { return (*b as u64) << 56; } } 0 }
+loses|x: Result<Result<u8, u64>, u8>|{ let y = x.map(|r| match r { Err(b) => (b as u64) << 56, _ => 0 }); y.unwrap_or(0) }
+loses|x: Result<Result<u8, u64>, u8>|{ if x.is_ok_and(|r| r.is_err_and(|b| (b as u64) << 56 == 0)) { return 1; } 0 }
+loses|x: Result<u8, u8>, y: u64|{ let r = x.and_then(|v| if v > 3 { Ok(v) } else { Err(v) }).map_err(|_| y); if let Err(b) = r { return (b as u64) << 56; } 0 }
+loses|x: Vec<Result<u8, u64>>|{ if let Some(Err(b)) = x.first() { return (*b as u64) << 56; } 0 }
+loses|x: Result<u8, u64>, c: bool, y: Result<u8, u8>|{ let e = if c { x.unwrap_err() } else { y.unwrap_err() as u64 }; e << 56 }
+loses|x: Result<u8, u64>|{ if matches!(x, Err(b) if (b as u64) << 56 == 0) { return 1; } 0 }
+loses|x: Result<u8, u64>|{ let r = x; let v: Result<u8, _> = r; if let Err(b) = v { return (b as u64) << 56; } 0 }
+loses|x: Result<u8, u64>|{ let e = x.inspect_err(|e| { let _ = (*e as u64) << 56; }); 0 }
+loses|x: Result<u8, u64>|{ let e = x.err(); if let Some(b) = e { return (b as u64) << 56; } 0 }
+loses|x: Result<u8, core::result::Result<u8, u64>>|match x { Err(Err(b)) => (b as u64) << 56, _ => 0 }
+fits|x: Result<u64, Result<u64, u8>>|match x { Err(Err(b)) => (b as u64) << 56, _ => 0 }
+fits|x: Result<u64, u8>|{ let e = x.err(); if let Some(b) = e { return (b as u64) << 56; } 0 }
+fits|x: Vec<Result<u64, u8>>|{ if let Some(Err(b)) = x.first() { return (*b as u64) << 56; } 0 }
+fits|x: Result<u64, u8>|{ let v: Result<u64, _> = x; if let Err(b) = v { return (b as u64) << 56; } 0 }
+fits|x: Result<u8, u8>|{ let (Ok(b) | Err(b)) = x; (b as u64) << 56 }
+fits|x: Result<u8, u8>|(x.unwrap_or_else(|e| e) as u64) << 56
+fits|x: core::result::Result<u64, u8>|match x { core::result::Result::Err(b) => (b as u64) << 56, _ => 0 }
+fits|x: Result<u64, u8>|{ let r = &mut x.clone(); if let Err(b) = r { return (*b as u64) << 56; } 0 }
+fits|x: Result<u64, [u8; 8]>|match x { Err(b) => (b[0] as u64) << 56, _ => 0 }
+fits|x: Result<u8, u64>, y: Option<u8>|(y.ok_or(3u64).unwrap_or(0) as u64) << 56 | x.is_ok() as u64
+fits|x: u8|{ let b = loop { break x; }; (b as u64) << 56 }
+loses|x: u64|{ let b = loop { break x; }; (b as u64) << 56 }
+fits|x: [u8; 8]|{ let mut i = 0; let b = loop { if x[i] > 3 { break x[i]; } i += 1; if i == 8 { break 0; } }; (b as u64) << 56 }
+loses|x: [u64; 8]|{ let mut i = 0; let b = loop { if x[i] > 3 { break x[i]; } i += 1; if i == 8 { break 0; } }; (b as u64) << 56 }
+loses|x: u8, y: u64|{ let b = loop { let x = y; break x; }; (b as u64) << 56 | x as u64 }
+loses|x: u8, y: u64|{ let b = loop { let a = loop { break x; }; if a > 0 { break y; } }; b << 56 }
+fits|x: u8, y: u64|{ let b = loop { let a = loop { break y; }; if a > 0 { break x; } }; (b as u64) << 56 }
+loses|x: u8, y: u64|{ let b = 'a: loop { let _c: u8 = loop { if x > 3 { break 'a y; } break x; }; }; b << 56 }
+loses|x: u8, y: u64|{ let b = 'a: loop { loop { break 'a (y >> 1); } }; (b as u64) << 56 | x as u64 }
+fits|x: u8, y: u64|{ let b = 'a: loop { loop { if y > 2 { break 'a x; } else { break; } } }; (b as u64) << 56 }
+fits|x: u8|{ let b = 'a: { if x > 3 { break 'a x; } 0 }; (b as u64) << 56 }
+loses|x: u64|{ let b = 'a: { if x > 3 { break 'a x; } 0 }; (b as u64) << 56 }
+loses|x: u8, y: u64|{ let b = 'a: { let x = y; if x > 3 { break 'a x; } 7 }; (b as u64) << 56 | x as u64 }
+loses|x: u8, y: u64|{ let b = 'a: loop { let _f = || -> u8 { loop { break x; } }; break 'a y; }; b << 56 }
+loses|x: u8, y: u64|{ let b = loop { for _ in 0..3 { if x > 2 { break; } } while y > 3 { break; } break y; }; (b as u64) << 56 }
+loses|x: u64|{ let mut v = 3u64; let b = loop { if v < 4 { v = x; break v; } }; b << 60 }
+loses|x: u8, y: u64|{ let b = 'a: { let _z: u8 = 'a: { break 'a x; }; break 'a y; }; b << 56 }
+fits|x: Option<u8>|{ let b = loop { if let Some(v) = x { break v; } }; (b as u64) << 56 }
+loses|x: Result<u8, u64>|{ let b = loop { if let Err(v) = x { break v; } }; (b as u64) << 56 }

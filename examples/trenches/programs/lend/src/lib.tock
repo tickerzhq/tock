@@ -1,0 +1,130 @@
+// lend.tock: borrow USDC against SOL, written in tock.
+// Amounts have units, prices say what they are a price of, debts are marked as owed,
+// and every conversion and every instruction's money is checked when it compiles.
+
+declare_id!("4sXn4Bx5sScKDDR5Cmj46vXiinV5sUQfocz3TgxKhPVh");
+
+program lend {
+    unit USDC = 6;
+    unit SOL = 9;
+    /// 8 decimals of USDC per whole SOL, as most price feeds give it.
+    price SOL_USDC = 8 USDC / SOL;
+
+    /// The most you can borrow against your collateral: 75%.
+    pub const MAX_LTV_BPS: u64 = 7_500;
+
+    /// The market: who sets the price, and the price.
+    account Market {
+        admin: Pubkey,
+        price: SOL_USDC,
+    }
+
+    /// One borrower: the SOL they put up, and the USDC they owe.
+    account Loan {
+        owner: Pubkey,
+        collateral: SOL,
+        #[owed]
+        debt: USDC,
+    }
+
+    accounts SetPrice {
+        #[account(mut, has_one = admin, seeds = [b"market"], bump)]
+        market: Account<Market>,
+        admin,
+    }
+
+    accounts Open {
+        #[account(init, payer = owner, space = 8 + Loan::INIT_SPACE,
+                  seeds = [b"loan", owner.key().as_ref()], bump)]
+        loan: Account<Loan>,
+        #[account(mut)]
+        owner: Signer,
+        system_program,
+    }
+
+    accounts Deposit {
+        #[account(mut, has_one = owner, seeds = [b"loan", owner.key().as_ref()], bump)]
+        loan: Account<Loan>,
+        #[account(mut)]
+        from: Account<anchor_spl::token::TokenAccount>,
+        #[account(mut, constraint = sol_vault.owner == pool.key())]
+        sol_vault: Account<anchor_spl::token::TokenAccount>,
+        /// CHECK: the pool's signer, a PDA that holds no data
+        #[account(seeds = [b"pool"], bump)]
+        pool: UncheckedAccount,
+        owner: Signer,
+        token_program,
+    }
+
+    accounts Borrow {
+        #[account(seeds = [b"market"], bump)]
+        market: Account<Market>,
+        #[account(mut, has_one = owner, seeds = [b"loan", owner.key().as_ref()], bump)]
+        loan: Account<Loan>,
+        #[account(mut)]
+        to: Account<anchor_spl::token::TokenAccount>,
+        #[account(mut, constraint = usdc_vault.owner == pool.key())]
+        usdc_vault: Account<anchor_spl::token::TokenAccount>,
+        /// CHECK: the pool's signer, a PDA that holds no data
+        #[account(seeds = [b"pool"], bump)]
+        pool: UncheckedAccount,
+        owner: Signer,
+        token_program,
+    }
+
+    accounts Repay {
+        #[account(mut, has_one = owner, seeds = [b"loan", owner.key().as_ref()], bump)]
+        loan: Account<Loan>,
+        #[account(mut)]
+        from: Account<anchor_spl::token::TokenAccount>,
+        #[account(mut, constraint = usdc_vault.owner == pool.key())]
+        usdc_vault: Account<anchor_spl::token::TokenAccount>,
+        /// CHECK: the pool's signer, a PDA that holds no data
+        #[account(seeds = [b"pool"], bump)]
+        pool: UncheckedAccount,
+        owner: Signer,
+        token_program,
+    }
+
+    instruction fn set_price(ctx, price: SOL_USDC) -> Result<()> {
+        require!(price > 0, "the price must be more than zero");
+        set!(market.price = price);
+        Ok(())
+    }
+
+    instruction fn open(ctx) -> Result<()> {
+        set!(loan.owner = get!(owner).key());
+        set!(loan.collateral = 0);
+        set!(loan.debt = 0);
+        Ok(())
+    }
+
+    // moves money
+    instruction fn deposit(ctx, amount: SOL) -> Result<()> {
+        transfer!(from => sol_vault, amount, owner);
+        add!(loan.collateral, amount);
+        Ok(())
+    }
+
+    /// The collateral, priced in USDC: SOL (9 decimals) times SOL_USDC (8) is 17 decimals,
+    /// so divide by 10^11 for USDC (6). tock checks that arithmetic (SHI007).
+    // moves money
+    instruction fn borrow(ctx, amount: USDC) -> Result<()> {
+        let value: USDC = ((get!(loan.collateral) as u128)
+            * (get!(market.price) as u128)
+            / 10u128.pow(SOL_DECIMALS as u32 + SOL_USDC_DECIMALS as u32 - USDC_DECIMALS as u32)) as u64;
+        let max: USDC = bps!(value, MAX_LTV_BPS);
+        require!(get!(loan.debt) + amount <= max, "that's more than your collateral covers");
+        add!(loan.debt, amount);
+        transfer!(usdc_vault => to, amount, pool);
+        Ok(())
+    }
+
+    // moves money
+    instruction fn repay(ctx, amount: USDC) -> Result<()> {
+        require!(amount <= get!(loan.debt), "you don't owe that much");
+        transfer!(from => usdc_vault, amount, owner);
+        set!(loan.debt = get!(loan.debt) - amount);
+        Ok(())
+    }
+}

@@ -1,8 +1,8 @@
 -- Written by node compression/run.mjs. Do not edit by hand.
 -- The 8 bit protocol two evolved populations use for Tickerz readings (seed 1).
--- A reading is (index, band, direction) as numbers; protocol.shi names them.
+-- A reading is (index, band, direction) as numbers; protocol.tock names them.
 -- senderTable: each train reading, how often it occurs in training, and the code the sender sends.
--- words: the receiver's dictionary, the same table as WORDS in protocol.shi.
+-- words: the receiver's dictionary, the same table as WORDS in protocol.tock.
 -- Lean checks that the dictionary is a function of the code, that every code fits in 8 bits,
 -- and that decoding each sent code gives back the reading for exactly 977 of 1096 train readings.
 -- That 977 cannot exceed the best possible 1089 for 8 bits is checked too.

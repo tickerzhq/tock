@@ -2,6 +2,7 @@ import content from "@/generated/content.json" with { type: "json" };
 import examples from "@/generated/rules.json" with { type: "json" };
 import { WASM_URL } from "@/generated/wasm";
 import web from "@/generated/web.json" with { type: "json" };
+import { library } from "./library";
 import { publicPages } from "./publicPages";
 import { SITE, TEXT_GUIDES } from "./site";
 
@@ -12,7 +13,7 @@ export const replay = tickerz + "/recount#rules";
 export const languageRules = repo + "docs/rules.md";
 
 export const sourceRules = examples.map(r => ({
-  ...r, source: repo + r.file, counter: repo + r.file.slice(0, -4) + "/count.ts",
+  ...r, source: repo + r.file, counter: repo + r.file.replace(/\.[^./]+$/, "/count.ts"),
   build: r.index ? tickerz + "/api/indices/" + r.ticker.toLowerCase() + "/build" : null,
 }));
 
@@ -61,7 +62,10 @@ export function machineDirectory() {
   const rows = [["section", "name", "url", "description"]];
   // Keep the order and public scope of the compiler's route table and its Lean certificate.
   const lessons = new Map(content.tour.map(lesson => ["/tour/" + lesson.slug, lesson]));
+  const written = new Map(library.map((e) => [e.path, e]));
   for (const { path } of publicPages) {
+    const study = written.get(path);
+    if (study) { rows.push([study.section[0].toUpperCase() + study.section.slice(1), study.title, SITE + path, study.summary]); continue; }
     const lesson = lessons.get(path);
     const nav = web.nav.main.find(page => page.href === path);
     const more = web.nav.more.find(page => page.href === path);
@@ -72,6 +76,7 @@ export function machineDirectory() {
   for (const { url, title } of TEXT_GUIDES) rows.push(["Language", url.slice(1), SITE + url, title]);
   rows.push(["Compiler", "Route certificate", SITE + "/site.lean", "Lean proof of the public page list and navigation"],
     ["Compiler", "WebAssembly", SITE + WASM_URL, "Browser compiler for tock " + content.version],
+    ["Language", "library.json", SITE + "/library.json", "Every doc, benchmark and study with its answer, day, text and data"],
     ["Compiler", "Counting rules", languageRules, "Grammar and commands"],
     ["Lab", "API catalog", SITE + "/.well-known/api-catalog", "Linkset for the public experiments"],
     ["Lab", "OpenAPI", SITE + "/openapi.json", "OpenAPI 3.1 for the experiments"],

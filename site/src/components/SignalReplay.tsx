@@ -107,7 +107,7 @@ export default function SignalReplay({ seed, map, manual, reset, reference, diff
       {shared==="manual" && <input className="block min-h-11 w-full border border-line-strong bg-raised text-body text-ink" aria-label="Share link" readOnly onFocus={e=>e.target.select()} value={location.origin + path} />}
       {run && <Timeline seed={seed} map={map} />}
       <div className="mt-2 flex flex-wrap items-center gap-x-4 border-t border-line pt-1">
-        {[["shi", source], ["lean", proof]].map(([extension, data]) =>
+        {[["tock", source], ["lean", proof]].map(([extension, data]) =>
           <a key={extension} className={action} href={"data:text/plain;charset=utf-8,"+encodeURIComponent(data)} download={"translator-"+seed+"."+extension}>
             <Glyph name="upload" /> translator.{extension}
           </a>

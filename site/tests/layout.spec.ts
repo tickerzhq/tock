@@ -2,14 +2,15 @@ import { readFileSync } from "node:fs";
 import { deflateRawSync } from "node:zlib";
 import { expect, test } from "@playwright/test";
 import content from "../src/generated/content.json" with { type: "json" };
+import library from "../src/generated/library.json" with { type: "json" };
 
 // No page may ever scroll sideways: every page and every lesson, phone to desktop, and with large
 // system text on phones (where text grows and the screen doesn't), up to 200%, Android's largest.
 // A lesson name can be one long word, so every lesson is checked, not a sample.
 // Lists what sticks out when it fails.
-const shared = deflateRawSync(readFileSync("../tests/fixtures/moves_money.shi")).toString("base64url");
+const shared = deflateRawSync(readFileSync("../tests/fixtures/moves_money.tock")).toString("base64url");
 const pages = [
-  "/", "/origin", "/genesis", "/world", "/lab", "/live", "/play", "/play/lean", "/roadmap", "/scoreboard", "/tour", ...content.tour.map((l) => `/tour/${l.slug}`),
+  "/", "/origin", "/genesis", "/world", "/lab", "/live", "/play", "/play/lean", "/roadmap", "/docs", "/benchmarks", "/research", "/proofs", ...library.map((e) => e.path), "/tour", ...content.tour.map((l) => `/tour/${l.slug}`),
   "/history", "/exploits", "/opinions", "/keywords", "/built", "/tokens", `/p/${shared}`, "/not-a-page",
 ];
 const runs: [number, number][] = [
@@ -20,7 +21,7 @@ const runs: [number, number][] = [
 for (const [width, scale] of runs) {
   test(`nothing scrolls sideways at ${width}px, ${scale}% text`, async ({ browser }, info) => {
     test.skip(info.project.name !== "desktop", "sets its own viewport; once is enough");
-    test.setTimeout(120_000);
+    test.setTimeout(240_000);
     const ctx = await browser.newContext({ viewport: { width, height: 900 }, isMobile: width < 800, hasTouch: width < 800 });
     const page = await ctx.newPage();
     for (const path of pages) {

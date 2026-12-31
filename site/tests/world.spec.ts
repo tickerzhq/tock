@@ -11,7 +11,7 @@ test("the world reproduces contact and exports a real exchange", async ({ page }
   await expect(stage).toContainText((run.score.cross * 100).toFixed(1) + "%");
   const { a, b } = run.world;
   await page.getByRole("heading", { name: "Read one exchange" }).click();
-  for (const [name, expected] of [["Save .shi", relaySource(a[0], b[0])], ["Lean proof", relayProof(a[0], b[0])]]) {
+  for (const [name, expected] of [["Save .tock", relaySource(a[0], b[0])], ["Lean proof", relayProof(a[0], b[0])]]) {
     const [saved] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name, exact: true }).click()]);
     expect(await readFile(await saved.path(), "utf8")).toEqual(expected);
   }

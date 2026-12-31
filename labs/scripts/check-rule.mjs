@@ -29,8 +29,8 @@ try {
   }else{
     const candidates=[];
     for(let column=1;column<=23;column++){
-      const path=join(tmp,"layoffs.shi");
-      writeFileSync(path,read("rules/layoffs.shi").replace("= c3;","= c"+column+";"));
+      const path=join(tmp,"layoffs.tock");
+      writeFileSync(path,read("rules/layoffs.tock").replace("= c3;","= c"+column+";"));
       candidates.push(await check(path))
     }
     if(candidates[2].differences||!candidates[3].differences)throw Error("Reference or negative control failed");

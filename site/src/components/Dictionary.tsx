@@ -67,7 +67,7 @@ export default function Dictionary({ description, data }: { description:string; 
           </div>
           <div className="flex flex-wrap gap-x-5">
             <a className={link} href={`/genesis?law=110&goal=150&symbols=2&seed=${word.seed}&era=${word.era}`}>See how it evolved <Glyph name="next" /></a>
-            {[["shi",word.source],["lean",word.proof]].map(([ext,file]) => <a key={ext} className={link} href={"data:text/plain;charset=utf-8,"+encodeURIComponent(file)} download={word.code+"."+ext}>{word.code}.{ext} <Glyph name="upload" /></a>)}
+            {[["tock",word.source],["lean",word.proof]].map(([ext,file]) => <a key={ext} className={link} href={"data:text/plain;charset=utf-8,"+encodeURIComponent(file)} download={word.code+"."+ext}>{word.code}.{ext} <Glyph name="upload" /></a>)}
           </div>
         </div>
       </div>

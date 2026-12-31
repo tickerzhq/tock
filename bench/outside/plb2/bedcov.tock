@@ -1,0 +1,230 @@
+// How much of each of n random intervals is covered by n others: bedcov.c of plb2, step for step.
+// It has a splitmix32 generator, a radix sort in place, an implicit interval tree and a search in it with a stack.
+// An interval is four numbers in a row in one list: start, end, the largest end below it in the tree, and its number.
+// The language has no bit operations. An xor is read from a table of bytes, a shift is a multiplication or a division.
+
+// The xor of any two bytes a and b, at place a * 256 + b.
+fn xorTable() {
+  let table = [0]
+  let size = 1
+  while size < 256 {
+    let next = repeat([0], 4 * size * size)
+    for a in range(0, size) {
+      for b in range(0, size) {
+        let x = table[a * size + b]
+        next[a * 2 * size + b] = x
+        next[a * 2 * size + b + size] = x + size
+        next[(a + size) * 2 * size + b] = x + size
+        next[(a + size) * 2 * size + b + size] = x
+      }
+    }
+    table = next
+    size = size * 2
+  }
+  return table
+}
+
+// The xor of two numbers under 65536.
+fn xor(table, a, b) {
+  return table[a / 256 * 256 + b / 256] * 256 + table[a % 256 * 256 + b % 256]
+}
+
+// One number of splitmix32, from its state. A word of 32 bits is worked on in halves of 16.
+fn splitmix(table, state) {
+  let high = state / 65536
+  let low = xor(table, state % 65536, high)
+  let z = (high * 569420461 % 65536 * 65536 + low * 569420461) % 4294967296
+  let s = z / 32768
+  z = (xor(table, z / 65536, s / 65536) * 1935289751 % 65536 * 65536 + xor(table, z % 65536, s % 65536) * 1935289751) % 4294967296
+  s = z / 32768
+  return xor(table, z / 65536, s / 65536) * 65536 + xor(table, z % 65536, s % 65536)
+}
+
+// The byte of a key that a pass of the sort looks at. No key here reaches 2 to the power of 32, so the passes above it see 0, as they do in C.
+fn digit(key, shift) {
+  if shift == 0 { return key % 256 }
+  if shift == 8 { return key / 256 % 256 }
+  if shift == 16 { return key / 65536 % 256 }
+  if shift == 24 { return key / 16777216 % 256 }
+  return key / 4294967296
+}
+
+fn insertSort(a, begin, end) {
+  for i in range(begin + 4, end, 4) {
+    if a[i] < a[i - 4] {
+      let t0 = a[i]; let t1 = a[i + 1]; let t2 = a[i + 2]; let t3 = a[i + 3]
+      let j = i
+      while j > begin and t0 < a[j - 4] {
+        a[j] = a[j - 4]; a[j + 1] = a[j - 3]; a[j + 2] = a[j - 2]; a[j + 3] = a[j - 1]
+        j -= 4
+      }
+      a[j] = t0; a[j + 1] = t1; a[j + 2] = t2; a[j + 3] = t3
+    }
+  }
+}
+
+fn radixSort(a, begin, end, shift) {
+  let from = repeat([begin], 256)
+  let to = repeat([begin], 256)
+  for i in range(begin, end, 4) { to[digit(a[i], shift)] += 4 }
+  for k in range(1, 256) {
+    to[k] += to[k - 1] - begin
+    from[k] = to[k - 1]
+  }
+  let k = 0
+  while k < 256 {
+    let at = from[k]
+    if at != to[k] {
+      let l = digit(a[at], shift)
+      if l != k {
+        let t0 = a[at]; let t1 = a[at + 1]; let t2 = a[at + 2]; let t3 = a[at + 3]
+        while l != k {
+          let p = from[l]
+          let s0 = a[p]; let s1 = a[p + 1]; let s2 = a[p + 2]; let s3 = a[p + 3]
+          a[p] = t0; a[p + 1] = t1; a[p + 2] = t2; a[p + 3] = t3
+          from[l] = p + 4
+          t0 = s0; t1 = s1; t2 = s2; t3 = s3
+          l = digit(t0, shift)
+        }
+        a[at] = t0; a[at + 1] = t1; a[at + 2] = t2; a[at + 3] = t3
+      }
+      from[k] = at + 4
+    } else { k += 1 }
+  }
+  if shift > 0 {
+    let start = begin
+    for k in range(0, 256) {
+      let stop = to[k]
+      if stop - start > 256 { radixSort(a, start, stop, shift - 8) }
+      else if stop - start > 4 { insertSort(a, start, stop) }
+      start = stop
+    }
+  }
+}
+
+// Sorts the intervals and puts the largest end of every subtree in place. Answers the height of the tree.
+fn index(a, n) {
+  if n <= 64 { insertSort(a, 0, 4 * n) } else { radixSort(a, 0, 4 * n, 56) }
+  let lastAt = 0
+  let last = 0
+  for i in range(0, n, 2) {
+    lastAt = i
+    last = a[4 * i + 1]
+    a[4 * i + 2] = last
+  }
+  let k = 1
+  let x = 1
+  while 2 * x <= n {
+    for i in range(2 * x - 1, n, 4 * x) {
+      let most = a[4 * i + 1]
+      let left = a[4 * (i - x) + 2]
+      let right = last
+      if i + x < n { right = a[4 * (i + x) + 2] }
+      if left > most { most = left }
+      if right > most { most = right }
+      a[4 * i + 2] = most
+    }
+    if lastAt / (2 * x) % 2 == 1 { lastAt -= x } else { lastAt += x }
+    if lastAt < n and a[4 * lastAt + 2] > last { last = a[4 * lastAt + 2] }
+    k += 1
+    x = x * 2
+  }
+  return k - 1
+}
+
+// Copies the intervals that overlap start to end into found, in order. Answers how many numbers that is.
+fn overlap(a, n, height, power, stack, start, end, found) {
+  let size = 0
+  stack[0] = power[height] - 1
+  stack[1] = height
+  stack[2] = 0
+  let t = 3
+  while t > 0 {
+    t -= 3
+    let x = stack[t]
+    let k = stack[t + 1]
+    if k <= 3 {
+      let i = x / power[k] * power[k]
+      let stop = i + power[k + 1] - 1
+      if stop > n { stop = n }
+      i = i * 4
+      stop = stop * 4
+      while i < stop and a[i] < end {
+        if start < a[i + 1] {
+          found[size] = a[i]; found[size + 1] = a[i + 1]; found[size + 2] = a[i + 2]; found[size + 3] = a[i + 3]
+          size += 4
+        }
+        i += 4
+      }
+    } else if stack[t + 2] == 0 {
+      let y = x - power[k - 1]
+      stack[t + 2] = 1
+      t += 3
+      if y >= n or a[4 * y + 2] > start {
+        stack[t] = y
+        stack[t + 1] = k - 1
+        stack[t + 2] = 0
+        t += 3
+      }
+    } else if x < n and a[4 * x] < end {
+      let i = 4 * x
+      if start < a[i + 1] {
+        found[size] = a[i]; found[size + 1] = a[i + 1]; found[size + 2] = a[i + 2]; found[size + 3] = a[i + 3]
+        size += 4
+      }
+      stack[t] = x + power[k - 1]
+      stack[t + 1] = k - 1
+      stack[t + 2] = 0
+      t += 3
+    }
+  }
+  return size
+}
+
+fn main(size) {
+  let n = size ?? 1000000
+  let table = xorTable()
+  let state = 11
+  let both = []
+  for list in range(0, 2) {
+    let a = repeat([0], 4 * n)
+    for i in range(0, n) {
+      state = (state + 2654435769) % 4294967296
+      let start = splitmix(table, state) % 268435456
+      state = (state + 2654435769) % 4294967296
+      a[4 * i] = start
+      a[4 * i + 1] = start + splitmix(table, state) % 16384
+      a[4 * i + 3] = i
+    }
+    push(both, a)
+  }
+  let a = both[0]
+  let b = both[1]
+  let height = index(a, n)
+  let power = [1]
+  for i in range(0, 40) { push(power, power[i] * 2) }
+  let stack = repeat([0], 192)
+  let found = [0, 0, 0, 0]
+  let total = 0
+  for j in range(0, 4 * n, 4) {
+    let start = b[j]
+    let end = b[j + 1]
+    let count = overlap(a, n, height, power, stack, start, end, found)
+    if count > 0 {
+      let from = max(found[0], start)
+      let to = min(found[1], end)
+      let covered = 0
+      for i in range(4, count, 4) {
+        let s = max(found[i], start)
+        let e = min(found[i + 1], end)
+        if s > to {
+          covered += to - from
+          from = s
+          to = e
+        } else if e > to { to = e }
+      }
+      total += covered + to - from
+    }
+  }
+  return total
+}

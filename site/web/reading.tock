@@ -1,0 +1,133 @@
+pub const OPINIONS: Page = Page::new(
+    "/opinions", 60, "opinions",
+    "The checks tock runs on every program: what each one refuses, the program it stops, and the six error codes that never change.",
+    &[Block::Refused, Block::Says, Block::Codes],
+);
+
+pub const EXPLOITS: Page = Page::new(
+    "/exploits", 80, "exploits",
+    "{exploitCount} real exploits, about {exploitTotal} of losses, rewritten in tock. None of them compile, a fixed version of each does, and near misses that still compile show where the checks stop.",
+    &[
+        Block::Spot(
+            "Spot the hack.",
+            "Real hacks, rewritten in tock. In each, one line lost the money. Find it, then the compiler tries, here in your browser.",
+        ),
+        Block::Fix(
+            "Fix one.",
+            "Each is a real hack, rewritten in tock. The compiler refuses it. Repair the lines and it builds, here in your browser.",
+        ),
+        Block::Ledger, Block::Limits,
+    ],
+);
+
+pub const KEYWORDS: Page = Page::new(
+    "/keywords", 60, "keywords",
+    "Every word of tock, and the Rust or Anchor it becomes. Plus how the compiler works.",
+    &[Block::Words, Block::How],
+);
+
+pub const ROADMAP: Page = Page::new(
+    "/roadmap", 60, "roadmap",
+    "What tock does today, what it is building next, the targets measured in public, and clearly labeled projections from five to forty years out.",
+    &[Block::Horizons, Block::Vision],
+);
+
+pub const BENCHMARKS: Page = Page::new(
+    "/benchmarks", 90, "benchmarks",
+    "tock beside {others} other languages on eight measures, on other people’s test suites, and every run with its date, its machine and what it loses.",
+    &[
+        Block::Places(
+            "Every language, every measure.",
+            "The same {programs} programs in {languages} languages, each written by one AI and every answer checked. The number is the place: 1 is best. This is the experimental tock, not the one you install.",
+            Link::new("/benchmarks/languages", "The numbers, and what may be unfair"),
+        ),
+        Block::Outside(
+            "Checked by people who didn’t write it.",
+            "Other people wrote these tools and tests. We ran them on tock and kept every result, the losses too.",
+            Link::new("/docs/outside", "Run every check yourself"),
+        ),
+        Block::Reports("Every run, written up.", "What was timed, on what machine, and what we would not claim from it."),
+        Block::Speed, Block::Views, Block::Targets, Block::Tools, Block::Models,
+    ],
+);
+
+pub const BENCH: Page = Page::new("/benchmarks/[slug]", 60, "benchmark", "One benchmark, written up.", &[Block::Benchmark]);
+
+pub const RESEARCH: Page = Page::new(
+    "/research", 90, "research",
+    "Can one AI teach another a language nobody wrote? Every experiment, with its question, its answer and its data, the failures too.",
+    &[
+        Block::Studies("Every question, and its answer.", "Newest first. A study that failed says so in its first line."),
+        Block::Watch("Everyone starts with their own.", "Each agent has its own mark for one thing. Neighbors talk until they agree. Touch the wall to teach them yours."),
+        Block::Labs("How learning passes on.", "Tickerz Labs tests what survives when one AI hands what it learned to the next."),
+        Block::Worlds("Try the experiments.", "These run in your browser. Change something and watch what the AIs do."),
+        Block::Signals, Block::Pilot, Block::Repair,
+    ],
+);
+
+pub const STUDY: Page = Page::new("/research/[slug]", 60, "study", "One study, written up.", &[Block::Study]);
+
+pub const PROOFS: Page = Page::new(
+    "/proofs", 90, "proofs",
+    "Check tock without trusting us: Lean proofs that six outside kernels accept, an answer with a proof your browser checks, and real hacks the compiler refuses.",
+    &[
+        Block::Sealed,
+        Block::Kernels(
+            "Six other checkers agree.",
+            "A proof checked only by the people who wrote it is easy to doubt. So checkers other people built read every one, and each had to refuse a false proof first.",
+            Link::new("/docs/outside", "Run them yourself"),
+        ),
+        Block::Refusals,
+        Block::Recount(
+            "What it does for Tickerz.",
+            "Tickerz counts jobs, inflation and city records with tock. Drop a record and watch the count break.",
+            "New Orleans · October 2026 · Display only",
+            &[
+                Index::new("PERM", "Permit filings"),
+                Index::new("STRPA", "Short-term rental applications"),
+            ],
+            &[
+                Index::new("JOBS", "Payroll change"),
+                Index::new("UNEMP", "Unemployment"),
+                Index::new("CPI", "Monthly inflation"),
+                Index::new("CORECPI", "Core inflation, monthly"),
+            ],
+            Link::new("/play/lean", "Try a proof"),
+            Link::new("https://tickerz.com/recount#cities", "Data sources"),
+        ),
+        Block::Replay("Prove a count.", "Give it a spreadsheet. It counts the rows for each day and writes a proof of the totals that Lean checks.", Link::new("/play/lean", "Try your own file")),
+    ],
+);
+
+pub const DOCS: Page = Page::new(
+    "/docs", 95, "docs",
+    "Install tock, write a first program, look up a word or a check, and set it up for your AI.",
+    &[
+        Block::Start(
+            "Start here.", "Install it, or give it to your AI. Then take the tour or write in the playground.",
+            "cargo install --git https://github.com/tickerzhq/tock", "npx skills add tickerzhq/tock",
+            &[Link::new("/docs/start", "Get started"), Link::new("/tour", "Take the tour"), Link::new("/play", "Open the playground")],
+        ),
+        Block::Guides("Guides and reference.", "Made from the files in the repository at every build."),
+        Block::Language("One program, three languages.", "English, code or JSON. Edit one and the other two follow.", Link::new("/research#evolution", "Syntax pilot results")),
+        Block::Codes("What the compiler checks.", "Each check has a page: the bug, the program it stops and the fix.",
+            &[Link::new("/exploits", "The hacks it refuses"), Link::new("/opinions", "Its opinions"), Link::new("/keywords", "Every word")]),
+    ],
+);
+
+pub const DOC: Page = Page::new("/docs/[slug]", 80, "doc", "One doc.", &[Block::Doc]);
+
+pub const HISTORY: Page = Page::new(
+    "/history", 50, "history",
+    "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind {exploitCount} real exploits. The slang is gone, and one command rewrites an old program in the words of today.",
+    &[
+        Block::Intro(
+            "It started with money.",
+            "The first version was a Solana language in crypto slang, called typeshi. One command rewrites its programs in the words of today.",
+        ),
+        Block::Compiler("Playground", "/play", "Compile tock to Anchor Rust in your browser.", Link::new("/keywords", "See the keywords")),
+        Block::Cases("Exploits", "/exploits", "The compiler rejects all {exploitCount} examples based on real incidents.", Link::new("/benchmarks", "See the benchmarks")),
+        Block::Checks("The checks", "https://github.com/tickerzhq/tock/tree/main/docs/checks"),
+        Block::Tour("Tour", "/tour"),
+    ],
+);

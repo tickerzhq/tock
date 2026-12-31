@@ -1,0 +1,89 @@
+loses|struct Byte<T = u64> { v: T } internal fn pack(b: Byte) -> u64 { b.v << 56 }
+loses|struct Byte<T = u8> { v: T } internal fn pack(b: Byte<u64>) -> u64 { b.v << 56 }
+loses|struct Byte<T = u16> { v: T } internal fn pack(b: Byte) -> u64 { (b.v as u64) << 56 }
+loses|struct Mix<A, B = u8> { a: A, b: B } internal fn pack(b: Mix<u64>) -> u64 { b.a << 56 }
+loses|struct Mix<A, B = u8> { a: A, b: B } internal fn pack(b: Mix<u8, u64>) -> u64 { b.b << 56 }
+loses|struct Mix<A, B = A> { a: A, b: B } internal fn pack(b: Mix<u64>) -> u64 { b.b << 56 }
+loses|enum V<T = u64> { A(T), B } internal fn pack(e: V) -> u64 { match e { V::A(b) => b << 56, V::B => 0 } }
+loses|struct Byte<T = u8> { v: T } internal fn pack(x: u64) -> u64 { let b = Byte { v: x }; b.v << 56 }
+loses|struct Byte<T = u8> { v: T } type B = Byte<u64>; internal fn pack(b: B) -> u64 { b.v << 56 }
+loses|struct Byte<T> { v: T } type B<T = u64> = Byte<T>; internal fn pack(b: B) -> u64 { b.v << 56 }
+loses|mod m { pub type T = u8; pub struct Byte<A = T> { pub v: A } } type T = u64; internal fn pack(b: m::Byte<T>) -> u64 { b.v << 56 }
+loses|mod m { pub type T = u64; pub struct Byte<A = T> { pub v: A } } type T = u8; internal fn pack(b: m::Byte, _x: T) -> u64 { b.v << 56 }
+loses|struct Byte<T = u8> { v: T } impl<T: Copy> Byte<T> { fn get(&self) -> T { self.v } } internal fn pack(b: Byte<u64>) -> u64 { b.get() << 56 }
+loses|internal fn pack(b: std::num::NonZeroU64) -> u64 { b.get() << 56 }
+loses|internal fn pack(b: std::num::NonZeroU16) -> u64 { (b.get() as u64) << 56 }
+loses|internal fn pack(b: std::num::NonZero<u64>) -> u64 { b.get() << 56 }
+loses|internal fn pack(b: std::num::NonZeroI8) -> i64 { (b.get() as i64) << 60 }
+loses|internal fn pack(x: u64) -> u64 { let b = std::num::NonZeroU64::new(x).unwrap(); b.get() << 56 }
+loses|internal fn pack(x: u64) -> u64 { let b = std::num::NonZero::new(x).unwrap(); b.get() << 56 }
+loses|internal fn pack(b: std::num::NonZeroU64) -> u64 { u64::from(b) << 56 }
+loses|struct NonZeroU8 { v: u64 } impl NonZeroU8 { fn get(&self) -> u64 { self.v } } internal fn pack(b: NonZeroU8) -> u64 { b.get() << 56 }
+loses|internal fn pack(b: std::num::Wrapping<u64>) -> u64 { b.0 << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = std::num::Wrapping(3u64); b.0 = x; b.0 << 62 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = std::num::Wrapping(3u64); b += std::num::Wrapping(x); b.0 << 62 }
+loses|internal fn pack(b: std::cmp::Reverse<u64>) -> u64 { b.0 << 56 }
+loses|struct Reverse<T>(u64, T); internal fn pack(b: Reverse<u8>) -> u64 { b.0 << 56 }
+loses|struct Byte<T = u8> { v: T } impl<T> Byte<T> { fn new(v: T) -> Self { Byte { v } } } internal fn pack(x: u64) -> u64 { let b = Byte::new(x); b.v << 56 }
+loses|struct Byte<T = u8> { v: T } impl<T> Byte<T> { fn new(v: T) -> Self { Byte { v } } } internal fn pack(x: u64) -> u64 { Byte::new(x).v << 56 }
+loses|struct Byte<T = u8> { v: T } impl<T: Copy> Byte<T> { fn me(&self) -> Self { Byte { v: self.v } } } internal fn pack(b: Byte<u64>) -> u64 { b.me().v << 56 }
+loses|struct Byte<T = u8> { v: T } struct Out<U> { b: U } internal fn pack(x: u64, c: bool) -> u64 { let b = Out { b: Byte { v: x } }; let _ = c; b.b.v << 56 }
+loses|struct Byte<T = u8> { v: T } fn id<U>(u: U) -> U { u } internal fn pack(b: Byte<u64>) -> u64 { id(b).v << 56 }
+loses|struct Byte<T = u8> { v: T } fn id<U>(u: U) -> U { u } impl Byte<u64> { fn go(self) -> u64 { id(self).v << 56 } } internal fn pack(b: Byte<u64>) -> u64 { b.go() }
+loses|struct Byte<T = u8> { v: T } struct Out<U> { b: U } impl Byte<u64> { fn go(self) -> u64 { let o = Out { b: self }; o.b.v << 56 } } internal fn pack(b: Byte<u64>) -> u64 { b.go() }
+loses|struct Byte<T = u8> { v: T } impl Byte<u64> { fn go(self) -> u64 { self.v << 56 } } internal fn pack(b: Byte<u64>) -> u64 { b.go() }
+loses|struct Byte<T = u8> { v: T } impl Byte<u64> { fn all(self) -> u64 { let a = [self]; a[0].v << 56 } } internal fn pack(b: Byte<u64>) -> u64 { b.all() }
+loses|mod a { pub struct Byte<T = u8> { pub v: T } } mod b { pub struct Byte<T = u64> { pub v: T } } internal fn pack(b: b::Byte, _a: a::Byte) -> u64 { b.v << 56 }
+loses|mod a { pub struct Byte<T = u8> { pub v: T } } mod b { pub struct Byte<T> { pub v: T } } internal fn pack(b: b::Byte<u64>, _a: a::Byte) -> u64 { b.v << 56 }
+loses|struct Byte<T = u8> { v: T } struct L<T = u8> { n: Option<Box<L<T>>>, v: T } internal fn pack(b: L<u64>) -> u64 { b.n.unwrap().v << 56 }
+loses|struct Byte<T = u8> { v: T } impl<T: Copy> From<T> for Byte<T> { fn from(v: T) -> Self { Byte { v } } } internal fn pack(x: u64) -> u64 { let b = Byte::from(x); b.v << 56 }
+loses|struct Byte<T = u8> { v: T } internal fn pack(b: Option<Byte<u64>>, c: bool, x: u64) -> u64 { let b = if c { b.unwrap() } else { Byte { v: x } }; b.v << 56 }
+loses|trait Get { fn get(&self) -> u64; } impl Get for u8 { fn get(&self) -> u64 { u64::MAX } } internal fn pack(b: u8) -> u64 { b.get() << 56 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = std::num::Wrapping(3u64); b.0 += x; b.0 << 62 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = std::num::Wrapping(3u64); let r = &mut b; r.0 = x; b.0 << 62 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = std::num::Wrapping(3u64); std::mem::swap(&mut b, &mut std::num::Wrapping(x)); b.0 << 62 }
+loses|internal fn pack(x: u64) -> u64 { let mut b = std::cmp::Reverse(3u64); if x > 1 { b = std::cmp::Reverse(x); } b.0 << 62 }
+loses|enum K { Wrapping(u8), Other } internal fn pack(x: u64) -> u64 { let b = std::num::Wrapping(x); let _ = K::Wrapping(1); let _ = K::Other; b.0 << 56 }
+loses|fn wide(x: u8) -> (u64, u8) { (u64::MAX, x) } use wide as Reverse; internal fn pack(x: u8) -> u64 { Reverse(x).0 << 56 }
+loses|struct W<T = std::num::Wrapping<u64>> { v: T } internal fn pack(b: W) -> u64 { b.v.0 << 56 }
+loses|struct Byte<T = u8> { v: T } struct Two { a: Byte, b: Byte<u64> } internal fn pack(t: Two) -> u64 { t.b.v << 56 }
+loses|struct Byte<T = u8> { v: T } internal fn pack(b: Vec<Byte<u64>>) -> u64 { b[0].v << 56 }
+loses|struct Byte<T = u8> { v: T } impl Byte { fn wide(&self) -> Byte<u64> { Byte { v: u64::MAX } } } internal fn pack(b: Byte) -> u64 { b.wide().v << 56 }
+loses|struct Byte<T = u8> { v: T } internal fn pack(b: Option<std::num::NonZeroU64>) -> u64 { b.map_or(0, |b| b.get()) << 56 }
+loses|internal fn pack(b: std::num::NonZeroU64) -> u64 { std::num::NonZeroU64::get(b) << 56 }
+fits|struct Byte<T = u8> { v: T } internal fn pack(b: Byte) -> u64 { (b.v as u64) << 56 }
+fits|struct Byte<T = u8> { v: T } internal fn pack(b: &Byte) -> u64 { (b.v as u64) << 56 }
+fits|struct Byte<T = u8> { v: T } internal fn pack(b: Byte<u8>) -> u64 { (b.v as u64) << 56 }
+fits|struct Byte<T = u64> { v: T } internal fn pack(b: Byte<u8>) -> u64 { (b.v as u64) << 56 }
+fits|struct Mix<A, B = u8> { a: A, b: B } internal fn pack(b: Mix<u64>) -> u64 { (b.b as u64) << 56 }
+fits|struct Mix<A, B = A> { a: A, b: B } internal fn pack(b: Mix<u8>) -> u64 { (b.b as u64) << 56 }
+fits|struct Mix<A, B = [A; 2]> { a: A, b: B } internal fn pack(b: Mix<u8>) -> u64 { (b.b[0] as u64) << 56 }
+fits|enum V<T = u8> { A(T), B } internal fn pack(e: V) -> u64 { match e { V::A(b) => (b as u64) << 56, V::B => 0 } }
+fits|struct Byte<T = u8> { v: T } struct Out { b: Byte } internal fn pack(o: Out) -> u64 { (o.b.v as u64) << 56 }
+fits|struct Byte<T = u8> { v: T } type B = Byte; internal fn pack(b: B) -> u64 { (b.v as u64) << 56 }
+fits|struct Byte<T> { v: T } type B<T = u8> = Byte<T>; internal fn pack(b: B) -> u64 { (b.v as u64) << 56 }
+fits|struct Byte<T = u8> { v: T } fn mk(x: u8) -> Byte { Byte { v: x } } internal fn pack(x: u8) -> u64 { (mk(x).v as u64) << 56 }
+fits|struct Byte<T = u8> { v: T } internal fn pack(x: u8) -> u64 { let b: Byte = Byte { v: x }; (b.v as u64) << 56 }
+fits|struct K<const L: usize = 4> { v: [u8; L] } internal fn pack(b: K) -> u64 { (b.v[0] as u64) << 56 }
+fits|struct K<T = u8, const L: usize = 4> { v: [T; L] } internal fn pack(b: K) -> u64 { (b.v[0] as u64) << 56 }
+fits|mod m { pub struct Byte<T = u8> { pub v: T } } internal fn pack(b: m::Byte) -> u64 { (b.v as u64) << 56 }
+fits|struct Byte<T = u8> { v: T } impl<T: Copy> Byte<T> { fn get(&self) -> T { self.v } } internal fn pack(b: Byte) -> u64 { (b.get() as u64) << 56 }
+fits|internal fn pack(b: std::num::NonZeroU8) -> u64 { (b.get() as u64) << 56 }
+fits|use std::num::NonZeroU8; internal fn pack(b: NonZeroU8) -> u64 { (b.get() as u64) << 56 }
+fits|internal fn pack(b: std::num::NonZero<u8>) -> u64 { (b.get() as u64) << 56 }
+fits|internal fn pack(b: Option<std::num::NonZeroU8>) -> u64 { (b.unwrap().get() as u64) << 56 }
+fits|internal fn pack(b: Option<std::num::NonZeroU8>) -> u64 { (b.map_or(0, |b| b.get()) as u64) << 56 }
+fits|internal fn pack(b: Option<std::num::NonZeroU8>) -> u64 { (b.map_or(0, std::num::NonZeroU8::get) as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = std::num::NonZeroU8::new(x).unwrap(); (b.get() as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = std::num::NonZero::new(x).unwrap(); (b.get() as u64) << 56 }
+fits|internal fn pack(b: std::num::NonZeroU8) -> u64 { (u8::from(b) as u64) << 56 }
+fits|internal fn pack(b: std::num::NonZeroU8) -> u64 { u64::from(b.get()) << 56 }
+fits|internal fn pack(b: [std::num::NonZeroU8; 4]) -> u64 { (b[0].get() as u64) << 56 }
+fits|internal fn pack(b: [std::num::NonZeroU8; 4]) -> u64 { b.iter().map(|b| (b.get() as u64) << 56).max().unwrap_or(0) }
+fits|internal fn pack(b: std::num::NonZeroU16) -> u64 { (b.get() as u64) << 48 }
+fits|struct P { n: std::num::NonZeroU8 } internal fn pack(p: P) -> u64 { (p.n.get() as u64) << 56 }
+fits|internal fn pack(b: std::num::Wrapping<u8>) -> u64 { (b.0 as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let b = std::num::Wrapping(x); (b.0 as u64) << 56 }
+fits|internal fn pack(b: std::num::Saturating<u8>) -> u64 { (b.0 as u64) << 56 }
+fits|internal fn pack(b: std::cmp::Reverse<u8>) -> u64 { (b.0 as u64) << 56 }
+fits|internal fn pack(mut b: std::collections::BinaryHeap<std::cmp::Reverse<u8>>) -> u64 { (b.pop().unwrap().0 as u64) << 56 }

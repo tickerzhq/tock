@@ -1,0 +1,79 @@
+{
+  "proofs": {
+    "theorems": 502,
+    "files": 29,
+    "kernels": 6
+  },
+  "signatures": {
+    "cases": 210,
+    "refused": 131
+  },
+  "plb2": {
+    "date": "2026-12-29",
+    "tasks": 3,
+    "seconds": [
+      {
+        "id": "c",
+        "name": "C, gcc",
+        "seconds": 5.9
+      },
+      {
+        "id": "nim",
+        "name": "Nim",
+        "seconds": 6.07
+      },
+      {
+        "id": "swift",
+        "name": "Swift",
+        "seconds": 6.48
+      },
+      {
+        "id": "rust",
+        "name": "Rust",
+        "seconds": 6.59
+      },
+      {
+        "id": "go",
+        "name": "Go",
+        "seconds": 7.03
+      },
+      {
+        "id": "julia",
+        "name": "Julia",
+        "seconds": 7.04
+      },
+      {
+        "id": "java",
+        "name": "Java",
+        "seconds": 8.31
+      },
+      {
+        "id": "tock",
+        "name": "tock",
+        "seconds": 10.52
+      },
+      {
+        "id": "bun",
+        "name": "JavaScript on Bun",
+        "seconds": 10.96
+      },
+      {
+        "id": "node",
+        "name": "JavaScript on Node",
+        "seconds": 13.16
+      },
+      {
+        "id": "luajit",
+        "name": "LuaJIT",
+        "seconds": 33.84
+      }
+    ]
+  },
+  "lang": {
+    "date": "2026-12-29",
+    "tasks": 5,
+    "cells": 15,
+    "languages": 5,
+    "last": 10
+  }
+}

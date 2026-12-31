@@ -43,6 +43,9 @@ export type Example = {
 };
 
 /** A real exploit rewritten in tock (docs/exploits), and what the compiler says about it. */
+/** A hack's program and its repair, without their headers. `says` is what the compiler prints for the hack, `bad` the line it points to, `good` the lines the repair adds. */
+export type Repair = { change: string; says: string; broken: string; bad: number[]; fixed: string; good: number[] };
+
 export type Exploit = {
   id: string;
   name: string;
@@ -56,6 +59,7 @@ export type Exploit = {
   what: string;
   program: string;
   rendered: string;
+  repair: Repair;
   /** Millions of dollars lost, read from `lost`; 0 when it was counted in SOL. */
   usdM: number;
   /** The loss as the ledger shows it: `$320M`, `$230K`, `1,027 SOL`. */

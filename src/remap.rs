@@ -1,22 +1,22 @@
-//! rustc and anchor errors, pointed at the `.shi` you wrote.
+//! rustc and anchor errors, pointed at the `.tock` you wrote.
 //!
 //! `tock build` and `tock test` pass the compiler's stderr through
 //! [`Remap`]. Every rustc diagnostic is printed exactly as rustc printed it.
 //! When its primary location is in a `.rs` file tock generated, the same
-//! diagnostic follows, pointed at the `.shi` line it came from.
+//! diagnostic follows, pointed at the `.tock` line it came from.
 
 use crate::diag::{self, Level};
 use crate::sourcemap::SourceMap;
 use std::path::{Path, PathBuf};
 
-/// A `.rs` file tock wrote, and the `.shi` it came from.
+/// A `.rs` file tock wrote, and the `.tock` it came from.
 #[derive(Clone, Debug)]
 pub struct Generated {
     /// The generated `.rs`, as written to disk.
     pub rs: PathBuf,
-    /// The `.shi` path, as tock shows it.
-    pub shi: String,
-    /// The `.shi` source.
+    /// The `.tock` path, as tock shows it.
+    pub program: String,
+    /// The `.tock` source.
     pub src: String,
     pub map: SourceMap,
 }
@@ -118,12 +118,12 @@ impl Remap {
         let mut out = vec![String::new(), self.paint_header(&header)];
         let label = hit.label.unwrap_or_else(|| "here, in your tock".into());
         let snip = diag::snippet(
-            &g.shi, &g.src, pos.line, pos.col, pos.width, &label, self.level, self.color,
+            &g.program, &g.src, pos.line, pos.col, pos.width, &label, self.level, self.color,
         );
         out.extend(snip.lines().map(str::to_string));
         let pad = " ".repeat(pos.line.to_string().len());
         out.push(format!(
-            "{pad} {blue}={reset} mapped from {from}. fix it in the .shi: the .rs is written over."
+            "{pad} {blue}={reset} mapped from {from}. fix it there: the .rs is written over."
         ));
         out
     }

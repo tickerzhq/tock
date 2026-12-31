@@ -1,10 +1,10 @@
 //! Where did this line of Rust come from?
 //!
-//! tock keeps a map from the tokens of the generated Rust back to the `.shi`
+//! tock keeps a map from the tokens of the generated Rust back to the `.tock`
 //! tokens they came from. When rustc or `anchor build` fails on `lib.rs`, the
 //! error can point at the line you wrote instead of the line tock wrote.
 //!
-//! How: every token the transpiler copies or expands keeps a span in the `.shi`
+//! How: every token the transpiler copies or expands keeps a span in the `.tock`
 //! (macro expansions take the span of the argument they came from, or of the
 //! macro call). Each generated item records those tokens as hints. After
 //! `prettyplease` prints the file, the hints are matched to the printed tokens
@@ -13,7 +13,7 @@
 
 use proc_macro2::{Delimiter, Group, Span, TokenStream, TokenTree};
 
-/// A place in a `.shi` file: 1-based line, 0-based column (in chars), and a width.
+/// A place in a `.tock` file: 1-based line, 0-based column (in chars), and a width.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pos {
     pub line: usize,
@@ -50,7 +50,7 @@ struct Entry {
     exact: bool,
 }
 
-/// Generated line and column to `.shi` line and column.
+/// Generated line and column to `.tock` line and column.
 #[derive(Clone, Debug, Default)]
 pub struct SourceMap {
     /// index = generated line (1-based); entries sorted by column
@@ -62,13 +62,13 @@ const MAX_CELLS: usize = 4_000_000;
 const WINDOW: usize = 64;
 
 impl SourceMap {
-    /// Where generated `line` (1-based), `col` (0-based) came from in the `.shi`.
+    /// Where generated `line` (1-based), `col` (0-based) came from in the `.tock`.
     /// `None` for lines tock wrote on its own (the `Cope` enum, helpers, imports).
     pub fn lookup(&self, line: usize, col: usize) -> Option<Pos> {
         self.find(line, col).map(|(p, _)| p)
     }
 
-    /// Map a generated span (as rustc reports it) to a `.shi` span.
+    /// Map a generated span (as rustc reports it) to a `.tock` span.
     pub fn span(&self, line: usize, col: usize, width: usize) -> Option<Pos> {
         let (s, _) = self.find(line, col)?;
         let (e, e_exact) = self.find(line, col + width.max(1) - 1).unwrap_or((s, false));
@@ -271,7 +271,7 @@ fn flatten_spans(t: &[TokenTree], out: &mut Vec<(String, Span)>) {
     }
 }
 
-/// Give every token of a macro expansion a home in the `.shi`: tokens that came
+/// Give every token of a macro expansion a home in the `.tock`: tokens that came
 /// from the macro's arguments keep the argument's span, the rest get the call's.
 pub(crate) fn place(exp: Vec<TokenTree>, call: Span, args: &[TokenTree]) -> Vec<TokenTree> {
     let mut a = vec![];

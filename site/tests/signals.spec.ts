@@ -6,8 +6,8 @@ import { readFile } from "node:fs/promises";
 
 test("train, swap and translate in the browser, then verify the exported tables", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/#language");
-  await page.getByRole("link", { name: "Run the experiment" }).click();
+  await page.goto("/research");
+  await page.getByRole("navigation", { name: "Experiments" }).getByRole("link", { name: "Signal lab" }).click();
   await expect(page).toHaveURL(/\/lab$/);
   await expect(page.getByRole("heading", { name: "Eight lights. No dictionary.", exact: true })).toBeVisible();
   const lab = page.locator("#signals");
@@ -76,6 +76,6 @@ test("train, swap and translate in the browser, then verify the exported tables"
   await method("4 chosen", 62);
   await page.getByRole("heading", { name: "How it works" }).click();
   await page.getByRole("link", { name: "Compare 380 pairings" }).click();
-  await expect(page).toHaveURL(/\/scoreboard#signals$/);
+  await expect(page).toHaveURL(/\/research#signals$/);
   await expect(page.locator("#signals")).toBeInViewport();
 });

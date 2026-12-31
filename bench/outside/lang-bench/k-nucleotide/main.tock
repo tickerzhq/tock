@@ -1,0 +1,29 @@
+// k-nucleotide: count the k-mers of a DNA string with a map.
+
+// BEGIN ALGORITHM
+let PROBES = ["GGT", "GGTA", "GGTATT", "GGTATTTTAATT", "GGTATTTTAATTTATAGT"]
+
+fn counted(dna, k) {
+  let counts = {}
+  for i in range(0, len(dna) - k + 1) {
+    let kmer = dna[i:i + k]
+    counts[kmer] = (counts[kmer] ?? 0) + 1
+  }
+  return counts
+}
+
+// k-mers sorted by count, most frequent first, then alphabetically.
+fn frequencies(dna, k) {
+  return sort(entries(counted(dna, k)), e => [-e[1], e[0]])
+}
+
+fn main(dna) {
+  let blocks = [frequencies(dna, 1), frequencies(dna, 2)]
+  let found = []
+  for probe in PROBES {
+    let counts = counted(dna, len(probe))
+    push(found, [probe, counts[probe] ?? 0])
+  }
+  return [blocks, found]
+}
+// END ALGORITHM

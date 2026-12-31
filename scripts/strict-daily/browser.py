@@ -8,11 +8,11 @@ from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[2]
 files = {name:(root / name).read_bytes() for name in (
-    'site/fixtures/lean/perm.shi','site/fixtures/lean/perm.csv','site/public/tock.wasm',
+    'site/fixtures/lean/perm.tock','site/fixtures/lean/perm.csv','site/public/tock.wasm',
     'site/src/wasm/tock_wasm.js','lean/DailyRows.lean','replays/perm.lean',
     'scripts/strict-daily/strict.mjs','scripts/strict-daily/vectors.mjs')}
 files['bindings'] = subprocess.check_output([
-    os.getenv('TOCK_BIN','tock'),'rule',str(root/'site/fixtures/lean/perm.shi'),
+    os.getenv('TOCK_BIN','tock'),'rule',str(root/'site/fixtures/lean/perm.tock'),
     '--emit','bindings']).rstrip(b'\n')
 files[''] = b'<!doctype html><title>Strict daily</title>'
 
@@ -36,7 +36,7 @@ with sync_playwright() as pw:
         const text=async p=>(await fetch(p)).text()
         initSync({module:await bytes('/site/public/tock.wasm')})
         const model=await text('/lean/DailyRows.lean'), bindings=await text('/bindings')
-        return vectors(await bytes('/site/fixtures/lean/perm.shi'),await bytes('/site/fixtures/lean/perm.csv'),
+        return vectors(await bytes('/site/fixtures/lean/perm.tock'),await bytes('/site/fixtures/lean/perm.csv'),
             await text('/replays/perm.lean'), opts=>strictDaily({...opts,model,bindings},wasmEngine(lean_replay)))
     }""")
     print('Headless Chromium',browser.version,len(passed),'checks passed')

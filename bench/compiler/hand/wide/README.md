@@ -1,13 +1,14 @@
 # The same algorithm, by hand, in every language that would install
 
-[The five language run](../README.md) sets tock beside Rust, Blood, Go and TypeScript, on time alone. This one takes the same 14 tasks and the same
-algorithms to the other languages people use, and measures more than time: how soon a program starts, how much memory it takes, how long it takes to build,
-how much has to be shipped, how long it is to write, and what the language does about four common mistakes.
+The same 14 tasks and the same algorithms, written by hand in the languages people use, and measured on more than time: how soon a program starts, how much
+memory it takes, how long it takes to build, how much has to be shipped, how long it is to write, and what the language does about four common mistakes.
 
-tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
-Its numbers here are not to be mixed with those of the five language run: that one has its own harness and its own timing.
+tock here is the experimental language of `bench/`, compiled through Rust. It is not the `.tock` language that the `tock` command compiles.
+It replaces [an earlier race of five languages](../README.md), which had its own harness: do not mix the two.
 
 <!-- made by wide.mjs readme: do not edit -->
+
+**On these programs tock is level with C and Zig, and ahead of 20 languages. On 10 programs its compiler was never worked on with, C is 2.0 times as fast.**
 
 ## The numbers, 2026-12-29
 
@@ -15,85 +16,85 @@ Its numbers here are not to be mixed with those of the five language run: that o
 
 | Language | Run, microseconds | Start, ms | Memory, MB | Build, ms | Program | With its runtime | Tokens | Lines |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C | 0.077 (1) | 1.2 (2) | 1.7 (2) | 202 (2) | 15 KB (11) | 15 KB (1) | 8197 (23) | 672 (22) |
-| Zig | 0.079 (2) | 0.6 (1) | 0.7 (1) | 12800 (16) | 536 KB (18) | 536 KB (4) | 6080 (22) | 494 (16) |
-| tock | 0.097 (3) | 1.4 (6) | 2.5 (8) | 1667 (10) | 583 KB (19) | 583 KB (7) | 3502 (3) | 436 (14) |
-| Blood | 0.103 (4) | 1.8 (10) | 2.0 (4) | 467 (4) | 217 KB (16) | 217 KB (3) | 5192 (21) | 648 (21) |
-| C++ | 0.111 (5) | 1.7 (9) | 3.6 (10) | 1269 (8) | 23 KB (12) | 2.7 MB (11) | 4770 (17) | 464 (15) |
-| Rust | 0.120 (6) | 1.3 (5) | 2.1 (6) | 600 (5) | 359 KB (17) | 538 KB (5) | 4982 (19) | 643 (20) |
-| Kotlin | 0.141 (7) | 51.5 (21) | 44.2 (20) | 5410 (15) | 9 KB (9) | 54 MB (16) | 4248 (9) | 414 (9) |
-| Java | 0.146 (8) | 32.9 (20) | 39.8 (19) | 953 (7) | 6 KB (8) | 52 MB (15) | 4869 (18) | 504 (17) |
-| Julia | 0.151 (9) | 371.3 (23) | 233.7 (23) | none | 2 KB (5) | 1003 MB (23) | 3942 (4) | 555 (19) |
-| C# | 0.168 (10) | 19.4 (17) | 23.6 (18) | 2464 (12) | 44 KB (13) | 80 MB (19) | 4383 (12) | 431 (12) |
-| Nim | 0.190 (11) | 1.2 (3) | 2.0 (5) | 3363 (13) | 95 KB (15) | 95 KB (2) | 4079 (7) | 429 (10) |
-| Go | 0.204 (12) | 1.2 (4) | 1.9 (3) | 114 (1) | 1.4 MB (21) | 1.4 MB (8) | 4670 (15) | 733 (23) |
-| Mojo | 0.209 (13) | 7.8 (15) | 11.1 (14) | 4882 (14) | 66 KB (14) | 8.5 MB (12) | 4733 (16) | 551 (18) |
-| OCaml | 0.231 (14) | 1.6 (8) | 3.5 (9) | 217 (3) | 1.5 MB (22) | 1.5 MB (9) | 4387 (13) | 373 (5) |
-| TypeScript on Node | 0.334 (15) | 23.5 (18) | 48.8 (21) | none | 2 KB (3) | 147 MB (21) | 4073 (5) | 402 (6) |
-| Swift | 0.356 (16) | 2.0 (12) | 7.1 (12) | 1442 (9) | 6.8 MB (23) | 9.2 MB (13) | 4219 (8) | 412 (8) |
-| Haskell | 0.424 (17) | 1.8 (11) | 4.0 (11) | 838 (6) | 1.2 MB (20) | 1.7 MB (10) | 4556 (14) | 360 (3) |
-| Lua on LuaJIT | 0.491 (18) | 1.6 (7) | 2.5 (7) | none | 3 KB (7) | 581 KB (6) | 4282 (10) | 433 (13) |
-| PHP | 0.505 (19) | 6.3 (14) | 13.8 (15) | none | 3 KB (6) | 47 MB (14) | 4352 (11) | 429 (10) |
-| Elixir | 0.540 (20) | 124.7 (22) | 52.3 (22) | 1768 (11) | 10 KB (10) | 75 MB (17) | 5010 (20) | 323 (2) |
-| JavaScript on Bun | 0.586 (21) | 5.1 (13) | 17.0 (17) | none | 2 KB (3) | 152 MB (22) | 4073 (5) | 402 (6) |
-| Ruby | 1.538 (22) | 23.8 (19) | 13.8 (15) | none | 2 KB (1) | 102 MB (20) | 3046 (2) | 368 (4) |
-| Python | 1.813 (23) | 10.5 (16) | 9.9 (13) | none | 2 KB (2) | 77 MB (18) | 2731 (1) | 306 (1) |
+| tock | 0.078 (1) | 0.3 (1) | 0.11 (1) | 166 (4) | 68 KB (15) | 68 KB (2) | 3502 (3) | 436 (14) |
+| C | 0.078 (1) | 1.1 (3) | 1.8 (3) | 98 (1) | 15 KB (11) | 15 KB (1) | 8197 (23) | 672 (22) |
+| Zig | 0.079 (3) | 0.5 (2) | 0.83 (2) | 12450 (16) | 536 KB (19) | 536 KB (6) | 6080 (22) | 494 (16) |
+| Blood | 0.103 (4) | 1.7 (10) | 2.0 (4) | 371 (7) | 217 KB (17) | 217 KB (4) | 5192 (21) | 648 (21) |
+| C++ | 0.112 (5) | 1.7 (9) | 4.0 (10) | 1267 (11) | 23 KB (12) | 2.7 MB (11) | 4770 (17) | 464 (15) |
+| Rust | 0.120 (6) | 1.3 (6) | 2.2 (7) | 268 (5) | 359 KB (18) | 359 KB (5) | 4982 (19) | 643 (20) |
+| Java | 0.142 (7) | 29.9 (20) | 40.2 (19) | 544 (9) | 6 KB (8) | 52 MB (15) | 4869 (18) | 504 (17) |
+| Kotlin | 0.152 (8) | 48.0 (21) | 44.5 (20) | 3165 (15) | 9 KB (9) | 54 MB (16) | 4248 (9) | 414 (9) |
+| Julia | 0.154 (9) | 358.7 (23) | 233.7 (23) | none | 2 KB (5) | 1003 MB (23) | 3942 (4) | 555 (19) |
+| C# | 0.166 (10) | 18.3 (17) | 23.8 (18) | 1869 (14) | 44 KB (13) | 80 MB (19) | 4383 (12) | 431 (12) |
+| Nim | 0.190 (11) | 1.1 (5) | 2.1 (6) | 1788 (13) | 95 KB (16) | 95 KB (3) | 4079 (7) | 429 (10) |
+| Go | 0.206 (12) | 1.1 (4) | 2.1 (5) | 114 (2) | 1.4 MB (21) | 1.4 MB (8) | 4670 (15) | 733 (23) |
+| Mojo | 0.211 (13) | 7.5 (15) | 11.1 (14) | 785 (10) | 66 KB (14) | 8.5 MB (12) | 4733 (16) | 551 (18) |
+| OCaml | 0.232 (14) | 1.5 (7) | 3.7 (9) | 132 (3) | 1.5 MB (22) | 1.5 MB (9) | 4387 (13) | 373 (5) |
+| TypeScript on Node | 0.330 (15) | 24.4 (18) | 48.0 (21) | none | 2 KB (3) | 147 MB (21) | 4073 (5) | 402 (6) |
+| Swift | 0.357 (16) | 1.9 (12) | 8.4 (12) | 1300 (12) | 6.8 MB (23) | 9.2 MB (13) | 4219 (8) | 412 (8) |
+| Haskell | 0.426 (17) | 1.7 (11) | 4.3 (11) | 535 (8) | 1.2 MB (20) | 1.7 MB (10) | 4556 (14) | 360 (3) |
+| Lua on LuaJIT | 0.495 (18) | 1.6 (8) | 2.5 (8) | none | 3 KB (7) | 581 KB (7) | 4282 (10) | 433 (13) |
+| PHP | 0.511 (19) | 6.5 (14) | 14.0 (16) | none | 3 KB (6) | 47 MB (14) | 4352 (11) | 429 (10) |
+| Elixir | 0.546 (20) | 126.5 (22) | 52.9 (22) | 310 (6) | 10 KB (10) | 75 MB (17) | 5010 (20) | 323 (2) |
+| JavaScript on Bun | 0.597 (21) | 5.3 (13) | 17.1 (17) | none | 2 KB (3) | 152 MB (22) | 4073 (5) | 402 (6) |
+| Ruby | 1.561 (22) | 25.0 (19) | 13.8 (15) | none | 2 KB (1) | 102 MB (20) | 3046 (2) | 368 (4) |
+| Python | 1.828 (23) | 10.7 (16) | 10.0 (13) | none | 2 KB (2) | 77 MB (18) | 2731 (1) | 306 (1) |
 
 ### Where tock stands
 
-- **Run time: 3 of 23.** Ahead of it: C and Zig. No language beats it on 1 of the 14 tasks: parking. On parking the lead is within the spread of the timings. None of these leads is clear.
-- **Start: 6 of 23.** Ahead of it: Zig, C, Nim, Go and Rust. On every task some language beats it.
-- **Memory: 8 of 23.** Ahead of it: Zig, C, Go, Blood, Nim, Rust and Lua on LuaJIT. On every task some language beats it.
-- **Build time: 10 of 16.** Ahead of it: Go, C, OCaml, Blood, Rust, Haskell, Java, C++ and Swift. On every task some language beats it.
-- **Size of the program: 19 of 23.** Ahead of it: Ruby, Python, TypeScript on Node, JavaScript on Bun, Julia, PHP, Lua on LuaJIT, Java, Kotlin, Elixir, C, C++, C#, Mojo, Nim, Blood, Rust and Zig. On every task some language beats it.
-- **Size with the runtime it needs: 7 of 23.** Ahead of it: C, Nim, Blood, Zig, Rust and Lua on LuaJIT. On every task some language beats it.
+- **Run time: 1 of 23.** No language is ahead of it. No language beats it on 5 of the 14 tasks: parking, auction, relay, budget and coins. On coins the lead is within the spread of the timings.
+- **Start: 1 of 23.** No language is ahead of it. No language beats it on 14 of the 14 tasks: parking, auction, bowling, batches, seats, triage, mastermind, knight, chat, deck, relay, budget, coins and loan.
+- **Memory: 1 of 23.** No language is ahead of it. No language beats it on 14 of the 14 tasks: parking, auction, bowling, batches, seats, triage, mastermind, knight, chat, deck, relay, budget, coins and loan.
+- **Build time: 4 of 16.** Ahead of it: C, Go and OCaml. On every task some language beats it.
+- **Size of the program: 15 of 23.** Ahead of it: Ruby, Python, TypeScript on Node, JavaScript on Bun, Julia, PHP, Lua on LuaJIT, Java, Kotlin, Elixir, C, C++, C# and Mojo. On every task some language beats it.
+- **Size with the runtime it needs: 2 of 23.** Ahead of it: C. On every task some language beats it.
 - **Length in tokens: 3 of 23.** Ahead of it: Python and Ruby. On every task some language beats it.
 - **Length in lines: 14 of 23.** Ahead of it: Python, Elixir, Haskell, Ruby, OCaml, TypeScript on Node, JavaScript on Bun, Swift, Kotlin, Nim, PHP, C# and Lua on LuaJIT. On every task some language beats it.
 
-Its worst tasks by run time: mastermind (place 10, 2.5 times the time of C++), knight (place 4, 1.8 times the time of C) and bowling (place 3, 1.7 times the time of C).
+Its worst tasks by run time: mastermind (place 7, 1.7 times the time of C++), chat (place 2, 1.4 times the time of Zig) and knight (place 3, 1.4 times the time of C).
 
 ### Run time of each task, microseconds an input
 
 | Language | parking | auction | bowling | batches | seats | triage | mastermind | knight | chat | deck | relay | budget | coins | loan |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C | 0.052 | 0.066 | 0.020 | 0.045 | 0.063 | 0.051 | 0.293 | 0.084 | 0.108 | 0.058 | 0.259 | 0.150 | 0.080 | 0.052 |
-| Zig | 0.066 | 0.073 | 0.021 | 0.041 | 0.065 | 0.047 | 0.288 | 0.111 | 0.059 | 0.082 | 0.273 | 0.159 | 0.101 | 0.042 |
-| tock | 0.046 | 0.073 | 0.035 | 0.041 | 0.080 | 0.076 | 0.624 | 0.150 | 0.085 | 0.094 | 0.337 | 0.150 | 0.105 | 0.058 |
-| Blood | 0.070 | 0.133 | 0.042 | 0.033 | 0.076 | 0.062 | 0.267 | 0.156 | 0.109 | 0.087 | 0.427 | 0.295 | 0.084 | 0.062 |
-| C++ | 0.074 | 0.114 | 0.072 | 0.049 | 0.087 | 0.087 | 0.245 | 0.182 | 0.099 | 0.094 | 0.351 | 0.246 | 0.100 | 0.053 |
-| Rust | 0.049 | 0.172 | 0.053 | 0.037 | 0.086 | 0.089 | 0.280 | 0.178 | 0.124 | 0.090 | 0.608 | 0.366 | 0.103 | 0.077 |
-| Kotlin | 0.109 | 0.104 | 0.044 | 0.134 | 0.112 | 0.087 | 0.576 | 0.338 | 0.107 | 0.195 | 0.314 | 0.252 | 0.102 | 0.059 |
-| Java | 0.122 | 0.083 | 0.046 | 0.130 | 0.118 | 0.080 | 0.579 | 0.383 | 0.233 | 0.081 | 0.426 | 0.368 | 0.103 | 0.054 |
-| Julia | 0.124 | 0.123 | 0.058 | 0.086 | 0.116 | 0.096 | 0.650 | 0.138 | 0.144 | 0.136 | 0.579 | 0.403 | 0.149 | 0.062 |
-| C# | 0.221 | 0.112 | 0.081 | 0.091 | 0.126 | 0.114 | 1.397 | 0.195 | 0.175 | 0.153 | 0.356 | 0.313 | 0.108 | 0.061 |
-| Nim | 0.100 | 0.218 | 0.060 | 0.049 | 0.272 | 0.252 | 0.445 | 0.174 | 0.220 | 0.168 | 0.563 | 0.537 | 0.209 | 0.098 |
-| Go | 0.145 | 0.131 | 0.097 | 0.055 | 0.298 | 0.144 | 0.745 | 0.320 | 0.301 | 0.147 | 0.684 | 0.357 | 0.191 | 0.102 |
-| Mojo | 0.149 | 0.187 | 0.119 | 0.092 | 0.166 | 0.155 | 0.350 | 0.334 | 0.196 | 0.233 | 0.621 | 0.423 | 0.260 | 0.106 |
-| OCaml | 0.153 | 0.238 | 0.048 | 0.108 | 0.114 | 0.127 | 2.198 | 0.293 | 0.120 | 0.185 | 1.221 | 0.897 | 0.166 | 0.176 |
-| TypeScript on Node | 0.169 | 0.279 | 0.072 | 0.107 | 0.307 | 0.171 | 3.457 | 0.740 | 0.177 | 0.441 | 1.117 | 0.639 | 0.389 | 0.201 |
-| Swift | 0.188 | 0.424 | 0.127 | 0.115 | 0.219 | 0.222 | 1.492 | 0.548 | 0.461 | 0.836 | 1.255 | 0.934 | 0.225 | 0.113 |
-| Haskell | 0.267 | 0.184 | 0.075 | 0.167 | 0.513 | 0.307 | 2.713 | 0.418 | 0.175 | 1.612 | 0.874 | 0.430 | 1.256 | 0.419 |
-| Lua on LuaJIT | 0.260 | 0.175 | 0.267 | 0.200 | 0.559 | 0.464 | 7.152 | 1.314 | 0.438 | 0.674 | 0.744 | 0.489 | 0.608 | 0.123 |
-| PHP | 0.511 | 0.211 | 0.116 | 0.293 | 0.881 | 0.429 | 5.435 | 0.850 | 0.425 | 0.494 | 1.218 | 0.485 | 0.581 | 0.154 |
-| Elixir | 0.455 | 0.354 | 0.054 | 0.261 | 0.543 | 0.258 | 7.451 | 1.895 | 1.001 | 0.288 | 1.577 | 1.015 | 0.374 | 0.229 |
-| JavaScript on Bun | 0.824 | 0.354 | 0.122 | 0.264 | 0.377 | 0.354 | 6.039 | 1.226 | 0.441 | 0.805 | 1.041 | 0.561 | 0.744 | 0.393 |
-| Ruby | 1.153 | 1.211 | 0.497 | 0.572 | 1.726 | 1.728 | 14.118 | 3.670 | 1.756 | 0.798 | 3.020 | 2.500 | 1.238 | 0.515 |
-| Python | 2.147 | 0.636 | 1.271 | 0.708 | 1.927 | 1.865 | 23.235 | 3.159 | 1.167 | 0.835 | 2.691 | 1.722 | 2.821 | 1.006 |
+| tock | 0.038 | 0.041 | 0.027 | 0.042 | 0.081 | 0.067 | 0.413 | 0.123 | 0.084 | 0.060 | 0.216 | 0.115 | 0.082 | 0.059 |
+| C | 0.050 | 0.066 | 0.022 | 0.045 | 0.065 | 0.052 | 0.302 | 0.085 | 0.105 | 0.059 | 0.266 | 0.153 | 0.083 | 0.051 |
+| Zig | 0.064 | 0.071 | 0.022 | 0.042 | 0.064 | 0.050 | 0.288 | 0.108 | 0.058 | 0.083 | 0.282 | 0.159 | 0.102 | 0.041 |
+| Blood | 0.066 | 0.135 | 0.043 | 0.033 | 0.075 | 0.064 | 0.275 | 0.152 | 0.105 | 0.091 | 0.434 | 0.297 | 0.086 | 0.061 |
+| C++ | 0.071 | 0.118 | 0.075 | 0.049 | 0.087 | 0.088 | 0.250 | 0.186 | 0.099 | 0.096 | 0.359 | 0.250 | 0.104 | 0.052 |
+| Rust | 0.048 | 0.170 | 0.056 | 0.036 | 0.086 | 0.087 | 0.279 | 0.182 | 0.119 | 0.095 | 0.619 | 0.362 | 0.106 | 0.076 |
+| Java | 0.133 | 0.084 | 0.044 | 0.133 | 0.110 | 0.082 | 0.581 | 0.361 | 0.236 | 0.081 | 0.283 | 0.370 | 0.104 | 0.051 |
+| Kotlin | 0.104 | 0.097 | 0.042 | 0.134 | 0.114 | 0.085 | 0.575 | 0.344 | 0.233 | 0.196 | 0.317 | 0.391 | 0.105 | 0.056 |
+| Julia | 0.126 | 0.126 | 0.059 | 0.087 | 0.121 | 0.098 | 0.655 | 0.139 | 0.145 | 0.139 | 0.587 | 0.414 | 0.150 | 0.064 |
+| C# | 0.222 | 0.114 | 0.077 | 0.091 | 0.128 | 0.116 | 1.399 | 0.188 | 0.170 | 0.144 | 0.349 | 0.314 | 0.108 | 0.060 |
+| Nim | 0.100 | 0.214 | 0.062 | 0.048 | 0.271 | 0.250 | 0.452 | 0.172 | 0.218 | 0.176 | 0.554 | 0.532 | 0.215 | 0.096 |
+| Go | 0.141 | 0.129 | 0.105 | 0.067 | 0.309 | 0.145 | 0.759 | 0.289 | 0.278 | 0.159 | 0.714 | 0.357 | 0.182 | 0.099 |
+| Mojo | 0.149 | 0.186 | 0.123 | 0.092 | 0.167 | 0.154 | 0.348 | 0.333 | 0.195 | 0.239 | 0.628 | 0.437 | 0.268 | 0.107 |
+| OCaml | 0.153 | 0.238 | 0.049 | 0.107 | 0.118 | 0.126 | 2.280 | 0.294 | 0.117 | 0.182 | 1.215 | 0.890 | 0.176 | 0.170 |
+| TypeScript on Node | 0.160 | 0.282 | 0.076 | 0.099 | 0.300 | 0.162 | 3.404 | 0.745 | 0.172 | 0.426 | 1.121 | 0.636 | 0.403 | 0.206 |
+| Swift | 0.188 | 0.424 | 0.130 | 0.115 | 0.224 | 0.220 | 1.512 | 0.541 | 0.455 | 0.876 | 1.266 | 0.894 | 0.229 | 0.110 |
+| Haskell | 0.257 | 0.190 | 0.077 | 0.167 | 0.532 | 0.301 | 2.685 | 0.413 | 0.170 | 1.637 | 0.883 | 0.428 | 1.313 | 0.417 |
+| Lua on LuaJIT | 0.269 | 0.169 | 0.264 | 0.188 | 0.579 | 0.466 | 7.340 | 1.307 | 0.435 | 0.683 | 0.780 | 0.503 | 0.634 | 0.124 |
+| PHP | 0.518 | 0.220 | 0.114 | 0.301 | 0.860 | 0.420 | 5.545 | 0.792 | 0.431 | 0.501 | 1.275 | 0.511 | 0.601 | 0.160 |
+| Elixir | 0.464 | 0.374 | 0.055 | 0.238 | 0.532 | 0.267 | 7.518 | 1.870 | 1.058 | 0.297 | 1.673 | 1.007 | 0.368 | 0.235 |
+| JavaScript on Bun | 0.812 | 0.337 | 0.182 | 0.235 | 0.397 | 0.413 | 5.757 | 1.134 | 0.366 | 0.679 | 1.295 | 0.619 | 0.768 | 0.383 |
+| Ruby | 1.214 | 1.262 | 0.487 | 0.597 | 1.708 | 1.756 | 13.794 | 3.592 | 1.808 | 0.815 | 3.024 | 2.599 | 1.277 | 0.523 |
+| Python | 2.230 | 0.633 | 1.300 | 0.715 | 1.914 | 1.909 | 22.466 | 3.099 | 1.116 | 0.861 | 2.793 | 1.798 | 2.860 | 1.011 |
 
-Load of the machine before and after: time 0.93 and 1.1, time 0.93 and 1.04, time 0.96 and 1.42, start and memory 0.93 and 1.81. The machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5796, shared with other work. The low and high of every number are in `wide.json`.
+Load of the machine before and after: time 0.99 and 1.05, time 0.96 and 1, time 0.92 and 1.24, start and memory 0.96 and 1.6. The machine: Intel(R) Xeon(R) Processor @ 2.30GHz, 4 cores, 16 GB, Linux 6.18.44-fc-v5796, shared with other work. The low and high of every number are in `wide.json`.
 
 ### Versions and flags
 
 | Language | Version | Flags | How it runs | What it needs besides Linux |
 | --- | --- | --- | --- | --- |
+| tock | compile.mjs, types.mjs, rt.rs, bare.rs and bare.ld with sha256 dd3f9848dd76 | `--edition=2024 -O -Awarnings --cfg bare -Cpanic=abort -Crelocation-model=static -Cforce-unwind-tables=no -Ccodegen-units=4 -Clto=off -Cstrip=symbols -Clinker=ld -Clinker-flavor=ld -Clink-arg=--gc-sections -Clink-arg=-znoexecstack -Clink-arg=-Tbare.ld on the Rust it writes` | machine code made before | nothing |
 | C | gcc (conda-forge gcc 16.2.0-10) 16.2.0 | `gcc -std=c23 -O3` | machine code made before | nothing |
 | Zig | zig 0.17.1 | `zig build-exe -O ReleaseFast` | machine code made before | nothing |
-| tock | compile.mjs, types.mjs and rt.rs with sha256 c8811c02aea7 | `--edition=2024 -O -Awarnings on the Rust it writes` | machine code made before | nothing |
 | Blood | blood 0.0.26 (#9278c48e, store vintage #33f2e756) | `blood build` | machine code made before | nothing |
 | C++ | g++ (conda-forge gcc 16.2.0-10) 16.2.0 | `g++ -std=c++23 -O3` | machine code made before | libstdc++.so.6, 2.7 MB |
-| Rust | rustc 1.100.1 (20ddd0171 2026-11-25) | `--edition=2024 -O -Awarnings` | machine code made before | libgcc_s.so.1, 179 KB |
-| Kotlin | Kotlin 2.5.0 | `none` | machine code made while it runs | a Java of java.base only, made with jlink and kotlin-stdlib, 54 MB |
+| Rust | rustc 1.100.1 (20ddd0171 2026-11-25) | `--edition=2024 -O -Awarnings` | machine code made before | nothing |
 | Java | openjdk version "27.0.1.1" 2026-11-17 | `none` | machine code made while it runs | a Java of java.base only, made with jlink, 52 MB |
+| Kotlin | Kotlin 2.5.0 | `none` | machine code made while it runs | a Java of java.base only, made with jlink and kotlin-stdlib, 54 MB |
 | Julia | julia version 1.13.6 | `--startup-file=no` | machine code made while it runs | Julia, 1004 MB |
 | C# | .NET 11.0.101 | `dotnet publish -c Release` | machine code made while it runs | the .NET runtime, 80 MB |
 | Nim | Nim Compiler Version 2.4.4 [Linux: amd64] | `nim c -d:release` | machine code made before | nothing |
@@ -118,17 +119,29 @@ Microseconds an input, geometric mean of the tasks, best of three, after so many
 
 | Language | 200 | 1,000 | 2,000 | 5,000 | 20,000 |
 | --- | --- | --- | --- | --- | --- |
-| Java | 0.306 | 0.189 | 0.155 | 0.161 | 0.129 |
-| Kotlin | 0.356 | 0.230 | 0.183 | 0.154 | 0.142 |
-| C# | 0.811 | 0.784 | 0.801 | 0.224 | 0.162 |
-| Julia | 0.153 | 0.153 | 0.152 | 0.151 | 0.149 |
-| TypeScript on Node | 0.352 | 0.331 | 0.317 | 0.318 | 0.305 |
-| JavaScript on Bun | 0.413 | 0.415 | 0.458 | 0.469 | 0.423 |
-| Lua on LuaJIT | 0.484 | 0.479 | 0.486 | 0.479 | 0.471 |
-| PHP | 0.535 | 0.512 | 0.515 | 0.525 | not run |
-| Ruby | 1.495 | 1.502 | 1.497 | 1.492 | not run |
-| Python | 1.984 | 1.875 | 1.856 | 1.879 | not run |
-| Elixir | 0.698 | 0.602 | 0.565 | 0.572 | not run |
+| Java | 0.294 | 0.220 | 0.141 | 0.151 | 0.130 |
+| Kotlin | 0.336 | 0.239 | 0.163 | 0.147 | 0.128 |
+| C# | 0.781 | 0.714 | 0.771 | 0.239 | 0.162 |
+| Julia | 0.148 | 0.150 | 0.148 | 0.149 | 0.153 |
+| TypeScript on Node | 0.363 | 0.348 | 0.337 | 0.330 | 0.324 |
+| JavaScript on Bun | 0.485 | 0.506 | 0.505 | 0.540 | 0.556 |
+| Lua on LuaJIT | 0.478 | 0.488 | 0.489 | 0.484 | 0.476 |
+| PHP | 0.489 | 0.489 | 0.487 | 0.493 | not run |
+| Ruby | 1.531 | 1.518 | 1.512 | 1.498 | not run |
+| Python | 1.771 | 1.751 | 1.760 | 1.756 | not run |
+| Elixir | 0.530 | 0.527 | 0.521 | 0.519 | not run |
+
+### The others at their leanest, 2026-12-29
+
+Above, each language is built the way its own guide says. For C that means a program that finds the system's library when it starts, which takes time and memory that tock does not spend. Here the languages without a runtime of their own are built again to start fast and take little, beside the same tock programs. Median of the tasks, and for time the geometric mean:
+
+| Language | Flags | Start, ms | Memory, MB | Program | Run, microseconds |
+| --- | --- | --- | --- | --- | --- |
+| tock | as above | 0.28 | 0.11 | 68 KB | 0.075 |
+| Zig | `zig build-exe -O ReleaseSmall -fstrip -fsingle-threaded` | 0.50 | 0.20 | 164 KB | 0.153 |
+| Rust | `rustc -Copt-level=s -Cpanic=abort -Clto=fat -Ccodegen-units=1 -Ctarget-feature=+crt-static -Cstrip=symbols` | 1.01 | 1.07 | 1.1 MB | 0.125 |
+| C++ | `g++ -std=c++23 -O2 -static -s` | 1.04 | 0.77 | 794 KB | 0.101 |
+| C | `gcc -std=gnu23 -O2 -static -s` | 1.09 | 0.64 | 642 KB | 0.079 |
 
 ### Safety, as facts, 2026-12-29
 
@@ -180,8 +193,11 @@ What tock does, shown by the programs in `safety/tock`:
 - **Run.** Each program runs alone on every hidden input, some passes untimed first and then the timed ones. The table gives the middle one
   of three separate runs. One number for a language is the geometric mean of the 14 tasks.
 - **Start.** A whole process that reads one input, answers it and ends, by the wall clock. The middle one of ten starts, after one that is not counted.
-- **Memory.** The most resident memory that process had, as the system counts it. For a language with a runtime this is mostly the runtime.
-- **Build.** One program from its source to what is run, with nothing kept from the last build. Standard libraries that come built with the tools stay built. tock builds its own runtime every time.
+- **Memory.** The resident memory of such a process: the larger of the most the system saw it have, and what it has at its end, counted page by page. For a language with a
+  runtime this is mostly the runtime. Until 2026-12-29 this was what the system reports to whoever started the program. That number cannot fall below the starter's own memory, 588 KB,
+  so it was too high for tock and right for the others. A program that does nothing now measures 28 KB.
+- **Build.** One program from its source to what is run, with nothing kept from the last build. Standard libraries that come built with the tools stay built, as the C library and those of
+  Go and Rust do. So does tock's runtime, `rt.rs` and `bare.rs`, which is made once before the clock starts. What is inside the clock for tock is its own compiler, then `rustc` on the program and on the harness, and linking.
   "None" is a language that runs its source.
 - **Program.** The bytes of the program, symbols taken out, with the lines that read inputs and write answers. For a language that runs its source it is the source.
 - **With its runtime.** The same, and what else has to be on a plain Linux for it to run, from the last column of the versions table. C, libm and the other parts of the system's own C library are not counted for anybody.
@@ -198,9 +214,12 @@ No category was left out because of where tock came in it, and none was added fo
   Haskell and Elixir use linked lists and trees where the others change a list in place.
 - **C has no growing list and no map.** Its programs use arrays of a size known beforehand, which is faster than a growing list, and one small table shared by the programs that need it. Java and Kotlin use plain arrays where the size is known, for the same reason.
 - **Python, PHP, Ruby and Lua** use what is built in where it does the same steps, such as counting a letter in a text. This helps them.
-- **Input.** Languages with types get typed records, made before the clock starts. The others, and tock, read plain lists and maps. tock checks the kinds of its input while the clock runs.
+- **Input.** Languages with types get typed records, made before the clock starts. So does tock since the third change of 2026-12-29: it checks the kinds of its input while it reads it, where it used to check them while the clock ran.
+  On a busy machine that check came to about 6% of the run. Charged to it, tock would be a little behind C and Zig instead of level. The languages without types read plain lists and maps.
   The other languages read lines of text and tock reads JSON, because its runtime reads nothing else. This is outside the clock in the run column and inside it for start and memory.
 - **Letters.** The inputs are plain English letters. Languages differ in what a letter is, and none of these programs would treat accents or emoji the same way.
+- **The system.** On Linux for x86-64 tock's programs are made without Rust's standard library and without the system's C library, and ask the system for memory, files and the time themselves. That is how `tock.mjs` builds any program there, and not only these.
+  It is most of why they start soon and take little memory. A C or Rust program can be made that way too, by a programmer who gives up those libraries. Here each language is built as its makers tell people to.
 - **Checks.** Zig was built without its safety checks and C has none. Blood, Swift and Nim stop when a number grows too large, and pay for looking. Rust would too in a debug build. tock always looks, unless its compiler can show the number stays small.
 - **Processors.** `blood build` and `zig build-exe` use every instruction of a newer processor without being asked. The others keep to the oldest 64-bit ones. All of them keep their own defaults here.
 - **OCaml** was built with `-O3`, which its standard compiler accepts and ignores. The compiler that uses it, flambda, is a separate build and was not tried.
@@ -227,7 +246,7 @@ Nothing of theirs is in this repository, and each keeps its own licence. The pro
 | gcc | conda-forge, since the GNU project gives out source only |
 | Zig | ziglang.org |
 | Rust | static.rust-lang.org, by rustup |
-| Blood | blood-lang.org, as in the five language run |
+| Blood | blood-lang.org, 0.0.26 |
 | Go | go.dev |
 | Swift | download.swift.org |
 | Nim | nim-lang.org |
@@ -259,3 +278,5 @@ node bench/compiler/hand/wide/ranks.mjs         # the places in every category, 
 
 `all` can be stopped and started again: it goes on where it was. Built programs are kept in `target/wide` while their source, harness, tools and flags stay the same, so after a change to tock's compiler only tock is built
 again, and then everything is timed again, since places only mean something within one timing. `FRESH=1` starts from nothing.
+
+<!-- site: slug=languages order=1 title="tock among 23 languages" -->

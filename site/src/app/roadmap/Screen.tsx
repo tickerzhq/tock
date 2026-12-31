@@ -1,11 +1,13 @@
+import { Children } from "react";
 import Link from "next/link";
-import { Drawer, Drawers, PageEnd, Plate } from "@/components/Plate";
+import { Drawer, Drawers, PageEnd, Plate, Scene } from "@/components/Plate";
 import content from "@/generated/content.json";
 
 const { intro, sections } = content.roadmap as {
   intro: string[];
   sections: { title: string; label: string; note: string; paragraphs: string[]; items: string[] }[];
 };
+const EVOLVES = "how it evolves", evolves = sections.find((s) => s.title === EVOLVES)!;
 const id = (t: string) => `r-${t.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
 
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1).replace("december", "December");
@@ -23,9 +25,9 @@ const goals = [
   {
     title: "A language that evolves",
     text: <>
-      <Link href="/scoreboard#views-h">Six sound programs</Link> round-trip through English, code and JSON, and the compiler still refuses seven broken ones.
+      <Link href="/benchmarks#views-h">Six sound programs</Link> round-trip through English, code and JSON, and the compiler still refuses seven broken ones.
       New syntax must preserve each program and help agents solve more tasks per 1,000 tokens.
-      Our <Link href="/scoreboard#evolution">agent pilot</Link> tested a shorter tock grammar that the compiler had to agree with before any agent saw it.
+      Our <Link href="/research#evolution">agent pilot</Link> tested a shorter tock grammar that the compiler had to agree with before any agent saw it.
     </>,
   },
   {
@@ -46,12 +48,15 @@ const goals = [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  // The road stands open, every stop with its line. The thinking behind it is in drawers.
+  const [road, ...drawers] = Children.toArray(children);
   return (
     <>
-      <Plate page="/roadmap" title="What survives us?" field action={{ href: "#intent", label: "Walk forward" }}>
+      <Plate page="/roadmap" title="What survives us?" field action={{ href: "#road", label: "Walk forward" }}>
         Can an idea outlive the minds that had it, and start a different one?
       </Plate>
-      <Drawers>{children}</Drawers>
+      {road}
+      <Drawers>{drawers}</Drawers>
       <PageEnd from="/roadmap" />
     </>
   );
@@ -76,24 +81,45 @@ export function Vision() {
       <Drawer title="What we want to build">
         {goals.map((goal) => <div key={goal.title} className="mb-8"><h3 className="m-0 text-subhead">{goal.title}</h3><p className="mt-1 mb-0 text-body text-ink-2">{goal.text}</p></div>)}
       </Drawer>
+      <Drawer id={id(EVOLVES)} title={cap(EVOLVES)}>
+        {evolves.paragraphs.map((p, i) => <p key={i} className="m-0 text-body text-ink-2">{inline(p, `evolves-${i}`)}</p>)}
+      </Drawer>
     </>
   );
 }
 
+/** A stop's list, whole. Under a stop that has a line of its own it starts closed. */
+function Items({ of }: { of: (typeof sections)[number] }) {
+  return (
+    <ul className="m-0 grid list-none gap-5 p-0">
+      {of.items.map((it, i) => <li key={i} className="max-w-[68ch] text-body text-ink-2">{inline(it, `${of.title}-${i}`)}</li>)}
+    </ul>
+  );
+}
+
+/** The road, all of it in view: each stop with what it is about, and whether that is true, a target or a guess. */
 export function Horizons() {
   return (
-    <>
-      {sections.map((s) => (
-        <Drawer key={s.title} id={id(s.title)} title={cap(s.title)} side={s.label || undefined}>
-          {s.note ? <p className="m-0 text-body text-ink-3">{s.note}</p> : null}
-          {s.paragraphs.map((p, i) => <p key={i} className="mb-0 mt-4 text-body text-ink-2">{inline(p, `${s.title}-p${i}`)}</p>)}
-          {s.items.length ? (
-            <ul className="m-0 mt-4 grid list-none gap-5 p-0">
-              {s.items.map((it, i) => <li key={i} className="text-body leading-[1.5] text-ink-2">{inline(it, `${s.title}-${i}`)}</li>)}
-            </ul>
-          ) : null}
-        </Drawer>
-      ))}
-    </>
+    <Scene id="road" label="The road from today to forty years out">
+      <ol data-road className="m-0 list-none border-t border-line-strong p-0">
+        {sections.filter((s) => s.title !== EVOLVES).map((s) => (
+          <li key={s.title} id={id(s.title)} className="grid scroll-mt-16 gap-x-8 gap-y-3 border-b border-line py-7 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:py-12">
+            <div>
+              <h2 className="m-0 text-section md:text-title">{cap(s.title)}</h2>
+              <p className="m-0 mt-1 text-small text-ink-3">{s.label ? cap(s.label) : "True now"}{s.note ? `, ${s.note}` : ""}</p>
+            </div>
+            <div>
+              {s.paragraphs.map((p, i) => <p key={i} className="m-0 max-w-[40ch] text-lede text-ink md:text-subhead">{inline(p, `${s.title}-p${i}`)}</p>)}
+              {s.paragraphs.length ? (
+                <details className="mt-3">
+                  <summary className="min-h-11 w-fit cursor-pointer py-2.5 text-small underline underline-offset-4">See all {s.items.length}</summary>
+                  <div className="pt-3"><Items of={s} /></div>
+                </details>
+              ) : <Items of={s} />}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Scene>
   );
 }

@@ -7,7 +7,7 @@ synthetic. No claims data is read and no reports are published.
 
 From `site/`, run `node experiments/repair/experiment.mjs` with Node 22 or newer.
 It reruns the experiment offline and compares the output byte for byte with
-[repair.json](../../src/app/scoreboard/repair.json). Append `write` to regenerate it.
+[repair.json](../../src/data/repair.json). Append `write` to regenerate it.
 
 ## Method
 

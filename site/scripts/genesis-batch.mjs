@@ -128,7 +128,7 @@ export function step(inbox, outbox, pulls = undefined) {
   const compiled = JSON.parse(transpile(source, false));
   if (!compiled.ok) throw new Error("Generated program failed the tock compiler checks");
   // Only the built-in compiler reads generated code. Never run the outputs.
-  publish(join(outbox, "latest.shi"), source);
+  publish(join(outbox, "latest.tock"), source);
   publish(join(outbox, "latest.lean"), proof);
   publish(join(outbox, "latest.rs"), compiled.rust);
   const report = {

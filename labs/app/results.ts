@@ -47,6 +47,8 @@ const metricShare = (name: string) =>
 
 export type Result = {
   id: string;
+  /** The day its data was made. */
+  date: string;
   name: string;
   question: string;
   method: string;
@@ -62,6 +64,7 @@ export type Result = {
 export const results: Result[] = [
   {
     id: "inheritance",
+    date: "2026-12-13",
     name: "Inheritance",
     question: "Does what one run learns make the next run cheaper?",
     method: `${format(rows.length)} decisions replayed on archived exchange rates and time zone rules. The next run starts its search from the last run's answer, or from scratch. Two small models answer with and without that history.`,
@@ -75,6 +78,7 @@ export const results: Result[] = [
   },
   {
     id: "neural",
+    date: "2026-12-13",
     name: "Signals",
     question: "Can strangers learn each other's signals from a few examples?",
     method: `${format(neural.n)} pairs of small networks, seeds ${format(neural.start)} to ${format(neural.start + neural.n - 1)}. Swap partners, then give four examples chosen to tell signals apart, or random ones.`,
@@ -88,6 +92,7 @@ export const results: Result[] = [
   },
   {
     id: "memory",
+    date: "2026-12-13",
     name: "Memory",
     question: "Should a dictionary be kept or rebuilt after contact?",
     method: `${format(memory.n)} simulated worlds, scored 120 generations after first contact, with no dictionary, the original one, or one updated as the language drifts.`,
@@ -101,6 +106,7 @@ export const results: Result[] = [
   },
   {
     id: "migration",
+    date: "2026-12-13",
     name: "Migration",
     question: "What happens to an inherited translator when half the members switch groups?",
     method: `${format(migration.worlds.length)} worlds of ${migration.agentsPerGroup} agents per group. At generation 120, half of each group switches once. Scored at generation 1,000.`,
@@ -114,6 +120,7 @@ export const results: Result[] = [
   },
   {
     id: "rules",
+    date: "2026-12-13",
     name: "Rule replay",
     question: "Can a replay catch a bad rewrite that still compiles?",
     method: `${rules.candidates.length} versions of the tock rule for $${rules.ticker}, each reading a different column, replayed on ${rules.candidates[0].weeks} archived weeks.`,
@@ -127,6 +134,7 @@ export const results: Result[] = [
   },
   {
     id: "quant",
+    date: "2026-12-14",
     name: "Quant layer",
     question: "Can the Tickerz indexes be tested as trading signals yet?",
     method: `${format(quant.total.surprises)} surprises among ${format(quant.total.timely_first_prints)} first prints sealed on time, out of ${format(quant.total.rows)} periods on ${quant.indexes} indexes. ${quant.reversion_tests.length} indexes had enough to test: did the next first print move back toward normal more often than noise would? Shuffle calibrated, Bonferroni, in sample.`,
@@ -140,6 +148,7 @@ export const results: Result[] = [
   },
   {
     id: "distance",
+    date: "2026-12-30",
     name: "Distance",
     question: distance.question,
     method: `${format(distance.codes.length)} codes with distance 5 or 7 from three collections on Zenodo, ${format(distance.smallest)} to ${format(distance.largest)} qubits. A certificate lists every error on up to t qubits with its syndrome; a Linux program whose machine code Lean has proved correct checks that no two share one.`,
@@ -153,6 +162,7 @@ export const results: Result[] = [
   },
   {
     id: "transfer",
+    date: "2026-12-13",
     name: "Forecast transfer",
     question: "Does a forecasting choice learned on some portals hold on one left out?",
     method: `Leave one data portal out. The rest vote on adding the same weekday. Score the vote on the missing portal's later counts, ${first.claim.n.toLocaleString("en-US")} days over ${claim.series} series.`,
@@ -166,6 +176,7 @@ export const results: Result[] = [
   },
   {
     id: "new-publisher",
+    date: "2026-12-29",
     name: "New publisher",
     question: "Does what a forecaster learns carry to a publisher it never learned from?",
     method: virgil.method,

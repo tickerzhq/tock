@@ -1,0 +1,1026 @@
+# The film kit: letters, clay, the mark, a camera, a band and a room, all worked out here. A film is this and a file of scenes.
+# One run draws a strip of one row at one moment: give it the time and it gives back colors.
+# A place is in 256ths of a point of a page of 1920 by 1080. Colors are light: 4096 is white. A whole is ONE.
+# rules: whole numbers only, no picture, no font file, no sample. INK holds the letters' outlines as straight lines, two
+# characters a number, and INKAT where each letter begins.
+let ONE = 4096
+let RATIO = [4096, 4340, 4598, 4871, 5161, 5468, 5793, 6137, 6502, 6889, 7298, 7732]
+fn root(T, n) {
+  if n < 4096 { return n <= 0 ? 0 : T[n] / 64 }
+  # a first guess from the table, never below its 64th entry, then one step of Newton's: good to 1 part in 30,000
+  let r = 0
+  if n < 16777216 { r = n < 262144 ? T[n / 64] / 8 : T[n / 4096] }
+  else { r = n < 1073741824 ? T[n / 262144] * 8 : n < 68719476736 ? T[n / 16777216] * 64 : T[n / 1073741824] * 512 }
+  return (r + n / r) / 2
+}
+
+fn table() {
+  let T = []
+  let r = 0
+  for n in 4096 {
+    while (r + 1) * (r + 1) <= n * 4096 { r += 1 }
+    push(T, r)
+  }
+  return T
+}
+
+fn hash(x, y, z) {
+  let h = (x * 374761 + y * 668265 + z * 962287 + 7) % 1048573
+  h = h * h % 1048573
+  h = (h + x * 9176 + y * 3571) % 1048573
+  return h * h % 1048573 / 1024
+}
+
+fn noise(x0, y0, z0, size) {
+  let x = (2 * x0 + 2 * y0 + z0) / 3
+  let y = (2 * y0 - 2 * z0 - x0) / 3 + 40000
+  let z = (2 * z0 - 2 * x0 + y0) / 3
+  let a = x / size
+  let b = y / size
+  let c = z / size
+  let u = (x - a * size) * 1024 / size
+  let v = (y - b * size) * 1024 / size
+  let w = (z - c * size) * 1024 / size
+  u = u * u / 1024 * (3072 - 2 * u) / 1024
+  v = v * v / 1024 * (3072 - 2 * v) / 1024
+  w = w * w / 1024 * (3072 - 2 * w) / 1024
+  let p = hash(a, b, c) * (1024 - u) + hash(a + 1, b, c) * u
+  let q = hash(a, b + 1, c) * (1024 - u) + hash(a + 1, b + 1, c) * u
+  let r = hash(a, b, c + 1) * (1024 - u) + hash(a + 1, b, c + 1) * u
+  let s = hash(a, b + 1, c + 1) * (1024 - u) + hash(a + 1, b + 1, c + 1) * u
+  return ((p * (1024 - v) + q * v) / 1024 * (1024 - w) + (r * (1024 - v) + s * v) / 1024 * w) / 16384
+}
+
+fn sine(a) {
+  let k = a % 4096
+  let h = k < 2048 ? k : k - 2048
+  let p = h * (2048 - h)
+  let v = 65536 * p / (20971520 - 4 * p)
+  return k < 2048 ? v : 0 - v
+}
+
+fn ease(t, a, b) {
+  if t <= a { return 0 }
+  if t >= b { return ONE }
+  let u = (t - a) * ONE / (b - a)
+  return u * u / ONE * (3 * ONE - 2 * u) / ONE
+}
+
+fn swing(t, a, b) {
+  if t <= a { return 0 }
+  if t >= b { return ONE }
+  let u = (t - a) * ONE / (b - a)
+  let left = ONE - u
+  return ONE - left * left / ONE * left / ONE * sine(1024 + u * 7 / 4) / ONE
+}
+
+let P = 256
+let EM = 2048
+# The site's own colors, by name. COL is filled from its tokens.
+let WHITE = 0
+let SOFT = 1
+let MUTE = 2
+let LINE = 3
+let BONE = 4
+let CLAY = 5
+let GROUND = 6
+# What a stone is made of, as light: bone, terracotta, slate, green glaze, oxide.
+let STONE = [[2700, 2290, 1780], [2260, 960, 430], [760, 730, 690], [700, 1540, 1270], [2150, 330, 250]]
+
+fn abs(a) { return a < 0 ? 0 - a : a }
+fn bit(x, k) {
+  for i in k { x = x / 2 }
+  return x % 2
+}
+# Fast away, very soft in.
+fn whip(t, a, b) {
+  if t <= a { return 0 }
+  if t >= b { return ONE }
+  let v = ONE - (t - a) * ONE / (b - a)
+  return ONE - v * v / ONE * v / ONE * v / ONE
+}
+# Soft away and soft in, for the camera.
+fn glide(t, a, b) {
+  if t <= a { return 0 }
+  if t >= b { return ONE }
+  let u = (t - a) * ONE / (b - a)
+  if u < 2048 { return 8 * u * u / ONE * u / ONE * u / ONE }
+  let v = ONE - u
+  return ONE - 8 * v * v / ONE * v / ONE * v / ONE
+}
+
+# The strip being drawn. G is [roots, left edge, middle of the row, size of a point of the screen, how many, red, green, blue, camera].
+fn sx(G, x) { return 960 * P + (x * P - G[8][0]) * G[8][2] / ONE }
+fn sy(G, y) { return 540 * P + (y * P - G[8][1]) * G[8][2] / ONE }
+# Which of the strip's points a stretch of the row touches.
+fn from(G, x) {
+  let i = x <= G[1] ? 0 : (x - G[1]) / G[3]
+  return i > G[4] ? G[4] : i
+}
+fn upto(G, x) {
+  let i = x <= G[1] ? 0 : (x - G[1]) / G[3] + 1
+  return i > G[4] ? G[4] : i
+}
+fn lay(G, i, ink, r, g, b) {
+  G[5][i] += (r - G[5][i]) * ink / ONE
+  G[6][i] += (g - G[6][i]) * ink / ONE
+  G[7][i] += (b - G[7][i]) * ink / ONE
+}
+
+# Adds one letter to the row: how much of each point it covers, worked out exactly from where its lines cross.
+fn two(text, i) {
+  let a = ord(text[i])
+  let b = ord(text[i + 1])
+  return (a > 91 ? a - 41 : a - 40) * 85 + (b > 91 ? b - 41 : b - 40) - 2048
+}
+fn cross(A, letter, left, base, s, G) {
+  let px = G[3]
+  let n = G[4]
+  let top = G[2] - px / 2
+  let end = n * 256
+  let i = INKAT[letter]
+  let many = INKAT[letter + 1]
+  while i < many {
+    let y0 = (base - top + two(INK, i + 2) * s / EM) * ONE / px
+    let y1 = (base - top + two(INK, i + 6) * s / EM) * ONE / px
+    if not (y0 <= 0 and y1 <= 0) and not (y0 >= ONE and y1 >= ONE) {
+      let x0 = (left - G[1] + two(INK, i) * s / EM) * 256 / px
+      let x1 = (left - G[1] + two(INK, i + 4) * s / EM) * 256 / px
+      let tall = y1 - y0
+      let wide = x1 - x0
+      let c0 = y0 < 0 ? 0 : y0 > ONE ? ONE : y0
+      let c1 = y1 < 0 ? 0 : y1 > ONE ? ONE : y1
+      if tall != 0 and c0 != c1 {
+        let a = x0 + wide * (c0 - y0) / tall
+        let b = x0 + wide * (c1 - y0) / tall
+        let d = c1 - c0
+        if a > b {
+          let swap = a
+          a = b
+          b = swap
+        }
+        if b <= 0 { A[0] += d * 256 }
+        else if a < end {
+          let span = b - a
+          let at = a
+          let gone = 0
+          if at < 0 {
+            gone = d * (0 - at) / span
+            A[0] += gone * 256
+            at = 0
+          }
+          while at < end {
+            let cell = at / 256
+            let next = (cell + 1) * 256
+            if next > b { next = b }
+            let sum = next >= b ? d : d * (next - a) / span
+            let part = sum - gone
+            let mid = (at + next) / 2 - cell * 256
+            A[cell] += part * (256 - mid)
+            A[cell + 1] += part * mid
+            gone = sum
+            if next >= b { at = end }
+            else { at = next }
+          }
+        }
+      }
+    }
+    i += 8
+  }
+}
+fn place(c) { return ord(c) - 33 }
+fn step(font, c) { return c == " " ? SPACE[font] : WIDE[font][place(c)] }
+# How tight the letters stand, as on the site: big headlines most.
+fn track(font, size) { return font == 0 ? (size > 90 ? 0 - 72 : 0 - 30) : font == 1 ? 0 - 22 : 0 }
+fn pair(font, a, b) { return font == 2 or a == " " or b == " " ? 0 : two(KERN, (font * 8836 + place(a) * 94 + place(b)) * 2) }
+fn long(text, font, size) {
+  let sum = 0
+  let last = " "
+  for c in text {
+    sum += step(font, c) + pair(font, last, c) + track(font, size)
+    last = c
+  }
+  return (sum - track(font, size)) * size / EM
+}
+# Words on the page. font: 0 Marcellus, 1 Geist, 2 Geist Mono. align: 0 left, 1 middle, 2 right.
+# With a start time each word comes up from behind its own line, one after the other. Without one it stands there.
+fn say(G, text, font, x, y, size, color, show, align, t, start) {
+  if show <= 0 or (start >= 0 and t <= start) { return }
+  let s = size * P * G[8][2] / ONE
+  let base = sy(G, y)
+  let Y = G[2]
+  if Y < base - s or Y > base + s * 3 / 10 { return }
+  let left = sx(G, x)
+  if align > 0 { left -= long(text, font, size) * P * G[8][2] / ONE / (3 - align) }
+  let right = G[1] + G[4] * G[3]
+  if left > right { return }
+  let A = []
+  let low = 0
+  let high = 0
+  let sum = 0
+  let word = 0
+  let last = " "
+  let tight = track(font, size)
+  for c in text {
+    if c == " " { word += 1 }
+    sum += pair(font, last, c)
+    let at = left + sum * s / EM
+    if c != " " and at < right + s / 8 and at + step(font, c) * s / EM + s / 5 > G[1] {
+      let drop = start < 0 ? 0 : s * 5 / 4 * (ONE - whip(t, start + 70 * word, start + 70 * word + 520)) / ONE
+      if drop < s * 5 / 4 {
+        if len(A) == 0 {
+          A = repeat([0], G[4] + 2)
+          low = from(G, at - s / 8)
+        }
+        cross(A, font * 94 + place(c), at, base + drop, s, G)
+        high = upto(G, at + s * 5 / 4)
+      }
+    }
+    sum += step(font, c) + tight
+    last = c
+  }
+  if len(A) == 0 { return }
+  let col = COL[color]
+  let full = 0
+  for i in low { full += A[i] }
+  let i = low
+  while i < high {
+    full += A[i]
+    let ink = abs(full) / 256
+    if ink > 8 { lay(G, i, (ink > ONE ? ONE : ink) * show / 256, col[0], col[1], col[2]) }
+    i += 1
+  }
+}
+
+# A bar with round ends, or a hairline.
+fn box(G, x0, y0, x1, y1, r, color, show) {
+  if x1 <= x0 or show <= 0 { return }
+  let a = sx(G, x0)
+  let b = sx(G, x1)
+  let c = sy(G, y0)
+  let d = sy(G, y1)
+  let Y = G[2]
+  let px = G[3]
+  if Y < c - px or Y > d + px { return }
+  let q = r * P * G[8][2] / ONE
+  if q > (b - a) / 2 { q = (b - a) / 2 }
+  if q > (d - c) / 2 { q = (d - c) / 2 }
+  let v = abs(Y - (c + d) / 2) - (d - c) / 2 + q
+  let col = COL[color]
+  let i = from(G, a - px)
+  let last = upto(G, b + px)
+  while i < last {
+    let u = abs(G[1] + i * px + px / 2 - (a + b) / 2) - (b - a) / 2 + q
+    let far = (u <= 0 or v <= 0 ? (u > v ? u : v) : root(G[0], u * u + v * v)) - q
+    let ink = 2048 - far * ONE / px
+    if ink > 0 { lay(G, i, (ink > ONE ? ONE : ink) * show / 256, col[0], col[1], col[2]) }
+    i += 1
+  }
+}
+# A flat disk, or a ring where `ring` is how thick.
+fn disc(G, x, y, r, ring, color, show) {
+  let s = r * G[8][2] / 16
+  let px = G[3]
+  let cy = sy(G, y)
+  let v = G[2] - cy
+  if s < 8 or show <= 0 or abs(v) > s + px { return }
+  let cx = sx(G, x)
+  let col = COL[color]
+  let i = from(G, cx - s - px)
+  let last = upto(G, cx + s + px)
+  while i < last {
+    let u = G[1] + i * px + px / 2 - cx
+    let far = root(G[0], u * u + v * v) - s
+    if ring > 0 {
+      let half = ring * G[8][2] / 32
+      far = abs(far + half) - half
+    }
+    let ink = 2048 - far * ONE / px
+    if ink > 0 { lay(G, i, (ink > ONE ? ONE : ink) * show / 256, col[0], col[1], col[2]) }
+    i += 1
+  }
+}
+# The mark, in its own numbers: a disk of 89, a socket of 55, a peg of 34, a cut of 21, the peg's middle 13 down.
+fn mark(G, x, y, r, gap, turned, top, low, show) {
+  let s = r * G[8][2] / 16
+  let px = G[3]
+  let cy = sy(G, y)
+  let g = s * gap / 89
+  if s < 8 or show <= 0 or abs(G[2] - cy) > s + g + px { return }
+  let cx = sx(G, x)
+  let i = from(G, cx - s - px)
+  let last = upto(G, cx + s + px)
+  while i < last {
+    let u = G[1] + i * px + px / 2 - cx
+    let v = G[2] - cy
+    if turned == 1 { v = 0 - v }
+    for half in 2 {
+      let w = half == 0 ? v + g : v - g
+      let disk = root(G[0], u * u + w * w) - s
+      if disk < px {
+        let side = abs(u)
+        let z = w - s * 13 / 89
+        let arm = (z < 0 ? side : root(G[0], side * side + z * z)) - (half == 0 ? s * 34 / 89 : s * 55 / 89)
+        let flat = w + (half == 0 ? s * 34 / 89 : s * 13 / 89)
+        let cut = flat < arm ? flat : arm
+        if half == 1 { cut = 0 - cut }
+        let far = disk > cut ? disk : cut
+        let ink = 2048 - far * ONE / px
+        if ink > 0 {
+          let col = COL[half == 0 ? top : low]
+          lay(G, i, (ink > ONE ? ONE : ink) * show / 256, col[0], col[1], col[2])
+        }
+      }
+    }
+    i += 1
+  }
+}
+
+# Clay. A stone is a ball with signs pressed in by the corner of a reed: each stroke is a head and a thin tail.
+# SIGNS: [across, along, which way of 4096, how long], in 4096ths of the ball.
+let SIGNS = [
+  [[-300, 0, 1024, 760], [0, 0, 1024, 760], [300, 0, 1024, 760]],
+  [[0, -420, 1024, 900], [-380, 80, 0, 760]],
+  [[-260, -260, 512, 800], [260, -260, 1536, 800]],
+  [[-420, -200, 0, 800], [-420, 200, 0, 800], [420, -420, 1024, 840]],
+  [[-300, 200, 3500, 700], [0, 300, 3500, 700], [0, -420, 1024, 560]],
+  [[0, -400, 1024, 840]],
+  [[-500, 0, 0, 900], [0, -500, 1024, 900]]]
+fn turn(v, a, b, s, c) {
+  let x = (v[a] * c + v[b] * s) / ONE
+  v[b] = (v[b] * c - v[a] * s) / ONE
+  v[a] = x
+}
+# Every stroke as the eye sees it: its head, which way it runs, and its side.
+fn strokes(G, spin, lean, big) {
+  let out = []
+  let many = big ? 34 : 9
+  for k in many {
+    let up = ONE - (2 * k + 1) * ONE / many
+    let ring = root(G[0], ONE * ONE - up * up)
+    let a = k * 2531
+    let at = [ring * sine(a + 1024) / ONE, up, ring * sine(a) / ONE]
+    let e = [0 - sine(a), 0, sine(a + 1024)]
+    let f = [(at[1] * e[2]) / ONE, (at[2] * e[0] - at[0] * e[2]) / ONE, (0 - at[1] * e[0]) / ONE]
+    let way = hash(k, 3, 5) * 4
+    for sign in [SIGNS[k * 5 % 7]] {
+      for across, along, dir, size in sign {
+        let grow = big ? 1 : 2
+        let much = big ? 11 : 13
+        let c = sine(way + 1024)
+        let s = sine(way)
+        let p = (across * c - along * s) / ONE * grow
+        let q = (across * s + along * c) / ONE * grow
+        let head = []
+        let run = []
+        let c2 = sine(way + dir + 1024)
+        let s2 = sine(way + dir)
+        for j in 3 {
+          push(head, at[j] + (e[j] * p + f[j] * q) / ONE)
+          push(run, (e[j] * c2 + f[j] * s2) / ONE)
+        }
+        let size2 = root(G[0], head[0] * head[0] + head[1] * head[1] + head[2] * head[2])
+        for j in 3 { head[j] = head[j] * ONE / size2 }
+        for v in [head, run] {
+          turn(v, 0, 2, 0 - sine(spin), sine(spin + 1024))
+          turn(v, 0, 1, 0 - sine(lean), sine(lean + 1024))
+        }
+        if head[2] > 0 - 900 {
+          push(out, [head[0], head[1], head[2], run[0], run[1], run[2], (head[1] * run[2] - head[2] * run[1]) / ONE, (head[2] * run[0] - head[0] * run[2]) / ONE, (head[0] * run[1] - head[1] * run[0]) / ONE, size * grow * much / 16])
+        }
+      }
+    }
+  }
+  return out
+}
+fn rough(x, y, z) { return noise(x + 9000, y + 9000, z + 9000, 2600) / 9 + noise(x + 7000, y + 5000, z + 9000, 420) / 240 }
+# spin turns it as it rolls, `sun` swings the lamp from behind the ball (0) to over your left shoulder (ONE).
+fn ball(G, x, y, r, spin, lean, look, sun, show) {
+  let s = r * G[8][2] / 16
+  let px = G[3]
+  let v = G[2] - sy(G, y)
+  if s < px or show <= 0 or abs(v) > s + px { return }
+  let cx = sx(G, x)
+  let i = from(G, cx - s - px)
+  let last = upto(G, cx + s + px)
+  if i >= last { return }
+  let T = G[0]
+  let big = r > 250
+  let b = v * ONE / s
+  let near = []
+  for m in strokes(G, spin, lean, big) { if abs(b - m[1]) < m[9] { push(near, m) } }
+  let ss = sine(spin)
+  let sc = sine(spin + 1024)
+  let ls = sine(lean)
+  let lc = sine(lean + 1024)
+  # the lamp
+  let round = 1500 - 1330 * sun / ONE
+  let lx = 0 - 2300
+  let ly = 0 - 2050
+  let lz = sine(round + 1024) * 3000 / ONE
+  if sun >= ONE { lz = 2700 }
+  let size = root(T, lx * lx + ly * ly + lz * lz)
+  lx = lx * ONE / size
+  ly = ly * ONE / size
+  lz = lz * ONE / size
+  let col = STONE[look]
+  let e = 60
+  let fine = px * ONE / s
+  let slope = big ? 7 : 5
+  while i < last {
+    let u = G[1] + i * px + px / 2 - cx
+    let far = root(T, u * u + v * v) - s
+    let ink = 2048 - far * ONE / px
+    if ink > 0 {
+      let a = u * ONE / s
+      let w2 = ONE * ONE - a * a - b * b
+      let w = w2 <= 0 ? 0 : root(T, w2)
+      # the same place on the stone, before it was turned
+      let p = (a * lc + b * ls) / ONE
+      let oy = (b * lc - a * ls) / ONE
+      let ox = (p * sc + w * ss) / ONE
+      let oz = (w * sc - p * ss) / ONE
+      let here = rough(ox, oy, oz)
+      let gx = rough(ox + e, oy, oz) - here
+      let gy = rough(ox, oy + e, oz) - here
+      let gz = rough(ox, oy, oz + e) - here
+      # back to the eye's side
+      let q = (gx * sc - gz * ss) / ONE
+      let hz = (gx * ss + gz * sc) / ONE
+      let hx = (q * lc - gy * ls) / ONE
+      let hy = (q * ls + gy * lc) / ONE
+      let nx = a - hx * slope / 2
+      let ny = b - hy * slope / 2
+      let nz = w - hz * slope / 2
+      let dark = 0
+      for m in near {
+        if abs(a - m[0]) < m[9] {
+          let dx = a - m[0]
+          let dy = b - m[1]
+          let dz = w - m[2]
+          let along = (dx * m[3] + dy * m[4] + dz * m[5]) / ONE
+          if along > 0 - 60 and along < m[9] and abs(dz) < 2400 {
+            let side = (dx * m[6] + dy * m[7] + dz * m[8]) / ONE
+            let headlong = m[9] * 2 / 5
+            let half = along < headlong ? m[9] * 3 / 10 * (headlong - along) / headlong : 0
+            let tail = m[9] / 13 * (m[9] - along) / m[9] + 12
+            if tail > half { half = tail }
+            let deep = half - abs(side)
+            let front = (along + 60) * 2
+            let solid = deep < front ? deep : front
+            if solid > 0 {
+              let k = solid * ONE / (fine * 2)
+              if k > ONE { k = ONE }
+              if deep < front {
+                let way = side < 0 ? k * 3 / 4 : 0 - k * 3 / 4
+                nx += m[6] * way / ONE
+                ny += m[7] * way / ONE
+                nz += m[8] * way / ONE
+              } else {
+                nx += m[3] * k / ONE
+                ny += m[4] * k / ONE
+                nz += m[5] * k / ONE
+              }
+              let d = (900 + solid * 3) * k / ONE
+              if d > dark { dark = d }
+            }
+          }
+        }
+      }
+      let full = root(T, nx * nx + ny * ny + nz * nz)
+      let lit = (nx * lx + ny * ly + nz * lz) / (full < 1 ? 1 : full)
+      lit = lit + 160 < 0 ? 0 : (lit + 160) * (lit + 2200) / 6000
+      if dark > 2600 { dark = 2600 }
+      let speck = noise(ox + 6000, oy + 8000, oz + 6000, 90) / 90
+      let tone = (2700 + here / 9 + speck) * (ONE - dark) / ONE
+      let edge = ONE - w
+      edge = edge * edge / ONE * edge / ONE * (a + ONE) / 8192
+      let sky = 130 + edge / 4
+      let r0 = col[0] * tone / ONE * (lit * 5 / 4 + sky) / ONE
+      let g0 = col[1] * tone / ONE * (lit * 5 / 4 + sky * 9 / 8) / ONE
+      let b0 = col[2] * tone / ONE * (lit * 5 / 4 + sky * 10 / 8) / ONE
+      lay(G, i, (ink > ONE ? ONE : ink) * show / 256, r0, g0, b0)
+    }
+    i += 1
+  }
+}
+
+# The mark as a thing: two pieces of clay with soft edges, lit like the stones. When the gap opens it is a mouth, and light
+# comes out. yaw turns it like a coin, tilt leans it. looks: what the cap and the bowl are made of.
+fn piece(T, u, w, s, half) {
+  let disk = root(T, u * u + w * w) - s
+  let side = abs(u)
+  let z = w - s * 13 / 89
+  let arm = (z < 0 ? side : root(T, side * side + z * z)) - (half == 0 ? s * 34 / 89 : s * 55 / 89)
+  let flat = w + (half == 0 ? s * 34 / 89 : s * 13 / 89)
+  let cut = flat < arm ? flat : arm
+  if half == 1 { cut = 0 - cut }
+  return disk > cut ? disk : cut
+}
+fn token(G, x, y, r, gap, yaw, tilt, top, low, sun, glow, show) {
+  let s = r * G[8][2] / 16
+  let px = G[3]
+  let g = s * gap / 89
+  let v0 = G[2] - sy(G, y)
+  if s < 8 or show <= 0 or abs(v0) > s * 5 / 4 + g + px { return }
+  let cx = sx(G, x)
+  let i = from(G, cx - s * 5 / 4 - g - px)
+  let last = upto(G, cx + s * 5 / 4 + g + px)
+  if i >= last { return }
+  let T = G[0]
+  let c = sine(tilt + 1024)
+  let d = sine(tilt)
+  let yc = sine(yaw + 1024)
+  let ys = sine(yaw)
+  if yc < 200 { yc = 200 }
+  let e = s / 48 + 1
+  let bevel = s * 15 / 89
+  let lz = 2500 * sun / ONE - 900 * (ONE - sun) / ONE
+  while i < last {
+    let u0 = G[1] + i * px + px / 2 - cx
+    let u = (u0 * c + v0 * d) / ONE * ONE / yc
+    let v = (v0 * c - u0 * d) / ONE
+    if glow > 0 {
+      # the light in the mouth, before the clay is put over it
+      let p = u * ONE / s
+      let q = (v - s / 6) * ONE / s * 5 / 4
+      let k = ONE - (p * p + q * q) / ONE * 9 / 10
+      if k > 0 {
+        k = k * k / ONE * glow / ONE
+        lay(G, i, k > ONE ? ONE : k, 4300, 2500, 1100)
+      }
+    }
+    for half in 2 {
+      let w = half == 0 ? v + g : v - g
+      let far = piece(T, u, w, s, half)
+      let ink = 2048 - far * ONE / px
+      if ink > 0 {
+        let deep = 0 - far
+        let nx = u * 1100 / s
+        let ny = w * 1100 / s
+        let nz = 3400
+        if deep < bevel {
+          let k = ONE - (deep < 0 ? 0 : deep) * ONE / bevel
+          k = k * k / ONE
+          nx += (piece(T, u + e, w, s, half) - far) * k / e
+          ny += (piece(T, u, w + e, s, half) - far) * k / e
+          nz -= 2300 * k / ONE
+        }
+        let ox = u * ONE / s
+        let oy = w * ONE / s
+        let here = noise(ox + 9000, oy + 9000, 3000 * half + 9000, 700)
+        nx += (noise(ox + 9070, oy + 9000, 3000 * half + 9000, 700) - here) / 60
+        ny += (noise(ox + 9000, oy + 9070, 3000 * half + 9000, 700) - here) / 60
+        let turned = (nx * yc + nz * ys) / ONE
+        nz = (nz * yc - nx * ys) / ONE
+        let qx = (turned * c - ny * d) / ONE
+        let qy = (ny * c + turned * d) / ONE
+        let full = root(T, qx * qx + qy * qy + nz * nz) + 1
+        let lit = (qx * (0 - 2300) + qy * (0 - 2500) + nz * lz) / full
+        lit = lit < 0 ? 0 : lit * (lit + 2200) / 5200
+        let col = STONE[half == 0 ? top : low]
+        let speck = noise(ox + 6000, oy + 8000, 6000, 60) / 80
+        let tone = 2700 + here / 60 + speck
+        let sky = 90 + 130 * sun / ONE
+        # what the light in the mouth does to the edges that face it
+        let mid = ONE - (u * u / s + (v - s / 6) * (v - s / 6) / s) * ONE / s
+        let warm = glow <= 0 or mid <= 0 or deep >= bevel ? 0 : glow * mid / ONE * (bevel - (deep < 0 ? 0 : deep)) / bevel
+        let r0 = col[0] * tone / ONE * (lit * 5 / 4 + sky) / ONE + warm
+        let g0 = col[1] * tone / ONE * (lit * 5 / 4 + sky) / ONE + warm / 2
+        let b0 = col[2] * tone / ONE * (lit * 5 / 4 + sky * 9 / 8) / ONE + warm / 5
+        lay(G, i, (ink > ONE ? ONE : ink) * show / 256, r0, g0 * 15 / 16, b0 * 13 / 16)
+      }
+    }
+    i += 1
+  }
+}
+# A soft light in the air behind a thing.
+fn haze(G, x, y, r, col, much) {
+  if much <= 0 { return }
+  let s = r * P * G[8][2] / ONE
+  let v = G[2] - sy(G, y)
+  if abs(v) >= s { return }
+  let cx = sx(G, x)
+  let i = from(G, cx - s)
+  let last = upto(G, cx + s)
+  let b = v * ONE / s
+  while i < last {
+    let a = (G[1] + i * G[3] - cx) * ONE / s
+    let k = ONE - (a * a + b * b) / ONE
+    if k > 0 {
+      k = k * k / ONE * k / ONE * much / ONE
+      G[5][i] += col[0] * k / ONE
+      G[6][i] += col[1] * k / ONE
+      G[7][i] += col[2] * k / ONE
+    }
+    i += 1
+  }
+}
+# A program with no words in it: each sign is eight places for a dot, as whole numbers. shown: how many signs there are yet.
+fn signs(G, list, x, y, size, color, t, start, late) {
+  let k = 0
+  for v in list {
+    let u = whip(t, start + late * k, start + late * k + 420)
+    if u > 0 {
+      for j in 8 {
+        let col = j < 3 or j == 6 ? 0 : 1
+        let row = j < 6 ? j % 3 : 3
+        if bit(v, j) == 1 { disc(G, x + size * 5 / 4 * k + size * 9 / 20 * col, y + size * 9 / 20 * row, size * u / ONE * 16 / 100, 0, color, 256) }
+      }
+    }
+    k += 1
+  }
+}
+# A bird's-eye for what is under a line: the row it mirrors, pushed about by the water.
+fn under(G, line, t) {
+  let l = sy(G, line)
+  if G[2] < l { return null }
+  let deep = (G[2] - l) / P
+  # a wave is longer and wider the nearer it is
+  let at = 240000 / (deep + 60)
+  let wave = sine(at * 5 + t * 3) * (1 + deep / 16) / 16 + sine(at * 11 - t * 5) * (1 + deep / 40) / 16
+  return [G[0], G[1] + wave, 2 * l - G[2] + sine(at * 3 - t * 2) * deep / 260, G[3], G[4], G[5], G[6], G[7], G[8]]
+}
+
+fn digits(n) {
+  let text = ""
+  let k = 0
+  while n > 0 or k == 0 {
+    if k > 0 and k % 3 == 0 { text = "," + text }
+    text = "0123456789"[n % 10] + text
+    n = n / 10
+    k += 1
+  }
+  return text
+}
+# A count that runs keeps its columns still.
+fn count(G, n, x, y, size, color) {
+  let at = 0
+  for c in digits(n) {
+    let wide = c == "," ? 560 : 1150
+    say(G, c, 0, x + (at + (c == "," ? 280 : 575)) * size / EM, y, size, color, 256, 1, 0, 0 - 1)
+    at += wide - 60
+  }
+}
+
+# Two stones do the same work. The first is there at time b, the other has done `part` of 4096 by then.
+fn race(G, t, a, b, x0, x1, y, name, part, look) {
+  let r = 92
+  let u = t < a ? 0 : t > b ? ONE : (t - a) * ONE / (b - a)
+  let wide = x1 - x0 - 2 * r
+  for k in 2 {
+    let mid = y + 330 * k
+    let go = wide * (k == 0 ? u : u * part / ONE)
+    let at = go / ONE
+    box(G, x0, mid - 1, x1, mid + 1, 1, LINE, 256)
+    box(G, x0, mid - 2, x0 + r + at, mid + 2, 2, k == 0 ? BONE : MUTE, 256)
+    # it rolls: the ground it has passed is the turn it has made
+    rolled(G, x0 + r, go, mid, r, k == 0 ? 0 : look)
+    say(G, k == 0 ? "tock" : name, 1, x0, mid - 122, 40, k == 0 ? WHITE : SOFT, 256, 0, 0, 0 - 1)
+  }
+  box(G, x1 + 10, y - 92, x1 + 13, y + 422, 1, t >= b ? WHITE : LINE, 256)
+}
+# The same ball, placed finer than a point of the page.
+fn rolled(G, x, go, y, r, look) {
+  let C = G[8]
+  let S = [G[0], G[1], G[2], G[3], G[4], G[5], G[6], G[7], [C[0] - go / 16, C[1], C[2]]]
+  ball(S, x, y, r, go / r * 652 / ONE + 300, 180, look, ONE, 256)
+}
+fn small(G, text) { say(G, text, 1, 100, 1004, 28, MUTE, 256, 0, 0, 0 - 1) }
+
+# Where a part of the film stands on the wall: x and y, as the camera sees them.
+fn at(G, x, y) {
+  let C = G[8]
+  return [G[0], G[1], G[2], G[3], G[4], G[5], G[6], G[7], [C[0] - x * P, C[1] - y * P, C[2]]]
+}
+# The camera at time t, and how many looks the shutter takes.
+fn camera(t) {
+  let x = 0
+  let y = 0
+  let z = ONE
+  let looks = 1
+  let last = 0
+  for when, kx, ky, kz, wide in keys() {
+    let start = when - wide * 2 / 3
+    let u = glide(t, start, start + wide)
+    x += (kx * P - x) * u / ONE
+    y += (ky * P - y) * u / ONE
+    z += (kz - z) * u / ONE
+    if wide < 1200 and t >= start + wide / 8 and t < start + wide * 7 / 8 { looks = 16 }
+    if t >= start { last = start }
+  }
+  # so near that clay fills the page, fewer looks are enough
+  if z > 9000 and looks > 8 { looks = 8 }
+  # it is never quite still: it leans in a little on every part
+  let lean = (t - last) * 14 / 1000
+  z += z * (lean > 60 ? 60 : lean) / ONE
+  return [x + 960 * P, y + 540 * P, z, looks]
+}
+
+# CURVE is the screen's own, from light to what a file holds, in 256ths.
+fn shown(v, grain) {
+  let s = (CURVE[v < 0 ? 0 : v > ONE ? ONE : v] + grain) / 256
+  return s > 255 ? 255 : s
+}
+fn main(input) {
+  if input["room"] != null { return room(input["room"], input["state"]) }
+  if input["sound"] != null { return input["voice"] == null ? sound(input["sound"], input["n"]) : spoken(input["sound"], input["n"], input["voice"]) }
+  let T = table()
+  let t = input["t"]
+  let n = input["n"]
+  let px = 1920 * P / input["w"]
+  let Y = input["y"] * px + px / 2
+  let X = input["x"] * px
+  let looks = camera(t)[3]
+  let red = repeat([0], n)
+  let green = repeat([0], n)
+  let blue = repeat([0], n)
+  let ground = COL[GROUND]
+  for k in looks {
+    let G = [T, X, Y, px, n, repeat([ground[0]], n), repeat([ground[1]], n), repeat([ground[2]], n), camera(t + 9 * k / looks)]
+    scenes(G, t + 9 * k / looks)
+    if looks == 1 {
+      red = G[5]
+      green = G[6]
+      blue = G[7]
+    } else {
+      for i in n {
+        red[i] += G[5][i]
+        green[i] += G[6][i]
+        blue[i] += G[7][i]
+      }
+    }
+  }
+  let out = []
+  for i in n {
+    let grain = hash(input["x"] + i, input["y"], t) / 4
+    push(out, shown(red[i] / looks, grain) * 65536 + shown(green[i] / looks, grain) * 256 + shown(blue[i] / looks, grain))
+  }
+  return out
+}
+
+# The sound. Everything in it is struck, blown or bowed here: clay, wood, a drum, a string, air. 120 beats a minute.
+fn pitch(base, half) {
+  let p = base * RATIO[half % 12] / ONE
+  for k in half / 12 { p *= 2 }
+  return p
+}
+
+# A strike is [when, pitch in 16ths of a hertz, how loud, how long in thousandths, where from left -ONE to right ONE, what].
+let STONES = 0
+let DRUM = 1
+let WOOD = 2
+let BASS = 3
+let BOW = 4
+let AIR = 5
+let RUSH = 6
+let BOOM = 7
+# What each is made of: [times the pitch in 256ths, how loud, thousandths of a second to fall by half].
+let VOICE = [
+  [[256, 4096, 190], [1004, 1500, 80], [2360, 1100, 32], [4300, 420, 12]],
+  [[256, 4096, 75], [405, 700, 40]],
+  [[256, 4096, 15], [694, 2300, 9], [1330, 900, 5]],
+  [[256, 4096, 330], [512, 1300, 170], [768, 620, 90], [1280, 240, 45]],
+  [[255, 2300, 0], [257, 2300, 0], [511, 900, 0], [770, 420, 0], [1027, 180, 0]],
+  [],
+  [],
+  [[256, 4096, 330], [512, 500, 120]]]
+# How much of it the room hears.
+let SEND = [1700, 350, 1500, 120, 2200, 700, 1500, 500]
+# Half steps above D. The last is where it ends. A 5 in a song is a rest, and a 6 is one where the clock stops too.
+let CHORDS = [[0, 7, 10, 14, 15], [8, 12, 15, 19, 22], [3, 10, 12, 15, 19], [10, 14, 17, 19, 24], [0, 7, 12, 14, 16]]
+let ROOTS = [0, 8, 3, 10, 0]
+fn chord(t) {
+  let now = 0
+  for when, c in SONG { if t >= when { now = c } }
+  return now
+}
+
+# The band under a film. BEAT(t) says whether the drum plays at t, HOT(t) whether it plays hard; HITS is when things land.
+fn band() {
+  let S = []
+  for when, hard in HITS {
+    push(S, [when, 58 * 16, 105 * hard, 1500, 0, BOOM])
+    push(S, [when, 150 * 16, 130 * hard, 240, 0, DRUM])
+    push(S, [when, 0, 90 * hard, 420, 0, AIR])
+    let c = CHORDS[chord(when)]
+    for k in 5 { push(S, [when + 9 * k, pitch(147 * 16, c[k]), 150 * hard, 1800, 1500 * k - 3000, STONES]) }
+  }
+  for when, x, y, z, wide in keys() { if wide > 300 and wide < 1200 { push(S, [when - wide, 90 * 16, wide > 420 ? 900 : 600, wide + 60, 0, RUSH]) } }
+  # one long bowed chord under each part
+  let i = 0
+  while i + 1 < len(SONG) {
+    let when = SONG[i][0]
+    let long = SONG[i + 1][0] - when
+    let c = CHORDS[SONG[i][1] % 5]
+    if SONG[i][1] < 5 { for k in 4 { push(S, [when, pitch(147 * 16, c[k]), beats(when) ? 260 : 400, long + 260, 1700 * k - 2550, BOW]) } }
+    i += 1
+  }
+  # the clock never stops
+  let at = 0
+  while at < LAST - 1000 {
+    let odd = at / 500 % 2
+    let calm = not beats(at)
+    if at >= CLOCK and chord(at) < 6 { push(S, [at + (calm ? 0 : 250), (odd == 0 ? 930 : 700) * 16, calm ? 900 : 620, 120, odd == 0 ? -1300 : 1300, WOOD]) }
+    at += 500
+  }
+  at = 0
+  while at < LAST {
+    if beats(at) {
+      let beat = at / 500
+      let now = chord(at)
+      let c = CHORDS[now]
+      let high = hot(at)
+      if high or beat % 2 == 0 { push(S, [at, 62 * 16, 2500, 420, 0, DRUM]) }
+      if not high and beat % 4 == 3 { push(S, [at + 250, 62 * 16, 1500, 360, 0, DRUM]) }
+      if beat % 2 == 1 {
+        push(S, [at, 210 * 16, 1100, 220, 500, DRUM])
+        push(S, [at, 0, 1500, 210, 300, AIR])
+      }
+      for k in 4 { push(S, [at + 125 * k + (k % 2 == 1 ? 14 : 0), 0, [900, 480, 1300, 560][k] * (high ? 5 : 4) / 5, k == 2 ? 120 : 60, k % 2 == 0 ? 1900 : -1900, AIR]) }
+      for k in [[0, 0], [250, 0], [375, 12]] {
+        if k[0] < 300 or beat % 2 == 1 { push(S, [at + k[0], pitch(36 * 16 + 11, ROOTS[now] + 12 + k[1]), k[0] == 0 ? 1150 : 900, 420, 0, BASS]) }
+      }
+      # the tune is the signal itself: a light that is on is a note, one that is off is a rest
+      for k in 2 {
+        let step = (beat * 2 + k) % 8
+        if bit(TEST[SHOWN], step) == 1 or step == 0 {
+          let note = c[(step + beat / 4) % 5] + (high and step > 3 ? 12 : 0)
+          push(S, [at + 250 * k, pitch(294 * 16, note), 900, 900, 500 * step - 1750, STONES])
+          push(S, [at + 250 * k + 375, pitch(294 * 16, note), 260, 700, 1750 - 500 * step, STONES])
+        }
+      }
+    }
+    at += 500
+  }
+  return S
+}
+# The mark says its name: two knocks of clay and a low body under them.
+fn tock(S, when, hard) {
+  push(S, [when, 420 * 16, 190 * hard, 150, 0, WOOD])
+  push(S, [when, 92 * 16, 210 * hard, 260, 0, DRUM])
+  push(S, [when + 3, pitch(147 * 16, 0), 90 * hard, 900, 0, STONES])
+}
+# From ONE to nothing, by half every `half` samples. FALL holds one halving in 256 steps.
+fn fall(FALL, k, half) {
+  let n = k / half
+  if n > 11 { return 0 }
+  let v = FALL[(k - n * half) * 256 / half]
+  for i in n { v = v / 2 }
+  return v
+}
+# From sample `start`, `n` times what goes left, what goes right and what goes to the room. 48,000 a second.
+fn sound(first, n) {
+  let left = repeat([0], n)
+  let right = repeat([0], n)
+  let send = repeat([0], n)
+  let FALL = []
+  for i in 257 {
+    let u = i * 12
+    let j = 11 - u / 256
+    if j < 0 { push(FALL, 2048) }
+    else {
+      let high = j == 11 ? 8192 : RATIO[j + 1]
+      push(FALL, (high - (high - RATIO[j]) * (u % 256) / 256) / 2)
+    }
+  }
+  for when, hz, loud, long, side, kind in strikes() {
+    let start = when * 48
+    let size = long * 48
+    if start < first + n and start + size > first and (start >= 0 or kind == RUSH) {
+      let from = start > first ? start - first : 0
+      let last = start + size - first < n ? start + size - first : n
+      let out = repeat([0], last - from)
+      for ratio, much, half in VOICE[kind] {
+        let i = from
+        while i < last {
+          let k = first + i - start
+          let wide = last - i > 32 ? 32 : last - i
+          let a = 0
+          let b = 0
+          if kind == BOW {
+            let up = 9000
+            let down = 12000
+            a = k < up ? k * ONE / up : size - k < down ? (size - k) * ONE / down : ONE
+            b = a
+          } else {
+            a = fall(FALL, k, half * 48)
+            b = fall(FALL, k + wide, half * 48)
+            if size - k < 960 {
+              a = a * (size - k) / 960
+              b = a
+            }
+          }
+          a = a * much / ONE
+          b = b * much / ONE
+          for j in wide {
+            let q = k + j
+            let phase = 0
+            if kind == DRUM or kind == BOOM { phase = q * hz * ratio / 48000 + (ONE - ONE * 900 / (900 + q)) * (kind == DRUM ? 5 : 3) }
+            else { phase = q * hz * ratio / 48000 }
+            out[i - from + j] += sine(phase) * (a + (b - a) * j / wide) / ONE
+          }
+          i += wide
+        }
+      }
+      let share = SEND[kind]
+      let l = (ONE - side) * 3 / 4
+      let r = (ONE + side) * 3 / 4
+      let i = from
+      while i < last {
+        let k = first + i - start
+        let v = out[i - from]
+        if kind == AIR {
+          let shape = (size - k) * ONE / size
+          v = (hash(k, when, 2) - 2 * hash(k - 1, when, 2) + hash(k - 2, when, 2)) * 3 * shape / ONE * shape / ONE * shape / ONE
+        }
+        if kind == RUSH {
+          let u = k * ONE / size
+          let shape = u < 3500 ? u * u / 3500 * u / 3500 : (ONE - u) * 3500 / 596
+          v = (noise(k * 40, when, 0, 900 - u / 7) / 8 - 4096) * shape / ONE
+        }
+        if kind == DRUM and k < 130 { v += (hash(k, when, 5) - 512) * (130 - k) / 60 }
+        if kind == WOOD and k < 70 { v += (hash(k, when, 7) - 512) * (70 - k) / 24 }
+        if k < 40 { v = v * k / 40 }
+        # the drum makes room for itself
+        if (kind == BASS or kind == BOW) and beats((first + i) / 48) { v = v * (ONE - 2300 * fall(FALL, (first + i) % 24000, 3400) / ONE) / ONE }
+        v = v * loud / 256
+        left[i] += v * l / ONE
+        right[i] += v * r / ONE
+        send[i] += v * share / ONE
+        i += 1
+      }
+    }
+  }
+  let out = []
+  for i in n {
+    push(out, left[i])
+    push(out, right[i])
+    push(out, send[i])
+  }
+  return out
+}
+# The voice over the band. It comes at half the speed, so between every two of its samples one is worked out from the eight around it.
+# While it speaks the band steps back, a little before and until a little after.
+fn low(first) {
+  let k = first / 960
+  let heard = 0
+  for i in 24 {
+    let j = k + i - 8
+    if j >= 0 and j < len(LOUD) and ord(LOUD[j]) > 47 { heard += 1 }
+  }
+  let a = heard > 8 ? ONE : heard * ONE / 9
+  return chord(first / 48) == 6 ? a / 3 : a
+}
+fn spoken(first, n, voice) {
+  let out = sound(first, n)
+  let a = low(first)
+  let b = low(first + 960)
+  for i in n {
+    let at = first + i
+    let k = (at / 2) - first / 2 + 3
+    let v = at % 2 == 0 ? voice[k] * 256 : (voice[k] + voice[k + 1]) * 157 - (voice[k - 1] + voice[k + 2]) * 38 + (voice[k - 2] + voice[k + 3]) * 12 - (voice[k - 3] + voice[k + 4]) * 3
+    let back = ONE - (a + (b - a) * (at % 960) / 960) * DUCK / ONE
+    out[3 * i] = out[3 * i] * back / ONE + v * SAY / 256
+    out[3 * i + 1] = out[3 * i + 1] * back / ONE + v * SAY / 256
+    out[3 * i + 2] = out[3 * i + 2] * back / ONE + v * SAY / 4096
+  }
+  return out
+}
+# The room: eight echoes that feed each other, each a little duller every time around. It is handed its own past.
+let HALLS = [1553, 1789, 2053, 2311, 2617, 2903, 3251, 3571]
+fn room(send, past) {
+  let lines = []
+  let at = []
+  let low = []
+  let from = 16
+  for k in 8 {
+    if len(past) == 0 {
+      push(lines, repeat([0], HALLS[k]))
+      push(at, 0)
+      push(low, 0)
+    } else {
+      push(lines, past[from:from + HALLS[k]])
+      push(at, past[k])
+      push(low, past[8 + k])
+      from += HALLS[k]
+    }
+  }
+  let out = []
+  for v in send {
+    let sum = 0
+    for k in 8 {
+      low[k] += (lines[k][at[k]] - low[k]) * 2300 / ONE
+      sum += low[k]
+    }
+    push(out, (low[0] + low[2] - low[4] - low[6]) * 3 / 4)
+    push(out, (low[1] + low[3] - low[5] - low[7]) * 3 / 4)
+    for k in 8 {
+      lines[k][at[k]] = v / 2 + (low[k] - sum / 4) * 3400 / ONE
+      at[k] = at[k] + 1 == HALLS[k] ? 0 : at[k] + 1
+    }
+  }
+  let next = at + low
+  for l in lines { next = next + l }
+  return [out, next]
+}

@@ -1,5 +1,7 @@
 # The judge
 
+<!-- site: section=docs group=Reference -->
+
 [judge.tock](judge.tock) scores two forecasters. Tickerz uses it on Virgil, the engine that forecasts its daily counts: the program that tests
 Virgil against other models works out the errors in Python, and this one works them out again from the forecasts. If the two differ in the
 fourth decimal, the result is not published (`engine/factory/judge.py` in tickerz).

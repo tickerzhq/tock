@@ -23,7 +23,7 @@ test("a local date column becomes a rule, count and proof without disclosing oth
   expect(src).toContain("rights blocked");
   const csv = "day\n2026-10-31\n2026-10-31\n2026-11-01\n";
   await expect(page.getByRole("textbox", { name: /Source rows/ })).toHaveValue(csv);
-  for (const [name, expected] of [["Download .shi", src], ["Download .csv", csv], ["Download receipt (.json)", ""]]) {
+  for (const [name, expected] of [["Download .tock", src], ["Download .csv", csv], ["Download receipt (.json)", ""]]) {
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name }).click()]);
     const body = await readFile(await download.path(), "utf8");
     expect(body).not.toMatch(/appointments|patient|Booked|Arrived/);

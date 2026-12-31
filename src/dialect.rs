@@ -409,10 +409,40 @@ pub(crate) fn read(src: &str) -> Result<Vec<TokenTree>, Vec<Diag>> {
     let t: Vec<TokenTree> = ts.into_iter().collect();
     let old = crate::old::check(&t);
     if old.is_empty() {
-        Ok(t)
+        Ok(one_name(&t))
     } else {
         Err(old)
     }
+}
+
+/// `r#loan` and `loan` are one name to Rust, so to every check too: `r#` comes off here, before any of them reads the
+/// program. It stays on Rust's own words, which are no name without it, and where the word without it would be a keyword
+/// of the language.
+fn one_name(t: &[TokenTree]) -> Vec<TokenTree> {
+    let mut out = Vec::with_capacity(t.len());
+    for (i, tok) in t.iter().enumerate() {
+        out.push(match tok {
+            TokenTree::Ident(id) => {
+                let raw = id.to_string();
+                let keyword = |w: &str| {
+                    let of_rust = RUST_KEYWORDS.contains(&w);
+                    of_rust || place_of(t, i).is_some_and(|p| WORDS.iter().any(|(k, at)| *k == w && *at == p))
+                };
+                match raw.strip_prefix("r#").filter(|w| !keyword(w)) {
+                    Some(w) => TokenTree::Ident(Ident::new(w, id.span())),
+                    None => tok.clone(),
+                }
+            }
+            TokenTree::Group(g) => {
+                let inner: Vec<TokenTree> = g.stream().into_iter().collect();
+                let mut same = Group::new(g.delimiter(), one_name(&inner).into_iter().collect());
+                same.set_span(g.span());
+                TokenTree::Group(same)
+            }
+            _ => tok.clone(),
+        });
+    }
+    out
 }
 
 pub(crate) fn punct(x: Option<&TokenTree>, c: char) -> bool {

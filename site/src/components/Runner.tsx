@@ -154,7 +154,7 @@ export default function Runner() {
       </div>
       <div {...tabs.panel(id)} className="grid @[52rem]:grid-cols-2">
         <div className="min-w-0 border-line outline-offset-[-2px] outline-brand-text has-[textarea:focus-visible]:outline-2 @[52rem]:border-r">
-          <textarea aria-label={`${program.title}, the program`} value={source} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" wrap="off"
+          <textarea aria-label={`${program.title}, the program`} value={source} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" wrap="soft"
             onChange={(e) => {
               const text = e.target.value;
               setSource(text);

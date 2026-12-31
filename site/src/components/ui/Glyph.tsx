@@ -17,6 +17,7 @@ import { FileArrowUpIcon } from "@phosphor-icons/react/dist/ssr/FileArrowUp";
 import { GithubLogoIcon } from "@phosphor-icons/react/dist/ssr/GithubLogo";
 import { LinkIcon } from "@phosphor-icons/react/dist/ssr/Link";
 import { ListIcon } from "@phosphor-icons/react/dist/ssr/List";
+import { MagnifyingGlassIcon } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
 import { MinusCircleIcon } from "@phosphor-icons/react/dist/ssr/MinusCircle";
 import { PlayIcon } from "@phosphor-icons/react/dist/ssr/Play";
 import { SealCheckIcon } from "@phosphor-icons/react/dist/ssr/SealCheck";
@@ -28,6 +29,7 @@ import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 // The same glyph as tickerz.com for every name both sites use (back, next, out, expand, link, done, play, pause, close,
 // menu: tickerz src/components/ui/Glyph.tsx), so an icon means one thing across Tickerz, Labs and tock.
 const glyphs = {
+  search: MagnifyingGlassIcon,
   menu: ListIcon,
   close: XIcon,
   github: GithubLogoIcon,

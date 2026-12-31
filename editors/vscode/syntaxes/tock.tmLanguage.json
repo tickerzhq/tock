@@ -3,6 +3,7 @@
   "name": "tock",
   "scopeName": "source.tock",
   "fileTypes": [
+    "tock",
     "shi"
   ],
   "patterns": [

@@ -1,7 +1,7 @@
 import type { GlyphName } from "@/components/ui/Glyph";
 import web from "@/generated/web.json";
 
-// Shared by the desktop bar, phone menu, reading pages and footer. See web/navigation.shi.
+// Shared by the desktop bar, phone menu, reading pages and footer. See web/navigation.tock.
 const icons: Record<string, GlyphName> = {
   BookOpen: "tour", ChartColumn: "chart", Code: "code", FileCheck2: "proof", Route: "vision", SquareTerminal: "terminal",
 };

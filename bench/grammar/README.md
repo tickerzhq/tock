@@ -4,7 +4,7 @@ Can an AI invent a grammar that matches no way people already write, and can ano
 
 Four inventors were asked for one before ([bench/unknown](../unknown/README.md)). All four came to ways people have written before. This time every known way we listed is named in the prompt and banned, and each language is judged before anybody learns it.
 
-**No, not by the rules set before the run.** Run on 2026-12-26. All six inventors came to the same idea, and it is not one of the seven ways we listed: parts that are woven through each other. Then a search found that people have described that before. So no language went to learners, and whether another AI can learn a grammar like this is still open.
+**No: all six inventors came to the same idea, and a search found that people had described it before.** Run on 2026-12-26. The idea is not one of the seven ways we listed: parts that are woven through each other. By the rules set before the run, no language went to learners, and whether another AI can learn a grammar like this is still open.
 
 Two of these languages went to learners later, under rules of their own: [bench/woven](../woven/README.md).
 

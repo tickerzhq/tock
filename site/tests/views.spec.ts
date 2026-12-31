@@ -4,7 +4,7 @@ import content from "../src/generated/content.json" with { type: "json" };
 
 test("English, code and JSON edits survive switching views in both directions", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/#views");
+  await page.goto("/docs#views");
   const views = page.getByRole("region", { name: "Program views" });
   const input = views.getByRole("textbox");
   const preview = views.getByRole("region", { name: "Translated program" });
@@ -49,7 +49,7 @@ test("English, code and JSON edits survive switching views in both directions", 
 });
 
 test("recorded syntax mutations preserve an edited tree and remain editable", async ({ page }) => {
-  await page.goto("/#views");
+  await page.goto("/docs#views");
   const views = page.getByRole("region", { name: "Program views" });
   const input = views.getByRole("textbox");
   const hash = views.locator("[data-tree-id]");
@@ -83,7 +83,7 @@ test("recorded syntax mutations preserve an edited tree and remain editable", as
 
 test("bad edits keep the draft and last valid program at phone width", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto("/#views");
+  await page.goto("/docs#views");
   const views = page.getByRole("region", { name: "Program views" });
   const input = views.getByRole("textbox");
   const json = views.getByRole("tab", { name: "JSON" });
@@ -114,7 +114,7 @@ test("bad edits keep the draft and last valid program at phone width", async ({ 
 
 test("a link opens the edited program in the same syntax and view", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/#views");
+  await page.goto("/docs#views");
   const views = page.getByRole("region", { name: "Program views" });
   const input = views.getByRole("textbox");
   const share = views.getByRole("button", { name: "Copy program link" });
@@ -143,7 +143,7 @@ test("a link opens the edited program in the same syntax and view", async ({ pag
   await views.getByRole("button", { name: "Reset program" }).click();
   expect(new URL(page.url()).hash).toBe("");
   await expect(tree).toHaveAttribute("data-tree-id", original!);
-  await page.goto("/#program=broken&view=english&syntax=code%2Fv0");
+  await page.goto("/docs#program=broken&view=english&syntax=code%2Fv0");
   await expect(views.getByRole("status")).toContainText("Couldn’t open");
   await expect(tree).toHaveAttribute("data-tree-id", original!);
   await input.fill("broken");
@@ -154,7 +154,7 @@ test("a program link from before the words changed opens the same program in tod
   // The benchmark's own module still writes the words such a link holds, and a syntax that is gone.
   const program = recorded.renderCode(recorded.DEMO, recorded.BASE.code);
   expect(program).not.toBe(content.views.code);
-  await page.goto(`/#${new URLSearchParams({ program, syntax: "code/g10", view: "code" })}`);
+  await page.goto(`/docs#${new URLSearchParams({ program, syntax: "code/g10", view: "code" })}`);
   const views = page.getByRole("region", { name: "Program views" });
   await expect(views.getByRole("tab", { name: "Code", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(views.getByRole("textbox")).toHaveValue(content.views.code.trimEnd());

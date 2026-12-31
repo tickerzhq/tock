@@ -1,5 +1,0 @@
-Package {
-    name: "rule_layoffs"
-    version: "1.0.0"
-    entry: "rule_layoffs.main"
-}

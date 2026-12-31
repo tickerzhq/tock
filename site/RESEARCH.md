@@ -120,14 +120,14 @@ engineering.
    each example's code runs in the browser and lights up the span executing. typeshi already ships its compiler as
    wasm: the hero's tabs should run it and highlight the line it refuses or the Rust it writes.
 2. **Hover a line, see what it became.** react.dev's `useCodeHover` measures the matching element in the preview and
-   draws an overlay. For typeshi: hover a `.shi` line, light the Anchor Rust it compiled to.
+   draws an overlay. For typeshi: hover a `.tock` line, light the Anchor Rust it compiled to.
 3. **Build-time highlighting with a CSS-variable theme and notation.** Tailwind's Shiki theme uses CSS variables and
    `[!code ++]` transformers. typeshi already has a TextMate grammar (`editors/vscode`) that Shiki can load directly.
 4. **Every code block opens in the playground, and every example is a test.** Effect's expressive-code plugin and
    doctest; Biome's docs generated from the tool's source with asserted diagnostics. typeshi's `sync.mjs` already fails
    the build on stale output; extend it to every snippet on the site.
 5. **Tutorial: start and solution, checked live, with a solve toggle; on a phone, two panes that slide.** svelte.dev's
-   `app-a`/`app-b` and `ScreenToggle`. typeshi has `start.shi`/`solution.shi` already.
+   `app-a`/`app-b` and `ScreenToggle`. typeshi has `start.tock`/`solution.tock` already.
 6. **An engineered frame.** Tailwind's full-bleed hairlines (`grid-container.tsx`, pseudo-elements 200vw wide) and
    hatched gutters, from a few lines of CSS.
 7. **A mark with moods.** Gleam's Lucy has 33 SVG variants (error, happy, sleep) and turns on hover. typeshi's `fn`

@@ -4,6 +4,9 @@
 hand-written ones. This is a separate set: one algorithm for each of the same 14 tasks, written by hand in tock, Rust, Blood, Go and TypeScript.
 The two tables answer different questions and their numbers do not mix.
 
+**This race was replaced by [the one with 23 languages](wide/README.md), which has the numbers of today.** What is below is kept as it was measured, before
+the third change of 2026-12-29.
+
 ## Speed, 2026-12-29
 
 | Language | Microseconds an input, geometric mean | Three separate timings | Time against tock | Fastest on | Build, ms | Binary, KB | Stripped, KB |
@@ -87,7 +90,8 @@ and a separate loop for each kind of text.
 The first change of 2026-12-29 works out before the run which values can only be numbers, lists and so on. In these programs, 87 of 222 names and answers of functions were proven to be numbers, 5 a yes or no and
 45 a list, a map or a text. 85 stayed open. The programs guess the kind of their input in 54 places, and no guess is wrong here.
 
-The changes are general, and none knows about a task. But these are the tasks that were profiled, so expect less on other programs. How the changes work is in [the compiler's README](../README.md#how-it-works).
+The changes are general, and none knows about a task. But these are the tasks that were profiled, so expect less on other programs. [`fresh/`](fresh/) has ten programs of other kinds with C twins, written before anyone looked at what
+the compiler makes of them, and `fresh/time.mjs` times two versions of the compiler and C in turns on both sets. The tables on this page are from before the third change of 2026-12-29 and have not been timed again since. How the changes work is in [the compiler's README](../README.md#how-it-works).
 
 ## How it was made
 
@@ -97,13 +101,14 @@ The changes are general, and none knows about a task. But these are the tasks th
 - **One algorithm a task.** Same steps, same data structures: where one language keeps a list and scans it, all do. Words such as "in" and "buy" stay texts in
   every language. No unsafe code, no threads, no packages in the timed part.
 - **Every answer is checked.** 14 tasks, 5 languages, each on every hidden input, before every timing. The run stops if one is wrong.
-- **What goes in.** Rust, Go and Blood get typed records, as people write them, and making those is not timed. tock and TypeScript have no such step and read the decoded JSON as it is.
-  Making the input, decoding and encoding are not timed. tock checks the kinds of the input while it runs, so its checks are inside the clock. If it guessed a kind wrong,
+- **What goes in.** Rust, Go and Blood get typed records, as people write them, and making those is not timed. tock and TypeScript had no such step here and read the decoded JSON as it is (tock has one since the third change of 2026-12-29).
+  Making the input, decoding and encoding are not timed. tock checks the kinds of the input while it runs, so its checks are inside the clock. One is not since the third change of 2026-12-29: whether a number
+  of the input is further than 2^26 from 0 is noted while the input is decoded. If it guessed a kind wrong,
   reading the input again from its text and starting again would be inside the clock too. On these tasks no guess is wrong.
 - **Memory.** Each language manages memory its own way inside the clock: Rust and Blood free, Go and TypeScript collect, tock throws its one block away.
 - **What is timed.** Each program runs alone, a fifth of the repeats untimed first, then 1,000 passes over all inputs. The languages take turns
   over seven rounds and the best round counts. That whole timing is done three separate times: the tables give the middle one of the three.
-- **tock** here is the experimental language of `bench/`, compiled through Rust. It is not the `.shi` language that the `tock` command compiles.
+- **tock** here is the experimental language of `bench/`, compiled through Rust. It is not the `.tock` language that the `tock` command compiles.
 
 ## Flags and what they hide
 
@@ -139,3 +144,5 @@ node bench/compiler/hand/time.mjs table           # prints results.json
 
 It needs `rustc`, `cargo`, `go`, `node` 22.13 or newer and `blood` on the path (or `BLOOD=/path/to/blood`). It waits for the machine to be quiet (a load under 1) before each timing, ten minutes at most, and
 writes down the load. `results.json` has the date, the versions, the machine, the load, and every task's numbers for every language.
+
+<!-- site: off -->

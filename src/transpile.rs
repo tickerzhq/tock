@@ -1,4 +1,4 @@
-//! The tock transpiler: `.shi` source in, Anchor Rust out.
+//! The tock transpiler: `.tock` source in, Anchor Rust out.
 //!
 //! It works on tokens (proc-macro2 with real line/column spans), expands the
 //! language's own words into Anchor, then parses the result with `syn` and prints it with
@@ -7,6 +7,8 @@
 use crate::diag::Diag;
 use crate::guard;
 use crate::sourcemap::{self, Chunk, SourceMap, Tok};
+use crate::types::{self, Holds, Types};
+use crate::{attrs, body, limits, names, shift, statics, unread, worlds};
 use proc_macro2::{Delimiter, Group, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -68,7 +70,7 @@ const INFO_TYPES: [&str; 10] = [
 pub struct Options {
     /// Drop every `msg!` and text `log!` (what `--fastest` does). Logs cost compute.
     pub strip_logs: bool,
-    /// Shown in the generated header, e.g. `lib.shi`.
+    /// Shown in the generated header, e.g. `lib.tock`.
     pub source_name: String,
 }
 
@@ -76,7 +78,7 @@ impl Default for Options {
     fn default() -> Self {
         Options {
             strip_logs: false,
-            source_name: "lib.shi".into(),
+            source_name: "lib.tock".into(),
         }
     }
 }
@@ -93,18 +95,35 @@ pub struct Output {
     pub has_tests: bool,
     /// Every fn and its length in lines.
     pub fns: Vec<(String, usize)>,
-    /// Generated line and column back to the `.shi`, for rustc and anchor errors.
+    /// Generated line and column back to the `.tock`, for rustc and anchor errors.
     pub map: SourceMap,
 }
 
 pub fn transpile(src: &str, opts: &Options) -> Result<Output, Vec<Diag>> {
-    compile(src, opts, None)
+    deep(|| compile(src, opts, None))
 }
 
 /// [`transpile`] with a dialect table read first: each word of `words` at a place where it
 /// counts becomes its keyword. For trying other words without another compiler.
 pub fn transpile_with(src: &str, opts: &Options, words: &[crate::dialect::Word]) -> Result<Output, Vec<Diag>> {
-    compile(src, opts, Some(words))
+    deep(|| compile(src, opts, Some(words)))
+}
+
+/// How much room the compiler has for calls inside calls. It reads so many deep and refuses what goes deeper, and this
+/// is several times what that takes, so the program it is given can't make it run out.
+#[cfg(not(target_arch = "wasm32"))]
+const STACK: usize = 16 << 20;
+
+/// `f` with room of its own, whatever the thread that asked has left. A page has no threads.
+fn deep<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    #[cfg(target_arch = "wasm32")]
+    return f();
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::scope(|s| {
+        let run = std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, f);
+        let run = run.expect("a thread for the compiler");
+        run.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
 }
 
 fn compile(src: &str, opts: &Options, words: Option<&[crate::dialect::Word]>) -> Result<Output, Vec<Diag>> {
@@ -345,6 +364,47 @@ impl RawItem {
         }
     }
 
+    /// `#[derive(Accounts)] struct Name<'info> { }` is `accounts Name { }`, and is read as one.
+    fn anchor_accounts(&mut self) {
+        let is_struct = is_ident(self.after_vis().first(), "struct");
+        let derives = |a: &[TokenTree]| match group_of(a.get(1), Delimiter::Bracket).map(inner) {
+            Some(t) if is_ident(t.first(), "derive") => group_of(t.get(1), Delimiter::Parenthesis).map(inner),
+            _ => None,
+        };
+        let at = (self.attrs.iter())
+            .position(|a| derives(a).is_some_and(|t| t.iter().any(|t| is_ident(Some(t), "Accounts"))));
+        let (true, Some(at)) = (is_struct, at) else { return };
+        let b = self.after_vis().to_vec();
+        // `<'info>` is the only thing `accounts` has no place for
+        let end = match (
+            is_punct(b.get(2), '<'),
+            is_ident(b.get(4), "info"),
+            is_punct(b.get(5), '>'),
+        ) {
+            (true, true, true) => 6,
+            (false, ..) => 2,
+            _ => return,
+        };
+        let (Some(name), Some(TokenTree::Group(g))) = (b.get(1), b.get(end)) else {
+            return;
+        };
+        if g.delimiter() != Delimiter::Brace {
+            return;
+        }
+        let others: Vec<Vec<TokenTree>> = split_commas(&derives(&self.attrs[at]).unwrap_or_default())
+            .into_iter()
+            .filter(|d| !is_ident(d.last(), "Accounts"))
+            .collect();
+        if others.is_empty() {
+            self.attrs.remove(at);
+        } else {
+            let list: Vec<String> = others.iter().map(|d| to_s(d)).collect();
+            self.attrs[at] = toks_of(&format!("#[derive({})]", list.join(", ")));
+        }
+        let kw = proc_macro2::Ident::new("accounts", b[0].span());
+        self.body = vec![TokenTree::Ident(kw), name.clone(), TokenTree::Group(g.clone())];
+    }
+
     /// The word an item starts with; `name!` for a macro call, nothing for a path.
     fn keyword(&self) -> String {
         let b = self.after_vis();
@@ -489,6 +549,45 @@ struct FnCx {
     moves_money: bool,
 }
 
+/// The `accounts` a context is of: `Withdraw` for `Context<'_, '_, '_, 'info, Withdraw<'info>>`.
+fn list_of(ctx: &[TokenTree], types: &Types) -> Option<String> {
+    types::names(&types.real(ctx, &[]).ty).pop().filter(|n| n != "Context")
+}
+
+/// An `instruction` or `entry fn` as a tree, or nothing when it doesn't parse: `gen_instruction` and
+/// rustc say what is wrong with it.
+fn instruction_body(b: &[TokenTree], kw: &str, types: &Types) -> Option<body::Func> {
+    debug_assert!(is_ident(b.first(), kw));
+    let name = ident_str(b.get(2)).filter(|_| is_ident(b.get(1), "fn"))?;
+    let params = b.iter().find_map(|t| group_of(Some(t), Delimiter::Parenthesis))?;
+    let block = group_of(b.last(), Delimiter::Brace)?;
+    let list = split_fields(&inner(params));
+    let ctx = list.first()?;
+    let table = match ctx.get(2..) {
+        None | Some([]) => snake_to_pascal(&name),
+        Some(ty) => list_of(ty, types)?,
+    };
+    let typed = |p: &Vec<TokenTree>| match syn::parse2(p.iter().cloned().collect()) {
+        Ok(syn::FnArg::Typed(t)) => Some((*t.pat, *t.ty)),
+        _ => None,
+    };
+    Some(body::Func {
+        name,
+        table: Some(table),
+        self_ty: None,
+        home: body::Home::default(),
+        params: list[1..].iter().filter_map(typed).collect(),
+        generics: vec![],
+        bounds: vec![],
+        on: vec![],
+        output: None,
+        block: body::block(block)?,
+        instruction: true,
+        kept: false,
+        given: None,
+    })
+}
+
 struct Cx<'a> {
     src: &'a str,
     opts: &'a Options,
@@ -511,7 +610,10 @@ struct Cx<'a> {
     owed: HashSet<(String, String)>,
     /// every account of every `accounts`, for the checks that guard money (src/guard.rs)
     tables: Vec<guard::Table>,
-    rust_structs: HashSet<String>,
+    /// What each name for a type stands for
+    types: Types,
+    /// The names of every `accounts`
+    lists: HashSet<String>,
     uses_bps: bool,
     declares_bps: bool,
     /// `type` aliases, inlined into accounts so `#[derive(InitSpace)]` can size them
@@ -520,7 +622,7 @@ struct Cx<'a> {
     fn_lengths: Vec<(String, usize)>,
     /// hint tokens per generated item, for the source map
     chunks: Vec<Chunk>,
-    /// any span from the `.shi`, to tell its tokens from template tokens
+    /// any span from the `.tock`, to tell its tokens from template tokens
     anchor: Option<Span>,
 }
 
@@ -541,7 +643,8 @@ impl<'a> Cx<'a> {
             prices: HashMap::new(),
             owed: HashSet::new(),
             tables: vec![],
-            rust_structs: HashSet::new(),
+            types: Types::default(),
+            lists: HashSet::new(),
             uses_bps: false,
             declares_bps: false,
             aliases: HashMap::new(),
@@ -562,7 +665,7 @@ impl<'a> Cx<'a> {
         self.diags.push(Diag::error(msg, l, c, width, label));
     }
 
-    /// Source-map hints: the flat `.shi` tokens of `t`, template tokens left out.
+    /// Source-map hints: the flat `.tock` tokens of `t`, template tokens left out.
     fn hint(&self, t: &[TokenTree], out: &mut Vec<Tok>) {
         sourcemap::flatten(t, self.anchor, out);
     }
@@ -664,6 +767,37 @@ impl<'a> Cx<'a> {
             items.push(it);
         }
 
+        for it in &mut items {
+            it.anchor_accounts();
+        }
+        // what every name for a type stands for, before any is read
+        for it in &items {
+            let b = it.after_vis();
+            match (it.keyword().as_str(), ident_str(b.get(1))) {
+                ("account", Some(n)) => self.types.account(&n),
+                ("accounts", Some(n)) => {
+                    self.lists.insert(n);
+                }
+                _ => self.types.learn(b),
+            }
+        }
+
+        for it in &items {
+            let whole: Vec<TokenTree> = it
+                .rust_attrs()
+                .into_iter()
+                .chain(it.after_vis().iter().cloned())
+                .collect();
+            if let Some(at) = self.types.programs(&whole) {
+                self.err_at(
+                    at.span(),
+                    3,
+                    "this program is written as plain Rust, where no check reads its instructions.",
+                    "write `program name { instruction fn .. }`",
+                );
+            }
+        }
+
         // pass 2: what exists (accounts, error codes, plain structs)
         for it in &items {
             let b = it.after_vis();
@@ -675,35 +809,7 @@ impl<'a> Cx<'a> {
                         }
                     }
                     if let (Some(n), Some(g)) = (ident_str(b.get(1)), group_of(b.get(2), Delimiter::Brace)) {
-                        let mut types = HashMap::new();
-                        for f in split_fields(&inner(g)) {
-                            let (attrs, rest) = take_attrs(&f);
-                            let rest = strip_vis(&rest);
-                            if let (Some(field), true, Some(ty), 3) = (
-                                ident_str(rest.first()),
-                                is_punct(rest.get(1), ':'),
-                                ident_str(rest.get(2)),
-                                rest.len(),
-                            ) {
-                                if is_owed(&attrs) {
-                                    self.owed.insert((n.clone(), field.clone()));
-                                }
-                                types.insert(field, ty);
-                            }
-                        }
-                        self.data_fields.insert(n.clone(), types);
-                        let keys = split_fields(&inner(g))
-                            .iter()
-                            .filter_map(|f| {
-                                let (_, rest) = take_attrs(f);
-                                let rest = strip_vis(&rest);
-                                match (ident_str(rest.first()), is_punct(rest.get(1), ':'), rest.len()) {
-                                    (Some(field), true, 3) if is_ident(rest.get(2), "Pubkey") => Some(field),
-                                    _ => None,
-                                }
-                            })
-                            .collect();
-                        self.data_keys.insert(n, keys);
+                        self.data(&n, g);
                     }
                 }
                 "errors" => {
@@ -741,7 +847,6 @@ impl<'a> Cx<'a> {
                                 "write `errors { Zero = \"zero\" }` in the program, or give this one another name",
                             );
                         }
-                        self.rust_structs.insert(n);
                     }
                 }
                 "unit" | "price" => match (ident_str(b.get(1)), is_punct(b.get(2), '='), b.get(3)) {
@@ -810,6 +915,10 @@ impl<'a> Cx<'a> {
         }
         let found = guard::check(&self.tables, &self.data_keys);
         self.diags.extend(found);
+        self.check_twice(&items);
+        self.check_names(&items);
+        self.check_statics(&items);
+        self.check_bodies(&items);
 
         // pass 3: generate
         let mut inner_attrs = String::new();
@@ -958,7 +1067,7 @@ impl<'a> Cx<'a> {
             Ok(file) => {
                 let pretty = rejoin_eq(&prettyplease::unparse(&file));
                 Some(format!(
-                    "// @generated by tock {} from {}. Do not edit it: change the .shi.\n\n{}",
+                    "// @generated by tock {} from {}. Do not edit it: change that file.\n\n{}",
                     env!("CARGO_PKG_VERSION"),
                     self.opts.source_name,
                     pretty
@@ -1109,6 +1218,343 @@ impl<'a> Cx<'a> {
         }
     }
 
+    // --- the checks that read bodies (SHI012, SHI013) ----------------------------------------
+
+    /// What the fields of an account are, for the checks that go by them.
+    fn data(&mut self, name: &str, fields: &Group) {
+        let (mut types, mut keys) = (HashMap::new(), vec![]);
+        for f in split_fields(&inner(fields)) {
+            let (attrs, rest) = take_attrs(&f);
+            let rest = strip_vis(&rest);
+            let (Some(field), true) = (ident_str(rest.first()), is_punct(rest.get(1), ':')) else {
+                continue;
+            };
+            let real = self.types.real(&rest[2..], &["Bps"]);
+            if real.lost {
+                self.err_at(
+                    rest[2].span(),
+                    1,
+                    format!("tock can't tell what type `{field}` is."),
+                    "a macro, a trait or too many aliases say so. write the type out here, so every check sees it",
+                );
+            }
+            let real = real.ty;
+            if let [TokenTree::Ident(ty)] = &real[..] {
+                types.insert(field.clone(), ty.to_string());
+            }
+            if is_owed(&attrs) {
+                self.owed.insert((name.to_string(), field.clone()));
+            }
+            // `Option<Pubkey>` is an owner that may not be set
+            let named = types::names(&real);
+            let one: Vec<&str> = named
+                .iter()
+                .map(|n| n.as_str())
+                .filter(|n| !["Option", "Box"].contains(n))
+                .collect();
+            if let ["Pubkey" | "Address"] = one[..] {
+                keys.push(field.trim_start_matches("r#").to_string());
+            }
+        }
+        self.data_fields.insert(name.to_string(), types);
+        self.data_keys.insert(name.to_string(), keys);
+    }
+
+    /// The checks on accounts read one of each name. Where a `#[cfg]` picks between two, the other could run.
+    fn check_twice(&mut self, items: &[RawItem]) {
+        let mut twice = |seen: &mut HashMap<String, bool>, name: &TokenTree, picked: bool| {
+            let first = seen.insert(name.to_string(), picked);
+            if first.is_some_and(|p| p || picked) {
+                let (line, col) = loc(name.span());
+                self.diags.push(
+                    Diag::error(
+                        format!("`{name}` is written twice, and a `#[cfg]` picks one."),
+                        line,
+                        col,
+                        name.to_string().len(),
+                        "tock checks one of the two, and the other may be the one that runs",
+                    )
+                    .with_help("Write it once, or give the two different names."),
+                );
+            }
+        };
+        let mut named = HashMap::new();
+        for it in items {
+            let b = it.after_vis();
+            if !matches!(it.keyword().as_str(), "account" | "accounts") {
+                continue;
+            }
+            let (Some(name), Some(g)) = (b.get(1), group_of(b.get(2), Delimiter::Brace)) else {
+                continue;
+            };
+            twice(&mut named, name, worlds::has(&it.rust_attrs()));
+            let mut fields = HashMap::new();
+            for f in split_fields(&inner(g)) {
+                let (attrs, rest) = take_attrs(&f);
+                if let Some(name) = strip_vis(&rest).first() {
+                    twice(&mut fields, name, worlds::has(&attrs));
+                }
+            }
+        }
+    }
+
+    /// The checks read `Some`, `u8` and `cmp::min` as Rust's own, so nothing else can have their names.
+    fn check_names(&mut self, items: &[RawItem]) {
+        let all: Vec<Vec<TokenTree>> = items.iter().map(|it| it.after_vis().to_vec()).collect();
+        for name in names::hidden(&all) {
+            let (line, col) = loc(name.span());
+            self.diags.push(
+                Diag::error(
+                    format!("`{name}` is already something in this program, and here it stands for anything."),
+                    line,
+                    col,
+                    name.to_string().len(),
+                    format!("tock's checks read `{name}` as the other one, wherever it is used"),
+                )
+                .with_help("Give it a name of its own."),
+            );
+        }
+        for name in names::taken(&all) {
+            let (line, col) = loc(name.span());
+            self.diags.push(
+                Diag::error(
+                    format!("`{name}` is Rust's own name, and here it is something else."),
+                    line,
+                    col,
+                    name.to_string().len(),
+                    format!("tock's checks read `{name}` as Rust's, wherever it is used"),
+                )
+                .with_help("Give it a name of its own."),
+            );
+        }
+    }
+
+    /// Solana has nowhere to keep a `static` that is written, and the checks would lose what goes through one.
+    fn check_statics(&mut self, items: &[RawItem]) {
+        let mut found = vec![];
+        for it in items {
+            statics::changing(it.after_vis(), &self.types, &mut found);
+        }
+        for (name, why) in found {
+            let (line, col) = loc(name.span());
+            let msg = match &why {
+                statics::Why::Written => {
+                    format!("`{name}` can be written, and a Solana program has nowhere to keep it.")
+                }
+                statics::Why::Unseen(ty) => format!("tock can't tell whether `{name}` can be written: it is a {ty}."),
+            };
+            self.diags.push(
+                Diag::error(
+                    msg,
+                    line,
+                    col,
+                    name.to_string().len(),
+                    "a program is shared by everything that runs it, so it can't hold data that changes",
+                )
+                .with_help("Keep it in an account. If it never changes, write `const`."),
+            );
+        }
+    }
+
+    /// Reads the bodies of every program these items can be: Rust takes out what a `#[cfg]` turns off, checks too.
+    fn check_bodies(&mut self, items: &[RawItem]) {
+        let tokens: Vec<TokenTree> = (items.iter())
+            .flat_map(|it| it.rust_attrs().into_iter().chain(it.after_vis().iter().cloned()))
+            .collect();
+        let settings = worlds::settings(&tokens);
+        if settings.len() > worlds::MOST {
+            let (line, col) = worlds::first(&tokens).unwrap_or_default();
+            let msg = format!(
+                "This program can be built more ways than tock reads: its `#[cfg]`s ask about {} settings.",
+                settings.len()
+            );
+            let most = format!("{} settings at most", worlds::MOST);
+            self.diags.push(Diag::error(msg, line, col, 1, most).with_help(
+                "Each `#[cfg]` can take a check away, so tock reads every program Rust can build from the file. \
+                 Use fewer settings, or move some of the code to a crate of its own.",
+            ));
+            return;
+        }
+        let mut own = body::Macros::default();
+        for it in items {
+            own.find(it.after_vis());
+            if it.attrs.iter().flatten().any(|t| t.to_string().contains("macro_use")) {
+                own.find(&[&it.attrs.concat(), it.after_vis()].concat());
+            }
+        }
+        let after: Vec<Vec<TokenTree>> = items.iter().map(|it| it.after_vis().to_vec()).collect();
+        for name in own.doubles(&names::given(&after)) {
+            let (line, col) = loc(name.span());
+            self.diags.push(
+                Diag::error(
+                    format!("`{name}` is already something in this program, and here it is something else."),
+                    line,
+                    col,
+                    name.to_string().len(),
+                    format!("tock's checks read `{name}` as the other one, wherever it is used"),
+                )
+                .with_help("Give it a name of its own."),
+            );
+        }
+        let mut lost = BTreeSet::new();
+        let mut found: Vec<(Diag, String, usize)> = vec![];
+        let all = worlds::every(&settings);
+        let mut rewrites = attrs::Found::new();
+        for name in own.attributes() {
+            rewrites.insert(loc(name.span()), name.to_string());
+        }
+        for world in &all {
+            attrs::find(&tokens, world, &mut rewrites);
+        }
+        for ((line, col), name) in rewrites {
+            self.diags.push(
+                Diag::error(
+                    format!("tock can't tell what `#[{name}]` does to the code under it."),
+                    line,
+                    col,
+                    1,
+                    "an attribute from another crate can write this over after tock has read it",
+                )
+                .with_help("Take it off. Rust's own attributes, Anchor's and `#[derive(..)]` are fine."),
+            );
+        }
+        for world in &all {
+            for d in self.read_bodies(items, world, &own, &mut lost, &tokens) {
+                let same = |o: &Diag| (o.line, o.col, o.code) == (d.line, d.col, d.code);
+                match found.iter_mut().find(|(o, ..)| same(o)) {
+                    Some((.., times)) => *times += 1,
+                    None => found.push((d, world.said(), 1)),
+                }
+            }
+        }
+        for (line, col) in lost {
+            self.diags.push(
+                Diag::error(
+                    "tock can't follow a `#[cfg]` here.",
+                    line,
+                    col,
+                    1,
+                    "Rust may take this away, and a check with it",
+                )
+                .with_help("Put it on a statement, a match arm, a field or a whole function."),
+            );
+        }
+        found.sort_by_key(|(d, ..)| (d.line, d.col));
+        self.diags.extend(found.into_iter().map(|(mut d, when, times)| {
+            if times < all.len() {
+                let help = d.help.take().map(|h| h + " ").unwrap_or_default();
+                d.help = Some(format!("{help}This is the program Rust builds when {when}."));
+            }
+            d
+        }));
+    }
+
+    fn read_bodies(
+        &self,
+        items: &[RawItem],
+        built: &worlds::World,
+        own: &body::Macros,
+        lost: &mut BTreeSet<worlds::At>,
+        tokens: &[TokenTree],
+    ) -> Vec<Diag> {
+        let mut funcs = vec![];
+        let mut tables: HashMap<String, HashMap<String, syn::Type>> = HashMap::new();
+        let mut declared = shift::Declared::default();
+        let mut macros = vec![];
+        let mut units = self.units.clone();
+        for (data, field, ty) in shift::BUILT_IN {
+            declared.field(data, field, syn::parse_str(ty).expect("a type's name"));
+        }
+        for it in items {
+            let attrs = it.rust_attrs();
+            if !built.keeps(&attrs) {
+                continue;
+            }
+            let b = &built.answered(it.after_vis())[..];
+            match it.keyword().as_str() {
+                kw @ ("instruction" | "entry") => {
+                    if let Some(mut f) = instruction_body(b, kw, &self.types) {
+                        lost.extend(built.block(b, &mut f.block));
+                        funcs.push(f);
+                    }
+                }
+                "type" => {
+                    if let (Some(n), true) = (ident_str(b.get(1)), is_punct(b.get(2), '=')) {
+                        let end = if is_punct(b.last(), ';') { b.len() - 1 } else { b.len() };
+                        if let Ok(ty) = syn::parse2(b[3..end.max(3)].iter().cloned().collect()) {
+                            declared.alias(&n, ty);
+                        }
+                    }
+                }
+                // one that may be something else, or not there, has no size tock knows
+                "unit" | "price" if worlds::has(&attrs) => {
+                    ident_str(b.get(1)).and_then(|n| units.remove(&n));
+                }
+                "event" | "errors" | "unit" | "price" => {}
+                kw @ ("account" | "accounts") => {
+                    if let (Some(n), Some(g)) = (ident_str(b.get(1)), group_of(b.get(2), Delimiter::Brace)) {
+                        for f in split_fields(&inner(g)) {
+                            let (attrs, rest) = take_attrs(&f);
+                            if !built.keeps(&attrs) {
+                                continue;
+                            }
+                            let rest = strip_vis(&rest);
+                            if let (Some(name), true) = (ident_str(rest.first()), is_punct(rest.get(1), ':')) {
+                                if let Ok(ty) = syn::parse2(rest[2..].iter().cloned().collect()) {
+                                    if kw == "account" {
+                                        declared.field(&n, &name, ty);
+                                    } else {
+                                        tables.entry(n.clone()).or_default().insert(name, ty);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                kw => {
+                    let from = if kw == "internal" { &b[1..] } else { b };
+                    // rustc says what is wrong with one that doesn't parse
+                    if let Ok(mut item) = syn::parse2::<syn::Item>(from.iter().cloned().collect()) {
+                        lost.extend(built.item(&mut item));
+                        declared.item(&item);
+                        shift::macros(&item, &[], &mut macros);
+                        body::functions(item, &[], &mut funcs);
+                    }
+                }
+            }
+        }
+        let mut returns: HashMap<String, Vec<_>> = HashMap::new();
+        for f in &funcs {
+            returns.entry(f.name.clone()).or_default().push(f);
+        }
+        let world = shift::World {
+            declared,
+            units: &units,
+            tables,
+            returns,
+            macros,
+            depth: Default::default(),
+            loops: Default::default(),
+            types: &self.types,
+            uses: own,
+        };
+        let mut found = shift::check(&funcs, &world);
+        let unread = unread::find(tokens, built, own);
+        let world = limits::World {
+            tables: &self.tables,
+            data_fields: &self.data_fields,
+            data_keys: &self.data_keys,
+            owed: &self.owed,
+            units: &self.units,
+            macros: own,
+            unread: &unread,
+            types: &self.types,
+            declared: &world.declared,
+        };
+        found.extend(limits::check(&funcs, &world));
+        found
+    }
+
     // --- an instruction's accounts ---------------------------------------------------------
 
     fn gen_accounts(&mut self, it: &RawItem) -> String {
@@ -1138,8 +1584,22 @@ impl<'a> Cx<'a> {
         let mut writes = false;
         let mut fields = String::new();
         let mut fx = FnCx::item();
+        // #[instruction(to: Pubkey)], in a `cfg_attr` too
+        fn sent(tokens: &[TokenTree], out: &mut Vec<String>) {
+            for (i, t) in tokens.iter().enumerate() {
+                let TokenTree::Group(g) = t else { continue };
+                if i > 0 && is_ident(tokens.get(i - 1), "instruction") {
+                    out.extend(split_fields(&inner(g)).iter().filter_map(|p| ident_str(p.first())));
+                } else {
+                    sent(&inner(g), out);
+                }
+            }
+        }
+        let mut args = vec![];
+        sent(&item_attrs, &mut args);
         let mut table = guard::Table {
             name: name.clone(),
+            args,
             accounts: vec![],
         };
         let list = split_fields(&inner(&group));
@@ -1158,7 +1618,10 @@ impl<'a> Cx<'a> {
             let mut is_init = false;
             let mut public = false;
             let mut binds: Vec<String> = vec![];
+            let mut address: Vec<String> = vec![];
+            let mut seeds_of: Vec<String> = vec![];
             let mut constraints: Vec<String> = vec![];
+            let mut rules: Vec<TokenStream> = vec![];
             let mut reinit: Option<Span> = None;
             let mut seeds: Option<Vec<TokenTree>> = None;
             for a in attrs.chunks(2) {
@@ -1184,9 +1647,30 @@ impl<'a> Cx<'a> {
                             if matches!(first.as_str(), "has_one" | "constraint" | "seeds" | "address" | "owner") {
                                 guard::idents(&arg[1..], &mut binds);
                             }
+                            if first == "address" {
+                                guard::free_idents(&arg[1..], &mut address);
+                            }
                             constraints.push(first.clone());
+                            if is_punct(arg.get(1), '=') {
+                                // `loan.debt == 0 @ Code::Owed`
+                                let says = arg[2..].iter().take_while(|t| !is_punct(Some(t), '@'));
+                                let says: TokenStream = says.cloned().collect();
+                                let name = rest.first().filter(|t| ident_str(Some(t)).is_some());
+                                match (first.as_str(), name) {
+                                    ("constraint", _) => rules.push(says),
+                                    ("has_one", Some(n)) => rules.push(quote::quote!(#n.#says == #says.key())),
+                                    ("address", Some(n)) => rules.push(quote::quote!(#n.key() == (#says))),
+                                    _ => {}
+                                }
+                            }
                             if first == "init_if_needed" {
                                 reinit = arg.first().map(|t| t.span());
+                            }
+                            // `seeds::program = other`
+                            if first == "seeds" && is_punct(arg.get(1), ':') {
+                                let own = seeds_of.len();
+                                guard::free_idents(&arg[3..], &mut seeds_of);
+                                seeds_of.remove(own);
                             }
                             if first == "seeds" && is_punct(arg.get(1), '=') {
                                 seeds = group_of(arg.get(2), Delimiter::Bracket).map(inner);
@@ -1271,8 +1755,11 @@ impl<'a> Cx<'a> {
                     writes: false,
                     public,
                     binds: binds.clone(),
+                    address: address.clone(),
+                    seeds_of: seeds_of.clone(),
                     kind: guard::Kind::Typed,
                     constraints: constraints.clone(),
+                    rules: vec![],
                     reinit,
                     seeds: seeds.clone(),
                     created: is_init,
@@ -1300,20 +1787,70 @@ impl<'a> Cx<'a> {
             }
             let ty_rw = self.rw(&ty, &mut fx);
             let ty_s = inject_info(&ty_rw);
-            let is_signer = is_ident(ty.first(), "Signer");
+            // the type itself, whatever it is called here
+            let real = self.types.real(&ty, &[]);
+            if let Some(name) = real.torn {
+                self.err_at(
+                    rest[2].span(),
+                    1,
+                    format!("`{name}` is the name of more than one type here."),
+                    "tock's checks go by the account's type, and can't tell which this is",
+                );
+            }
+            if real.lost {
+                self.err_at(
+                    rest[2].span(),
+                    1,
+                    format!("tock can't tell what type `{field_name}` is."),
+                    "a macro, a trait or too many aliases say so. write the account's type out here, so every check sees it",
+                );
+            }
+            let data = match self.types.holds(&real.ty, &self.lists) {
+                Holds::Data(d) => {
+                    if !self.data_fields.contains_key(&d) {
+                        // written as a plain Rust struct
+                        if let Some(g) = self.types.fields(&d).cloned() {
+                            self.data(&d, &g);
+                        }
+                    }
+                    Some(d)
+                }
+                Holds::Nothing => None,
+                Holds::Accounts(list) => {
+                    self.err_at(
+                        rest[2].span(),
+                        list.len(),
+                        format!("`{field_name}` is a list of accounts inside another."),
+                        format!("write the accounts of `{list}` here, so every check sees them"),
+                    );
+                    None
+                }
+            };
+            let is_signer = is_ident(real.ty.first(), "Signer");
             if field_writes && !is_signer {
                 writes = true;
             }
             table.accounts.push(guard::Account {
                 name: field_name.clone(),
                 span: rest[0].span(),
-                data: guard::data_of(&ty),
+                data,
                 signer: is_signer,
                 writes: field_writes && !is_init,
                 public,
                 binds: binds.clone(),
-                kind: guard::Kind::of(&ty),
+                address: address.clone(),
+                seeds_of: seeds_of.clone(),
+                kind: guard::Kind::of(&real.ty),
                 constraints: constraints.clone(),
+                rules: (rules.iter())
+                    .filter(|r| {
+                        let mut words = HashSet::new();
+                        body::words((*r).clone(), &mut words);
+                        let left_out = is_ident(real.ty.first(), "Option");
+                        !left_out || names.iter().all(|n| *n == field_name || !words.contains(n))
+                    })
+                    .map(|r| r.clone().into_iter().collect())
+                    .collect(),
                 reinit,
                 seeds: seeds.clone(),
                 created: is_init,
@@ -1321,7 +1858,7 @@ impl<'a> Cx<'a> {
             // #[immutable] accounts are written once, at init
             if !is_init {
                 if let Some(ms) = mut_span {
-                    let frozen = self.immutable.iter().find(|g| ty_mentions(&ty, g)).cloned();
+                    let frozen = self.immutable.iter().find(|g| ty_mentions(&real.ty, g)).cloned();
                     if let Some(data) = frozen {
                         self.err_at(
                             ms,
@@ -1417,11 +1954,7 @@ impl<'a> Cx<'a> {
             let cap = ident_str(first.get(2)).unwrap_or_default();
             (format!("ctx: Context<{cap}>"), cap)
         } else if is_ident(first.first(), "ctx") && is_punct(first.get(1), ':') {
-            let cap = first[2..]
-                .iter()
-                .filter_map(|t| ident_str(Some(t)))
-                .find(|s| s != "Context")
-                .unwrap_or_default();
+            let cap = list_of(&first[2..], &self.types).unwrap_or_default();
             (to_s(&first), cap)
         } else {
             self.err_at(
@@ -1440,7 +1973,7 @@ impl<'a> Cx<'a> {
                 format!("`{name}` writes no account."),
                 "write `entry fn` for an instruction that only reads",
             ),
-            None if !self.rust_structs.contains(&cap) => self.err_at(
+            None => self.err_at(
                 name_span,
                 name.len(),
                 format!("`{name}` has no `accounts {cap}`."),
@@ -1448,7 +1981,7 @@ impl<'a> Cx<'a> {
             ),
             _ => {}
         }
-        // SHI002: money units, checked on the .shi as written
+        // SHI002: money units, checked on the .tock as written
         if !self.units.is_empty() {
             let accounts = self
                 .tables
