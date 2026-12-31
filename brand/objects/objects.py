@@ -266,7 +266,21 @@ def tools():  # methods: the styluses
         add(o, stone(("bone", "basalt", "copper", "clay")[i], picture("k", pressed(500, 1600, marks)), .02)); lump(o, .02, .5, i); o.location = ((i-1.5)*.62, .06*(-1)**i, r); o.rotation_euler = (0, 0, .28+.05*(-1)**i)
     daylight(); catcher(0); camera((0, -3.2, 8.2), (0, 0, 0), 76)
 
-PLATES = {f.__name__.strip("_"): f for f in (bulla, seal, contact, inlay, tally, broken, coin, stamp_seal, tray, arch, horizon, pillars, joint, tiles, circle, line_, drilled, punched, weights, tools, blank)}
+def wall():  # use: one marked stone set in a wall somebody else built
+    i = 0
+    for r, row in enumerate(((1.0, .8, 1.1), (.7, 1.25, .95), (1.1, .75, 1.05), (.85, 1.15, .9))):
+        x = -sum(row)/2
+        for w in row:
+            mine = (r, i) == (1, 4)
+            s = slab(w-.03, .66, .62, 260 if mine else 150, .05 if mine else .07, i, .012 if mine else .035)
+            s.data.materials.append(stone("bone", picture("k", pressed(1000, 550, [(.29+j*.42, .5, .2, b) for j, b in enumerate((0xDB, 0xB7))])), .06) if mine else stone("basalt"))
+            s.location = (x+w/2, -.1 if mine else 0, (1.5-r)*.69); s.rotation_euler = (T/2, 0, 0); x += w; i += 1
+    piv = bpy.data.objects.new("piv", None); bpy.context.collection.objects.link(piv)
+    for o in list(bpy.context.scene.objects):
+        if o != piv: o.parent = piv
+    piv.rotation_euler = (0, 0, .42); key(560, -1, 220); camera((0, -7.2, 1.3), (0, 0, 0), 80)
+
+PLATES = {f.__name__.strip("_"): f for f in (bulla, seal, contact, inlay, tally, broken, coin, stamp_seal, tray, arch, horizon, pillars, joint, tiles, circle, line_, drilled, punched, weights, tools, blank, wall)}
 if __name__ == "__main__":
     names, out = sys.argv[1].split(","), sys.argv[2]; size = int(sys.argv[3]) if len(sys.argv) > 3 else 1500; samples = int(sys.argv[4]) if len(sys.argv) > 4 else 72
     for n in (PLATES if names == ["all"] else names):

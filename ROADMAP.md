@@ -30,7 +30,7 @@ Beat C on programs tock has never seen. Carry an idea from one AI's mind to anot
 - Rules as the center: the plain-english view grows from a rule's words into a full readable view of any tock program, and every view converts back without loss.
 - `tock prove` beyond counts: contracts and invariants compile to Lean proof obligations, checked by Lean's kernel. The money, units, ownership and counts library becomes a proven standard library, `tock std`.
 - `tock check`: proof review for code people already have, starting with one real open-source repo, with the counterexample shown when the code does not meet the rule.
-- An MCP server so an agent can check, explain and repair, and a grammar for constrained decoding so it cannot write invalid code.
+- The [MCP server](docs/use.md) checks and runs. Next it explains and repairs, and there is a grammar for constrained decoding so it cannot write invalid code.
 
 ## by december 2027 (target, measured on a public scoreboard)
 

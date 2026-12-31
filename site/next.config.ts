@@ -40,6 +40,14 @@ const config: NextConfig = {
         source, headers: [{ key: "Access-Control-Allow-Origin", value: "*" }],
       })),
       {
+        // The package people install (scripts/package.mjs). A version never changes what it holds, so it is kept for good.
+        source: "/js/:file",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      {
         // The films of /built, /film/<name>?v=<content hash> (src/generated/films.json, written by scripts/films.mjs).
         source: "/film/:file",
         has: [{ type: "query", key: "v" }],

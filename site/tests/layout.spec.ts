@@ -10,7 +10,7 @@ import library from "../src/generated/library.json" with { type: "json" };
 // Lists what sticks out when it fails.
 const shared = deflateRawSync(readFileSync("../tests/fixtures/moves_money.tock")).toString("base64url");
 const pages = [
-  "/", "/origin", "/genesis", "/world", "/lab", "/live", "/play", "/play/lean", "/roadmap", "/docs", "/benchmarks", "/research", "/proofs", ...library.map((e) => e.path), "/tour", ...content.tour.map((l) => `/tour/${l.slug}`),
+  "/", "/origin", "/genesis", "/world", "/lab", "/live", "/play", "/play/lean", "/roadmap", "/docs", "/benchmarks", "/research", "/proofs", "/use", ...library.map((e) => e.path), "/tour", ...content.tour.map((l) => `/tour/${l.slug}`),
   "/history", "/exploits", "/opinions", "/keywords", "/built", "/tokens", `/p/${shared}`, "/not-a-page",
 ];
 const runs: [number, number][] = [

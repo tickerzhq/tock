@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "tokens": "node scripts/tokens.mjs",
-    "icons": "node scripts/mark.mjs && node scripts/run.mjs && node scripts/icons.mjs && npm run brand",
+    "icons": "node scripts/mark.mjs && node scripts/run.mjs && node scripts/package.mjs && node scripts/icons.mjs && npm run brand",
     "brand": "node scripts/brand-kit.mjs --tokens ../brand/brand.tokens.json",
     "brand:check": "node scripts/brand-kit.mjs --tokens ../brand/brand.tokens.json --check",
     "library": "node scripts/library.mjs",
@@ -35,17 +35,20 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
     "@lezer/highlight": "1.2.5",
+    "@modelcontextprotocol/server": "2.6.0",
     "@noble/post-quantum": "0.8.0",
     "@phosphor-icons/react": "2.1.10",
     "@vercel/analytics": "2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "marked": "18.4.5",
+    "mcp-handler": "2.6.0",
     "next": "16.5.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.6",
     "shiki": "4.8.3",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

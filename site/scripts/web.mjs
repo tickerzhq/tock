@@ -126,6 +126,7 @@ function bindings(paths, values) {
       Start: start,
     },
     DOCS: { Start: start, Guides: heading, Language: { ...heading, trial: link }, Codes: { ...heading, links } },
+    USE: { Code: heading, Agent: heading, Anywhere: heading, Checks: heading },
     DOC: { Doc: {} },
     BENCHMARKS: { Places: { ...heading, source: link }, Outside: { ...heading, source: link }, Reports: heading, Speed: {}, Views: {}, Targets: {}, Tools: {}, Models: {} },
     BENCH: { Benchmark: {} },

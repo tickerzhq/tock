@@ -4,6 +4,13 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### Use tock in your own code
+
+- [tock.tickerz.com/use](https://tock.tickerz.com/use): run a program of the experimental language inside your own app, with a JavaScript package of one file and no dependencies. It runs in a thread of its own and stops after a second ([every function and limit](docs/use.md)).
+- An MCP server at `https://tock.tickerz.com/mcp`, no key: an agent learns the language, runs a program and checks any `.tock` file.
+- The same over HTTP: `POST /api/run` and `POST /api/check`.
+- A GitHub Action, `uses: tickerzhq/tock@main`: contracts and rules go through the compiler, programs run the examples written in them, and each error lands on its line.
+
 ### One site that writes itself
 
 - [tock.tickerz.com](https://tock.tickerz.com) has five places: Docs, Playground, Benchmarks, Research and Proofs, with search on every page. Labs is its Research section now. Every old address still opens, and Labs' data and API stay where they were.

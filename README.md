@@ -218,6 +218,7 @@ tock began as typeshi, a Solana language whose compiler refuses the bugs behind 
 | | |
 |---|---|
 | [The tour](https://tock.tickerz.com/tour) | 25 short lessons in five chapters, each checked by the real compiler as you type |
+| [Use it](https://tock.tickerz.com/use) | run tock in your own code, your agent, over HTTP or on every push ([how](docs/use.md)) |
 | [The playground](https://tock.tickerz.com/play) | write tock, see the Anchor Rust, share a link (the code rides in the URL) |
 | [`docs/words.md`](docs/words.md) | every word of the language and where it counts |
 | [`docs/old-words.md`](docs/old-words.md) | the words from before December 2026, and how to rewrite a file |

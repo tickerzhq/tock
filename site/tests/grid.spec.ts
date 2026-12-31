@@ -49,7 +49,7 @@ for (const width of WIDTHS) {
     if (width >= 900) expect(claim.x + claim.width, "the words stay off the stone").toBeLessThan(art.x + art.width * 0.2);
 
     // 3. One rhythm: every section has the same space above and below, on every page that has sections.
-    for (const path of ["/", "/docs", "/benchmarks", "/research", "/proofs"]) {
+    for (const path of ["/", "/docs", "/benchmarks", "/research", "/proofs", "/use"]) {
       await page.goto(path);
       const rhythm = await page.evaluate(() => [...document.querySelectorAll(".sec > .frame")].map((el) => { const s = getComputedStyle(el); return `${s.paddingTop} ${s.paddingBottom} ${el.getBoundingClientRect().left}`; }));
       expect(rhythm.length, path).toBeGreaterThan(2);

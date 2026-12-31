@@ -39,7 +39,7 @@ https://labs.tickerz.com/quant.json
 https://tickerz.com/research/surprises-persist
 https://tickerz.com/data/paper-record.json
 
-A Linux program whose machine code Lean has proved correct checked 126 published quantum stabilizer codes with distance 5 or 7, from three collections on Zenodo (Demin, Turgut version 1.0.0, Volokitin; CC BY 4.0). 126 of 126 pass: every error on up to t qubits has its own syndrome, so the pure distance is at least 2t + 1. A second proved program, the witness checker, checked a logical operator of weight d for each of the 126, so every distance is exactly the published one: 79 of distance 5 and 47 of distance 7. It covers odd distances only.
+A Linux program whose machine code Lean has proved correct checked 156 published quantum stabilizer codes with distance 5, 7 or 9, from four public collections (Demin, Turgut versions 1.0.0 and 1.1.0 and Volokitin on Zenodo, Girard on GitHub; CC BY 4.0). 156 of 156 pass: every error on up to t qubits has its own syndrome, so the pure distance is at least 2t + 1. 50 more codes of distance 9 in Turgut's version 1.1.0 were not run, as their certificates are larger than the free disk of the run. A second proved program, the witness checker, checked a logical operator of weight d for each of the 156, so every distance is exactly the published one: 89 of distance 5, 60 of distance 7 and 7 of distance 9. It covers odd distances only.
 https://labs.tickerz.com/distance
 https://labs.tickerz.com/distance/records.json
 https://labs.tickerz.com/distance/exact.json

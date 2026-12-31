@@ -211,6 +211,9 @@ jobs:
       # The design tokens: the generated CSS and TS match tokens/*.json, no hand-set colors, sizes or
       # space, and every text pair passes WCAG 2.2 AA in every theme.
       - run: npm test
+      # The action other repositories use, on our own rules.
+      - uses: ./
+        with: { path: rules }
       # The teaching loop's gates, grader and replay, with a scripted model. No model is called.
       - run: node --test ../bench/test/teach.test.mjs
       # The prebuild sync fails if the committed wasm no longer writes the committed example .rs,

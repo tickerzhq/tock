@@ -2,6 +2,7 @@
 pub const SITE: Navigation = Navigation::new(
     &[
         Nav::new("/docs", "Docs", "Install it, learn it, look something up", "BookOpen"),
+        Nav::new("/use", "Use it", "In your code, your agent or your checks", "Code"),
         Nav::new("/play", "Playground", "Write tock in your browser", "SquareTerminal"),
         Nav::new("/benchmarks", "Benchmarks", "tock beside {others} other languages", "ChartColumn"),
         Nav::new("/research", "Research", "Every experiment and its answer", "Route"),
@@ -15,6 +16,7 @@ pub const SITE: Navigation = Navigation::new(
         Group::new("Language", &[
             Link::new("/docs/start", "Get started"),
             Link::new("/docs", "Docs"),
+            Link::new("/use", "Use it"),
             Link::new("/tour", "Tour"),
             Link::new("/play", "Playground"),
             Link::new("/keywords", "Keywords"),
@@ -42,6 +44,7 @@ pub const SITE: Navigation = Navigation::new(
             Link::new("https://github.com/tickerzhq/tock", "GitHub"),
         ]),
         Group::new("For agents", &[
+            Link::new("/use#agent", "MCP server"),
             Link::new("/docs/agents", "Agent skill"),
             Link::new("/llms.txt", "llms.txt"),
             Link::new("/library.json", "Every study, as data"),

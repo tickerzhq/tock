@@ -6,7 +6,7 @@ import content from "../src/generated/content.json" with { type: "json" };
 import { WASM_URL } from "../src/generated/wasm";
 import web from "../src/generated/web.json" with { type: "json" };
 
-const PAGES = ["/", "/docs", "/docs/start", "/benchmarks", "/benchmarks/languages", "/research", "/research/depth", "/proofs", "/genesis", "/world", "/history", "/play", "/tour", "/tour/accounts", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
+const PAGES = ["/", "/docs", "/docs/start", "/benchmarks", "/benchmarks/languages", "/research", "/research/depth", "/proofs", "/use", "/genesis", "/world", "/history", "/play", "/tour", "/tour/accounts", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
 /** The pages that run the compiler; wait for its first verdict there. */
 const LIVE = new Set(["/history", "/play", "/tour/accounts"]);
 const ready = async (page: Page) => {
@@ -52,6 +52,7 @@ test("on a phone, every control is at least 44 px tall", async ({ page }, info) 
 });
 
 test("the light theme turns on, survives a reload, and passes axe", async ({ page }) => {
+  test.setTimeout(90_000); // axe on every page in PAGES
   await page.goto("/history");
   await ready(page);
   const toggle = page.getByRole("button", { name: "light theme" });
@@ -165,7 +166,7 @@ test("llms.txt and the design tokens are public", async ({ request }) => {
 
 test("every page has a Markdown twin, at /md and by Accept: text/markdown", async ({ page, request }) => {
   const twins = web.pages.filter((p) => "title" in p);
-  expect(twins.length).toBe(19);
+  expect(twins.length).toBe(20);
   for (const { path } of twins) {
     const md = path === "/" ? "/md" : "/md" + path;
     const res = await request.get(md);
