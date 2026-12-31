@@ -417,6 +417,26 @@ In `Proven/Logical.lean`, in core Lean: `InGroup rows` is the stabilizer group u
 
 Distcert ([arXiv 2612.45820](https://arxiv.org/abs/2612.45820), December 29, 2026, found on December 31) also certifies exact distances, for CSS codes and at far larger sizes: upper and lower bounds on 169 codes of up to 5,278 qubits, each upper bound with an explicit logical operator and each lower bound with a branch-and-bound certificate that a separate checker verifies. That checker is a program, not a formal proof; here the proof covers the machine code that runs.
 
+### The field's last week
+
+`Distance/week.py` recounts every qubit code published from December 24 to 31, 2026 with a claimed distance of at most 7, in three records, each fetched at a pinned commit and checked against the hashes it lists. Version 1.1.0 of Turgut's record, also of that week, is recounted by `recount.py` above.
+
+- Wayde Lyle, [740 certified code improvements over codetables.de](https://aixiv.science/abs/aixiv.261230.000011) (aiXiv, December 30; [repository](https://github.com/waydelyle/qecc-nonbinary-codetables-740) at `3b377ab`, MIT, doi:10.5281/zenodo.25768142): the 20 over GF(2). The other 720 are over GF(3), GF(4) and GF(5), which this checker does not read.
+- Lyle, [three codes of distance 7 on 252 to 255 qubits](https://github.com/waydelyle/qecc-stabilizer-records-255) (December 29, `6721230`, MIT).
+- The Unitary Foundation's [QEC Challenge](https://github.com/unitaryfoundation/qldpc-challenge) leaderboard (`96c32be`, Apache 2.0): every code with a claimed distance of at most 7.
+
+For each code with d from 3 to 7 on at most 256 qubits and rows it writes the certificate at `t = (d - 1) / 2` and streams it into the checker, hashing it. A 1 shows the pure distance is at least `2t + 1`: d when d is odd, d - 1 when it is even. For `t = 3` the certificate is written by `Distance/fast.c` (build it first: `cc -O2 -o Distance/out/fast Distance/fast.c` in `lean/proven`) (not trusted, byte for byte what `certify.py` writes on 60 random codes), which first lists every two Paulis that share a syndrome: if there are any the checker must print 0, and the certificate is not streamed.
+
+The checker's 0 proves nothing, so every 0 goes to `collide`, which is not proved: it multiplies every two Paulis of weight at most `t` that share a syndrome. Each product has weight at most `2t` and commutes with every row. If every product is a product of the rows, the code is degenerate and no logical operator is lighter than `2t + 1`. If one is not, it is a logical operator lighter than the claimed d, and it goes to the proved witness checker (up to 62 rows), whose 1 makes the claim false. `python3 Distance/week.py --exact` then takes every pass with an odd d and at most 62 rows, the record's own logical operator of weight d where it gives one, and runs the witness checker at the same `t`, so that `exact_distance` makes the distance exactly d.
+
+Of the 6,698 codes, 1,471 claim d of 1 or 2 and 1,687 have more than 256 qubits or rows, so the checker has nothing to show for them. Of the other 3,540:
+
+- **3,186 print 1.** For all 1,151 with an odd d and at most 62 rows, the witness checker also printed 1, so the distance is exactly the claimed one: all 20 of Lyle's binary codes, his three of distance 7 ([[252,214,7]], [[253,215,7]] and [[255,219,7]], certificates of 20 to 22 GB each), and 1,128 of the leaderboard's. For 3,062 of the leaderboard's 3,163 passes, the board's own certificate, from a SAT solver, already called the distance exact; this is a second route, through a proved program.
+- **354 are degenerate**, so the pure-distance checker cannot pass them: `collide` finds that every product of two Paulis with one syndrome is a product of rows, so nothing lighter than `2t + 1` is logical, by a program that is not proved.
+- **No claim was refuted, within what was searched.** For the 2,126 codes checked with an odd claimed d, no logical operator lighter than d was found; for the 1,414 with an even d, none lighter than d - 1, so one of weight d - 1 is not ruled out. The other 3,158 were not searched. There is no failing certificate to show.
+
+The certificates came to 675 GB, streamed into the checker and hashed, never stored. Each row names the sha256 of the checker that gave it, and `week.py` reuses a row only from that same checker. This run's rows did not record it as they were written; one checker gave them all, `3c21b10a…`, built at 00:50 UTC before the first row at 00:52 and not rebuilt, and its hash was added to them afterwards.
+
 ### What you still trust
 
 - **The reader.** `lines`, `wordOf`, `decimal`, `bit`, `rowsOf` and `halfOf` in `Proven/Code.lean`, about 40 lines with their comments, are what Lean takes the file to mean. Read them.

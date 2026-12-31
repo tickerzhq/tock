@@ -87,3 +87,5 @@ the copy no longer matches the checkout.
 `lean/proven/Distance`, written by its `recount.py`, `differential.py` and `refusals.py`. `/distance` reads every number
 from them. `tests/distance.test.mjs` pins their sha256 and compares them with the originals when those are in the
 checkout. To refresh, copy the three files again and update the hashes in the test.
+
+`public/distance/week.json` is a byte copy of `lean/proven/Distance/week.json`, written by `week.py`: the codes the field published from December 24 to 31, 2026. The section on it is `app/content/week.ts`.

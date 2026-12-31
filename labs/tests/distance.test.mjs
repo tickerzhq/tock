@@ -5,9 +5,10 @@ import {readFileSync, existsSync} from "node:fs";
 import {results} from "../app/results.ts";
 import {page} from "../app/content/pages.ts";
 import * as distance from "../app/content/distance.ts";
+import * as week from "../app/content/week.ts";
 
 // public/distance/*.json are lean/proven/Distance/*.json, byte for byte, as written by recount.py, differential.py,
-// refusals.py, exact.py, witness_differential.py and witness_refusals.py. To refresh, copy the six files again and
+// refusals.py, exact.py, witness_differential.py, witness_refusals.py and week.py. To refresh, copy the seven files again and
 // update these lines.
 const SHA256 = {
   records: "25f84c50223650ad08e1c066f38dec89dc598d53d58bd4e4ea237af4421e3aad",
@@ -16,6 +17,7 @@ const SHA256 = {
   exact: "a0fb35bae797721d217b1462a8fa5f12612414ec48760ba3530122342ee8dc0c",
   witness_differential: "3f3608712a80eb82316ed3f183bada5d6efc02ae48fbfcf6321a70fec229471d",
   witness_refusals: "ecf05513fee920b67022fac8089a63e8e00e32fdc82ef22438219a7318264746",
+  week: "25bedef54d42d7377d3647ac804596b26226afa88c59a262751e2a3108370c6d",
 };
 const read = (name) => readFileSync(new URL(`../public/distance/${name}.json`, import.meta.url));
 const records = JSON.parse(read("records"));
@@ -127,6 +129,7 @@ test("the page says what is trusted, what is not covered, cites each source and 
     "Distance 11 and above",
     "doi:10.5281/zenodo.25647439",
     "[Distcert](https://arxiv.org/abs/2612.45820)",
+    "Codes of more than 256 qubits or rows",
     "doi:10.5281/zenodo.25069087",
     "doi:10.5281/zenodo.25108366",
     "doi:10.5281/zenodo.25095439",
@@ -146,4 +149,48 @@ test("the copy elsewhere says what the data says", () => {
   assert.ok(full.includes(`checked ${distance.run.length} published quantum stabilizer codes`));
   assert.ok(full.includes(`${distance.passed.length} of ${distance.run.length} pass`));
   assert.ok(full.includes(`${distance.notRun.length} more codes of distance 9`));
+});
+
+test("the week's recount says what week.json says", () => {
+  const data = JSON.parse(read("week"));
+  assert.equal(data.codes.length, week.codes.length);
+  assert.deepEqual(Object.keys(data.sources), ["lyle", "lyle255", "unitary"]);
+  assert.deepEqual(Object.values(data.sources).map((s) => s.licence), ["MIT", "MIT", "Apache 2.0"]);
+  const counted = {};
+  for (const c of data.codes) {
+    assert.ok(c.sha256.match(/^[0-9a-f]{64}$/), c.file);
+    if (c.verdict === 1) {
+      assert.equal(c.shown, 2 * c.t + 1);
+      assert.ok(c.shown === c.d || c.shown === c.d - 1, c.file);
+      assert.ok(c.certificate_sha256.match(/^[0-9a-f]{64}$/), c.file);
+    }
+    if (c.exact) {
+      assert.equal(c.verdict, 1);
+      assert.equal(c.witness_verdict, 1);
+      assert.equal(c.exact, c.d);
+      assert.equal([...c.P].filter((x) => x !== "I").length, c.d);
+      assert.ok(c.rows <= 62);
+    }
+    if (c.finding === "lighter logical") assert.ok(c.lighter.weight < c.d, c.file);
+    if (c.verdict === null && !c.finding) assert.ok(c.reason, c.file);
+  }
+  for (const c of data.codes) {
+    const k = c.exact ? "1, and exact by the witness checker" : c.verdict === 1 ? "1" : c.finding ?? null;
+    if (k) counted[k] = (counted[k] ?? 0) + 1;
+  }
+  for (const [k, v] of Object.entries(counted)) assert.equal(data.summary[k], v, k);
+  assert.equal(week.passed.length, data.codes.filter((c) => c.verdict === 1).length);
+  assert.equal(week.lighterTable.table.rows.length, week.lighter.length);
+  const md = page("distance");
+  for (const words of [
+    "## The field's last week",
+    "aixiv",
+    "Unitary Foundation",
+    "A 0 proves nothing",
+    "These distances are not shown by a proof.",
+    "[Distcert](https://arxiv.org/abs/2612.45820)",
+    "[Data: distance/week.json](https://labs.tickerz.com/distance/week.json)",
+  ]) assert.ok(md.includes(words), words);
+  assert.doesNotMatch(md, /[\u2013\u2014!]|undefined|e-\d|world first|first ever/i);
+  assert.doesNotMatch(md, /\bNaN\b/);
 });

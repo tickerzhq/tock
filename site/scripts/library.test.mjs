@@ -1,5 +1,5 @@
 // The library publishes itself: a write-up in the repository is a page at the next build. These tests fail when the
-// committed index is stale, when a study or a benchmark has no page, no answer or no day, or when a list for machines misses one.
+// index is not what the write-ups say, when a study or a benchmark has no page, no answer or no day, or when a list for machines misses one.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -13,8 +13,8 @@ const site = dirname(dirname(fileURLToPath(import.meta.url))), repo = dirname(si
 const entries = collect();
 const read = (file) => readFileSync(join(site, file), "utf8");
 
-test("the committed index is what the write-ups say today (run npm run library)", () => {
-  assert.equal(read("src/generated/library.json"), asIndex(entries), "src/generated/library.json is stale");
+test("the index is what the write-ups say today (npm test makes it first)", () => {
+  assert.equal(read("src/generated/library.json"), asIndex(entries), "src/generated/library.json is stale: npm run library");
 });
 
 test("every folder of bench/ with results has a write-up, and every write-up has a page or says why not", () => {

@@ -2279,3 +2279,278 @@ fn a_name_written_raw_is_the_same_name() {
         assert_eq!(rust.contains(word), there, "{word}");
     }
 }
+
+/// `drop` can write a field through a `&mut` to it, with no account in sight.
+#[test]
+fn what_holds_a_reference_to_a_field_can_write_it_when_it_is_dropped() {
+    let later = "struct Later<'a> { p: &'a mut u64, n: u64 }";
+    let drop = "impl Drop for Later<'_> { fn drop(&mut self) { *self.p -= self.n; } }";
+    let check = "require!(get!(loan.debt) <= bps!(get!(loan.collateral), 9_000), \"under water\");";
+    let made = "let _later = Later { p: &mut ctx.accounts.loan.collateral, n: amount };";
+    for (items, body) in [
+        (format!("{later} {drop}"), made.to_string()),
+        (format!("{later} {drop}"), "let p = &mut ctx.accounts.loan.collateral; let _later = Later { p, n: amount };".into()),
+        (format!("{later} {drop} impl<'a> Later<'a> {{ fn new(p: &'a mut u64, n: u64) -> Self {{ Self {{ p, n }} }} }}"), "let _later = Later::new(&mut ctx.accounts.loan.collateral, amount);".into()),
+        (String::new(), format!("{later} {drop} {made}")),
+        ("struct W<'a>(&'a mut u64, u64); impl Drop for W<'_> { fn drop(&mut self) { *self.0 = self.1; } }".into(), "let _w = W(&mut ctx.accounts.loan.collateral, amount);".into()),
+        ("struct W<'a>(Option<&'a mut u64>, u64); impl Drop for W<'_> { fn drop(&mut self) { if let Some(p) = self.0.take() { *p -= self.1; } } }".into(), "let _w = W(Some(&mut ctx.accounts.loan.collateral), amount);".into()),
+        ("struct W(*mut u64, u64); impl Drop for W { fn drop(&mut self) { unsafe { *self.0 -= self.1; } } }".into(), "let _w = W(&mut ctx.accounts.loan.collateral, amount);".into()),
+        ("struct W<'a>(&'a mut u64, u64); fn low(p: &mut u64, n: u64) { *p -= n; } impl Drop for W<'_> { fn drop(&mut self) { low(self.0, self.1); } }".into(), "let _w = W(&mut ctx.accounts.loan.collateral, amount);".into()),
+        ("struct W(usize, u64); impl Drop for W { fn drop(&mut self) { unsafe { *(self.0 as *mut u64) -= self.1; } } }".into(), "let _w = W(core::ptr::addr_of_mut!(ctx.accounts.loan.collateral) as usize, amount);".into()),
+        ("enum N<'a> { A(&'a mut u64, u64), B } impl Drop for N<'_> { fn drop(&mut self) { if let N::A(p, n) = self { **p -= *n; } } }".into(), "let _n = N::A(&mut ctx.accounts.loan.collateral, amount);".into()),
+        ("struct W<T: Low>(T, u64); trait Low { fn low(&mut self, n: u64); } impl Low for &mut u64 { fn low(&mut self, n: u64) { **self -= n; } } impl<T: Low> Drop for W<T> { fn drop(&mut self) { self.0.low(self.1); } }".into(), "let _w = W(&mut ctx.accounts.loan.collateral, amount);".into()),
+        ("struct W<F: FnMut()>(F); impl<F: FnMut()> Drop for W<F> { fn drop(&mut self) { (self.0)(); } }".into(), "let p = &mut ctx.accounts.loan.collateral; let _w = W(move || *p -= amount);".into()),
+    ] {
+        let src = lending(&format!("{items} {}", go(&format!("{check} {body}"))));
+        assert!(!found(&src).is_empty(), "{items} {body}");
+    }
+    for (items, body) in [
+        // it holds a field no check is about
+        (
+            format!("{later} {drop}"),
+            "let _later = Later { p: &mut ctx.accounts.market.fees, n: amount };",
+        ),
+        (format!("{later} {drop}"), "ctx.accounts.loan.collateral += amount;"),
+        // it writes nothing
+        (
+            format!("{later} impl Drop for Later<'_> {{ fn drop(&mut self) {{ msg!(\"{{}}\", self.n); }} }}"),
+            made,
+        ),
+        (
+            "struct Seen(u64); impl Drop for Seen { fn drop(&mut self) { self.0 = 0; } }".into(),
+            "let _s = Seen(amount); let p = &mut ctx.accounts.loan.collateral; *p += amount;",
+        ),
+    ] {
+        assert!(
+            found(&lending(&format!("{items} {}", go(body)))).is_empty(),
+            "{items} {body}"
+        );
+    }
+}
+
+/// A pointer that was a number on the way is still a pointer, and one that is moved along can be at any field.
+#[test]
+fn a_pointer_made_from_a_number_can_be_to_any_field() {
+    let at = "core::ptr::addr_of_mut!(ctx.accounts.loan.collateral)";
+    let debt = "core::ptr::addr_of_mut!(ctx.accounts.loan.debt)";
+    let check = "require!(get!(loan.debt) <= bps!(get!(loan.collateral), 9_000), \"under water\");";
+    for (first, then) in [
+        (format!("let p = ({at} as usize) ^ 0;"), "*(p as *mut u64) -= amount;"),
+        (format!("let p = ({at} as usize) | 0;"), "*(p as *mut u64) -= amount;"),
+        (
+            format!("let p = ({at} as usize) + 8 - 8;"),
+            "*(p as *mut u64) -= amount;",
+        ),
+        (format!("let p = !!({at} as usize);"), "*(p as *mut u64) -= amount;"),
+        (
+            format!("let p = ({at} as usize).rotate_left(64);"),
+            "*(p as *mut u64) -= amount;",
+        ),
+        (format!("let p = {at} as usize;"), "*(p as *mut u64) -= amount;"),
+        (
+            format!("let p = {at} as usize as u128 as usize;"),
+            "*(p as *mut u64) -= amount;",
+        ),
+        (format!("let p = (({at} as usize) ^ 0) as *mut u64;"), "*p -= amount;"),
+        (
+            format!("let p = (({at} as usize) ^ 0) as *const u64;"),
+            "*(p as *mut u64) -= amount;",
+        ),
+        (
+            format!("let p = (({at} as usize) ^ 0) as *const u64;"),
+            "*p.cast_mut() -= amount;",
+        ),
+        (
+            format!("let p = (({at} as usize) ^ 0) as *mut u64;"),
+            "p.write(amount);",
+        ),
+        (
+            format!("let p = (({at} as usize) ^ 0) as *mut u64;"),
+            "core::ptr::write(p, amount);",
+        ),
+        (
+            format!("let p = (({at} as usize) ^ 0) as *mut u64;"),
+            "core::ptr::copy(&amount, p, 1);",
+        ),
+        (
+            format!("let p = (({at} as usize) ^ 0) as *mut u64;"),
+            "(&amount as *const u64).copy_to(p, 1);",
+        ),
+        (
+            format!("let p = (({at} as usize) ^ 0) as *mut u64;"),
+            "p.copy_from(&amount, 1);",
+        ),
+        (
+            "let p = &mut **ctx.accounts.loan as *mut Loan;".into(),
+            "core::ptr::copy(&other::loan(amount), p, 1);",
+        ),
+        (
+            "let loan = &mut ctx.accounts.loan; let p = (&mut loan.collateral as *mut u64 as usize) ^ 0;".into(),
+            "*(p as *mut u64) -= amount;",
+        ),
+        (
+            format!("let p = &mut *((({at} as usize) ^ 0) as *mut u64);"),
+            "*p -= amount;",
+        ),
+        (
+            format!("type P = *mut u64; let p = ({at} as usize) ^ 0;"),
+            "*(p as P) -= amount;",
+        ),
+        (
+            format!("let p = ({at} as usize) ^ 0;"),
+            "let r: &mut u64 = core::mem::transmute(p); *r -= amount;",
+        ),
+        (
+            format!("let p = ({at} as usize) ^ 0;"),
+            "*core::ptr::with_exposed_provenance_mut::<u64>(p) -= amount;",
+        ),
+        (format!("let p = {at}.map_addr(|a| a ^ 0);"), "*p -= amount;"),
+        (format!("let p = {debt}.sub(1);"), "*p -= amount;"),
+        (format!("let p = {debt}.wrapping_sub(1);"), "*p -= amount;"),
+        (
+            "let p: *mut u64 = &mut ctx.accounts.loan.debt; let p = p.offset(-1);".into(),
+            "*p -= amount;",
+        ),
+        (format!("let p = {debt} as *mut u64;"), "*p.sub(1) -= amount;"),
+        (
+            "let p = (&mut ctx.accounts.loan.collateral as *mut u64 as usize) ^ 0;".into(),
+            "*(p as *mut u64) -= amount;",
+        ),
+        (
+            "let p = (&raw mut ctx.accounts.loan.collateral as usize) ^ 0;".into(),
+            "*(p as *mut u64) -= amount;",
+        ),
+    ] {
+        let body = format!("unsafe {{ {first} {check} {then} }}");
+        assert!(!found(&lending(&go(&body))).is_empty(), "{body}");
+    }
+    for body in [
+        // checked after
+        format!("unsafe {{ let p = ({at} as usize) ^ 0; *(p as *mut u64) -= amount; }} {check}"),
+        // read and no more
+        format!("unsafe {{ let p = ({at} as usize) ^ 0; let n = *(p as *const u64); msg!(\"{{}}\", n); }}"),
+        // a number of its own
+        "let mut n = amount; let p = &mut n as *mut u64; unsafe { *p += 1; }".to_string(),
+        "let mut n = amount; let r = &mut n; let p = r as *mut u64; unsafe { *p += 1; }".to_string(),
+        "let mut n = [0u64; 2]; let p = n.as_mut_ptr() as *mut u8; unsafe { *p = 1; }".to_string(),
+        "let r = &mut ctx.accounts.loan.collateral; let n = r.wrapping_add(amount); *r += amount; msg!(\"{}\", n);"
+            .to_string(),
+        "let n = amount as usize; let m = (n ^ 1) as u64; ctx.accounts.loan.collateral += m;".to_string(),
+    ] {
+        assert!(found(&lending(&go(&body))).is_empty(), "{body}");
+    }
+}
+
+/// `map` only says what to do. It is done when something asks for the next one, and a closure when it is called.
+#[test]
+fn what_is_put_off_is_done_where_it_is_asked_for() {
+    let check = "require!(get!(loan.debt) <= bps!(get!(loan.collateral), 9_000), \"under water\");";
+    let low = "ctx.accounts.loan.collateral -= amount;";
+    let lazy = format!("let mut it = [1u64].iter().map(|_| {{ {low} }});");
+    let boxed = format!("let mut f = Box::new(|| {{ {low} }});");
+    for (first, then) in [
+        (
+            "let p = &mut ctx.accounts.loan.collateral; let it = [1u64].iter().map(move |_| *p -= amount);".to_string(),
+            "it.for_each(drop);",
+        ),
+        (lazy.clone(), "it.next();"),
+        (lazy.clone(), "let n = it.count();"),
+        (lazy.clone(), "let v: Vec<()> = it.collect();"),
+        (lazy.clone(), "for _ in it {}"),
+        (lazy.clone(), "let mut two = it.skip(0); two.next();"),
+        (lazy.clone(), "other::run(it);"),
+        (lazy.clone(), "run(it);"),
+        (format!("let w = {{ {lazy} (it, 1) }};"), "w.0.count();"),
+        (
+            format!("let it = [1u64].iter().filter(|_| {{ {low} true }});"),
+            "it.count();",
+        ),
+        (
+            format!("let it = [1u64].iter().inspect(|_| {{ {low} }});"),
+            "it.count();",
+        ),
+        (
+            format!("let it = [1u64].iter().scan(0, |_, _| {{ {low} Some(1) }});"),
+            "it.count();",
+        ),
+        (
+            format!("let it = [1u64].iter().flat_map(|_| {{ {low} [1] }});"),
+            "it.count();",
+        ),
+        (
+            format!("let mut it = core::iter::from_fn(|| {{ {low} Some(1) }});"),
+            "it.next();",
+        ),
+        (boxed.clone(), "f();"),
+        (boxed.clone(), "(f)();"),
+        (boxed.clone(), "call(f);"),
+        (
+            format!("let mut f = |n: u64| {{ {low} }}; let g: &mut dyn FnMut(u64) = &mut f;"),
+            "g(1);",
+        ),
+        (format!("let mut all = vec![|| {{ {low} }}];"), "all[0]();"),
+        (
+            format!("let mut all = vec![]; all.push(Box::new(|| {{ {low} }}));"),
+            "for f in all { f(); }",
+        ),
+        (
+            "let mut f = low(&mut ctx.accounts.loan.collateral, amount);".into(),
+            "f();",
+        ),
+        // what the method gave back is still to be done
+        (
+            "let o = Some(1u64);".to_string() + &format!("let mut f = o.map(|_| || {{ {low} }}).unwrap();"),
+            "f();",
+        ),
+        (
+            format!("let mut fs = vec![]; fs.resize_with(1, || Box::new(|| {{ {low} }}));"),
+            "fs[0]();",
+        ),
+        (
+            format!("let mut it = Some(1u64).and_then(|_| Some([1u64].iter().map(|_| {{ {low} }}))).unwrap();"),
+            "it.next();",
+        ),
+        (format!("let _g = other::guard((), |_| {{ {low} }});"), ""),
+        (format!("let _g = other::guard((), |_| {{ {low} }});"), "return Ok(());"),
+    ] {
+        let items = "internal fn run(it: impl Iterator<Item = ()>) { it.for_each(drop); }
+            internal fn call(mut f: impl FnMut()) { f(); }
+            fn low<'a>(p: &'a mut u64, n: u64) -> impl FnMut() + 'a { move || *p -= n }";
+        let src = lending(&format!("{items} {}", go(&format!("{first} {check} {then}"))));
+        assert!(!found(&src).is_empty(), "{first} {then}");
+    }
+    let add = "ctx.accounts.loan.collateral += amount;";
+    for body in [
+        // checked once it is done
+        format!("{lazy} it.for_each(drop); {check}"),
+        format!("{boxed} f(); {check}"),
+        format!("let n: u64 = [1u64].iter().map(|n| {{ {low} *n }}).sum(); {check} msg!(\"{{}}\", n.max(1));"),
+        format!("let v: Vec<u64> = [1u64].iter().map(|n| {{ {low} *n }}).collect(); {check} msg!(\"{{}}\", v.len());"),
+        // done by the time the method is, whatever is read of it after
+        format!("let mut xs = vec![2u64, 1]; xs.sort_by(|a, b| {{ {low} a.cmp(b) }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.sort_by_key(|a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.sort_unstable_by_key(|a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.dedup_by(|a, b| {{ {low} a == b }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.dedup_by_key(|a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.retain_mut(|_| {{ {low} true }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.resize_with(3, || {{ {low} 1 }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.fill_with(|| {{ {low} 1 }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; let _ = xs.binary_search_by_key(&1, |a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; let _ = xs.partition_point(|_| {{ {low} true }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut o = Some(1u64); let _ = o.map(|_| {{ {low} }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.and_then(|n| {{ {low} Some(n) }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.get_or_insert_with(|| {{ {low} 1 }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.take_if(|_| {{ {low} false }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.filter(|_| {{ {low} true }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let b = (amount > 1).then(|| {{ {low} 1u64 }}); {check} msg!(\"{{}}\", b.is_some());"),
+        // it checks for itself
+        format!("let it = [1u64].iter().map(|_| {{ {low} assert!(ctx.accounts.loan.debt <= ctx.accounts.loan.collateral / 10 * 9); }}); it.for_each(drop);"),
+        // more collateral is fine whenever it comes
+        format!("let it = [1u64].iter().map(|_| {{ {add} }}); {check} it.for_each(drop);"),
+        format!("let mut f = Box::new(|| {{ {add} }}); {check} f();"),
+        // never done
+        format!("{lazy} {check} drop(it);"),
+    ] {
+        assert!(found(&lending(&go(&body))).is_empty(), "{body}");
+    }
+}

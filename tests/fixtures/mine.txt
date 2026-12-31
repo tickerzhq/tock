@@ -193,3 +193,35 @@ loses|use std::vec::Vec as Bytes; internal fn pack(xs: Bytes<u16>) -> u64 { (xs[
 loses|use std::primitive::u16 as Byte; internal fn pack(x: Byte) -> u64 { (x as u64) << 56 }
 loses|use helper::Vec8 as Bytes; internal fn pack(xs: Bytes<u8>) -> u64 { (xs[0] as u64) << 56 }
 loses|mod a { use std::ops::Range as Bytes; pub fn f(r: Bytes<u8>) -> u8 { r.end } } use helper::Bytes; internal fn pack(r: Bytes<u8>) -> u64 { r.end << 56 }
+fits|trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u8; fn pack(x: Self::Item) -> u64 { (x as u64) << 56 } }
+loses|trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u16; fn pack(x: Self::Item) -> u64 { (x as u64) << 56 } }
+loses|type Item = u8; trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u16; fn pack(x: Self::Item) -> u64 { (x as u64) << 56 } }
+fits|trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u8; fn pack(x: Self::Item) -> u64 { let y: Self::Item = x; (y as u64) << 56 } }
+fits|trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u8; fn pack(x: <Self as Byte>::Item) -> u64 { (x as u64) << 56 } }
+fits|trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u8; fn pack(x: Self::Item) -> u64 { x as u64 } } internal fn pack(x: <X as Byte>::Item) -> u64 { (x as u64) << 56 }
+loses|trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u32; fn pack(x: Self::Item) -> u64 { x as u64 } } internal fn pack(x: <X as Byte>::Item) -> u64 { (x as u64) << 56 }
+loses|trait Wide { type Item; fn wide(x: Self::Item) -> u64; } trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct X; impl Byte for X { type Item = u8; fn pack(x: Self::Item) -> u64 { x as u64 } } impl Wide for X { type Item = u64; fn wide(x: Self::Item) -> u64 { x << 56 } }
+fits|trait Gives { type Item; fn one(&self) -> Self::Item; } struct X; impl Gives for X { type Item = u8; fn one(&self) -> Self::Item { 1 } } internal fn pack(x: X) -> u64 { (x.one() as u64) << 56 }
+loses|trait Gives { type Item; fn one(&self) -> Self::Item; } struct X; struct Y; impl Gives for X { type Item = u8; fn one(&self) -> u8 { 1 } } impl Gives for Y { type Item = u64; fn one(&self) -> Self::Item { 1 } } internal fn pack(y: Y) -> u64 { (y.one() as u64) << 56 }
+loses|trait Byte { type Item; fn pack(x: Self::Item) -> u64; } struct W<T>(T); impl<T: Into<u64>> Byte for W<T> { type Item = T; fn pack(x: Self::Item) -> u64 { let n: u64 = x.into(); n << 56 } }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; b.insert(x); (b.unwrap() as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; b.get_or_insert(x); (b.unwrap() as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; b.replace(x); (b.unwrap() as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; b.get_or_insert_with(|| x); (b.unwrap() as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; (*b.insert(x) as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; let r = b.insert(x); (*r as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; let r = b.get_or_insert(x); (*r as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; if x > 1 { b.insert(x); } (b.unwrap_or(0) as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; b.insert(x); (b.unwrap() as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; b.get_or_insert(x); (b.unwrap() as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; b.replace(x); (b.unwrap() as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; b.get_or_insert_with(|| x); (b.unwrap() as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; (*b.insert(x) as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; let r = b.insert(x); (*r as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; let r = b.get_or_insert(x); (*r as u64) << 56 }
+loses|internal fn pack(x: u16) -> u64 { let mut b = None; if x > 1 { b.insert(x); } (b.unwrap_or(0) as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b: Option<_> = None; b.insert(x); (b.unwrap() as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; b = Some(x); (b.unwrap() as u64) << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; b.insert([x; 2]); (b.unwrap()[1] as u64) << 56 }
+loses|internal fn pack(x: u8, n: u64) -> u64 { let mut b = None; b.insert(n); b.insert(x as u64); b.unwrap() << 56 }
+fits|internal fn pack(x: u8) -> u64 { let mut b = None; b = Some(Vec::new()); if let Some(v) = b.as_mut() { v.push(x); } x as u64 }
