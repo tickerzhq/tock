@@ -1,6 +1,6 @@
-# Counting rules: `no_cap`
+# Counting rules: `rule`
 
-no cap: the number, no lies. A `no_cap` block is one counting rule, written once. tock
+A `rule` block is one counting rule, written once. tock
 compiles it to every place the rule has to be the same:
 
 | target | command | what it is |
@@ -190,7 +190,7 @@ lean jobs.lean             # the readings themselves
 ## A whole rule
 
 ```text
-no_cap LAYOFFS {
+rule LAYOFFS {
     version 1 from "2026-10-07";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "People filing a first claim ... Not seasonally adjusted. The week ends Saturday.";
@@ -249,7 +249,7 @@ Every statement ends with `;` or a `{ ... }` block. Each is said once. All are r
 | `read csv "url" { one_row_per "label" = col; period ... = col; value "label" = col; }` | the file and its columns, found by header name, any case, never by position | `query` |
 | `read json "url" { rows at "a.b"; one_row_per "label" = field; period ... = field; value "label" = field; }` | a JSON document: the array of row objects at `a.b` (leave `rows at` out when the document is the array), fields found by exact name. A name with a dash or a capital is written as a string | `query` |
 | `row_limit N;` inside `read` | optionally refuse a source response that reaches the publisher's row limit | `query.row_limit` when declared |
-| `period week ending <day> = col;` / `period day = col;` / `period month = col;` | the period column and cadence. A week is keyed by the day it ends on; a row keyed by any other day is not a week | `cadence`, `query.rows` |
+| `period week ending <day> = col;` / `period day = col;` / `period month = col;` | the period column and cadence. A week is keyed by the day it ends on; a month by its first day. A row keyed by any other day [refuses the file](#rows-on-another-day) | `cadence`, `query.rows` |
 | `sum over N "group";` | the number is the sum of the value over N members | `aggregation`, `precision` |
 | `count rows;` | instead of `sum over`: the number is how many rows a period has. Each row counts once, a row listed twice counts twice, and the read names only the `period` (no `one_row_per`, no `value`). Needs `decimals 0;` | `aggregation`, `precision` |
 | `not seasonally_adjusted;` / `seasonally_adjusted;` | whether the figure is adjusted | `precision` |
@@ -269,7 +269,7 @@ filtering by date, checking fields or combining members. This catches a response
 
 1. Find the three columns by header name. A file without them is refused, never read as zero.
 2. Read each row: the period (the first 10 characters, a real `YYYY-MM-DD` day: `2025-02-29` is
-   skipped, never rolled over to March 1; a monthly rule reads only rows keyed on the 1st), the member (upper-cased) and the value. A value that is
+   skipped, never rolled over to March 1; a monthly rule reads only rows keyed on the 1st, and a weekly one only rows keyed on the day the week ends. A row keyed on another day [refuses the file](#rows-on-another-day)), the member (upper-cased) and the value. A value that is
    not a plain decimal number (`2048`, `-4.5`, `1e3`) is skipped.
 3. One figure per member per period. The same member twice with the same figure counts once;
    with two different figures, the period is unreadable and is not counted.
@@ -310,6 +310,17 @@ rows the day has. Write `count rows;` in place of `sum over`, drop `one_row_per`
 close with `open until the day is over;`. A period counts once it is over, a row with no real day in the period
 field is not a row of this rule, and a row listed twice counts twice, because the rows are the events. Both
 counters agree on this, on CSV and on JSON, and a test runs them on the same files.
+
+## Rows on another day
+
+A rule by week or by month needs a file whose rows are already keyed by the period: a week by the day it ends on, a
+month by its first day. A file of daily dates is not that file. The counters never move a row into its month, and
+leaving it out would print a small wrong number, so a row they would count on any other day refuses the whole file with
+`source_row_on_another_day`. This holds for `count rows` and for `sum over`.
+
+Rows before `since`, rows with no real day, rows with no member and rows whose figure is not a plain number are not rows
+of the rule and refuse nothing. For a file of daily dates, write `period day = col;`, and for a count of rows
+`over 7 days` gives a trailing week. A BLS series names its months itself and has no such rows.
 
 ## Filters and windows
 
@@ -482,5 +493,5 @@ bindings into the published hash itself is a new rule version, and goes through 
   from the CLI (`lean/WindowCount.lean` holds the cases `tests/window.rs` writes).
 - Verifying the publisher's Ed25519 signature on the report inside the settlement program; it
   trusts the oracle program's account, which only the publisher can write.
-- The playground and the tour: they run the compiler as WebAssembly, which checks `no_cap` blocks
+- The playground and the tour: they run the compiler as WebAssembly, which checks `rule` blocks
   but has no page for the other targets yet.

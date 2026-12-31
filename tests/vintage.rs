@@ -153,6 +153,19 @@ fn a_rule_with_no_vintage_compiles_to_the_bytes_it_always_did() {
         );
         // The compiler was named typeshi until Dec 25 2026. With the old name back, every byte is the one pinned.
         let compiled = compiled.replace("tock", "typeshi");
+        // The block a rule is written in took a plain name on Dec 29 2026, and the manifest's description with it.
+        let compiled = compiled.replace("from a counting rule. Settles", "from a no_cap rule. Settles");
+        // Index reads were written out for noUncheckedIndexedAccess on Dec 26 2026, with the same results. Undone here.
+        let compiled = compiled
+            .replace("    const line = lines[i];\n    if (!line) continue;\n    const f = fields(line);", "    if (!lines[i]) continue;\n    const f = fields(lines[i]);")
+            .replace("  const start = counted[0];\n  const floor = start !== undefined && start[0] > since ? start[0] : since;", "  const floor = counted.length > 0 && counted[0][0] > since ? counted[0][0] : since;")
+            .replace("    for (let gone = counted[lo]; gone !== undefined && gone[0] < first; gone = counted[++lo]) total -= gone[1];", "    while (counted[lo][0] < first) total -= counted[lo++][1];")
+            .replace("BigInt((match[1] ?? \"\") + (match[2] ?? \"\") + (match[3] ?? \"\").padEnd(3, \"0\"))", "BigInt(match[1] + match[2] + (match[3] ?? \"\").padEnd(3, \"0\"))");
+        // A weekly or monthly sum refuses a row on another day since Dec 26 2026, where it skipped it. Undone here.
+        let compiled = compiled
+            .replace("    const anotherDay = (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) || (MONTHLY && period.slice(8, 10) !== \"01\");\n", "    if (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) continue;\n    if (MONTHLY && period.slice(8, 10) !== \"01\") continue;\n")
+            .replace("    // The number is said to cover the whole period, and this row of it would be left out: refuse the file.\n    if (anotherDay) throw new Error(\"source_row_on_another_day\");\n", "")
+            .replace("A row belongs to a week only when it is dated on the Saturday it ends on. The counters refuse the whole file when a row they would count, from the start date asked for on, is dated on any other day: a file of daily dates is never counted by week.\n", "");
         assert_eq!(rule::hex(&rule::sha256(compiled.as_bytes())), all, "{name} changed");
     }
 }
@@ -195,7 +208,7 @@ fn words(vintage: &str) -> String {
 /// The $JOBS rows of two daily proofs (tickerz-open daily-proofs), counted as a JSON source.
 fn proofs(vintage: &str) -> Rule {
     let src = read("rules/layoffs.shi");
-    let head = &src[src.find("no_cap").unwrap()..src.find("    // where the data comes from").unwrap()];
+    let head = &src[src.find("\nrule ").unwrap() + 1..src.find("    // where the data comes from").unwrap()];
     one(&format!(
         r#"{}
     read json "https://github.com/tickerzhq/tickerz-open/tree/main/daily-proofs" {{
@@ -454,7 +467,7 @@ fn a_newest_month_that_cannot_be_counted_makes_no_revision_first() {
 #[test]
 fn a_json_row_with_no_figure_still_names_its_day() {
     let r = one(r#"
-no_cap EVICTIONS {
+rule EVICTIONS {
     version 1 from "2026-12-23";
     rulebook "Example";
     counts "Eviction filings logged in the day, added across the two boroughs, as first published.";

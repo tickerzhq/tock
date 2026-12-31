@@ -1,0 +1,57 @@
+package main
+
+type Cell struct {
+	R int
+	C int
+}
+
+type In struct {
+	Rows  []string
+	Start Cell
+	Goal  Cell
+}
+
+type Out = int
+
+type spot struct {
+	r, c, moves int
+	wait        bool
+}
+
+var jumps = [8][2]int{{1, 2}, {2, 1}, {-1, 2}, {-2, 1}, {1, -2}, {2, -1}, {-1, -2}, {-2, -1}}
+
+func solve(x *In) Out {
+	if x.Start == x.Goal {
+		return 0
+	}
+	h, w := len(x.Rows), len(x.Rows[0])
+	seen := make([][]bool, h)
+	for i := range seen {
+		seen[i] = make([]bool, w)
+	}
+	seen[x.Start.R][x.Start.C] = true
+	queue := []spot{{x.Start.R, x.Start.C, 0, false}}
+	for head := 0; head < len(queue); head++ {
+		s := queue[head]
+		if s.wait {
+			queue = append(queue, spot{s.r, s.c, s.moves + 1, false})
+			continue
+		}
+		for _, d := range jumps {
+			y, z := s.r+d[0], s.c+d[1]
+			if y < 0 || y >= h || z < 0 || z >= w || seen[y][z] {
+				continue
+			}
+			cell := x.Rows[y][z]
+			if cell == '#' {
+				continue
+			}
+			if y == x.Goal.R && z == x.Goal.C {
+				return s.moves + 1
+			}
+			seen[y][z] = true
+			queue = append(queue, spot{y, z, s.moves + 1, cell == '~'})
+		}
+	}
+	return -1
+}

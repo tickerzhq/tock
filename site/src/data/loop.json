@@ -1,0 +1,43 @@
+{
+ "rounds": 11304,
+ "kept": 936,
+ "at": "2026-12-29T02:02:46.513Z",
+ "recent": [
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  false,
+  true,
+  false,
+  false,
+  false,
+  false,
+  false,
+  true,
+  false,
+  false,
+  false,
+  false,
+  true,
+  false,
+  false,
+  true,
+  true,
+  false
+ ],
+ "best": {
+  "before": "pub const MASK: u8 = 31;\npub fn predict(x: u8) -> u8 {\n    let x = x & MASK;\n    ((x & 3) != 0) as u8\n}\n",
+  "after": "pub fn predict(x: u8) -> u8 {\n    (x | (x >> 1)) & 1\n}\n"
+ }
+}

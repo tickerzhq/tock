@@ -1,0 +1,26 @@
+fn main(input) {
+  let percent = input["percent"]
+  let pay = input["pay"]
+  let extra = {}
+  let lastExtra = 0
+  for text, amount in input["extra"] {
+    let year = int(text)
+    extra[year] = amount
+    lastExtra = max(lastExtra, year)
+  }
+  let debt = input["debt"]
+  let years = 0
+  let interest = 0
+  let last = 0
+  while debt > 0 {
+    let before = debt
+    years += 1
+    let added = (debt * percent * 2 + 100) / 200
+    interest += added
+    debt += added
+    last = min(debt, pay + (extra[years] ?? 0))
+    debt -= last
+    if debt >= before and lastExtra <= years { return null }
+  }
+  return {"years": years, "interest": interest, "last": last}
+}

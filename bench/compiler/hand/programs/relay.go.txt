@@ -1,0 +1,76 @@
+package main
+
+import (
+	"slices"
+	"strings"
+)
+
+type Link struct {
+	A       string
+	B       string
+	Minutes int
+}
+
+type In struct {
+	Links []Link
+	Start string
+	Off   []string
+}
+
+type Reached struct {
+	Name string `json:"name"`
+	At   int    `json:"at"`
+}
+
+type Out struct {
+	Times  []Reached `json:"times"`
+	Missed []string  `json:"missed"`
+}
+
+func pass(times map[string]int, x *In, from, to string, minutes int) bool {
+	at, ok := times[from]
+	if !ok || (from != x.Start && slices.Contains(x.Off, from)) {
+		return false
+	}
+	if known, ok := times[to]; ok && known <= at+minutes {
+		return false
+	}
+	times[to] = at + minutes
+	return true
+}
+
+func solve(x *In) Out {
+	times := map[string]int{x.Start: 0}
+	for changed := true; changed; {
+		changed = false
+		for _, l := range x.Links {
+			if pass(times, x, l.A, l.B, l.Minutes) {
+				changed = true
+			}
+			if pass(times, x, l.B, l.A, l.Minutes) {
+				changed = true
+			}
+		}
+	}
+	missed := []string{}
+	for _, l := range x.Links {
+		if _, ok := times[l.A]; !ok && !slices.Contains(missed, l.A) {
+			missed = append(missed, l.A)
+		}
+		if _, ok := times[l.B]; !ok && !slices.Contains(missed, l.B) {
+			missed = append(missed, l.B)
+		}
+	}
+	reached := make([]Reached, 0, len(times))
+	for name, at := range times {
+		reached = append(reached, Reached{name, at})
+	}
+	slices.SortFunc(reached, func(p, q Reached) int {
+		if p.At != q.At {
+			return p.At - q.At
+		}
+		return strings.Compare(p.Name, q.Name)
+	})
+	slices.Sort(missed)
+	return Out{reached, missed}
+}

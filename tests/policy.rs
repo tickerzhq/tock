@@ -1,4 +1,4 @@
-//! `pocket_money`: an agent's allowance, compiled to Coinbase CDP, Turnkey and Privy policies.
+//! `allowance`: an agent's allowance, compiled to Coinbase CDP, Turnkey and Privy policies.
 //! Every output must be JSON the vendor documents; every blank check must be refused (SHI008).
 
 use serde_json::Value;
@@ -10,8 +10,8 @@ const GAS: &str = "4Jcw4u6xczibsADH7hRFT7qdg6iVDFoCQnCB3WFxz6jP";
 
 fn trader() -> policy::Allowance {
     let src = format!(
-        "pocket_money trader {{
-            ticker USDC = 6;
+        "allowance trader {{
+            unit USDC = 6;
             mint USDC = \"{USDC_MINT}\";
             cap USDC = 250;
             pay USDC => [\"{SHOP}\"];
@@ -98,7 +98,7 @@ fn turnkey_allows_only_capped_transfers_and_the_programs_they_need() {
 #[test]
 fn turnkey_denies_sol_transfers_when_sol_isnt_allowed() {
     let src = format!(
-        "pocket_money p {{ ticker USDC = 6; mint USDC = \"{USDC_MINT}\"; cap USDC = 1; pay USDC => [\"{SHOP}\"]; }}"
+        "allowance p {{ unit USDC = 6; mint USDC = \"{USDC_MINT}\"; cap USDC = 1; pay USDC => [\"{SHOP}\"]; }}"
     );
     let a = policy::from_source(&src).unwrap().remove(0);
     let p = json(&policy::turnkey(&a));
@@ -139,7 +139,7 @@ fn privy_allows_each_instruction_the_agent_needs_and_nothing_else() {
 }
 
 fn refused(body: &str) -> Vec<String> {
-    let src = format!("pocket_money bot {{ {body} }}");
+    let src = format!("allowance bot {{ {body} }}");
     match policy::from_source(&src) {
         Ok(a) => panic!("a blank check compiled: {a:?}"),
         Err(d) => {
@@ -152,7 +152,7 @@ fn refused(body: &str) -> Vec<String> {
 #[test]
 fn a_blank_check_does_not_compile() {
     let has = |msgs: Vec<String>, want: &str| assert!(msgs.iter().any(|m| m.contains(want)), "{want}: {msgs:?}");
-    let base = format!("ticker USDC = 6; mint USDC = \"{USDC_MINT}\";");
+    let base = format!("unit USDC = 6; mint USDC = \"{USDC_MINT}\";");
     has(
         refused(&format!("{base} pay USDC => [\"{SHOP}\"];")),
         "has no cap: that is a blank check",
@@ -180,7 +180,7 @@ fn a_blank_check_does_not_compile() {
         "isn't a Solana address",
     );
     has(
-        refused(&format!("ticker USDC = 6; cap USDC = 1; pay USDC => [\"{SHOP}\"];")),
+        refused(&format!("unit USDC = 6; cap USDC = 1; pay USDC => [\"{SHOP}\"];")),
         "a cap without a mint caps nothing",
     );
     has(
@@ -192,21 +192,21 @@ fn a_blank_check_does_not_compile() {
         refused(&format!(
             "{base} cap USDC = 1; pay USDC => [\"{SHOP}\"]; spend_it_all = true;"
         )),
-        "holds `ticker`, `mint`",
+        "holds `unit`, `mint`",
     );
 }
 
 #[test]
 fn the_compiler_checks_pocket_money_and_writes_no_rust_for_it() {
     let src = format!(
-        "gm!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");
-        stealth_launch p {{
-            pocket_money bot {{ ticker USDC = 6; mint USDC = \"{USDC_MINT}\"; cap USDC = 1; pay USDC => [\"{SHOP}\"]; }}
-            frame Thing {{ n: u64 }}
+        "declare_id!(\"7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj\");
+        program p {{
+            allowance bot {{ unit USDC = 6; mint USDC = \"{USDC_MINT}\"; cap USDC = 1; pay USDC => [\"{SHOP}\"]; }}
+            account Thing {{ n: u64 }}
         }}"
     );
     let o = tock::transpile(&src, &tock::Options::default()).unwrap_or_else(|d| panic!("{d:?}"));
-    assert!(!o.rust.contains("pocket_money") && !o.rust.contains(SHOP), "{}", o.rust);
+    assert!(!o.rust.contains("allowance") && !o.rust.contains(SHOP), "{}", o.rust);
     let bad = src.replace("cap USDC = 1;", "");
     let d = tock::transpile(&bad, &tock::Options::default()).unwrap_err();
     assert!(d.iter().any(|x| x.code == Some("SHI008")), "{d:?}");

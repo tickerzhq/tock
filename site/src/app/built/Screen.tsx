@@ -1,7 +1,6 @@
+import Sign, { type Cut } from "@/components/Sign";
 import Glyph from "@/components/ui/Glyph";
-import Footer from "@/components/Footer";
-import ReadingFrame from "@/components/ReadingFrame";
-import PageHead from "@/components/PageHead";
+import { Drawer, Drawers, PageEnd, Plate } from "@/components/Plate";
 import content from "@/generated/content.json";
 import web from "@/generated/web.json";
 import { builtSource, fontKB, npm, PAGES, tokenCount, wasmGzipKB, wasmKB } from "@/lib/built";
@@ -61,7 +60,9 @@ const STACK: { title: string; rows: Row[] }[] = [
       { name: "Tailwind CSS", v: npm("tailwindcss"), what: "lays out the pages using the site’s design tokens.", href: "https://tailwindcss.com" },
       { name: "Base UI", v: npm("@base-ui/react"), what: "provides accessible tabs and dialogs.", href: "https://base-ui.com" },
       { name: "TypeScript", v: npm("typescript"), what: "strict, everywhere in the site.", href: "https://www.typescriptlang.org" },
-      { name: "Geist, Geist Mono", what: `two self-hosted variable fonts totaling ${fontKB} KB.`, href: "https://vercel.com/font" },
+      { name: "Geist, Geist Mono", what: `the reading and code faces, self-hosted, ${fontKB} KB with the headlines.`, href: "https://vercel.com/font" },
+      { name: "Marcellus", what: "every headline, from letters cut in Roman stone.", href: "https://fonts.google.com/specimen/Marcellus" },
+      { name: "Blender", v: "5.3", what: "the carved objects, drawn by code with the language’s own marks.", href: "https://www.blender.org" },
       { name: "next/og", what: "draws the share cards for page links.", href: "https://nextjs.org/docs/app/api-reference/functions/image-response" },
     ],
   },
@@ -78,8 +79,8 @@ const STACK: { title: string; rows: Row[] }[] = [
 ];
 
 const COLORS = [
-  { token: "accent-fill", name: "teal", job: "primary actions and successful builds." },
-  { token: "state-error", name: "red", job: "ngmi. errors and banned moves." },
+  { token: "accent-fill", name: "bone", job: "primary actions and successful builds." },
+  { token: "state-error", name: "red", job: "errors." },
   { token: "state-warning", name: "amber", job: "a warning." },
   { token: "syntax-keyword", name: "text", job: "keywords in the editor." },
 ] as const;
@@ -99,42 +100,27 @@ const CHECKS = [
 const OPEN = [
   { href: "/llms.txt", name: "llms.txt", text: "the language and examples for agents." },
   { href: "/tokens/tock.resolver.json", name: "/tokens/", text: "the design tokens, in their W3C format." },
-  { href: "/manifest.webmanifest", name: "manifest", text: "add it to a home screen. the icon is the fn tile." },
+  { href: "/manifest.webmanifest", name: "manifest", text: "add it to a home screen. the icon is the mark." },
   { href: "https://github.com/tickerzhq/tock", name: "github", text: "the compiler, the site, all of it. MIT." },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <ReadingFrame
-        here="/built"
-        toc={[
-          ["source-h", "This page in tock"],
-          ["flow-h", "The Solana compiler"],
-          ["stack-h", "The stack"],
-          ["system-h", "The design system"],
-          ["checks-h", "Checks"],
-          ["open-h", "Open files"],
-        ]}
-      >
-        <div className={s.page}>
-          <PageHead title="how it's built.">
-            This site uses tock to define its pages. The same Rust compiler runs at build time and in the playground.
-          </PageHead>
-          {children}
-        </div>
-      </ReadingFrame>
-      <Footer />
+      <Plate page="/built" title="Built with itself." action={{ href: "#source-h", label: "Read this page’s source" }}>
+        tock writes the pages of this site. The same compiler runs in your browser.
+      </Plate>
+      <Drawers><div className={s.page}>{children}</div></Drawers>
+      <PageEnd from="/built" />
     </>
   );
 }
 
 export function Source() {
   return (
-    <section aria-labelledby="source-h">
-      <h2 id="source-h" className={s.h2}>This page in tock</h2>
+    <Drawer id="source-h" title="This page, in tock">
       <p className={s.sub}>
-        In <a href="https://github.com/tickerzhq/tock/tree/main/site/web">site/web</a>, <code>deadass</code> declares
+        In <a href="https://github.com/tickerzhq/tock/tree/main/site/web">site/web</a>, <code>pub const</code> declares
         a constant. This one sets the URL, sitemap priority, title, description and section order for the page you’re reading.
       </p>
       <figure className="m-0 mb-6 overflow-hidden rounded-card border border-line-strong bg-raised">
@@ -157,16 +143,13 @@ export function Source() {
       <p className="m-0 text-small text-ink-2">
         <span>{PAGES.length} pages</span> · Web sources · SHA-256 <code title={web.sourceHash}>{web.sourceHash.slice(0, 12)}…</code>
       </p>
-    </section>
+    </Drawer>
   );
 }
 
 export function Flow() {
   return (
-    <section className={s.section} aria-labelledby="flow-h">
-      <h2 id="flow-h" className={s.h2}>
-        The Solana compiler
-      </h2>
+    <Drawer id="flow-h" title="The compiler">
       <ol className={s.steps}>
         {STEPS.map((st, i) => (
           <li key={st.name}>
@@ -179,16 +162,13 @@ export function Flow() {
           </li>
         ))}
       </ol>
-    </section>
+    </Drawer>
   );
 }
 
 export function Stack() {
   return (
-    <section className={s.section} aria-labelledby="stack-h">
-      <h2 id="stack-h" className={s.h2}>
-        The stack
-      </h2>
+    <Drawer id="stack-h" title="What it stands on">
       <div className={s.groups}>
         {STACK.map((g) => (
           <div key={g.title} className={s.group}>
@@ -207,16 +187,23 @@ export function Stack() {
           </div>
         ))}
       </div>
-    </section>
+    </Drawer>
   );
 }
 
+/** The language's kinds of value and the cut each one has in brand/mark.tock. */
+const CUTS: [Cut, string][] = [
+  ["null", "nothing to hold on to."],
+  ["bool", "one peg, on one side or the other."],
+  ["number", "a wedge, sides 3, 4 and 5."],
+  ["text", "one line, down and up."],
+  ["list", "steps, one after another."],
+  ["map", "two pegs: a small key, a large value."],
+];
+
 export function Design() {
   return (
-    <section className={s.section} aria-labelledby="system-h">
-      <h2 id="system-h" className={s.h2}>
-        The design system
-      </h2>
+    <Drawer id="system-h" title="The design system">
       <p className={s.sub}>
         The site turns W3C design tokens into {tokenCount} CSS variables. Both themes support higher contrast
         when your system requests it.
@@ -237,7 +224,7 @@ export function Design() {
               Aa
             </span>
             <figcaption>
-              <b>Geist</b> reading and headings.
+              <b>Geist</b> reading. Headlines are Marcellus, from letters cut in stone.
             </figcaption>
           </figure>
           <figure className={s.spec}>
@@ -249,26 +236,32 @@ export function Design() {
             </figcaption>
           </figure>
           <figure className={s.spec}>
-            <span className={s.tile} aria-hidden="true">
-              fn
-            </span>
+            <Sign className={s.tile} />
             <figcaption>
-              <b>the mark</b> the header&apos;s fn, drawn from Geist Mono&apos;s own outlines into every icon a browser or
-              phone asks for.
+              <b>the mark</b> a disk cut into a T and the socket it fits. a tock program draws it.
             </figcaption>
           </figure>
         </div>
+        <ul className={s.cuts} aria-label="the cut of each kind of value">
+          {CUTS.map(([cut, why]) => (
+            <li key={cut}>
+              <figure className={s.spec}>
+                <Sign cut={cut} className={s.tile} />
+                <figcaption>
+                  <b>{cut}</b> {why}
+                </figcaption>
+              </figure>
+            </li>
+          ))}
+        </ul>
       </div>
-    </section>
+    </Drawer>
   );
 }
 
 export function Checks() {
   return (
-    <section className={s.section} aria-labelledby="checks-h">
-      <h2 id="checks-h" className={s.h2}>
-        Checks on every pull request
-      </h2>
+    <Drawer id="checks-h" title="Checked on every change">
       <ol className={s.checks}>
         {CHECKS.map((c, i) => (
           <li key={i}>
@@ -277,16 +270,13 @@ export function Checks() {
           </li>
         ))}
       </ol>
-    </section>
+    </Drawer>
   );
 }
 
 export function Open() {
   return (
-    <section className={s.section} aria-labelledby="open-h">
-      <h2 id="open-h" className={s.h2}>
-        Open files
-      </h2>
+    <Drawer id="open-h" title="Open files">
       <ul className={s.open}>
         {OPEN.map((o) => (
           <li key={o.href}>
@@ -299,6 +289,6 @@ export function Open() {
           </li>
         ))}
       </ul>
-    </section>
+    </Drawer>
   );
 }

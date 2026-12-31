@@ -1,0 +1,65 @@
+package main
+
+import (
+	"slices"
+)
+
+type Move struct {
+	What  string
+	N     int
+	Price int
+}
+
+type In = []Move
+
+type Lot struct {
+	N     int `json:"n"`
+	Price int `json:"price"`
+}
+
+type Out struct {
+	Profit int   `json:"profit"`
+	Missed int   `json:"missed"`
+	Left   []Lot `json:"left"`
+}
+
+func solve(x *In) Out {
+	stock := []Lot{}
+	head, held, profit, missed := 0, 0, 0, 0
+	for _, m := range *x {
+		left := m.N
+		if m.What == "buy" {
+			stock = append(stock, Lot{m.N, m.Price})
+			held += m.N
+		} else if m.What == "sell" {
+			if held < m.N {
+				missed++
+				continue
+			}
+			held -= m.N
+			for left > 0 {
+				lot := &stock[head]
+				take := min(left, lot.N)
+				profit += take * (m.Price - lot.Price)
+				lot.N -= take
+				left -= take
+				if lot.N == 0 {
+					head++
+				}
+			}
+		} else {
+			for left > 0 && len(stock) > head {
+				lot := &stock[len(stock)-1]
+				take := min(left, lot.N)
+				profit -= take * lot.Price
+				lot.N -= take
+				left -= take
+				held -= take
+				if lot.N == 0 {
+					stock = stock[:len(stock)-1]
+				}
+			}
+		}
+	}
+	return Out{profit, missed, slices.Clone(stock[head:])}
+}

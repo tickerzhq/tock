@@ -1,6 +1,8 @@
 "use client";
 import Glyph from "./Glyph";
+import { Drawer } from "./Plate";
 import { useState } from "react";
+import { plain } from "./plain";
 
 type Change = { mask: number; code: string; from: number; to: number };
 type Design = {
@@ -52,19 +54,20 @@ const optimize = (mask: number) => origin + "optimize?mask=" + mask.toString(16)
 export default function Evolution({ research, failed }: { research?: Research; failed: boolean }) {
   const [pinned, pin] = useState<Trial>();
   const trial = pinned ?? research?.recent[0];
-  const example = research?.example;
+  const example = research?.example && {
+    ...research.example,
+    source: plain(research.example.source),
+    previous: plain(research.example.previous),
+  };
   const replay = trial
     ? origin +
       "evolve?" +
       new URLSearchParams({ seed: String(trial.seed), design: JSON.stringify(trial.design), parent: trial.parent })
     : "";
   return (
-    <section className="tk-sec tk-rule tk-rs" id="evolution" aria-labelledby="evolution-title">
+    <Drawer id="evolution" title="Who chooses the next experiment?">
       <div className="split">
         <div>
-          <h2 className="tk-h2" id="evolution-title">
-            What did the AI try?
-          </h2>
           <p className="copy">
             Two agents try to predict a pattern of lights. IBM Granite designs a test, predicts the outcome and gets
             the result before its next turn.
@@ -165,7 +168,7 @@ export default function Evolution({ research, failed }: { research?: Research; f
       {research && (
         <div className="split learned">
           <div>
-            <h2 className="tk-h2">What did tock keep?</h2>
+            <h3>What did tock keep?</h3>
             <p className="copy">
               {fmt(research.active)} shortcuts are available to the tock Genesis code generator. Each has to give
               the same answer as the old program on all 256 possible inputs.
@@ -183,7 +186,7 @@ export default function Evolution({ research, failed }: { research?: Research; f
           {example && (
             <div>
               <h3 className="chart-label">
-                A shorter program · {example.from} → {example.to} bytes
+                A shorter program · {example.previous.length} → {example.source.length} bytes
               </h3>
               <pre className="learned-code">
                 <code>{example.source.trim()}</code>
@@ -212,6 +215,6 @@ export default function Evolution({ research, failed }: { research?: Research; f
           )}
         </div>
       )}
-    </section>
+    </Drawer>
   );
 }

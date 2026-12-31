@@ -4,14 +4,14 @@ import content from "../src/generated/content.json" with { type: "json" };
 import { WASM_URL } from "../src/generated/wasm";
 import web from "../src/generated/web.json" with { type: "json" };
 
-const PAGES = ["/", "/genesis", "/world", "/history", "/play", "/tour", "/tour/cap-table", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
+const PAGES = ["/", "/genesis", "/world", "/history", "/play", "/tour", "/tour/accounts", "/exploits", "/opinions", "/keywords", "/built", "/tour/1"];
 /** The pages that run the compiler; wait for its first verdict there. */
-const LIVE = new Set(["/history", "/play", "/tour/cap-table"]);
+const LIVE = new Set(["/history", "/play", "/tour/accounts"]);
 const ready = async (page: Page) => {
-  await expect(page.getByRole("log", { name: "compiler output" }).first()).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
+  await expect(page.getByRole("log", { name: "compiler output" }).first()).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
   // The build button fades in as the first verdict lands. Colors are judged on the page at rest, not halfway there.
   await page.waitForFunction(() =>
-    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity),
+    document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline).every((a) => a.playState !== "running" || a.effect?.getComputedTiming().endTime === Infinity),
   );
 };
 
@@ -90,7 +90,7 @@ test("/history, /play, /tour, /exploits, /opinions, /keywords, /built and the 40
 });
 
 test("tabs move with the arrow keys", async ({ page }) => {
-  await page.goto("/tour/cap-table");
+  await page.goto("/tour/accounts");
   await ready(page);
   const terminal = page.getByRole("tab", { name: /terminal/ });
   const rust = page.getByRole("tab", { name: "lib.rs" });
@@ -104,7 +104,7 @@ test("tabs move with the arrow keys", async ({ page }) => {
 });
 
 test("a lesson's terminal and lib.rs have room on every screen", async ({ page }) => {
-  await page.goto("/tour/cap-table");
+  await page.goto("/tour/accounts");
   await ready(page);
   const terminal = page.getByRole("tabpanel", { name: /terminal/ });
   await terminal.scrollIntoViewIfNeeded();
@@ -118,18 +118,18 @@ test("a lesson's terminal and lib.rs have room on every screen", async ({ page }
 test("the program is in the HTML, so it paints before the editor loads", async ({ request }) => {
   for (const path of ["/history", "/play"]) {
     const html = await (await request.get(path)).text();
-    expect(html, path).toContain("stealth_launch gm_counter {");
+    expect(html, path).toContain("program counter {");
   }
 });
 
 test("the tour slides between lessons and lands on the next one", async ({ page }) => {
-  await page.goto("/tour/gm");
+  await page.goto(`/tour/${content.tour[0].slug}`);
   await expect(page.getByRole("status")).toContainText("goal:", { timeout: 15_000 });
   await page.getByRole("link", { name: /next/ }).click();
-  await expect(page).toHaveURL(/\/tour\/frame$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("frame");
+  await expect(page).toHaveURL(new RegExp(`/tour/${content.tour[1].slug}$`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(content.tour[1].title);
   await page.getByRole("link", { name: /back/ }).click();
-  await expect(page).toHaveURL(/\/tour\/gm$/);
+  await expect(page).toHaveURL(new RegExp(`/tour/${content.tour[0].slug}$`));
 });
 
 // The compiler's URL carries a hash of its bytes, so a deploy is a new URL. Before, it was always
@@ -154,16 +154,16 @@ test("the playground loads the compiler by its content hash, and the bare URL is
 test("llms.txt and the design tokens are public", async ({ request }) => {
   const llms = await (await request.get("/llms.txt")).text();
   expect(llms).toMatch(/^# tock\n\n> tock is a language any AI can learn, change and teach to another AI\./);
-  for (const part of ["## Rules", "$LAYOFFS", "## Agent spending policies", "`pocket_money`", "## Keywords", "`rug!`", "0x1", "## The tour", "SHI009", WASM_URL, "/play/lean)", "/scoreboard)", "/roadmap)"]) expect(llms).toContain(part);
+  for (const part of ["## Rules", "$LAYOFFS", "## Agent spending policies", "`allowance`", "## Words", "`transfer!`", "0x1", "## The tour", "SHI009", WASM_URL, "/play/lean)", "/scoreboard)", "/roadmap)"]) expect(llms).toContain(part);
   const resolver = await (await request.get("/tokens/tock.resolver.json")).json();
   expect(Object.keys(resolver.modifiers)).toEqual(["theme", "contrast"]);
   const base = await (await request.get("/tokens/tokens.json")).json();
-  expect(base.color.accent.fill.$value).toBe("{palette.petrol.brand}");
+  expect(base.color.mark.piece.$value).toBe("{palette.stone.bone}");
 });
 
 test("every page has a Markdown twin, at /md and by Accept: text/markdown", async ({ page, request }) => {
   const twins = web.pages.filter((p) => "title" in p);
-  expect(twins.length).toBe(15);
+  expect(twins.length).toBe(16);
   for (const { path } of twins) {
     const md = path === "/" ? "/md" : "/md" + path;
     const res = await request.get(md);
@@ -188,7 +188,8 @@ test("the proof and evidence routes stay public and appear in the sitemap", asyn
     expect(sitemap).toContain(`${path}</loc>`);
     expect((await request.get(path)).status(), path).toBe(200);
   }
-  await page.goto("/scoreboard");
+  await page.goto("/scoreboard#exploits-h");
+  await page.getByRole("heading", { name: "Model runs" }).click();
   await expect(page.getByText("Unmeasured.", { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/8 of 8 refused/)).toBeVisible();
 });
@@ -228,6 +229,11 @@ const local = (url: string) => {
   return u.pathname + u.search;
 };
 const pngSize = (b: Buffer) => [b.readUInt32BE(16), b.readUInt32BE(20)];
+/** Width and height from a JPEG's frame header. */
+const jpegSize = (b: Buffer) => {
+  for (let at = 2; at < b.length; at += 2 + b.readUInt16BE(at + 2)) if (b[at + 1] >= 0xc0 && b[at + 1] <= 0xc2) return [b.readUInt16BE(at + 7), b.readUInt16BE(at + 5)];
+  return [];
+};
 
 test("the icons and the manifest are linked and served", async ({ request }, info) => {
   test.skip(info.project.name !== "desktop", "one run is enough");
@@ -261,7 +267,7 @@ test("every page has its own share card, its own title, and a large-image card f
   test.skip(info.project.name !== "desktop", "one run is enough");
   const sitemap = await (await request.get("/sitemap.xml")).text();
   const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname);
-  expect(pages.length).toBe(content.tour.length + 15);
+  expect(pages.length).toBe(content.tour.length + 16);
   const images = new Set<string>();
   const titles = new Set<string>();
   for (const path of pages) {
@@ -274,8 +280,15 @@ test("every page has its own share card, its own title, and a large-image card f
     images.add(local(image!));
     titles.add(meta("og:title")!);
     const res = await request.get(local(image!));
-    expect(res.headers()["content-type"], path).toBe("image/png");
-    expect(pngSize(await res.body()), path).toEqual([1200, 630]);
+    expect(res.headers()["content-type"], path).toBe("image/jpeg");
+    const jpeg = await res.body();
+    expect(jpegSize(jpeg), path).toEqual([1200, 630]);
+    expect(jpeg.length, `${path}: WhatsApp asks for under 600 KB, and ours stay under half of it`).toBeLessThan(300_000);
+    expect([meta("og:image:width"), meta("og:image:height")], path).toEqual(["1200", "630"]);
+    const h1 = [...html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)![1].matchAll(/(?:^|>)([^<]*)/g)].map((m) => m[1]).join("");
+    // Its first sentence: "Type anything." on /origin asks for something a picture can't do.
+    const [line] = h1.trim().toLowerCase().split(/(?<=[.?]) /);
+    expect(meta("og:image:alt")!.toLowerCase(), `${path}: the card says what the page says`).toContain(line);
   }
   expect(images.size, "no two pages share a card").toBe(pages.length);
   expect(titles.size, "no two pages share an og:title").toBe(pages.length);
@@ -283,13 +296,16 @@ test("every page has its own share card, its own title, and a large-image card f
 
 test("/built is linked from the footer and names what the site really ships", async ({ page }) => {
   await page.goto("/tour");
+  await page.getByRole("navigation", { name: "footer" }).getByText("Everything").click();
   await page.getByRole("navigation", { name: "footer" }).getByRole("link", { name: "How it's built" }).click();
   await expect(page).toHaveURL(/\/built$/);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("how it's built.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Built with itself.");
+  await page.locator("#source-h > summary").click();
+  await page.locator("#flow-h > summary").click();
   await expect(page.getByText(`tock v${content.version}`)).toBeVisible();
   const sitemap = await (await page.request.get("/sitemap.xml")).text();
   const pageCount = sitemap.match(/<loc>/g)?.length;
-  expect(pageCount).toBe(content.tour.length + 15);
+  expect(pageCount).toBe(content.tour.length + 16);
   await expect(page.getByText(`${pageCount} pages`)).toBeVisible();
   await expect(page.getByRole("link", { name: "Download the Lean proof" })).toHaveAttribute("href", "/site.lean");
   const certificate = await (await page.request.get("/site.lean")).text();

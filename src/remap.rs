@@ -112,7 +112,7 @@ impl Remap {
                 return vec![];
             }
             return vec![format!(
-                "  {blue}={reset} {from} is tock's own code, not a line you wrote. if that's our bug, open an issue."
+                "  {blue}={reset} {from} is tock's own code, not a line you wrote. if it looks like a bug in tock, open an issue."
             )];
         };
         let mut out = vec![String::new(), self.paint_header(&header)];
@@ -123,7 +123,7 @@ impl Remap {
         out.extend(snip.lines().map(str::to_string));
         let pad = " ".repeat(pos.line.to_string().len());
         out.push(format!(
-            "{pad} {blue}={reset} mapped from {from}. fix it in the .shi. nobody can edit the .rs."
+            "{pad} {blue}={reset} mapped from {from}. fix it in the .shi: the .rs is written over."
         ));
         out
     }

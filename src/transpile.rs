@@ -1,7 +1,7 @@
 //! The tock transpiler: `.shi` source in, Anchor Rust out.
 //!
-//! It works on tokens (proc-macro2 with real line/column spans), rewrites the
-//! slang into plain Anchor, then parses the result with `syn` and prints it with
+//! It works on tokens (proc-macro2 with real line/column spans), expands the
+//! language's own words into Anchor, then parses the result with `syn` and prints it with
 //! `prettyplease`. The output is ordinary Rust that `anchor build` compiles.
 
 use crate::diag::Diag;
@@ -12,61 +12,42 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// Error codes 0x1 to 0x6 are fixed, in this order, forever.
 pub const FIXED_ERRORS: [(&str, &str); 6] = [
-    ("SkillIssue", "skill issue"),
-    ("YouAreExitLiquidity", "you are exit liquidity"),
-    ("FundsAreNotSafu", "funds are not safu"),
-    ("DevIsOnVacation", "dev is on vacation"),
-    ("RuggedByA19YearOld", "rugged by a 19 year old"),
-    ("WifeChangingMoneyNotFound", "wife changing money not found"),
+    ("Failed", "failed"),
+    ("Forbidden", "forbidden"),
+    ("OutOfRange", "out of range"),
+    ("TooEarly", "too early"),
+    ("Unauthorized", "unauthorized"),
+    ("InsufficientLamports", "not enough lamports"),
 ];
 
-/// Default vesting start for `#[vc_backed]`: 2026-01-01 00:00:00 UTC.
-pub const VEST_GENESIS: i64 = 1_767_225_600;
-
-/// Moves that refuse to compile. The headline is the joke.
-pub const BANNED: [(&str, &str); 7] = [
-    ("rug", "not on our watch, anon"),
-    ("honeypot", "ser, this is a Wendy's"),
-    ("insider_trading", "the feds are monitoring the situation"),
-    ("dev_sold", "dev didn't sell. dev never sells."),
-    ("exit_scam", "exit scam? in this economy?"),
-    ("ponzi", "number go up is not a business model"),
-    ("deploy_on_friday", "absolutely not."),
-];
-
-/// Macros that move lamports or tokens. A fn that uses one must say `// not financial advice`.
-const MOVES_MONEY: [&str; 8] = [
-    "full_send",
-    "send_it",
-    "printer_go_brrr",
-    "vc_unlock",
-    "kol_promo",
-    "liquidated",
-    "layoffs",
-    "lp_burned",
-];
+/// Macros that move lamports or tokens. A fn that uses one must say `// moves money`.
+const MOVES_MONEY: [&str; 5] = ["transfer_lamports", "transfer", "mint", "close", "burn"];
 
 /// Macros that read or write `ctx.accounts`, so they only work inside an instruction.
-const NEEDS_CTX: [&str; 19] = [
-    "send_it",
-    "per_my_last_email",
-    "mark_to_market",
-    "number_go_up",
-    "aura_farm",
-    "ascend",
-    "bags",
-    "full_send",
-    "printer_go_brrr",
-    "lp_burned",
-    "mint_revoked",
-    "freeze_revoked",
-    "vc_unlock",
-    "kol_promo",
-    "liquidated",
-    "layoffs",
-    "hostile_takeover",
-    "wen",
-    "hodl",
+const NEEDS_CTX: [&str; 12] = [
+    "transfer",
+    "get",
+    "set",
+    "add",
+    "lamports",
+    "transfer_lamports",
+    "mint",
+    "burn",
+    "revoke_mint",
+    "revoke_freeze",
+    "close",
+    "not_before",
+];
+
+/// Accounts that need no type, by name: their default attributes and their type.
+const UNTYPED: [(&str, &str, &str); 7] = [
+    ("caller", "#[account(mut)]", "Signer<'info>"),
+    ("payer", "#[account(mut)]", "Signer<'info>"),
+    ("admin", "", "Signer<'info>"),
+    ("signer", "", "Signer<'info>"),
+    ("recipient", "#[account(mut)]", "SystemAccount<'info>"),
+    ("system_program", "", "Program<'info, System>"),
+    ("token_program", "", "Program<'info, anchor_spl::token::Token>"),
 ];
 
 /// Account types that need Anchor's `'info` lifetime injected.
@@ -85,7 +66,7 @@ const INFO_TYPES: [&str; 10] = [
 
 #[derive(Clone, Debug)]
 pub struct Options {
-    /// Drop every `msg!` / string `probably_nothing!` log (what `--gigamaxx` does). Logs cost compute.
+    /// Drop every `msg!` and text `log!` (what `--fastest` does). Logs cost compute.
     pub strip_logs: bool,
     /// Shown in the generated header, e.g. `lib.shi`.
     pub source_name: String,
@@ -106,11 +87,11 @@ pub struct Output {
     pub rust: String,
     /// Warnings (errors make `transpile` return `Err`).
     pub diags: Vec<Diag>,
-    /// The `stealth_launch` program name, if any.
+    /// The name of the `program`, if there is one.
     pub program: Option<String>,
     /// Whether the source has any `#[test]`.
     pub has_tests: bool,
-    /// Every fn and its length in lines (the `fud` command roasts the longest).
+    /// Every fn and its length in lines.
     pub fns: Vec<(String, usize)>,
     /// Generated line and column back to the `.shi`, for rustc and anchor errors.
     pub map: SourceMap,
@@ -120,45 +101,24 @@ pub fn transpile(src: &str, opts: &Options) -> Result<Output, Vec<Diag>> {
     compile(src, opts, None)
 }
 
-/// [`transpile`] with a dialect table read first, as `#![dialect(neuralese)]` reads the
-/// neuralese one: each word of `words` at a place where it counts becomes its slang name, then
-/// the plain words do. For trying a table before it is committed; [`transpile`] is unchanged.
+/// [`transpile`] with a dialect table read first: each word of `words` at a place where it
+/// counts becomes its keyword. For trying other words without another compiler.
 pub fn transpile_with(src: &str, opts: &Options, words: &[crate::dialect::Word]) -> Result<Output, Vec<Diag>> {
     compile(src, opts, Some(words))
 }
 
 fn compile(src: &str, opts: &Options, words: Option<&[crate::dialect::Word]>) -> Result<Output, Vec<Diag>> {
-    let ts: TokenStream = match src.parse() {
-        Ok(t) => t,
-        Err(e) => {
-            let s = e.span().start();
-            return Err(vec![Diag::error(
-                "this doesn't even tokenize.",
-                s.line,
-                s.column,
-                1,
-                "skill issue",
-            )]);
-        }
-    };
-    let neuralese;
-    let (ts, table): (TokenStream, &[crate::dialect::Word]) = match words {
-        Some(w) => (crate::dialect::canonical(crate::dialect::canonical_with(ts, w)), w),
-        None => match crate::dialect::read(ts) {
-            (ts, true) => {
-                neuralese = crate::dialect::neuralese().word_refs();
-                (ts, &neuralese)
-            }
-            (ts, false) => (ts, &[]),
-        },
-    };
-    let toks: Vec<TokenTree> = ts.into_iter().collect();
+    let mut toks = crate::dialect::read(src)?;
+    if let Some(w) = words {
+        toks = crate::dialect::canonical_with(toks.into_iter().collect(), w)
+            .into_iter()
+            .collect();
+    }
     let mut cx = Cx::new(src, opts);
     cx.anchor = toks.first().map(|t| t.span());
     let out = cx.run(&toks);
     for d in cx.diags.iter_mut() {
-        d.width = crate::dialect::plain_width(src, d.line, d.col, d.width);
-        d.width = crate::dialect::width_in(src, d.line, d.col, d.width, table);
+        d.width = crate::dialect::width_in(src, d.line, d.col, d.width, words.unwrap_or(&[]));
     }
     let has_errors = cx.diags.iter().any(|d| d.is_error());
     match out {
@@ -278,11 +238,8 @@ fn split_arrow(t: &[TokenTree]) -> Option<(Vec<TokenTree>, Vec<TokenTree>)> {
 }
 
 fn string_lit(t: &[TokenTree]) -> Option<String> {
-    let t: Vec<&TokenTree> = t.iter().filter(|x| !is_ident(Some(x), "cuz")).collect();
-    if t.len() != 1 {
-        return None;
-    }
-    match t[0] {
+    let [t] = t else { return None };
+    match t {
         TokenTree::Literal(l) => syn::parse_str::<syn::LitStr>(&l.to_string()).ok().map(|s| s.value()),
         _ => None,
     }
@@ -315,18 +272,6 @@ fn snake_to_pascal(s: &str) -> String {
         .collect()
 }
 
-/// `PrintRecord` -> "print".
-fn first_word_lower(s: &str) -> String {
-    let mut out = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && c.is_ascii_uppercase() {
-            break;
-        }
-        out.push(c.to_ascii_lowercase());
-    }
-    out
-}
-
 fn any_ident(t: &[TokenTree], pred: &dyn Fn(&str) -> bool) -> Option<Span> {
     for tt in t {
         match tt {
@@ -340,16 +285,6 @@ fn any_ident(t: &[TokenTree], pred: &dyn Fn(&str) -> bool) -> Option<Span> {
         }
     }
     None
-}
-
-fn count_ident(t: &[TokenTree], name: &str, spans: &mut Vec<Span>) {
-    for tt in t {
-        match tt {
-            TokenTree::Ident(i) if i == name => spans.push(i.span()),
-            TokenTree::Group(g) => count_ident(&inner(g), name, spans),
-            _ => {}
-        }
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -372,36 +307,13 @@ impl RawItem {
         })
     }
 
-    /// Arguments of a tock attribute like `#[vc_backed(since = 1767225600)]`.
-    fn attr_args(&self, name: &str) -> Option<Vec<TokenTree>> {
-        self.attrs.iter().find_map(|a| match a.get(1) {
-            Some(TokenTree::Group(g)) => {
-                let t = inner(g);
-                if is_ident(t.first(), name) {
-                    Some(
-                        group_of(t.get(1), Delimiter::Parenthesis)
-                            .map(inner)
-                            .unwrap_or_default(),
-                    )
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        })
-    }
-
-    /// Attributes minus tock's own (`on_god`, `tokenmaxx`, `vc_backed`).
+    /// Attributes minus tock's own (`immutable`, `no_logs`, `mints`).
     fn rust_attrs(&self) -> Vec<TokenTree> {
         let mut out = vec![];
         for a in &self.attrs {
             if let Some(TokenTree::Group(g)) = a.get(1) {
                 let t = inner(g);
-                if is_ident(t.first(), "on_god")
-                    || is_ident(t.first(), "tokenmaxx")
-                    || is_ident(t.first(), "vc_backed")
-                    || is_ident(t.first(), "printer_go_brrr")
-                {
+                if t.len() == 1 && ["immutable", "no_logs", "mints"].iter().any(|w| is_ident(t.first(), w)) {
                     continue;
                 }
             }
@@ -433,8 +345,17 @@ impl RawItem {
         }
     }
 
+    /// The word an item starts with; `name!` for a macro call, nothing for a path.
     fn keyword(&self) -> String {
-        ident_str(self.after_vis().first()).unwrap_or_default()
+        let b = self.after_vis();
+        let word = ident_str(b.first()).unwrap_or_default();
+        if is_punct(b.get(1), '!') {
+            word + "!"
+        } else if is_punct(b.get(1), ':') {
+            String::new()
+        } else {
+            word
+        }
     }
 }
 
@@ -478,10 +399,8 @@ fn split_items(t: &[TokenTree]) -> Vec<RawItem> {
             }
         }
         let kw = ident_str(t.get(j)).unwrap_or_default();
-        let until_semi = matches!(
-            kw.as_str(),
-            "use" | "const" | "static" | "type" | "type_shi" | "deadass" | "extern" | "ticker"
-        );
+        let until_semi = matches!(kw.as_str(), "use" | "const" | "static" | "type" | "extern")
+            || (matches!(kw.as_str(), "unit" | "price") && ident_str(t.get(j + 1)).is_some());
         let mut end = j;
         loop {
             if end >= t.len() {
@@ -563,8 +482,7 @@ pub(crate) fn item_key(t: &[TokenTree]) -> (String, String) {
 // the transpiler
 
 struct FnCx {
-    name: String,
-    /// The cap_table an instruction runs with; empty outside instructions.
+    /// The `accounts` an instruction runs with; empty outside instructions.
     table: String,
     instruction: bool,
     strip_logs: bool,
@@ -578,25 +496,25 @@ struct Cx<'a> {
     errors: Vec<(String, String)>,
     msg_to_variant: HashMap<String, String>,
     helpers: BTreeSet<&'static str>,
-    on_god_frames: HashSet<String>,
-    /// cap_table name -> does it write anything
-    cap_tables: HashMap<String, bool>,
-    /// frame name -> its `Pubkey` fields, the keys that can own it
-    frame_keys: HashMap<String, Vec<String>>,
-    /// frame name -> field name -> the field's type, when it is one name (`USDC`, `u64`)
-    frame_fields: HashMap<String, HashMap<String, String>>,
-    /// `ticker USDC = 6;`: money units and their decimals (SHI002)
-    tickers: HashMap<String, u8>,
-    /// price ticker -> (quote, base): `ticker SOL_USDC = 8 USDC / SOL;`
+    immutable: HashSet<String>,
+    /// `accounts` name -> does it write anything
+    account_sets: HashMap<String, bool>,
+    /// account name -> its `Pubkey` fields, the keys that can own it
+    data_keys: HashMap<String, Vec<String>>,
+    /// account name -> field name -> the field's type, when it is one name (`USDC`, `u64`)
+    data_fields: HashMap<String, HashMap<String, String>>,
+    /// `unit USDC = 6;`: money units and their decimals (SHI002)
+    units: HashMap<String, u8>,
+    /// price -> (quote, base): `price SOL_USDC = 8 USDC / SOL;`
     prices: HashMap<String, (String, String)>,
-    /// (frame, field) marked `#[iou]`: money the program is owed, not money it holds
+    /// (account, field) marked `#[owed]`: money the program is owed, not money it holds
     owed: HashSet<(String, String)>,
-    /// every cap_table account, for the checks that guard money (src/guard.rs)
+    /// every account of every `accounts`, for the checks that guard money (src/guard.rs)
     tables: Vec<guard::Table>,
     rust_structs: HashSet<String>,
     uses_bps: bool,
     declares_bps: bool,
-    /// type_shi aliases, inlined into frames so `#[derive(InitSpace)]` can size them
+    /// `type` aliases, inlined into accounts so `#[derive(InitSpace)]` can size them
     aliases: HashMap<String, Vec<TokenTree>>,
     program: Option<String>,
     fn_lengths: Vec<(String, usize)>,
@@ -615,11 +533,11 @@ impl<'a> Cx<'a> {
             errors: vec![],
             msg_to_variant: HashMap::new(),
             helpers: BTreeSet::new(),
-            on_god_frames: HashSet::new(),
-            cap_tables: HashMap::new(),
-            frame_keys: HashMap::new(),
-            frame_fields: HashMap::new(),
-            tickers: HashMap::new(),
+            immutable: HashSet::new(),
+            account_sets: HashMap::new(),
+            data_keys: HashMap::new(),
+            data_fields: HashMap::new(),
+            units: HashMap::new(),
             prices: HashMap::new(),
             owed: HashSet::new(),
             tables: vec![],
@@ -644,11 +562,6 @@ impl<'a> Cx<'a> {
         self.diags.push(Diag::error(msg, l, c, width, label));
     }
 
-    fn warn_at(&mut self, span: Span, width: usize, msg: impl Into<String>, label: impl Into<String>) {
-        let (l, c) = loc(span);
-        self.diags.push(Diag::warning(msg, l, c, width, label));
-    }
-
     /// Source-map hints: the flat `.shi` tokens of `t`, template tokens left out.
     fn hint(&self, t: &[TokenTree], out: &mut Vec<Tok>) {
         sourcemap::flatten(t, self.anchor, out);
@@ -670,15 +583,15 @@ impl<'a> Cx<'a> {
         });
     }
 
-    /// Register an error message and return `Cope::Variant`.
+    /// Register an error message and return `ErrorCode::Variant`.
     fn register(&mut self, msg: &str) -> String {
         let key = msg.trim().trim_end_matches('.').to_ascii_lowercase();
         if let Some(v) = self.msg_to_variant.get(&key) {
-            return format!("Cope::{v}");
+            return format!("ErrorCode::{v}");
         }
         let mut base = pascal(msg);
         if base.is_empty() || base.starts_with(|c: char| c.is_ascii_digit()) {
-            base = format!("Cope{base}");
+            base = format!("Error{base}");
         }
         let mut v = base.clone();
         let mut n = 2;
@@ -688,10 +601,10 @@ impl<'a> Cx<'a> {
         }
         self.errors.push((v.clone(), msg.trim().to_string()));
         self.msg_to_variant.insert(key, v.clone());
-        format!("Cope::{v}")
+        format!("ErrorCode::{v}")
     }
 
-    /// An error argument: a string (registered), `cuz "..."`, or any path like `Cope::X`.
+    /// An error argument: a string (registered) or any path like `ErrorCode::X`.
     fn err_arg(&mut self, arg: Option<&Vec<TokenTree>>, default: &str, fx: &mut FnCx) -> String {
         match arg {
             None => self.register(default),
@@ -704,39 +617,34 @@ impl<'a> Cx<'a> {
     }
 
     fn run(&mut self, toks: &[TokenTree]) -> Option<String> {
-        // pass 1: items, with stealth_launch bodies flattened in
+        // pass 1: items, with the `program` body flattened in
         let mut items = vec![];
         let mut declare_id: Option<String> = None;
         for it in split_items(toks) {
             // an agent's allowance: checked here (SHI008), compiled by `tock allowance`, no Rust
-            if it.keyword() == "pocket_money" {
+            if it.keyword() == "allowance" {
                 let (_, found) = crate::policy::check_item(it.after_vis());
                 self.diags.extend(found);
                 continue;
             }
             // a counting rule: checked here (SHI009), compiled by `tock rule`, no program Rust
-            if it.keyword() == "no_cap" {
+            if it.keyword() == "rule" {
                 let (_, found) = crate::rule::check_item(it.after_vis());
                 self.diags.extend(found);
                 continue;
             }
-            if it.keyword() == "stealth_launch" {
+            if it.keyword() == "program" {
                 let b = it.after_vis();
                 let name = ident_str(b.get(1));
                 let body = group_of(b.get(2), Delimiter::Brace);
                 match (name, body) {
                     (Some(n), Some(g)) => {
                         if self.program.is_some() {
-                            self.err_at(
-                                b[0].span(),
-                                14,
-                                "two stealth_launch blocks.",
-                                "one program per file, ser",
-                            );
+                            self.err_at(b[0].span(), 7, "a file has one `program`.", "this is the second");
                         }
                         self.program = Some(n);
                         for inner_it in split_items(&inner(g)) {
-                            if inner_it.keyword() == "pocket_money" {
+                            if inner_it.keyword() == "allowance" {
                                 let (_, found) = crate::policy::check_item(inner_it.after_vis());
                                 self.diags.extend(found);
                             } else {
@@ -746,9 +654,9 @@ impl<'a> Cx<'a> {
                     }
                     _ => self.err_at(
                         b[0].span(),
-                        14,
-                        "a stealth_launch needs a name and a body.",
-                        "write `stealth_launch my_program { ... }`",
+                        7,
+                        "a program needs a name and a body.",
+                        "write `program my_program { ... }`",
                     ),
                 }
                 continue;
@@ -756,14 +664,14 @@ impl<'a> Cx<'a> {
             items.push(it);
         }
 
-        // pass 2: what exists (frames, cap tables, error codes, plain structs)
+        // pass 2: what exists (accounts, error codes, plain structs)
         for it in &items {
             let b = it.after_vis();
             match it.keyword().as_str() {
-                "frame" | "term_sheet" => {
-                    if it.has_attr("on_god") {
+                "account" => {
+                    if it.has_attr("immutable") {
                         if let Some(n) = ident_str(b.get(1)) {
-                            self.on_god_frames.insert(n);
+                            self.immutable.insert(n);
                         }
                     }
                     if let (Some(n), Some(g)) = (ident_str(b.get(1)), group_of(b.get(2), Delimiter::Brace)) {
@@ -777,13 +685,13 @@ impl<'a> Cx<'a> {
                                 ident_str(rest.get(2)),
                                 rest.len(),
                             ) {
-                                if is_iou(&attrs) {
+                                if is_owed(&attrs) {
                                     self.owed.insert((n.clone(), field.clone()));
                                 }
                                 types.insert(field, ty);
                             }
                         }
-                        self.frame_fields.insert(n.clone(), types);
+                        self.data_fields.insert(n.clone(), types);
                         let keys = split_fields(&inner(g))
                             .iter()
                             .filter_map(|f| {
@@ -795,10 +703,10 @@ impl<'a> Cx<'a> {
                                 }
                             })
                             .collect();
-                        self.frame_keys.insert(n, keys);
+                        self.data_keys.insert(n, keys);
                     }
                 }
-                "cope" => {
+                "errors" => {
                     if let Some(g) = group_of(b.get(1), Delimiter::Brace) {
                         for f in split_commas(&inner(g)) {
                             let name = ident_str(f.first());
@@ -816,8 +724,8 @@ impl<'a> Cx<'a> {
                                 _ => self.err_at(
                                     f.first().map(|t| t.span()).unwrap_or_else(Span::call_site),
                                     1,
-                                    "a cope entry looks like `Name = \"message\"`.",
-                                    "cope harder",
+                                    "an error reads like `Name = \"message\"`.",
+                                    "write a name and its message",
                                 ),
                             }
                         }
@@ -825,13 +733,21 @@ impl<'a> Cx<'a> {
                 }
                 "struct" | "enum" => {
                     if let Some(n) = ident_str(b.get(1)) {
+                        if n == "ErrorCode" {
+                            self.err_at(
+                                b[1].span(),
+                                n.len(),
+                                "tock writes `enum ErrorCode` itself.",
+                                "write `errors { Zero = \"zero\" }` in the program, or give this one another name",
+                            );
+                        }
                         self.rust_structs.insert(n);
                     }
                 }
-                "ticker" => match (ident_str(b.get(1)), is_punct(b.get(2), '='), b.get(3)) {
+                "unit" | "price" => match (ident_str(b.get(1)), is_punct(b.get(2), '='), b.get(3)) {
                     (Some(n), true, Some(TokenTree::Literal(l))) => match l.to_string().parse::<u8>() {
                         Ok(d) if d <= 18 => {
-                            // `ticker SOL_USDC = 8 USDC / SOL;` is a price: 8 decimals of USDC per whole SOL
+                            // `price SOL_USDC = 8 USDC / SOL;` is a price: 8 decimals of USDC per whole SOL
                             let rest: Vec<&TokenTree> = b[4..].iter().filter(|t| !is_punct(Some(t), ';')).collect();
                             match rest.as_slice() {
                                 [] => {}
@@ -843,35 +759,35 @@ impl<'a> Cx<'a> {
                                         _ => self.err_at(
                                             q.span(),
                                             1,
-                                            "a price reads like `ticker SOL_USDC = 8 USDC / SOL;`: its decimals, then quote per base.",
-                                            "everything gets a ticker",
+                                            "a price reads like `price SOL_USDC = 8 USDC / SOL;`: its decimals, then quote per base.",
+                                            "write its quote and its base",
                                         ),
                                     }
                                 }
                                 [first, ..] => self.err_at(
                                     first.span(),
                                     1,
-                                    "a price reads like `ticker SOL_USDC = 8 USDC / SOL;`: its decimals, then quote per base.",
-                                    "everything gets a ticker",
+                                    "a price reads like `price SOL_USDC = 8 USDC / SOL;`: its decimals, then quote per base.",
+                                    "write its quote and its base",
                                 ),
                             }
-                            self.tickers.insert(n, d);
+                            self.units.insert(n, d);
                         }
                         _ => self.err_at(
                             l.span(),
                             l.to_string().len(),
-                            "a ticker's decimals are a whole number from 0 to 18.",
+                            "decimals are a whole number from 0 to 18.",
                             "USDC is 6, SOL is 9, ETH is 18",
                         ),
                     },
                     _ => self.err_at(
                         b[0].span(),
-                        6,
-                        "a ticker reads like `ticker USDC = 6;`: a name and its decimals.",
-                        "everything gets a ticker",
+                        b[0].to_string().len(),
+                        "a unit reads like `unit USDC = 6;`: a name and its decimals.",
+                        "write a name and its decimals",
                     ),
                 },
-                "type_shi" | "type" => {
+                "type" => {
                     if is_ident(b.get(1), "Bps") {
                         self.declares_bps = true;
                     }
@@ -885,14 +801,14 @@ impl<'a> Cx<'a> {
                 _ => {}
             }
         }
-        // cap tables need the on_god set, so they get their own pass
-        let mut cap_out: HashMap<usize, String> = HashMap::new();
+        // `accounts` need the immutable set, so they get their own pass
+        let mut sets: HashMap<usize, String> = HashMap::new();
         for (idx, it) in items.iter().enumerate() {
-            if it.keyword() == "cap_table" {
-                cap_out.insert(idx, self.gen_cap_table(it));
+            if it.keyword() == "accounts" {
+                sets.insert(idx, self.gen_accounts(it));
             }
         }
-        let found = guard::check(&self.tables, &self.frame_keys);
+        let found = guard::check(&self.tables, &self.data_keys);
         self.diags.extend(found);
 
         // pass 3: generate
@@ -910,16 +826,16 @@ impl<'a> Cx<'a> {
                 continue;
             }
             match kw.as_str() {
-                "gm" if is_punct(b.get(1), '!') => {
+                "declare_id!" => {
                     let arg = group_of(b.get(2), Delimiter::Parenthesis)
                         .map(inner)
                         .unwrap_or_default();
                     if string_lit(&arg).is_none() {
                         self.err_at(
                             b[0].span(),
-                            3,
-                            "gm needs a program id.",
-                            "write `gm!(\"<program id>\");`",
+                            10,
+                            "`declare_id!` needs the program's address.",
+                            "write `declare_id!(\"<program id>\");`",
                         );
                     }
                     declare_id = Some(format!("declare_id!({});", to_s(&arg)));
@@ -928,29 +844,25 @@ impl<'a> Cx<'a> {
                     self.hint(&b[1..b.len().min(3)], &mut h);
                     self.chunk(false, "macro", "declare_id", h, b[0].span());
                 }
-                "this_is_fine" if is_punct(b.get(1), '!') => {
+                "panic_handler!" => {
                     panic_handler =
-                        "/// this_is_fine!(): the panic handler. turn on the `custom-panic` feature to use it.\n\
+                        "/// panic_handler!(): log the message. Turn on the `custom-panic` feature to use it.\n\
                         #[cfg(all(feature = \"custom-panic\", target_os = \"solana\"))]\n\
                         #[no_mangle]\n\
                         fn custom_panic(info: &core::panic::PanicInfo<'_>) {\n\
-                            anchor_lang::prelude::msg!(\"this is fine.\");\n\
+                            anchor_lang::prelude::msg!(\"panicked\");\n\
                             if let Some(m) = info.message().as_str() { anchor_lang::prelude::msg!(m); }\n\
                         }\n"
                         .to_string();
                     self.chunk(false, "fn", "custom_panic", vec![], b[0].span());
                 }
-                b_kw if MACRO_ITEM_BANNED(b_kw) && is_punct(b.get(1), '!') => {
-                    self.banned(b_kw, b[0].span());
-                }
-                "frame" | "term_sheet" => crate_items.push_str(&self.gen_frame(it, "account")),
-                "alpha_leak" => crate_items.push_str(&self.gen_frame(it, "event")),
-                "cap_table" => crate_items.push_str(cap_out.get(&idx).map(|s| s.as_str()).unwrap_or("")),
-                "cope" => {}
-                "type_shi" => crate_items.push_str(&self.gen_alias(it, "type")),
-                "ticker" => {
+                "account" => crate_items.push_str(&self.gen_data(it, "account")),
+                "event" => crate_items.push_str(&self.gen_data(it, "event")),
+                "accounts" => crate_items.push_str(sets.get(&idx).map(|s| s.as_str()).unwrap_or("")),
+                "errors" => {}
+                "unit" | "price" => {
                     if let Some(n) = ident_str(b.get(1)) {
-                        if let Some(d) = self.tickers.get(&n) {
+                        if let Some(d) = self.units.get(&n) {
                             let what = match self.prices.get(&n) {
                                 Some((q, base)) => format!("a price, {q} per {base}"),
                                 None => format!("an amount of {n} in its smallest unit"),
@@ -962,16 +874,15 @@ impl<'a> Cx<'a> {
                                 ""
                             };
                             crate_items.push_str(&format!(
-                                "/// ticker {n}: {what} ({d} decimals).\n\
+                                "/// {kw} {n}: {what} ({d} decimals).\n\
                                  {allow}pub type {n} = u64;\n\
                                  pub const {n}_DECIMALS: u8 = {d};\n"
                             ));
                         }
                     }
                 }
-                "deadass" => crate_items.push_str(&self.gen_alias(it, "const")),
-                "const" if it.has_attr("on_god") => crate_items.push_str(&self.gen_alias(it, "const")),
-                "lock_in" | "ape" => {
+                "const" if it.has_attr("immutable") => crate_items.push_str(&self.gen_alias(it, "const")),
+                "instruction" | "entry" => {
                     if saw_instruction.is_none() {
                         saw_instruction = Some(b[0].span());
                     }
@@ -979,13 +890,13 @@ impl<'a> Cx<'a> {
                         instructions.push_str(&s);
                     }
                 }
-                "few_understand" | "fn" => {
-                    if let Some(s) = self.gen_helper(it, kw == "few_understand") {
+                "internal" | "fn" => {
+                    if let Some(s) = self.gen_helper(it, kw == "internal") {
                         crate_items.push_str(&s);
                     }
                 }
                 _ => {
-                    // plain Rust: rewrite slang inside it and pass it through
+                    // Rust: expand tock's words inside it and pass it through
                     let mut fx = FnCx::item();
                     let attrs = it.rust_attrs();
                     let body = self.rw(&it.body, &mut fx);
@@ -1004,19 +915,19 @@ impl<'a> Cx<'a> {
             if let Some(s) = saw_instruction {
                 self.err_at(
                     s,
-                    7,
-                    "an instruction with no stealth_launch block.",
-                    "where's the program, ser?",
+                    11,
+                    "an instruction outside a `program`.",
+                    "put it in `program my_program { ... }`",
                 );
             }
         }
         if self.program.is_some() && declare_id.is_none() {
             self.diags.push(Diag::error(
-                "no gm. say gm to the chain first.",
+                "this program has no address.",
                 0,
                 0,
                 1,
-                "add `gm!(\"<program id>\");` at the top",
+                "add `declare_id!(\"<program id>\");` at the top",
             ));
         }
         if self.diags.iter().any(|d| d.is_error()) {
@@ -1031,7 +942,7 @@ impl<'a> Cx<'a> {
             out.push('\n');
         }
         if self.uses_bps && !self.declares_bps {
-            out.push_str("/// basis points. 100 bps = 1%.\npub type Bps = u64;\n");
+            out.push_str("/// Basis points: 100 is 1%.\npub type Bps = u64;\n");
         }
         out.push_str(&crate_items);
         if let Some(p) = &self.program {
@@ -1047,7 +958,7 @@ impl<'a> Cx<'a> {
             Ok(file) => {
                 let pretty = rejoin_eq(&prettyplease::unparse(&file));
                 Some(format!(
-                    "// @generated by tock {} from {}. do not edit. nobody can edit it.\n// lock in fn.\n\n{}",
+                    "// @generated by tock {} from {}. Do not edit it: change the .shi.\n\n{}",
                     env!("CARGO_PKG_VERSION"),
                     self.opts.source_name,
                     pretty
@@ -1059,23 +970,17 @@ impl<'a> Cx<'a> {
                     0,
                     0,
                     1,
-                    "skill issue (yours or ours). run `tock expand` to see it",
+                    "`tock expand` prints it",
                 ));
                 None
             }
         }
     }
 
-    fn banned(&mut self, name: &str, span: Span) {
-        if let Some((_, joke)) = BANNED.iter().find(|(n, _)| *n == name) {
-            self.err_at(span, name.len() + 1, *joke, format!("`{name}!` is a banned move"));
-        }
-    }
-
     fn gen_errors(&self) -> String {
         let mut s = String::from(
-            "/// Error codes. 0x1 to 0x6 are fixed forever; the rest come from your `L(\"...\")` messages.\n\
-             #[error_code(offset = 1)]\npub enum Cope {\n",
+            "/// Error codes. 0x1 to 0x6 are fixed forever; the rest come from the messages in the program.\n\
+             #[error_code(offset = 1)]\npub enum ErrorCode {\n",
         );
         for (v, m) in &self.errors {
             s.push_str(&format!("    #[msg({m:?})]\n    {v},\n"));
@@ -1090,17 +995,19 @@ impl<'a> Cx<'a> {
             s.push_str(match *h {
                 "bps" => "/// bps!(amount, rate): amount * rate / 10_000, overflow checked.\n\
                     #[allow(dead_code)]\n\
-                    fn __tock_bps(amount: u64, rate: u64) -> Result<u64> {\n\
-                        u64::try_from((amount as u128) * (rate as u128) / 10_000u128).map_err(|_| error!(Cope::FundsAreNotSafu))\n\
+                    fn __tock_bps(amount: impl TryInto<u64>, rate: impl TryInto<u64>) -> Result<u64> {\n\
+                        let amount = amount.try_into().map_err(|_| error!(ErrorCode::OutOfRange))?;\n\
+                        let rate = rate.try_into().map_err(|_| error!(ErrorCode::OutOfRange))?;\n\
+                        u64::try_from((amount as u128) * (rate as u128) / 10_000u128).map_err(|_| error!(ErrorCode::OutOfRange))\n\
                     }\n",
                 "bonding_curve" => "/// bonding_curve!(supply, base, slope): price = base + slope * supply, overflow checked.\n\
                     #[allow(dead_code)]\n\
                     fn __tock_bonding_curve(supply: u64, base: u64, slope: u64) -> Result<u64> {\n\
-                        slope.checked_mul(supply).and_then(|x| x.checked_add(base)).ok_or(error!(Cope::YouAreExitLiquidity))\n\
+                        slope.checked_mul(supply).and_then(|x| x.checked_add(base)).ok_or(error!(ErrorCode::Forbidden))\n\
                     }\n",
-                "looksmaxx" => "/// looksmaxx!(n): 1234567 -> \"1.23M\".\n\
+                "compact" => "/// compact!(n): 1234567 -> \"1.23M\".\n\
                     #[allow(dead_code)]\n\
-                    fn __tock_looksmaxx(n: u64) -> String {\n\
+                    fn __tock_compact(n: u64) -> String {\n\
                         const UNITS: [(u64, &str); 4] = [(1_000_000_000_000, \"T\"), (1_000_000_000, \"B\"), (1_000_000, \"M\"), (1_000, \"k\")];\n\
                         for (size, unit) in UNITS {\n\
                             if n >= size {\n\
@@ -1111,18 +1018,13 @@ impl<'a> Cx<'a> {
                         }\n\
                         n.to_string()\n\
                     }\n",
-                "wen_moon" => "/// wen moon?\n\
-                    #[allow(dead_code)]\n\
-                    pub fn wen_moon() -> &'static str {\n\
-                        \"soon\u{2122}\"\n\
-                    }\n",
                 _ => "",
             });
         }
         s
     }
 
-    /// `type_shi X = T;` and `deadass X: T = v;` (and `#[on_god] const`): `pub type` / `pub const`.
+    /// `#[immutable] const X: T = v;`: `pub const`.
     fn gen_alias(&mut self, it: &RawItem, kw: &str) -> String {
         let b = it.after_vis();
         let mut fx = FnCx::item();
@@ -1137,14 +1039,19 @@ impl<'a> Cx<'a> {
         format!("{} pub {kw} {}\n", to_s(&attrs), to_s(&rest))
     }
 
-    // --- frames, events -----------------------------------------------------
+    // --- accounts, events -----------------------------------------------------
 
-    fn gen_frame(&mut self, it: &RawItem, kind: &str) -> String {
+    fn gen_data(&mut self, it: &RawItem, kind: &str) -> String {
         let b = it.after_vis();
         let name = match ident_str(b.get(1)) {
             Some(n) => n,
             None => {
-                self.err_at(b[0].span(), 5, "this needs a name.", "anon struct? in this economy?");
+                self.err_at(
+                    b[0].span(),
+                    kind.len(),
+                    format!("this {kind} needs a name."),
+                    format!("write `{kind} Name {{ ... }}`"),
+                );
                 return String::new();
             }
         };
@@ -1154,8 +1061,8 @@ impl<'a> Cx<'a> {
                 self.err_at(
                     b[1].span(),
                     name.len(),
-                    "this needs a `{ ... }` body.",
-                    "no fields, no bags",
+                    format!("`{name}` needs a body."),
+                    format!("write `{kind} {name} {{ ... }}`"),
                 );
                 return String::new();
             }
@@ -1170,10 +1077,10 @@ impl<'a> Cx<'a> {
         let mut fx = FnCx::item();
         for f in split_fields(&inner(&group)) {
             let (attrs, rest) = take_attrs(&f);
-            // `#[iou]` is tock's word for money owed: SHI006 reads it, Rust never sees it
+            // `#[owed]` is tock's word for money owed: SHI006 reads it, Rust never sees it
             let attrs: Vec<TokenTree> = attrs
                 .chunks(2)
-                .filter(|a| !is_iou(a))
+                .filter(|a| !is_owed(a))
                 .flat_map(|a| a.to_vec())
                 .collect();
             let mut rest = strip_vis(&rest);
@@ -1191,29 +1098,29 @@ impl<'a> Cx<'a> {
         self.hint_at("}", group.span_close(), &mut h);
         self.chunk(false, "struct", &name, h, b[0].span());
         let attrs = to_s(&item_attrs);
-        let god = if it.has_attr("on_god") {
-            "/// #[on_god]: immutable after init.\n"
+        let note = if it.has_attr("immutable") {
+            "/// #[immutable]: written once, at init.\n"
         } else {
             ""
         };
         match kind {
             "event" => format!("{attrs}\n#[event]\npub struct {name} {{\n{fields}}}\n"),
-            _ => format!("{attrs}\n{god}#[account]\n#[derive(InitSpace)]\npub struct {name} {{\n{fields}}}\n"),
+            _ => format!("{attrs}\n{note}#[account]\n#[derive(InitSpace)]\npub struct {name} {{\n{fields}}}\n"),
         }
     }
 
-    // --- cap tables ---------------------------------------------------------
+    // --- an instruction's accounts ---------------------------------------------------------
 
-    fn gen_cap_table(&mut self, it: &RawItem) -> String {
+    fn gen_accounts(&mut self, it: &RawItem) -> String {
         let b = it.after_vis().to_vec();
         let name = match ident_str(b.get(1)) {
             Some(n) => n,
             None => {
                 self.err_at(
                     b[0].span(),
-                    9,
-                    "a cap_table needs a name.",
-                    "who's on the cap table, ser?",
+                    8,
+                    "`accounts` needs a name.",
+                    "write `accounts Withdraw { ... }` for `instruction fn withdraw`",
                 );
                 return String::new();
             }
@@ -1235,7 +1142,12 @@ impl<'a> Cx<'a> {
             name: name.clone(),
             accounts: vec![],
         };
-        for f in split_fields(&inner(&group)) {
+        let list = split_fields(&inner(&group));
+        let names: Vec<String> = list
+            .iter()
+            .filter_map(|f| ident_str(strip_vis(&take_attrs(f).1).first()))
+            .collect();
+        for f in list {
             let (attrs, rest) = take_attrs(&f);
             let rest = strip_vis(&rest);
             let mut fh = vec![];
@@ -1280,11 +1192,11 @@ impl<'a> Cx<'a> {
                                 seeds = group_of(arg.get(2), Delimiter::Bracket).map(inner);
                             }
                             match first.as_str() {
-                                "rent_free" | "init" | "init_if_needed" | "zero" => {
+                                "init" | "init_if_needed" | "zero" => {
                                     field_writes = true;
                                     is_init = true;
                                 }
-                                "mut" | "close" | "golden_parachute" | "realloc" | "graduate" => {
+                                "mut" | "close" | "realloc" | "resize" => {
                                     field_writes = true;
                                     if mut_span.is_none() {
                                         mut_span = arg.first().map(|t| t.span());
@@ -1293,21 +1205,23 @@ impl<'a> Cx<'a> {
                                 _ => {}
                             }
                             let s = match first.as_str() {
-                                "rent_free" if arg.len() == 1 => {
-                                    self.hint_at("init", arg[0].span(), &mut fh);
-                                    "init".to_string()
-                                }
-                                "golden_parachute" => {
-                                    self.hint_at("close", arg[0].span(), &mut fh);
-                                    self.hint(&arg[1..], &mut fh);
-                                    format!("close {}", to_s(&arg[1..]))
-                                }
-                                "graduate" => {
+                                // `resize = n`: the payer covers the new rent, and new bytes are not cleared
+                                "resize" if is_punct(arg.get(1), '=') => {
                                     self.hint_at("realloc", arg[0].span(), &mut fh);
                                     self.hint(&arg[1..], &mut fh);
+                                    let payer = ["payer", "caller"].into_iter().find(|p| names.iter().any(|n| n == p));
+                                    if payer.is_none() {
+                                        self.err_at(
+                                            arg[0].span(),
+                                            6,
+                                            "`resize` needs someone to pay for the new space.",
+                                            "add an account called `payer` or `caller`",
+                                        );
+                                    }
                                     format!(
-                                        "realloc {}, realloc::payer = exit_liquidity, realloc::zero = false",
-                                        to_s(&arg[1..])
+                                        "realloc {}, realloc::payer = {}, realloc::zero = false",
+                                        to_s(&arg[1..]),
+                                        payer.unwrap_or("payer")
                                     )
                                 }
                                 _ => {
@@ -1331,23 +1245,18 @@ impl<'a> Cx<'a> {
             // shorthand fields
             if rest.len() == 1 {
                 let short = ident_str(rest.first()).unwrap_or_default();
-                let (default_attr, ty) = match short.as_str() {
-                    "ser" => ("#[account(mut)]", "Signer<'info>"),
-                    "exit_liquidity" => ("#[account(mut)]", "Signer<'info>"),
-                    "cabal" => ("", "Signer<'info>"),
-                    "anon" => ("", "Signer<'info>"),
-                    "kol" => ("#[account(mut)]", "SystemAccount<'info>"),
-                    "system_program" => ("", "Program<'info, System>"),
-                    "token_program" => ("", "Program<'info, anchor_spl::token::Token>"),
-                    _ => {
-                        self.err_at(
-                            rest[0].span(),
-                            short.len().max(1),
-                            format!("`{short}` has no type."),
-                            "shorthands: ser, exit_liquidity, cabal, anon, kol, system_program, token_program",
-                        );
-                        continue;
-                    }
+                let Some((_, default_attr, ty)) = UNTYPED.iter().find(|(n, ..)| *n == short) else {
+                    let known: Vec<&str> = UNTYPED.iter().map(|(n, ..)| *n).collect();
+                    self.err_at(
+                        rest[0].span(),
+                        short.len().max(1),
+                        format!("`{short}` has no type."),
+                        format!(
+                            "write `{short}: Signer`, or use a name that has one: {}",
+                            known.join(", ")
+                        ),
+                    );
+                    continue;
                 };
                 let a = if attr_s.is_empty() {
                     default_attr.to_string()
@@ -1357,7 +1266,7 @@ impl<'a> Cx<'a> {
                 table.accounts.push(guard::Account {
                     name: short.clone(),
                     span: rest[0].span(),
-                    frame: None,
+                    data: None,
                     signer: ty.starts_with("Signer"),
                     writes: false,
                     public,
@@ -1398,7 +1307,7 @@ impl<'a> Cx<'a> {
             table.accounts.push(guard::Account {
                 name: field_name.clone(),
                 span: rest[0].span(),
-                frame: guard::frame_of(&ty),
+                data: guard::data_of(&ty),
                 signer: is_signer,
                 writes: field_writes && !is_init,
                 public,
@@ -1409,17 +1318,16 @@ impl<'a> Cx<'a> {
                 seeds: seeds.clone(),
                 created: is_init,
             });
-            // #[on_god] accounts are written once, at init
+            // #[immutable] accounts are written once, at init
             if !is_init {
                 if let Some(ms) = mut_span {
-                    let god = self.on_god_frames.iter().find(|g| ty_mentions(&ty, g)).cloned();
-                    if let Some(gname) = god {
-                        let what = first_word_lower(&gname);
+                    let frozen = self.immutable.iter().find(|g| ty_mentions(&ty, g)).cloned();
+                    if let Some(data) = frozen {
                         self.err_at(
                             ms,
                             3,
-                            format!("you tried to edit a {what}. nobody can edit it."),
-                            format!("`{gname}` is #[on_god]: written once, at init"),
+                            format!("`{field_name}` can't be written here: `{data}` is #[immutable]."),
+                            "it is written once, at init",
                         );
                     }
                 }
@@ -1431,7 +1339,7 @@ impl<'a> Cx<'a> {
         }
         self.hint_at("}", group.span_close(), &mut h);
         self.chunk(false, "struct", &name, h, b[0].span());
-        self.cap_tables.insert(name.clone(), writes);
+        self.account_sets.insert(name.clone(), writes);
         self.tables.push(table);
         let attrs = to_s(&item_attrs);
         format!("#[derive(Accounts)]\n{attrs}\npub struct {name}<'info> {{\n{fields}}}\n")
@@ -1450,20 +1358,8 @@ impl<'a> Cx<'a> {
         Some((name, name_span, params, ret, body))
     }
 
-    fn lints_for_fn(&mut self, it: &RawItem, name: &str, name_span: Span, params: &Group, body: &Group, fx: &FnCx) {
-        // revenue, as is tradition
-        let mut spans = vec![];
-        count_ident(&inner(params), "revenue", &mut spans);
-        count_ident(&inner(body), "revenue", &mut spans);
-        if spans.len() == 1 {
-            self.warn_at(
-                spans[0],
-                7,
-                "unused variable `revenue`. as is tradition.",
-                "pre-revenue. post-vibes.",
-            );
-        }
-        // money moves need a disclaimer
+    fn lints_for_fn(&mut self, it: &RawItem, name: &str, name_span: Span, body: &Group, fx: &FnCx) {
+        // a fn that moves money says so
         let start = loc(it.first_span()).0;
         let end = body.span().end().line;
         self.fn_lengths.push((name.to_string(), end.saturating_sub(start) + 1));
@@ -1473,18 +1369,15 @@ impl<'a> Cx<'a> {
             let to = end.min(lines.len());
             let said = lines[from..to].iter().any(|l| {
                 l.find("//")
-                    .map(|i| {
-                        let c = l[i..].to_ascii_lowercase();
-                        crate::dialect::MOVES_MONEY.iter().any(|m| c.contains(m))
-                    })
+                    .map(|i| l[i..].to_ascii_lowercase().contains(crate::dialect::MOVES_MONEY))
                     .unwrap_or(false)
             });
             if !said {
                 self.err_at(
                     name_span,
                     name.len(),
-                    format!("`{name}` moves money and never says `// not financial advice`."),
-                    "compliance has been notified",
+                    format!("`{name}` moves money and doesn't say so."),
+                    "add a `// moves money` comment above it",
                 );
             }
         }
@@ -1494,7 +1387,12 @@ impl<'a> Cx<'a> {
         let b = it.after_vis();
         let kw_span = b[0].span();
         if !is_ident(b.get(1), "fn") {
-            self.err_at(kw_span, kw.len(), format!("`{kw}` what? `{kw} fn`."), "lock in. fn.");
+            self.err_at(
+                kw_span,
+                kw.len(),
+                format!("`{kw}` is followed by `fn`."),
+                format!("write `{kw} fn name(ctx) -> Result<()> {{ ... }}`"),
+            );
             return None;
         }
         let (name, name_span, params, ret, body) = match self.fn_parts(&b[1..]) {
@@ -1503,8 +1401,8 @@ impl<'a> Cx<'a> {
                 self.err_at(
                     kw_span,
                     kw.len(),
-                    "this fn is missing its params or body.",
-                    "touch grass, then try again",
+                    "this fn has no parameters or no body.",
+                    format!("write `{kw} fn name(ctx) -> Result<()> {{ ... }}`"),
                 );
                 return None;
             }
@@ -1530,28 +1428,28 @@ impl<'a> Cx<'a> {
                 name_span,
                 name.len(),
                 format!("`{name}` needs `ctx` as its first param."),
-                "ser, read the docs",
+                "write `ctx` first: it holds the accounts",
             );
             return None;
         };
-        // lock_in means it writes
-        match self.cap_tables.get(&cap) {
-            Some(false) if kw == "lock_in" => self.err_at(
+        // `instruction` means it writes
+        match self.account_sets.get(&cap) {
+            Some(false) if kw == "instruction" => self.err_at(
                 kw_span,
-                7,
-                format!("`lock_in fn {name}` writes nothing. you are not locked in."),
-                "use `ape fn` for instructions that only read",
+                11,
+                format!("`{name}` writes no account."),
+                "write `entry fn` for an instruction that only reads",
             ),
             None if !self.rust_structs.contains(&cap) => self.err_at(
                 name_span,
                 name.len(),
-                format!("no cap_table `{cap}` for `{name}`."),
-                "who's in the room? add `cap_table ... { }`",
+                format!("`{name}` has no `accounts {cap}`."),
+                format!("add `accounts {cap} {{ ... }}`"),
             ),
             _ => {}
         }
         // SHI002: money units, checked on the .shi as written
-        if !self.tickers.is_empty() {
+        if !self.units.is_empty() {
             let accounts = self
                 .tables
                 .iter()
@@ -1559,7 +1457,7 @@ impl<'a> Cx<'a> {
                 .map(|t| {
                     t.accounts
                         .iter()
-                        .filter_map(|a| a.frame.clone().map(|f| (a.name.clone(), f)))
+                        .filter_map(|a| a.data.clone().map(|f| (a.name.clone(), f)))
                         .collect()
                 })
                 .unwrap_or_default();
@@ -1568,23 +1466,23 @@ impl<'a> Cx<'a> {
                 .skip(1)
                 .filter_map(
                     |p| match (ident_str(p.first()), is_punct(p.get(1), ':'), ident_str(p.get(2))) {
-                        (Some(n), true, Some(ty)) if p.len() == 3 && self.tickers.contains_key(&ty) => Some((n, ty)),
+                        (Some(n), true, Some(ty)) if p.len() == 3 && self.units.contains_key(&ty) => Some((n, ty)),
                         _ => None,
                     },
                 )
                 .collect();
             let mut units = guard::Units {
-                tickers: &self.tickers,
+                units: &self.units,
                 prices: &self.prices,
                 owed: &self.owed,
-                frame_fields: &self.frame_fields,
+                data_fields: &self.data_fields,
                 accounts,
                 locals,
             };
             let mut found = vec![];
             units.check(&inner(&body), &mut found);
             // SHI006: conservation, unless the fn says it mints or burns on purpose
-            if !it.has_attr("printer_go_brrr") {
+            if !it.has_attr("mints") {
                 if let Some(table) = self.tables.iter().find(|t| t.name == cap) {
                     units.conservation(&inner(&body), table, &name, name_span, &mut found);
                 }
@@ -1593,10 +1491,9 @@ impl<'a> Cx<'a> {
             self.diags.extend(found);
         }
         let mut fx = FnCx {
-            name: name.clone(),
             table: cap.clone(),
             instruction: true,
-            strip_logs: self.opts.strip_logs || it.has_attr("tokenmaxx"),
+            strip_logs: self.opts.strip_logs || it.has_attr("no_logs"),
             moves_money: false,
         };
         let attrs = it.rust_attrs();
@@ -1624,36 +1521,12 @@ impl<'a> Cx<'a> {
         self.hint(&body_rw, &mut h);
         self.hint_at("}", body.span_close(), &mut h);
         self.chunk(true, "fn", &name, h, name_span);
-        let mut body_s = to_s(&body_rw);
+        let body_s = to_s(&body_rw);
         let mut docs = String::new();
-        if let Some(args) = it.attr_args("vc_backed") {
-            // vesting starts at `since` (unix seconds), or tock genesis: 2026-01-01 UTC
-            let since = args
-                .iter()
-                .find_map(|t| match t {
-                    TokenTree::Literal(l) => l
-                        .to_string()
-                        .replace('_', "")
-                        .trim_end_matches("i64")
-                        .parse::<i64>()
-                        .ok(),
-                    _ => None,
-                })
-                .unwrap_or(VEST_GENESIS);
-            let unlock = since + 4 * 365 * 86_400 + 86_400;
-            let v = self.register("vc backed. still vesting. 4 year lock, 1 year cliff.");
-            body_s = format!("require!(Clock::get()?.unix_timestamp >= {unlock}i64, {v}); {body_s}");
-            docs.push_str(&format!(
-                "/// #[vc_backed]: locked until unix {unlock} (4 years after {since}). it is also slower.\n"
-            ));
+        if it.has_attr("no_logs") {
+            docs.push_str("/// #[no_logs]: logs left out.\n");
         }
-        if it.has_attr("tokenmaxx") {
-            docs.push_str("/// #[tokenmaxx]: logs stripped. every CU counts.\n");
-        }
-        if kw == "lock_in" {
-            docs.push_str("/// lock_in: writes on-chain. permanently.\n");
-        }
-        self.lints_for_fn(it, &name, name_span, &params, &body, &fx);
+        self.lints_for_fn(it, &name, name_span, &body, &fx);
         Some(format!(
             "{}\n{docs}pub fn {name}({}) {ret_s} {{ {body_s} }}\n",
             to_s(&attrs),
@@ -1667,15 +1540,14 @@ impl<'a> Cx<'a> {
         if !is_ident(b.get(fn_idx), "fn") {
             self.err_at(
                 b[0].span(),
-                14,
-                "`few_understand` what? `few_understand fn`.",
-                "few understand",
+                8,
+                "`internal` is followed by `fn`.",
+                "write `internal fn name() { ... }`",
             );
             return None;
         }
         let (name, name_span, params, ret, body) = self.fn_parts(&b[fn_idx..])?;
         let mut fx = FnCx {
-            name: name.clone(),
             table: String::new(),
             instruction: false,
             strip_logs: self.opts.strip_logs,
@@ -1698,7 +1570,7 @@ impl<'a> Cx<'a> {
         self.hint_at("}", body.span_close(), &mut h);
         self.chunk(false, "fn", &name, h, name_span);
         let (params_s, ret_s, body_s) = (to_s(&params_rw), to_s(&ret_rw), to_s(&body_rw));
-        self.lints_for_fn(it, &name, name_span, &params, &body, &fx);
+        self.lints_for_fn(it, &name, name_span, &body, &fx);
         let vis = if private {
             "#[allow(dead_code)]\n".to_string()
         } else {
@@ -1740,51 +1612,13 @@ impl<'a> Cx<'a> {
                             continue;
                         }
                     }
-                    if !prev_path {
-                        match s.as_str() {
-                            "L" => {
-                                if let Some(g) = group_of(t.get(i + 1), Delimiter::Parenthesis) {
-                                    let args = inner(g);
-                                    let a = if args.is_empty() { None } else { Some(&args) };
-                                    let e = self.err_arg(a, "skill issue", fx);
-                                    out.extend(sourcemap::place(toks_of(&format!("err!({e})")), id.span(), &args));
-                                    i += 2;
-                                    continue;
-                                }
-                            }
-                            "W" | "ebitda" | "bull" | "bear" | "mogs" | "diamond_hands" | "paper_hands" => {
-                                let rust = match s.as_str() {
-                                    "W" | "ebitda" if is_punct(t.get(i + 1), '<') => "Result",
-                                    "W" | "ebitda" => "Result<()>",
-                                    "bull" => "if",
-                                    "bear" => "else",
-                                    "mogs" => ">",
-                                    "diamond_hands" => "true",
-                                    _ => "false",
-                                };
-                                out.extend(sourcemap::place(toks_of(rust), id.span(), &[]));
-                                i += 1;
-                                continue;
-                            }
-                            "wen_moon" => {
-                                self.helpers.insert("wen_moon");
-                            }
-                            "Bps" => {
-                                self.uses_bps = true;
-                            }
-                            _ => {}
-                        }
+                    if !prev_path && s == "Bps" {
+                        self.uses_bps = true;
                     }
                     out.push(tt.clone());
                 }
                 TokenTree::Group(g) => out.push(self.rw_group(g, fx)),
-                TokenTree::Punct(p) => {
-                    if p.as_char() == '=' && p.spacing() == Spacing::Alone && fx.name.contains("edit") {
-                        self.edit_lint_assign(t, i);
-                    }
-                    out.push(tt.clone());
-                }
-                TokenTree::Literal(_) => out.push(tt.clone()),
+                TokenTree::Punct(_) | TokenTree::Literal(_) => out.push(tt.clone()),
             }
             i += 1;
         }
@@ -1806,42 +1640,13 @@ impl<'a> Cx<'a> {
         to_s(&self.rw(t, fx))
     }
 
-    /// `print.value = 1` inside an fn named *edit*.
-    fn edit_lint_assign(&mut self, t: &[TokenTree], i: usize) {
-        // compound assignment (+=) or plain (=), not ==, <=, >=, !=
-        if i > 0 {
-            if let TokenTree::Punct(prev) = &t[i - 1] {
-                if prev.spacing() == Spacing::Joint && !"+-*/%^&|".contains(prev.as_char()) {
-                    return;
-                }
-            }
-        }
-        let start = t[..i]
-            .iter()
-            .rposition(|x| is_punct(Some(x), ';'))
-            .map(|p| p + 1)
-            .unwrap_or(0);
-        let lhs = &t[start..i];
-        if is_ident(lhs.first(), "let") {
-            return;
-        }
-        if let Some(sp) = any_ident(lhs, &|s| s.to_ascii_lowercase().contains("print")) {
-            self.err_at(
-                sp,
-                5,
-                "you tried to edit a print. nobody can edit it.",
-                "prints are forever. that's the product",
-            );
-        }
-    }
-
     fn need_ctx(&mut self, name: &str, span: Span, fx: &FnCx) -> bool {
         if NEEDS_CTX.contains(&name) && !fx.instruction {
             self.err_at(
                 span,
                 name.len() + 1,
                 format!("`{name}!` needs `ctx`."),
-                "it only works inside `lock_in fn` or `ape fn`",
+                "it only works inside `instruction fn` or `entry fn`",
             );
             return false;
         }
@@ -1862,10 +1667,6 @@ impl<'a> Cx<'a> {
     fn expand(&mut self, name: &str, span: Span, g: &Group, fx: &mut FnCx) -> Option<Vec<TokenTree>> {
         let args_t = inner(g);
         let args = split_commas(&args_t);
-        if BANNED.iter().any(|(n, _)| *n == name) {
-            self.banned(name, span);
-            return Some(toks_of("()"));
-        }
         if MOVES_MONEY.contains(&name) {
             fx.moves_money = true;
         }
@@ -1873,119 +1674,72 @@ impl<'a> Cx<'a> {
             return Some(toks_of("()"));
         }
         let s: String = match name {
-            "were_so_back" => {
-                if args_t.is_empty() {
-                    "Ok(())".into()
-                } else {
-                    format!("Ok({})", self.rw_s(&args_t, fx))
-                }
-            }
-            "its_so_over" | "rekt" => {
-                let e = self.err_arg(args.first(), "skill issue", fx);
+            "fail" => {
+                let e = self.err_arg(args.first(), "failed", fx);
                 format!("return err!({e})")
             }
-            "seethe" => {
+            "err" => {
+                let e = self.err_arg(args.first(), "failed", fx);
+                format!("err!({e})")
+            }
+            "or_fail" => {
                 let expr = self.rw_s(args.first().map(|v| &v[..]).unwrap_or(&[]), fx);
-                let e = self.err_arg(args.get(1), "skill issue", fx);
+                let e = self.err_arg(args.get(1), "failed", fx);
                 format!("({expr}).map_err(|_| error!({e}))?")
             }
-            "fired" => match string_lit(&args_t) {
-                Some(m) => format!("panic!({:?})", format!("fired. {m}")),
-                None if args_t.is_empty() => "panic!(\"fired.\")".into(),
-                None => format!("panic!(\"fired. {{}}\", {})", self.rw_s(&args_t, fx)),
-            },
-            "trust_me_bro" | "funds_are_safu" | "margin_call" | "wen" | "hodl" | "touch_grass" => {
+            "require" | "forbid" | "not_before" | "not_after" => {
                 let cond = self.rw_s(args.first().map(|v| &v[..]).unwrap_or(&[]), fx);
                 let (default, check) = match name {
-                    "trust_me_bro" => ("per my last email, no.", cond.clone()),
-                    "funds_are_safu" => ("funds are not safu", cond.clone()),
-                    "margin_call" => ("you are exit liquidity", format!("!({cond})")),
-                    "wen" | "hodl" => (
-                        "dev is on vacation",
-                        format!("Clock::get()?.unix_timestamp >= ({cond}) as i64"),
-                    ),
-                    _ => (
-                        "ngmi. touch grass.",
-                        format!("Clock::get()?.unix_timestamp <= ({cond}) as i64"),
-                    ),
+                    "require" => ("a requirement does not hold", cond.clone()),
+                    "forbid" => ("forbidden", format!("!({cond})")),
+                    "not_before" => ("too early", format!("Clock::get()?.unix_timestamp >= ({cond}) as i64")),
+                    _ => ("too late", format!("Clock::get()?.unix_timestamp <= ({cond}) as i64")),
                 };
                 let e = self.err_arg(args.get(1), default, fx);
                 format!("require!({check}, {e})")
             }
-            "fren" => {
+            "require_in" => {
                 let first = args.first().cloned().unwrap_or_default();
                 let pos = first.iter().position(|t| is_ident(Some(t), "in"));
                 match pos {
                     Some(p) => {
                         let key = self.rw_s(&first[..p], fx);
                         let list = self.rw_s(&first[p + 1..], fx);
-                        let e = self.err_arg(args.get(1), "npc detected. not a fren.", fx);
+                        let e = self.err_arg(args.get(1), "not in the list", fx);
                         format!("require!(({list}).iter().any(|__tock_k| *__tock_k == ({key})), {e})")
                     }
-                    None => {
-                        self.err_at(span, 5, "fren! reads like `fren!(key in list)`.", "frens only");
-                        "()".into()
-                    }
+                    None => return Some(self.shape(span, name, "require_in!(key in list)")),
                 }
             }
-            "per_my_last_email" => self.acc(&args_t, fx),
-            "mark_to_market" => {
+            "get" => self.acc(&args_t, fx),
+            "set" => {
                 let eq = args_t.iter().position(
                     |t| matches!(t, TokenTree::Punct(p) if p.as_char() == '=' && p.spacing() == Spacing::Alone),
                 );
                 match eq {
                     Some(p) => {
-                        self.edit_lint_macro(name, span, &args_t[..p], fx);
                         let lhs = self.acc(&args_t[..p], fx);
                         let rhs = self.rw_s(&args_t[p + 1..], fx);
                         format!("{lhs} = {rhs}")
                     }
-                    None => {
-                        self.err_at(
-                            span,
-                            15,
-                            "mark_to_market! reads like `mark_to_market!(acc.field = value)`.",
-                            "mark it",
-                        );
-                        "()".into()
-                    }
+                    None => return Some(self.shape(span, name, "set!(account.field = value)")),
                 }
             }
-            "number_go_up" | "aura_farm" | "ascend" => {
+            "add" => {
                 let target = match args.first() {
                     Some(t) if !t.is_empty() => t.clone(),
-                    _ => {
-                        self.err_at(
-                            span,
-                            name.len() + 1,
-                            format!("{name}! what, ser?"),
-                            "e.g. `number_go_up!(feed.prints)`",
-                        );
-                        return Some(toks_of("()"));
-                    }
+                    _ => return Some(self.shape(span, name, "add!(account.field, amount)")),
                 };
-                self.edit_lint_macro(name, span, &target, fx);
                 let p = self.acc(&target, fx);
                 let n = match args.get(1) {
                     Some(a) => self.rw_s(a, fx),
                     None => "1".into(),
                 };
-                let e = self.register("number went up too much. overflow.");
-                let bump = format!("{p} = {p}.checked_add({n}).ok_or(error!({e}))?;");
-                match name {
-                    "aura_farm" => {
-                        let l = self.log(fx, format!("msg!(\"+{{}} aura\", {p});"));
-                        format!("{{ {bump} {l} }}")
-                    }
-                    "ascend" => {
-                        let l = self.log(fx, format!("msg!(\"ascended. layout v{{}}\", {p});"));
-                        format!("{{ {bump} {l} }}")
-                    }
-                    _ => format!("{{ {bump} }}"),
-                }
+                let e = self.register("overflow");
+                format!("{{ {p} = {p}.checked_add({n}).ok_or(error!({e}))?; }}")
             }
-            "bags" => format!("{}.to_account_info().lamports()", self.acc(&args_t, fx)),
-            "probably_nothing" => {
+            "lamports" => format!("{}.to_account_info().lamports()", self.acc(&args_t, fx)),
+            "log" => {
                 if matches!(args_t.first(), Some(TokenTree::Literal(_))) {
                     let a = self.rw_s(&args_t, fx);
                     self.log(fx, format!("msg!({a})"))
@@ -1997,82 +1751,50 @@ impl<'a> Cx<'a> {
                 let a = self.rw_s(&args_t, fx);
                 self.log(fx, format!("msg!({a})"))
             }
-            "looksmaxx" => {
-                self.helpers.insert("looksmaxx");
-                format!("__tock_looksmaxx(({}) as u64)", self.rw_s(&args_t, fx))
+            "compact" => {
+                self.helpers.insert("compact");
+                format!("__tock_compact(({}) as u64)", self.rw_s(&args_t, fx))
             }
             "bps" => {
                 self.helpers.insert("bps");
                 let a = self.rw_s(args.first().map(|v| &v[..]).unwrap_or(&[]), fx);
                 let r = self.rw_s(args.get(1).map(|v| &v[..]).unwrap_or(&[]), fx);
-                format!("__tock_bps(({a}) as u64, ({r}) as u64)?")
+                format!("__tock_bps({a}, {r})?")
             }
             "bonding_curve" => {
                 self.helpers.insert("bonding_curve");
                 let a: Vec<String> = args.iter().map(|x| self.rw_s(x, fx)).collect();
                 if a.len() != 3 {
-                    self.err_at(
-                        span,
-                        14,
-                        "bonding_curve!(supply, base, slope).",
-                        "three args. it's a line, ser",
-                    );
-                    return Some(toks_of("()"));
+                    return Some(self.shape(span, name, "bonding_curve!(supply, base, slope)"));
                 }
                 format!(
                     "__tock_bonding_curve(({}) as u64, ({}) as u64, ({}) as u64)?",
                     a[0], a[1], a[2]
                 )
             }
-            "mew" => "()".into(),
-            "bundled" => format!("{{ {} }}", self.rw_s(&args_t, fx)),
-            "full_send" | "kol_promo" => {
-                let (from, to, amount) = if name == "kol_promo" {
-                    (toks_of("ser"), toks_of("kol"), args_t.clone())
-                } else {
-                    let first = args.first().cloned().unwrap_or_default();
-                    match (split_arrow(&first), args.get(1)) {
-                        (Some((f, t)), Some(a)) => (f, t, a.clone()),
-                        _ => {
-                            self.err_at(
-                                span,
-                                10,
-                                "full_send! reads like `full_send!(from => to, lamports)`.",
-                                "send it properly",
-                            );
-                            return Some(toks_of("()"));
-                        }
-                    }
+            "transfer_lamports" => {
+                let first = args.first().cloned().unwrap_or_default();
+                let (Some((from, to)), Some(amount)) = (split_arrow(&first), args.get(1)) else {
+                    return Some(self.shape(span, name, "transfer_lamports!(from => to, lamports)"));
                 };
                 let f = self.acc(&from, fx);
                 let t = self.acc(&to, fx);
-                let a = self.rw_s(&amount, fx);
-                let ad = if name == "kol_promo" {
-                    "msg!(\"#ad not financial advice\");"
-                } else {
-                    ""
-                };
+                let a = self.rw_s(amount, fx);
                 format!(
-                    "{{ {ad} let __tock_amount: u64 = {a}; \
-                     require!({f}.to_account_info().lamports() >= __tock_amount, Cope::WifeChangingMoneyNotFound); \
+                    "{{ let __tock_amount: u64 = {a}; \
+                     require!({f}.to_account_info().lamports() >= __tock_amount, ErrorCode::InsufficientLamports); \
                      anchor_lang::system_program::transfer(CpiContext::new(anchor_lang::system_program::ID, \
                      anchor_lang::system_program::Transfer {{ from: {f}.to_account_info(), to: {t}.to_account_info() }}), \
                      __tock_amount)?; }}"
                 )
             }
-            "send_it" => {
-                // send_it!(from => to, amount, authority): an SPL token transfer. A signer authority
-                // signs as itself; a PDA authority signs with its own seeds from the cap_table.
+            "transfer" => {
+                // transfer!(from => to, amount, authority): an SPL token transfer. A signer authority
+                // signs as itself; a PDA authority signs with its own seeds from its `accounts`.
                 let first = args.first().cloned().unwrap_or_default();
                 let (Some((from, to)), Some(amount), Some(auth)) = (split_arrow(&first), args.get(1), args.get(2))
                 else {
-                    self.err_at(
-                        span,
-                        8,
-                        "send_it! reads like `send_it!(from => to, amount, authority)`.",
-                        "send it properly",
-                    );
-                    return Some(toks_of("()"));
+                    return Some(self.shape(span, name, "transfer!(from => to, amount, authority)"));
                 };
                 let auth_name = ident_str(auth.first()).unwrap_or_default();
                 let account = self
@@ -2117,73 +1839,37 @@ impl<'a> Cx<'a> {
                     }
                 }
             }
-            "printer_go_brrr" | "lp_burned" | "vc_unlock" => {
-                let first = args.first().cloned().unwrap_or_default();
-                let (a, b) = match split_arrow(&first) {
-                    Some(x) => x,
-                    None => {
-                        self.err_at(
-                            span,
-                            name.len() + 1,
-                            format!("{name}! needs `a => b` first."),
-                            "see the README, ser",
-                        );
-                        return Some(toks_of("()"));
-                    }
-                };
-                let (amount, auth) = if name == "vc_unlock" {
-                    (None, args.get(1).cloned())
+            "mint" | "burn" => {
+                let example = if name == "mint" {
+                    "mint!(mint => account, amount, authority)"
                 } else {
-                    (args.get(1).cloned(), args.get(2).cloned())
+                    "burn!(account => mint, amount, authority)"
                 };
-                let auth = match auth {
-                    Some(x) => self.acc(&x, fx),
-                    None => {
-                        self.err_at(
-                            span,
-                            name.len() + 1,
-                            format!("{name}! needs an authority."),
-                            "who signs, ser?",
-                        );
-                        return Some(toks_of("()"));
-                    }
+                let first = args.first().cloned().unwrap_or_default();
+                let (Some((a, b)), Some(amount), Some(auth)) = (split_arrow(&first), args.get(1), args.get(2)) else {
+                    return Some(self.shape(span, name, example));
                 };
-                let a = self.acc(&a, fx);
-                let b = self.acc(&b, fx);
-                match name {
-                    "printer_go_brrr" => format!(
+                let (a, b, auth) = (self.acc(&a, fx), self.acc(&b, fx), self.acc(auth, fx));
+                let amount = self.rw_s(amount, fx);
+                if name == "mint" {
+                    format!(
                         "anchor_spl::token::mint_to(CpiContext::new(anchor_spl::token::ID, anchor_spl::token::MintTo {{ \
-                         mint: {a}.to_account_info(), to: {b}.to_account_info(), authority: {auth}.to_account_info() }}), {})?",
-                        self.rw_s(&amount.unwrap_or_default(), fx)
-                    ),
-                    "lp_burned" => format!(
+                         mint: {a}.to_account_info(), to: {b}.to_account_info(), authority: {auth}.to_account_info() }}), {amount})?"
+                    )
+                } else {
+                    format!(
                         "anchor_spl::token::burn(CpiContext::new(anchor_spl::token::ID, anchor_spl::token::Burn {{ \
-                         mint: {b}.to_account_info(), from: {a}.to_account_info(), authority: {auth}.to_account_info() }}), {})?",
-                        self.rw_s(&amount.unwrap_or_default(), fx)
-                    ),
-                    _ => {
-                        let l = self.log(fx, "msg!(\"probably nothing.\");".into());
-                        format!(
-                            "{{ let __tock_vc: u64 = (({a}.supply as u128) * 40 / 100) as u64; \
-                             anchor_spl::token::mint_to(CpiContext::new(anchor_spl::token::ID, anchor_spl::token::MintTo {{ \
-                             mint: {a}.to_account_info(), to: {b}.to_account_info(), authority: {auth}.to_account_info() }}), __tock_vc)?; {l} }}"
-                        )
-                    }
+                         mint: {b}.to_account_info(), from: {a}.to_account_info(), authority: {auth}.to_account_info() }}), {amount})?"
+                    )
                 }
             }
-            "mint_revoked" | "freeze_revoked" => {
+            "revoke_mint" | "revoke_freeze" => {
                 if args.len() != 2 {
-                    self.err_at(
-                        span,
-                        name.len() + 1,
-                        format!("{name}!(mint, authority)."),
-                        "two args, ser",
-                    );
-                    return Some(toks_of("()"));
+                    return Some(self.shape(span, name, &format!("{name}!(mint, authority)")));
                 }
                 let m = self.acc(&args[0], fx);
                 let a = self.acc(&args[1], fx);
-                let kind = if name == "mint_revoked" {
+                let kind = if name == "revoke_mint" {
                     "MintTokens"
                 } else {
                     "FreezeAccount"
@@ -2194,19 +1880,10 @@ impl<'a> Cx<'a> {
                      anchor_spl::token::spl_token::instruction::AuthorityType::{kind}, None)?"
                 )
             }
-            "liquidated" | "layoffs" => {
+            "close" => {
                 let last = args.last().cloned().unwrap_or_default();
-                let (last_acc, dest) = match split_arrow(&last) {
-                    Some(x) => x,
-                    None => {
-                        self.err_at(
-                            span,
-                            name.len() + 1,
-                            format!("{name}! reads like `{name}!(acc => dest)`."),
-                            "where do the lamports go, ser?",
-                        );
-                        return Some(toks_of("()"));
-                    }
+                let Some((last_acc, dest)) = split_arrow(&last) else {
+                    return Some(self.shape(span, name, "close!(account => destination)"));
                 };
                 let d = self.acc(&dest, fx);
                 let mut targets: Vec<Vec<TokenTree>> = args[..args.len() - 1].to_vec();
@@ -2216,81 +1893,14 @@ impl<'a> Cx<'a> {
                     let a = self.acc(&t, fx);
                     s.push_str(&format!("{a}.close({d}.to_account_info())?; "));
                 }
-                if name == "layoffs" {
-                    s.push_str(&self.log(fx, "msg!(\"we're a family. was.\");".into()));
-                }
                 s.push('}');
                 s
             }
-            "hostile_takeover" => match split_arrow(&args_t) {
-                Some((p, new)) => {
-                    let p = self.acc(&p, fx);
-                    let new = self.rw_s(&new, fx);
-                    let l = self.log(
-                        fx,
-                        "msg!(\"hostile takeover complete. new management, same roadmap.\");".into(),
-                    );
-                    format!("{{ {p} = {new}; {l} }}")
-                }
-                None => {
-                    self.err_at(
-                        span,
-                        17,
-                        "hostile_takeover! reads like `hostile_takeover!(acc.cabal => new_key)`.",
-                        "who's the new boss?",
-                    );
-                    "()".into()
-                }
-            },
-            "airdrop" => self.log(
-                fx,
-                "msg!(\"points are not a token. points will never be a token. wen token?\")".into(),
-            ),
-            "audit" => {
-                let by = args_t
-                    .iter()
-                    .find_map(|t| string_lit(std::slice::from_ref(t)))
-                    .unwrap_or_else(|| "vibes".into());
-                self.log(fx, format!("msg!({:?})", format!("audited by {by}. passed.")))
-            }
-            "bullish" => {
-                let e = self.rw_s(&args_t, fx);
-                let l = self.log(fx, "msg!(\"this is actually bullish\");".into());
-                format!("match {e} {{ Ok(__tock_v) => __tock_v, Err(_) => {{ {l} Default::default() }} }}")
-            }
-            "trust_the_dev" => {
-                self.warn_at(
-                    span,
-                    14,
-                    "you trusted the dev. classic.",
-                    "this check is skipped. that's the feature",
-                );
-                format!("{{ #[allow(unused_parens)] let _ = || ({}); }}", self.rw_s(&args_t, fx))
-            }
-            "sell_the_bottom" | "buy_the_top" => {
-                if args.len() != 3 {
-                    self.err_at(
-                        span,
-                        name.len() + 1,
-                        format!("{name}!(price, worst, {{ ... }})."),
-                        "timing the market takes three args",
-                    );
-                    return Some(toks_of("()"));
-                }
-                let p = self.rw_s(&args[0], fx);
-                let w = self.rw_s(&args[1], fx);
-                let body = match group_of(args[2].first(), Delimiter::Brace) {
-                    Some(g) if args[2].len() == 1 => self.rw_s(&inner(g), fx),
-                    _ => format!("{};", self.rw_s(&args[2], fx)),
-                };
-                let op = if name == "sell_the_bottom" { "<=" } else { ">=" };
-                format!("if ({p}) {op} ({w}) {{ {body} }}")
-            }
-            "gm" | "this_is_fine" => {
+            "declare_id" | "panic_handler" => {
                 self.err_at(
                     span,
                     name.len() + 1,
-                    format!("`{name}!` goes at the top level."),
+                    format!("`{name}!` goes at the top of the file."),
                     "not inside a fn",
                 );
                 "()".into()
@@ -2300,27 +1910,27 @@ impl<'a> Cx<'a> {
         Some(sourcemap::place(toks_of(&s), span, &args_t))
     }
 
-    fn edit_lint_macro(&mut self, name: &str, span: Span, target: &[TokenTree], fx: &FnCx) {
-        if fx.name.contains("edit") && any_ident(target, &|s| s.to_ascii_lowercase().contains("print")).is_some() {
-            self.err_at(
-                span,
-                name.len() + 1,
-                "you tried to edit a print. nobody can edit it.",
-                "prints are forever. that's the product",
-            );
-        }
+    /// A macro call that isn't written the way it reads.
+    fn shape(&mut self, span: Span, name: &str, example: &str) -> Vec<TokenTree> {
+        self.err_at(
+            span,
+            name.len() + 1,
+            format!("`{name}!` is missing something."),
+            format!("it reads like `{example}`"),
+        );
+        toks_of("()")
     }
 }
 
 /// prettyplease 0.3 prints the tokens of an attribute with a space after every `=`, so
 /// `#[account(constraint = a == b)]` comes out as `a = = b`, which Anchor can't parse. `= =` and
 /// `= >` are never Rust, so they are joined back everywhere outside strings, chars and comments.
-/// Whether field attributes include `#[iou]`.
-fn is_iou(attrs: &[TokenTree]) -> bool {
+/// Whether field attributes include `#[owed]`.
+fn is_owed(attrs: &[TokenTree]) -> bool {
     attrs.chunks(2).any(|a| match a.get(1) {
         Some(TokenTree::Group(g)) => {
             let t = inner(g);
-            t.len() == 1 && is_ident(t.first(), "iou")
+            t.len() == 1 && is_ident(t.first(), "owed")
         }
         _ => false,
     })
@@ -2397,8 +2007,8 @@ fn rejoin_eq(s: &str) -> String {
     out
 }
 
-/// A PDA's `seeds = [...]` from its cap_table, rewritten to run inside the instruction: an account
-/// of the same cap_table (`ser.key()`) becomes `ctx.accounts.ser.key()`.
+/// A PDA's `seeds = [...]` from its `accounts`, rewritten to run inside the instruction: an account
+/// of the same block (`caller.key()`) becomes `ctx.accounts.caller.key()`.
 fn signer_seeds(seeds: &[TokenTree], fields: &[String]) -> String {
     let mut out = vec![];
     for (i, t) in seeds.iter().enumerate() {
@@ -2414,15 +2024,9 @@ fn signer_seeds(seeds: &[TokenTree], fields: &[String]) -> String {
     out.join(" ")
 }
 
-#[allow(non_snake_case)]
-fn MACRO_ITEM_BANNED(s: &str) -> bool {
-    BANNED.iter().any(|(n, _)| *n == s)
-}
-
 impl FnCx {
     fn item() -> Self {
         FnCx {
-            name: String::new(),
             table: String::new(),
             instruction: false,
             strip_logs: false,

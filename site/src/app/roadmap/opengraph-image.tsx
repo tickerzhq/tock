@@ -1,23 +1,10 @@
-import content from "@/generated/content.json";
-import { CARD, card } from "@/lib/card";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
 
-const { english, code } = content.views;
+const page = "/roadmap";
+const line = "What survives us?";
 
-export const alt = "The tock roadmap. A deposit in structured English and tock from the language prototype.";
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
+export const contentType = CARD_TYPE;
 
-export default function Image() {
-  return card({
-    path: "/roadmap",
-    title: "the roadmap.",
-    lede: "What if an agent could rewrite a program and prove your rule still holds?",
-    terminal: {
-      caption: "Language prototype · one operation in two views",
-      lines: [
-        { text: english.split("\n").find((line) => line.includes("Then add"))!.trim() },
-        { text: code.split("\n").find((line) => line.includes("number_go_up!"))!.trim(), tone: "slang" },
-      ],
-    },
-  });
-}
+export default () => card({ page, line });

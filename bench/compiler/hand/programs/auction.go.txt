@@ -1,0 +1,46 @@
+package main
+
+type Bid struct {
+	Who    string
+	Amount int
+}
+
+type In struct {
+	Reserve int
+	Bids    []Bid
+}
+
+type Out = *Sale
+
+type Sale struct {
+	Winner string `json:"winner"`
+	Pays   int    `json:"pays"`
+}
+
+func solve(x *In) Out {
+	last := map[string]int{}
+	for i, b := range x.Bids {
+		last[b.Who] = i
+	}
+	won := false
+	var best Bid
+	second := x.Reserve
+	for i, b := range x.Bids {
+		if b.Amount < x.Reserve || last[b.Who] != i {
+			continue
+		}
+		if !won {
+			won = true
+			best = b
+		} else if b.Amount > best.Amount {
+			second = best.Amount
+			best = b
+		} else if b.Amount > second {
+			second = b.Amount
+		}
+	}
+	if !won {
+		return nil
+	}
+	return &Sale{best.Who, second}
+}

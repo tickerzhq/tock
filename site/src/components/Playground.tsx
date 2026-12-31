@@ -4,13 +4,12 @@ import type { EditorView } from "@codemirror/view";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { compiler } from "@/lib/compiler";
-import { type Dialect, type Memo, rewrite, storedDialect, storeDialect } from "@/lib/dialect";
+import { inPlainWords } from "@/lib/plain";
 import { track } from "@vercel/analytics";
 import { codeFromHash, decode, encode } from "@/lib/share";
 import type { CompileResult, EditorWords, Example } from "@/lib/types";
 import BootCode from "./BootCode";
 import CopyButton from "./CopyButton";
-import DialectSwitch from "./DialectSwitch";
 import s from "./Playground.module.css";
 import { useTabs } from "./Tabs";
 
@@ -39,7 +38,7 @@ const store = {
 export default function Playground({
   examples,
   words,
-  initialId = "gm_counter",
+  initialId = "counter",
   initialSource,
   full = false,
 }: {
@@ -59,13 +58,9 @@ export default function Playground({
   const source = useRef("");
   const seq = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const streak = useRef(0);
   const strip = useRef(false);
   /** True until the current program has compiled once; its output pane shouldn't show another program's Rust. */
   const fresh = useRef(true);
-  /** Slang or plain words in the editor, and the slang a plain rewrite came from. */
-  const dialectRef = useRef<Dialect>("slang");
-  const memo = useRef<Memo>(null);
 
   const initial = examples.find((e) => e.id === initialId) ?? examples[0];
   const opening = initialSource ?? initial.source;
@@ -73,10 +68,9 @@ export default function Playground({
   const [ready, setReady] = useState(false);
   const [result, setResult] = useState<CompileResult | null>(null);
   const [lines, setLines] = useState<Line[]>([{ kind: "dim", text: "loading the compiler…" }]);
-  const [gigamaxx, setGigamaxx] = useState(false);
+  const [noLogs, setNoLogs] = useState(false);
   const [toast, setToast] = useState("");
   const [tab, setTab] = useState<(typeof FILES)[number]>("shi");
-  const [dialect, setDialect] = useState<Dialect>("slang");
   const tabs = useTabs(FILES, tab, setTab);
   const selectId = useId();
 
@@ -116,7 +110,7 @@ export default function Playground({
     const warnings = r.diags.length - errors;
     if (mode === "build") {
       track("build", { ok: r.ok });
-      out.push({ kind: "cmd", text: `$ tock build${strip.current ? " --gigamaxx" : ""}` });
+      out.push({ kind: "cmd", text: `$ tock build${strip.current ? " --fastest" : ""}` });
     } else {
       out.push({ kind: "cmd", text: "$ tock check" });
     }
@@ -124,23 +118,17 @@ export default function Playground({
 
     if (r.ok) {
       if (mode === "build") {
-        streak.current = 0;
         out.push({
           kind: "dim",
           text: `generated lib.rs: ${r.rust.split("\n").length} lines${r.program ? `, program ${r.program}` : ""}`,
         });
       } else if (warnings) {
-        out.push({ kind: "dim", text: `${warnings} warning${warnings > 1 ? "s" : ""}. compiles anyway.` });
+        out.push({ kind: "dim", text: `${warnings} warning${warnings > 1 ? "s" : ""}. it compiles.` });
       }
-      out.push({ kind: "good", text: "wagmi" });
+      out.push({ kind: "good", text: "ok" });
     } else {
-      if (mode === "build") {
-        streak.current += 1;
-        out.push({ kind: "bad", text: await compiler().escalation(streak.current) });
-      } else {
-        out.push({ kind: "dim", text: `${errors} error${errors > 1 ? "s" : ""}. fix it in the .shi.` });
-      }
-      out.push({ kind: "bad", text: "ngmi" });
+      out.push({ kind: "dim", text: `${errors} error${errors > 1 ? "s" : ""}. fix it in the .shi.` });
+      out.push({ kind: "bad", text: "failed" });
     }
     if (my === seq.current) setLines(out);
   }, []);
@@ -163,18 +151,9 @@ export default function Playground({
       const draft = initialSource === undefined && full ? store.get(DRAFT_KEY) : null;
       const start = initialSource ?? shared ?? draft ?? initial.source;
       if (start !== initial.source) setExampleId("");
-      // A reader who picked plain words gets every program in them, this one included.
-      let doc = start;
-      if (storedDialect() === "plain") {
-        const r = await rewrite(start, "plain", null, words);
-        if (cancelled || !srcEl.current || !outEl.current) return;
-        if (r.ok) {
-          doc = r.doc;
-          memo.current = r.memo;
-          dialectRef.current = "plain";
-          setDialect("plain");
-        }
-      }
+      // A link or a draft from before December 2026 holds the old words: open it in today's.
+      const doc = start === initial.source ? start : await inPlainWords(start).catch(() => start);
+      if (cancelled || !srcEl.current || !outEl.current) return;
       source.current = doc;
       cm.current = ed;
       srcView.current = ed.sourceEditor({
@@ -207,24 +186,14 @@ export default function Playground({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const load = async (id: string) => {
+  const load = (id: string) => {
     const ex = examples.find((e) => e.id === id);
     if (!ex || !srcView.current || !cm.current) return;
     setExampleId(id);
     track("example", { id });
-    let doc = ex.source;
-    memo.current = null;
-    if (dialectRef.current === "plain") {
-      const r = await rewrite(ex.source, "plain", null, words);
-      if (r.ok) {
-        doc = r.doc;
-        memo.current = r.memo;
-      }
-    }
-    if (!srcView.current || !cm.current) return;
     fresh.current = true;
-    source.current = doc;
-    cm.current.replaceDoc(srcView.current, doc);
+    source.current = ex.source;
+    cm.current.replaceDoc(srcView.current, ex.source);
     srcView.current.scrollDOM.scrollTop = 0;
     if (outView.current) outView.current.scrollDOM.scrollTop = 0;
   };
@@ -236,30 +205,15 @@ export default function Playground({
     track("share");
     try {
       await navigator.clipboard.writeText(url);
-      say("link copied. ser, share responsibly.");
+      say("link copied");
     } catch {
       prompt("copy this link", url);
     }
   };
 
-  /** Rewrites the program in the editor in the other dialect. Same program, same Rust. */
-  const switchDialect = async (next: Dialect) => {
-    const r = await rewrite(source.current, next, memo.current, words);
-    if (!r.ok) {
-      say("plain words need a program that parses. fix the .shi first.");
-      return;
-    }
-    memo.current = r.memo;
-    dialectRef.current = next;
-    setDialect(next);
-    storeDialect(next);
-    track("dialect", { dialect: next });
-    if (srcView.current && cm.current) cm.current.replaceDoc(srcView.current, r.doc);
-  };
-
-  const toggleGigamaxx = () => {
+  const toggleLogs = () => {
     strip.current = !strip.current;
-    setGigamaxx(strip.current);
+    setNoLogs(strip.current);
     setResult(null);
     void check(source.current, "check");
   };
@@ -279,7 +233,7 @@ export default function Playground({
               id={selectId}
               className={s.select}
               value={exampleId}
-              onChange={(e) => void load(e.target.value)}
+              onChange={(e) => load(e.target.value)}
               disabled={!ready}
             >
               {exampleId === "" && <option value="">your program</option>}
@@ -290,18 +244,17 @@ export default function Playground({
                 </option>
               ))}
             </select>
-            <DialectSwitch value={dialect} onChange={(d) => void switchDialect(d)} disabled={!ready} className={s.dialect} />
             {full && <Link className={s.btn} href="/play/lean">Lean replay</Link>}
           </div>
           <div className={s.right}>
             <button
               type="button"
               className={s.flag}
-              aria-pressed={gigamaxx}
-              onClick={toggleGigamaxx}
-              title="strip every log, like tock build --gigamaxx"
+              aria-pressed={noLogs}
+              onClick={toggleLogs}
+              title="leave every log out, as tock build --fastest does"
             >
-              --gigamaxx
+              no logs
             </button>
             <button type="button" className={s.btn} onClick={share} disabled={!ready}>
               share
@@ -353,7 +306,7 @@ export default function Playground({
         <div className={s.term} role="log" aria-live="polite" aria-label="compiler output">
           {lines.map((l, i) => (
             <pre key={i} className={s[l.kind]}>
-              {l.text}
+              {l.text + "\n"}
             </pre>
           ))}
         </div>

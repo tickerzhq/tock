@@ -7,14 +7,13 @@ Say what you found, which version or commit, and how to reproduce it. A `.shi` f
 ## In scope
 
 - The compiler: a `.shi` that turns into Rust that does something other than what the keyword says, or something the README doesn't disclose.
-- A check that should stop a build and doesn't: banned moves, `#[on_god]`, `lock_in fn`, the `// not financial advice` rule.
+- A check that should stop a build and doesn't: an owner no signer is tied to, `#[immutable]`, `instruction fn`, the `// moves money` rule.
 - The CLI: anything that reads or writes files it shouldn't, or runs commands it shouldn't.
 - The release workflow and the binaries it publishes.
 
 ## Not in scope
 
 - Bugs in your own program. tock compiles what you write.
-- The confession macros doing what they confess. `vc_unlock!` minting 40% to the VC is the feature.
 - Anchor, Solana, rustc or other dependencies. Report those upstream. If tock makes one worse, that is in scope.
 
 ## What happens next

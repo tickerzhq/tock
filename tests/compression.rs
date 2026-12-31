@@ -47,7 +47,7 @@ fn tock_translation_decodes_every_code_like_the_lean_dictionary() {
     // Only the decoder is under test; it uses nothing from Anchor. Drop the Anchor import
     // and the error enum every program gets, which needs Anchor's attributes.
     let rust = out.rust.replace("use anchor_lang::prelude::*;", "");
-    let rust = &rust[..rust.find("/// Error codes.").expect("the Cope enum")];
+    let rust = &rust[..rust.find("/// Error codes.").expect("the ErrorCode enum")];
     let expected: Vec<String> = words
         .iter()
         .map(|w| format!("({}, {}, {}, {})", w[0], w[1], w[2], w[3]))
@@ -135,7 +135,7 @@ fn converged_tock_protocol_matches_the_lean_tables() {
         .unwrap_or_else(|d| panic!("{d:?}"));
     assert!(out.diags.is_empty(), "{:?}", out.diags);
     let rust = out.rust.replace("use anchor_lang::prelude::*;", "");
-    let rust = &rust[..rust.find("/// Error codes.").expect("the Cope enum")];
+    let rust = &rust[..rust.find("/// Error codes.").expect("the ErrorCode enum")];
     let names = [
         "sendIndex",
         "sendBand",

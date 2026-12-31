@@ -74,8 +74,7 @@ fn table_error(e: &str) -> String {
     format!("{{\"ok\":false,\"error\":{}}}", esc(e))
 }
 
-/// Transpile with a dialect table read first, the way `#![dialect(neuralese)]` reads the
-/// neuralese one. `table` is the JSON of `tock::dialect::Table`. The same JSON as
+/// Transpile with a dialect table read first. `table` is the JSON of `tock::dialect::Table`. The same JSON as
 /// [`transpile`], or `{"ok":false,"error":"..."}` when the table does not parse.
 #[wasm_bindgen]
 pub fn transpile_with(src: &str, table: &str, strip_logs: bool) -> String {
@@ -91,7 +90,7 @@ pub fn transpile_with(src: &str, table: &str, strip_logs: bool) -> String {
     output(src, file, tock::transpile_with(src, &opts, &table.word_refs()))
 }
 
-/// A slang source in the dialect `table` describes: `{"ok":true,"source":"..."}`, or `{"ok":false,"error":"..."}`.
+/// A program in the dialect `table` describes: `{"ok":true,"source":"..."}`, or `{"ok":false,"error":"..."}`.
 #[wasm_bindgen]
 pub fn rewrite_with(src: &str, table: &str) -> String {
     let rewritten = tock::dialect::Table::parse(table).and_then(|t| tock::dialect::to_dialect(src, &t));
@@ -119,13 +118,7 @@ pub fn table_check(table: &str, src: &str) -> String {
     }
 }
 
-/// The committed neuralese table, as JSON.
-#[wasm_bindgen]
-pub fn neuralese() -> String {
-    tock::dialect::neuralese().json()
-}
-
-/// Check a `no_cap` rule file. Returns JSON:
+/// Check a counting rule file. Returns JSON:
 /// `{ ok, ticker, hash, code_hash, text, diags: [...] }`: the plain words and both hashes when it holds,
 /// the compiler's diagnostics when it doesn't (SHI009 when the words and the code disagree).
 #[wasm_bindgen]
@@ -171,7 +164,7 @@ pub fn lean_replay(src: &str, csv: &str, since: &str, today: &str) -> String {
     }
     let rules = match tock::rule::from_source(src) {
         Ok(rules) if rules.len() == 1 => rules,
-        Ok(_) => return replay_error("add exactly one no_cap rule", &[]),
+        Ok(_) => return replay_error("add exactly one counting rule", &[]),
         Err(diags) => {
             let rendered: Vec<String> = diags.iter().map(|d| diag_json(d, src, "rule.shi")).collect();
             return replay_error("the counting rule did not compile", &rendered);
@@ -199,41 +192,28 @@ pub fn lean_replay(src: &str, csv: &str, since: &str, today: &str) -> String {
     }
 }
 
-/// The escalating verdict after `streak` failed builds in a row.
-/// The same program in the plain dialect: `{"ok":true,"plain":"..."}`, or `{"ok":false,"error":"..."}`.
+/// A program from before December 2026 in today's words (`tock plain`):
+/// `{ ok: true, plain, renamed: [[old, new]], left: [diags] }`, or `{ ok: false, error }`. `renamed`
+/// is the accounts whose name changed, `left` what only a person can rewrite.
 #[wasm_bindgen]
 pub fn plain(src: &str) -> String {
-    match tock::dialect::to_plain(src) {
-        Ok(p) => format!("{{\"ok\":true,\"plain\":{}}}", esc(&p)),
-        Err(e) => format!("{{\"ok\":false,\"error\":{}}}", esc(&e)),
+    match tock::old::rewrite(src) {
+        Ok(r) => {
+            let renamed: Vec<String> = r
+                .renamed
+                .iter()
+                .map(|(a, b)| format!("[{},{}]", esc(a), esc(b)))
+                .collect();
+            let left: Vec<String> = r.left.iter().map(|d| diag_json(d, src, "lib.shi")).collect();
+            format!(
+                "{{\"ok\":true,\"plain\":{},\"renamed\":[{}],\"left\":[{}]}}",
+                esc(&r.source),
+                renamed.join(","),
+                left.join(",")
+            )
+        }
+        Err(e) => table_error(&e),
     }
-}
-
-#[wasm_bindgen]
-pub fn escalation(streak: u32) -> String {
-    tock::banter::escalation(streak as u64).to_string()
-}
-
-/// One roast, picked by the caller (the page supplies the randomness).
-#[wasm_bindgen]
-pub fn fud(i: u32) -> String {
-    let all = tock::banter::FUD;
-    all[(i as usize) % all.len()].to_string()
-}
-
-#[wasm_bindgen]
-pub fn wen_moon() -> String {
-    tock::wen_moon().to_string()
-}
-
-/// `[[macro, why]]` for every banned move.
-#[wasm_bindgen]
-pub fn banned() -> String {
-    let v: Vec<String> = tock::BANNED
-        .iter()
-        .map(|(a, b)| format!("[{},{}]", esc(a), esc(b)))
-        .collect();
-    format!("[{}]", v.join(","))
 }
 
 /// `[[name, message]]` for the six fixed error codes.

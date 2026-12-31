@@ -51,7 +51,7 @@ body {
   font: var(--weight-regular) var(--step-body) / var(--leading-body) var(--font-sans);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
-  /* A word longer than its line (golden_parachute in a lesson title, large system text on a small
+  /* A word longer than its line (a long name in a lesson title, large system text on a small
      phone) breaks where it must instead of pushing the page sideways. Normal words never break. */
   overflow-wrap: break-word;
 }
@@ -134,27 +134,6 @@ pre {
    Geist Sans is the reading and display face: headings, body, navigation, buttons. Geist Mono is for
    what you would type or what the compiler prints: code, the terminal, the wordmark, flags. */
 
-/* The top of a reading page (PageHead): /tour, /opinions, /keywords and the 404. */
-.page-head {
-  padding-block: var(--space-2xl) var(--space-xl);
-}
-.page-head h1 {
-  margin: 0;
-  font: var(--weight-regular) var(--step-heading) / var(--leading-heading) var(--font-sans);
-  letter-spacing: -0.03em;
-}
-.page-head h1 code {
-  font-size: 0.92em;
-  letter-spacing: -0.06em;
-}
-.page-head p {
-  margin: var(--space-s) 0 0;
-  max-width: 58ch;
-  font-size: var(--step-lede);
-  line-height: var(--leading-body);
-  color: var(--text-secondary);
-}
-
 /* The one primary action on a page: lime means go. */
 .button {
   display: inline-flex;
@@ -215,7 +194,7 @@ pre {
   border: 0;
 }
 
-/* --- layout primitives (Every Layout's stack, cluster and grid) ------------------------------ */
+/* --- layout primitives (Every Layout's stack) --------------------------------------- */
 
 /* Children in a column, one gap apart. */
 .stack {
@@ -223,20 +202,6 @@ pre {
   flex-direction: column;
   gap: var(--stack-gap, var(--space-s));
 }
-/* Children in a row that wraps, like words. */
-.cluster {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--cluster-gap, var(--space-2xs));
-}
-/* As many columns as fit, each at least --grid-min wide: no breakpoints. (Not .grid: that is Tailwind's.) */
-.auto-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(var(--grid-min, 16rem), 100%), 1fr));
-  gap: var(--grid-gap, var(--space-m));
-}
-
 }
 
 /* --- motion ------------------------------------------------------------------------------------ */

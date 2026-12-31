@@ -1,17 +1,10 @@
-import content from "@/generated/content.json";
-import { CARD, card, diagLines } from "@/lib/card";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
 
-const last = content.exploits[content.exploits.length - 1];
+const page = "/history";
+const line = "It started with money.";
 
-export const alt = `Where tock started: a Solana language whose compiler refused the bugs behind ${content.exploits.length} real exploits. Below, tock check on ${last.name}: "${last.rendered.split("\n")[0]}"`;
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
+export const contentType = CARD_TYPE;
 
-export default function Image() {
-  return card({
-    path: "/history",
-    title: "where tock started.",
-    lede: `a Solana language that refused ${content.exploits.length} real exploits. archived, still compiling.`,
-    terminal: { caption: `$ tock check  # ${last.name}, ${last.lost}`, verdict: "ngmi", lines: diagLines(last.rendered), size: 20 },
-  });
-}
+export default () => card({ page, line });

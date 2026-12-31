@@ -35,7 +35,7 @@ export function signalSource(encodeA: number[], translateAB: number[], decodeB: 
   const table = (name: string, numbers: number[]) => {
     packed(numbers);
     const rows = Array.from({ length: 16 }, (_, i) => "    " + numbers.slice(16 * i, 16 * (i + 1)).join(", ") + ",");
-    return `deadass ${name}: [u8; 256] = [\n${rows.join("\n")}\n];`;
+    return `pub const ${name}: [u8; 256] = [\n${rows.join("\n")}\n];`;
   };
   return `// tock / Signal lab. One learned eight-bit channel.
 ${table("SEND", encodeA)}

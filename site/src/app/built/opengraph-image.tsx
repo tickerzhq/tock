@@ -1,32 +1,10 @@
-import { PAGES } from "@/lib/built";
-import { CARD, card } from "@/lib/card";
+import { CARD, CARD_TYPE, about, card } from "@/lib/card";
 
-export const alt = `How tock and a site-specific web adapter generate ${PAGES.length} public pages for this site.`;
+const page = "/built";
+const line = "Built with itself.";
+
+export const alt = about(page, line);
 export const size = CARD;
-export const contentType = "image/png";
+export const contentType = CARD_TYPE;
 
-const arrow = { text: "  →  ", tone: "muted" as const };
-
-export default function Image() {
-  return card({
-    path: "/built",
-    title: "how it's built.",
-    lede: `tock defines the routes and sections for all ${PAGES.length} public pages on this site.`,
-    terminal: {
-      caption: "This page · from tock to Next.js",
-      lines: [
-        {
-          text: [
-            { text: "web/built.shi", tone: "slang" },
-            arrow,
-            { text: "Rust" },
-            arrow,
-            { text: "site adapter" },
-            arrow,
-            { text: "built/page.tsx" },
-          ],
-        },
-      ],
-    },
-  });
-}
+export default () => card({ page, line });

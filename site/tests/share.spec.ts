@@ -4,8 +4,8 @@ import content from "../src/generated/content.json" with { type: "json" };
 test("a shared program opens in the playground and unfurls with its own card", async ({ page, context, request }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/play");
-  await expect(page.getByRole("log", { name: "compiler output" })).toContainText(/wagmi|ngmi/, { timeout: 15_000 });
-  await page.getByLabel("example program").selectOption("friday");
+  await expect(page.getByRole("log", { name: "compiler output" })).toContainText(/\b(ok|failed)\b/, { timeout: 15_000 });
+  await page.getByLabel("example program").selectOption("open_vault");
   await page.getByRole("button", { name: "share" }).click();
   // Sharing compresses the program first; read the clipboard only once it says the link is copied.
   await expect(page.getByText("link copied")).toBeVisible();
@@ -15,14 +15,14 @@ test("a shared program opens in the playground and unfurls with its own card", a
 
   const shared = await context.newPage();
   await shared.goto(path);
-  await expect(shared.getByRole("log", { name: "compiler output" })).toContainText("absolutely not.", { timeout: 15_000 });
-  await expect(shared).toHaveTitle(/release, a tock program/);
-  expect(await shared.locator('meta[property="og:description"]').getAttribute("content")).toBe("error: absolutely not.");
+  await expect(shared.getByRole("log", { name: "compiler output" })).toContainText("error[SHI001]", { timeout: 15_000 });
+  await expect(shared).toHaveTitle(/vault, a tock program/);
+  expect(await shared.locator('meta[property="og:description"]').getAttribute("content")).toContain("error: anyone can write");
   expect(await shared.locator('meta[name="robots"]').getAttribute("content")).toContain("noindex");
   const og = await shared.locator('meta[property="og:image"]').first().getAttribute("content");
   const res = await request.get(new URL(og!).pathname + new URL(og!).search);
   expect(res.status()).toBe(200);
-  expect(res.headers()["content-type"]).toBe("image/png");
+  expect(res.headers()["content-type"]).toBe("image/jpeg");
   expect(res.headers()["cache-control"]).toContain("s-maxage=31536000");
 
   expect((await request.get("/p/not-a-real-program")).status()).toBe(404);

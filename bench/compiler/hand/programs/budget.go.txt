@@ -1,0 +1,72 @@
+package main
+
+import (
+	"slices"
+)
+
+type Cost struct {
+	By     string
+	Amount int
+	Shared []string
+}
+
+type In struct {
+	People []string
+	Costs  []Cost
+}
+
+type Payment struct {
+	Payer string `json:"payer"`
+	Payee string `json:"payee"`
+	Cents int    `json:"cents"`
+}
+
+type Out = []Payment
+
+func solve(x *In) Out {
+	balance := map[string]int{}
+	for _, name := range x.People {
+		balance[name] = 0
+	}
+	for _, cost := range x.Costs {
+		shared := cost.Shared
+		if shared == nil {
+			shared = x.People
+		}
+		each := cost.Amount / len(shared)
+		extra := cost.Amount % len(shared)
+		balance[cost.By] += cost.Amount
+		for i, name := range shared {
+			if i < extra {
+				balance[name] -= each + 1
+			} else {
+				balance[name] -= each
+			}
+		}
+	}
+	names := slices.Clone(x.People)
+	slices.Sort(names)
+	payments := []Payment{}
+	for {
+		payer, payee := "", ""
+		owes, owed := 0, 0
+		for _, name := range names {
+			b := balance[name]
+			if b < owes {
+				payer = name
+				owes = b
+			}
+			if b > owed {
+				payee = name
+				owed = b
+			}
+		}
+		if owes == 0 || owed == 0 {
+			return payments
+		}
+		cents := min(-owes, owed)
+		balance[payer] = owes + cents
+		balance[payee] = owed - cents
+		payments = append(payments, Payment{payer, payee, cents})
+	}
+}

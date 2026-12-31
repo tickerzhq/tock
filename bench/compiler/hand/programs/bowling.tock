@@ -1,0 +1,17 @@
+fn main(balls) {
+  let totals = []
+  let i = 0
+  let total = 0
+  for frame in range(0, 10) {
+    let strike = i < len(balls) and balls[i] == 10
+    let spare = not strike and i + 1 < len(balls) and balls[i] + balls[i + 1] == 10
+    let n = strike or spare ? 3 : 2
+    if i + n > len(balls) { break }
+    for j in range(i, i + n) {
+      total += balls[j]
+    }
+    push(totals, total)
+    i += strike ? 1 : 2
+  }
+  return totals
+}

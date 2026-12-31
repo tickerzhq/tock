@@ -1,11 +1,11 @@
 ---
 name: tock
-description: Write, check and explain tock (.shi) code. Use for .shi files, for a Solana program whose compiler should refuse missing owners, mixed units and lost money, and for a counting rule (no_cap) that turns a CSV or JSON source into one number with a hash.
+description: Write, check and explain tock (.shi) code. Use for .shi files, for a Solana program whose compiler should refuse missing owners, mixed units and lost money, and for a counting rule that turns a CSV or JSON source into one number with a hash.
 ---
 
 # tock
 
-tock reads `.shi` files and writes plain Anchor 1.2 Rust. Its checks stop bugs that drain money: an account nobody owns, two units added together, money that appears or disappears. A `no_cap` file holds a counting rule and compiles to its words, its hash and its counter.
+tock reads `.shi` files and writes plain Anchor 1.2 Rust. Its checks stop bugs that drain money: an account nobody owns, two units added together, money that appears or disappears. A `rule` block is a counting rule and compiles to its words, its hash and its counter.
 
 ## Set up
 
@@ -25,7 +25,7 @@ tock demo
 
 ## Write a program
 
-Use the plain dialect. `tock plain <file>` rewrites a slang file into it, and both give the same Rust.
+A `.shi` file is Rust with 41 plain words added so a person can read it: [the table](https://github.com/tickerzhq/tock/blob/main/docs/words.md). If a file fails with SHI011 it was written before December 2026: `tock plain <file> --write` rewrites it.
 
 ```shi
 declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
@@ -87,7 +87,7 @@ tock count rules/jobs.shi tests/fixtures/rules/bls-2026-12-13.json --since 2026-
 
 ## Read next
 
-- [Plain dialect](https://github.com/tickerzhq/tock/blob/main/docs/plain.md): every keyword
+- [Every word and where it counts](https://github.com/tickerzhq/tock/blob/main/docs/words.md)
 - [Counting rules](https://github.com/tickerzhq/tock/blob/main/docs/rules.md)
 - [What is proven, and what is not](https://github.com/tickerzhq/tock/blob/main/docs/proven.md)
 - [Language reference in one file](https://tock.tickerz.com/llms.txt)

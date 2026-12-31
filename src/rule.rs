@@ -1,9 +1,9 @@
-//! `no_cap`: one counting rule, written once, compiled to everything that has to agree on it.
+//! `rule`: one counting rule, written once, compiled to everything that has to agree on it.
 //!
 //! A Tickerz index is a number counted under a public rule: where the data comes from, how it is
 //! counted, when a period closes, what counts as final, and how a market settles on it. Today that
 //! rule lives in four places that can drift apart: the words a reader sees, the code that counts,
-//! the recount anyone can run, and the contract that settles. A `no_cap` block is the one source
+//! the recount anyone can run, and the contract that settles. A `rule` block is the one source
 //! for all four:
 //!
 //! - `--emit json`: the rule as canonical JSON (`tickerz-rule/1`), and `--emit hash` its sha256,
@@ -21,7 +21,7 @@
 //! mismatch.
 //!
 //! ```text
-//! no_cap LAYOFFS {
+//! rule LAYOFFS {
 //!     version 1 from "2026-10-07";
 //!     counts "People filing a first claim ... The week ends Saturday.";
 //!     read csv "https://oui.doleta.gov/unemploy/csv/ar539.csv" {
@@ -46,7 +46,7 @@ pub use vintage::{count_copies, Copy, Reading, Vintage, VINTAGE_REQUIRED_FROM};
 pub use window::{Cmp, Filter, MAX_WINDOW};
 
 use crate::diag::Diag;
-use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Span, TokenTree};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
@@ -58,6 +58,8 @@ pub const TICKERZ_ORACLE: &str = "838cdWMpb2WeAT4stt7rgaBcwEcJh5ziS9P9RKLeTw7o";
 const NEVER_EDITED: &str =
     "A print is never edited: a correction is a new signed report that names the one it corrects.";
 const ROW_LIMIT_ERROR: &str = "source_row_limit_reached";
+/// A rule by month or week over a file with rows on other days: the file is refused, see `keyed_day`.
+const OTHER_DAY_ERROR: &str = "source_row_on_another_day";
 
 const DAYS: [&str; 7] = [
     "sunday",
@@ -217,16 +219,16 @@ fn valid_ticker(t: &str) -> bool {
             .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '.')
 }
 
-/// Parse and check one `no_cap TICKER { ... }` item (its tokens, starting at the keyword).
+/// Parse and check one `rule TICKER { ... }` item (its tokens, starting at the keyword).
 pub fn check_item(b: &[TokenTree]) -> (Option<Rule>, Vec<Diag>) {
     let mut diags = vec![];
     let kw = b.first().map(|t| t.span()).unwrap_or_else(Span::call_site);
     let (Some(ticker), Some(TokenTree::Group(body))) = (ident_of(b.get(1)), b.get(2)) else {
         diags.push(err(
             kw,
-            6,
-            "a no_cap rule needs a ticker and a body.",
-            "write `no_cap LAYOFFS { ... }`",
+            4,
+            "a rule needs a ticker and a body.",
+            "write `rule LAYOFFS { ... }`",
         ));
         return (None, diags);
     };
@@ -1494,6 +1496,11 @@ fn base58(bytes: &[u8]) -> String {
 
 /// One CSV line into fields: commas split, double quotes group, `""` is a quote. Fields are trimmed.
 pub fn csv_fields(line: &str) -> Vec<String> {
+    csv_prefix(line, usize::MAX)
+}
+
+// Stop after the last bound column, preserving the same quoting and trimming.
+fn csv_prefix(line: &str, last: usize) -> Vec<String> {
     let mut out = vec![];
     let mut cur = String::new();
     let mut quoted = false;
@@ -1505,7 +1512,12 @@ pub fn csv_fields(line: &str) -> Vec<String> {
                 chars.next();
             }
             '"' => quoted = !quoted,
-            ',' if !quoted => out.push(std::mem::take(&mut cur).trim().to_string()),
+            ',' if !quoted => {
+                out.push(std::mem::take(&mut cur).trim().to_string());
+                if out.len() > last {
+                    return out;
+                }
+            }
             c => cur.push(c),
         }
     }
@@ -1699,27 +1711,27 @@ fn count_copy(r: &Rule, text: &str, since: &str, today: &str) -> Result<BTreeMap
             Some((p, _)) if *p == period => Some(last),
             _ => index.get(period).copied(),
         };
+        let mut another_day = false;
         if known.is_none() {
             let Some(day) = days_from_civil(period) else { continue };
             if period < since {
                 continue;
             }
-            // A week is keyed by the day it ends on; a row keyed by any other day is not a week of this rule.
-            if let Cadence::Week(end) = r.cadence {
-                if (day + 4).rem_euclid(7) != end as i64 {
-                    continue;
-                }
-            }
-            // A month is keyed by its first day; a row keyed by any other day is not a month of this rule.
-            if matches!(r.cadence, Cadence::Month) && &period[8..10] != "01" {
-                continue;
-            }
+            another_day = !is_key(r, period, day);
         }
         let Some(v) = exact(value) else {
             continue;
         };
         if key.is_empty() {
             continue;
+        }
+        // The number is said to cover the whole period, and this row of it would be left out.
+        if another_day {
+            return Err(format!(
+                "{OTHER_DAY_ERROR}: a row is dated {period}, and this rule reads a {p} only from rows dated on {}. Counting the rest would leave this row out, so nothing is counted. For a file of daily dates, count by day: `period day = ...;`",
+                keyed_day(r),
+                p = r.cadence_name()
+            ));
         }
         // A filtered row is still a row of its period, worth one when it passes and nothing when it does not.
         let v = match &r.filter {
@@ -1819,12 +1831,7 @@ pub(crate) fn newest_closed(r: &Rule, text: &str, today: &str) -> Result<Option<
         .into_iter()
         .map(|p| p.chars().take(10).collect::<String>())
         .filter(|p| {
-            days_from_civil(p).is_some_and(|day| match r.cadence {
-                Cadence::Week(end) => (day + 4).rem_euclid(7) == end as i64,
-                Cadence::Month => &p[8..10] == "01",
-                _ => true,
-            }) && p.as_str() < today
-                && is_over(r, p, today)
+            days_from_civil(p).is_some_and(|day| is_key(r, p, day)) && p.as_str() < today && is_over(r, p, today)
         })
         .collect();
     Ok(closed.into_iter().nth_back(r.still_filling as usize))
@@ -1859,12 +1866,7 @@ pub fn member_rows(r: &Rule, text: &str, since: &str) -> Result<Vec<(String, Str
         if period.as_str() < since {
             continue;
         }
-        if let Cadence::Week(end) = r.cadence {
-            if (day + 4).rem_euclid(7) != end as i64 {
-                continue;
-            }
-        }
-        if matches!(r.cadence, Cadence::Month) && &period[8..10] != "01" {
+        if !is_key(r, &period, day) {
             continue;
         }
         let key = key.to_uppercase();
@@ -1947,7 +1949,7 @@ fn csv_rows<'a>(r: &Rule, text: &'a str) -> Result<Vec<TextRow<'a>>, String> {
         if line.is_empty() {
             continue;
         }
-        let f = csv_fields(line);
+        let f = csv_prefix(line, i_row.max(i_period).max(i_value));
         let at = |i: usize| Cow::Owned(f.get(i).cloned().unwrap_or_default());
         out.push((at(i_period), at(i_row), at(i_value)));
     }
@@ -2288,6 +2290,25 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// Whether a date (`day` is its day number) names a period of the rule: any day for a daily rule, the day a week ends
+/// on, the first of a month.
+fn is_key(r: &Rule, date: &str, day: i64) -> bool {
+    match r.cadence {
+        Cadence::Day => true,
+        Cadence::Week(end) => (day + 4).rem_euclid(7) == end as i64,
+        Cadence::Month => &date[8..10] == "01",
+    }
+}
+
+/// The day a week or a month is keyed by, in words.
+fn keyed_day(r: &Rule) -> String {
+    match r.cadence {
+        Cadence::Week(_) => format!("the {} it ends on", r.ends()),
+        Cadence::Month => "its first day".into(),
+        Cadence::Day => "the day itself".into(),
+    }
+}
+
 /// Whether a period is over on `today`. A day or a week is keyed by its last day, so it is over
 /// once today is past it; a month is keyed by its first day, so it is over once today is on or
 /// after the first of the next month.
@@ -2304,17 +2325,14 @@ pub fn is_over(r: &Rule, period: &str, today: &str) -> bool {
     }
 }
 
-/// Every `no_cap` rule in a source file.
+/// Every `rule` in a source file.
 pub fn from_source(src: &str) -> Result<Vec<Rule>, Vec<Diag>> {
-    let toks: Vec<TokenTree> = match src.parse::<TokenStream>() {
-        Ok(t) => crate::dialect::read(t).0.into_iter().collect(),
-        Err(e) => return Err(vec![Diag::error(format!("this doesn't tokenize: {e}"), 0, 0, 1, "")]),
-    };
+    let toks = crate::dialect::read(src)?;
     let mut found = vec![];
     let mut diags = vec![];
     let mut i = 0;
     while i < toks.len() {
-        if ident_of(toks.get(i)).as_deref() == Some("no_cap") {
+        if ident_of(toks.get(i)).as_deref() == Some("rule") {
             let (r, d) = check_item(&toks[i..(i + 3).min(toks.len())]);
             found.extend(r);
             diags.extend(d);
@@ -2328,11 +2346,11 @@ pub fn from_source(src: &str) -> Result<Vec<Rule>, Vec<Diag>> {
     }
     if found.is_empty() {
         return Err(vec![Diag::error(
-            "no no_cap rule here.",
+            "no counting rule here.",
             0,
             0,
             1,
-            "write `no_cap TICKER { ... }`",
+            "write `rule TICKER { ... }`",
         )]);
     }
     Ok(found)
@@ -2426,6 +2444,14 @@ pub fn text(r: &Rule, from_file: &str) -> String {
             s,
             "The counter reads the file {}. Columns are found by their header, never by position: one row per {} in column `{}`, {} in column `{}`, and {}. A figure that is not a plain number is not counted. A {} listed twice with two different figures makes the period unreadable, so it is not counted at all.",
             r.file, r.row.label, r.row.name, r.value.label, r.value.name, when, r.row.label
+        );
+    }
+    if r.bls.is_none() && r.cadence != Cadence::Day {
+        let _ = writeln!(
+            s,
+            "A row belongs to a {p} only when it is dated on {}. The counters refuse the whole file when a row they would count, from the start date asked for on, is dated on any other day: a file of daily dates is never counted by {p}.",
+            keyed_day(r),
+            p = r.cadence_name()
         );
     }
     if let Some(limit) = r.row_limit {
@@ -2615,8 +2641,9 @@ fn one_file_typescript(r: &Rule, from_file: &str) -> String {
   if (iPeriod < 0) throw new Error("source_changed_shape");
   const periods = new Map<string, { by: Map<string, bigint>; conflict: boolean }>();
   for (let i = 1; i < lines.length; i++) {
-    if (!lines[i]) continue;
-    const f = fields(lines[i]);
+    const line = lines[i];
+    if (!line) continue;
+    const f = fields(line);
     const period = (f[iPeriod] ?? "").slice(0, 10);"#,
             r#"    const key = "row" + i;
     const raw = "1";"#,
@@ -2628,8 +2655,9 @@ fn one_file_typescript(r: &Rule, from_file: &str) -> String {
   if (iRow < 0 || iPeriod < 0 || iValue < 0) throw new Error("source_changed_shape");
   const periods = new Map<string, { by: Map<string, bigint>; conflict: boolean }>();
   for (let i = 1; i < lines.length; i++) {
-    if (!lines[i]) continue;
-    const f = fields(lines[i]);
+    const line = lines[i];
+    if (!line) continue;
+    const f = fields(line);
     const period = (f[iPeriod] ?? "").slice(0, 10);"#,
             r#"    const key = (f[iRow] ?? "").toUpperCase();
     const raw = f[iValue] ?? "";"#,
@@ -2786,13 +2814,28 @@ export function count(text: string, opts: {{ since?: string; today?: string }} =
     filter_window_typescript(r, ts)
 }
 
-/// A rule with a filter or a window gets its counter's extra lines here, so a rule with neither keeps the exact
-/// counter it was published with.
+/// A rule with a filter or a window, or a period of a week or a month, gets its counter's extra lines here, so
+/// every other rule keeps the exact counter it was published with.
 fn filter_window_typescript(r: &Rule, mut ts: String) -> String {
     let patch = |ts: &mut String, old: &str, new: &str| {
         assert_eq!(ts.matches(old).count(), 1, "the counter template changed: {old}");
         *ts = ts.replace(old, new);
     };
+    if r.cadence != Cadence::Day {
+        // Checked where a row is known to be one the rule counts, so a row with no member or no readable figure refuses nothing.
+        patch(
+            &mut ts,
+            "    if (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) continue;\n    if (MONTHLY && period.slice(8, 10) !== \"01\") continue;\n",
+            "    const anotherDay = (ENDS_ON >= 0 && new Date(t).getUTCDay() !== ENDS_ON) || (MONTHLY && period.slice(8, 10) !== \"01\");\n",
+        );
+        patch(
+            &mut ts,
+            "    if (v === null) continue;\n",
+            &format!(
+                "    if (v === null) continue;\n    // The number is said to cover the whole period, and this row of it would be left out: refuse the file.\n    if (anotherDay) throw new Error(\"{OTHER_DAY_ERROR}\");\n"
+            ),
+        );
+    }
     if let Some(f) = &r.filter {
         // Typed as a string, so `VALUE !== ""` in the shared reader compiles under a strict TypeScript.
         let value = format!(
@@ -2865,13 +2908,14 @@ function shiftBack(period: string, back: number): string {
   // Periods are sorted, so the window slides: one pass, each period added once and dropped once.
   const counted = [...out];
   out.clear();
-  const floor = counted.length > 0 && counted[0][0] > since ? counted[0][0] : since;
+  const start = counted[0];
+  const floor = start !== undefined && start[0] > since ? start[0] : since;
   let total = 0;
   let lo = 0;
   for (const [period, v] of counted) {
     total += v;
     const first = shiftBack(period, WINDOW - 1);
-    while (counted[lo][0] < first) total -= counted[lo++][1];
+    for (let gone = counted[lo]; gone !== undefined && gone[0] < first; gone = counted[++lo]) total -= gone[1];
     if (first >= floor) out.set(period, total);
   }
   for (let i = 0; i < STILL_FILLING; i++) {"#,
@@ -3260,7 +3304,7 @@ pub fn anchor_manifest(r: &Rule) -> String {
         r#"[package]
 name = "{name}"
 version = "0.1.0"
-description = "Generated by tock from a no_cap rule. Settles a market on the ${ticker} feed."
+description = "Generated by tock from a counting rule. Settles a market on the ${ticker} feed."
 edition.workspace = true
 rust-version.workspace = true
 publish = false

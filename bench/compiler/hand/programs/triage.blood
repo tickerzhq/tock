@@ -1,0 +1,49 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Patient {
+    name: str
+    arrives: i64
+    urgency: i64
+    needs: i64
+}
+
+@derive(std.Json)
+pub struct Visit {
+    name: str
+    at: i64
+}
+
+pub fn solve(patients: Vec<Patient>) -> Vec<Visit> {
+    let seen: Vec<bool> = Vec.filled(patients.len(), false)
+    let visits: Vec<Visit> = []
+    let now: i64 = 0
+    while visits.len() < patients.len() {
+        let pick: Option<u64> = .None
+        let top: i64 = 0
+        let next: Option<i64> = .None
+        for i in 0..patients.len() {
+            if seen[i] { continue }
+            let arrives = patients[i].arrives
+            if arrives > now {
+                if next is .Some(n) && arrives >= n { continue }
+                next = .Some(arrives)
+                continue
+            }
+            let level = patients[i].urgency + (now - arrives) / 10
+            if pick is .Some(b) && (level < top || (level == top && arrives >= patients[b].arrives)) {
+                continue
+            }
+            pick = .Some(i)
+            top = level
+        }
+        if pick is .Some(i) {
+            seen[i] = true
+            visits.push(Visit { name: patients[i].name.clone(), at: now })
+            now += patients[i].needs
+        } else {
+            now = next ?? now
+        }
+    }
+    visits
+}

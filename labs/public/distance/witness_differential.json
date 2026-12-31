@@ -1,0 +1,48 @@
+{
+ "note": "Written by Distance/witness_differential.py. The witness checker's verdict against witness_check.py and a brute force over all 4^n Paulis, on random codes of 2 to 7 qubits with commuting rows, on broken witnesses of the [[62,33,7]] code of Girard, and past the limits. Every verdict equals what witness_check.py says holds, and every 1 comes with commuting rows and a logical operator of weight at most 2t + 1.",
+ "cases": 1220,
+ "checker said 1": 301,
+ "kinds": {
+  "lightest logical, 2t + 1 at least its weight": {
+   "cases": 244,
+   "checker said 1": 244
+  },
+  "a logical and a random partner": {
+   "cases": 244,
+   "checker said 1": 24
+  },
+  "a member of the group": {
+   "cases": 244,
+   "checker said 1": 0
+  },
+  "random P and Q": {
+   "cases": 244,
+   "checker said 1": 10
+  },
+  "random rows, which may not commute": {
+   "cases": 244,
+   "checker said 1": 23
+  }
+ },
+ "broken": {
+  "control": 1,
+  "a letter of P changed": 0,
+  "a letter of Q changed": 0,
+  "Q the same as P": 0,
+  "the half distance lowered to 2": 0,
+  "a letter of the first row line changed": 0,
+  "a letter of the last row line changed": 0,
+  "two row lines swapped": 0,
+  "the last row line left out": 0,
+  "a line after the rows": 0,
+  "no newline at the end": 0,
+  "one bit of a qubit's syndrome flipped": 0,
+  "a lower-case letter in P": 0
+ },
+ "past the limits": {
+  "[[5,1,3]], XXXXX and ZZZZZ at t = 2": 1,
+  "257 qubits claimed": 0,
+  "63 rows claimed": 0,
+  "half distance 256": 0
+ }
+}

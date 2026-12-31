@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 test("exports a Lean replay for the real example from the playground", async ({ page }, info) => {
   await page.goto("/play");
   await page.getByRole("link", { name: "Lean replay" }).click();
-  await expect(page.getByRole("heading", { name: "Lean replay" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Proof, not trust." })).toBeVisible();
   const replay = page.getByRole("region", { name: "Daily row-count replay" });
   await page.getByRole("button", { name: "Generate Lean proof" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Generated replay" })).toContainText("$PERM with 2 daily readings");
@@ -53,7 +53,7 @@ test("exports a Lean replay for the real example from the playground", async ({ 
   await expect(page.getByRole("button", { name: "Download .lean" })).toHaveCount(0);
   await expect(receiptButton).toHaveCount(0);
   await page.getByRole("button", { name: "Generate Lean proof" }).click();
-  await expect(replay.getByRole("alert")).toContainText("no no_cap rule here");
+  await expect(replay.getByRole("alert")).toContainText("a rule needs a ticker and a body");
   await page.getByRole("button", { name: "Reset example" }).click();
-  await expect(page.getByRole("textbox", { name: /Tock rule/ })).toHaveValue(/no_cap PERM/);
+  await expect(page.getByRole("textbox", { name: /Tock rule/ })).toHaveValue(/rule PERM/);
 });

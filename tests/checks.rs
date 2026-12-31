@@ -1,39 +1,25 @@
 //! The checks that guard money. Every `docs/checks/<code>.md` is part of the test suite, the way
 //! Rust tests its error index: each `shi,fail` example must raise that code, each `shi,pass` example
-//! must compile without it, and the page's title must match the compiler's. Each page also shows
-//! its first refused example and its first fix in the plain dialect (```shi,fail,plain and
-//! ```shi,pass,plain): those must be exactly what `tock plain` writes, and every example on
-//! every page must get the same verdict in both dialects.
+//! must compile without it, and the page's title must match the compiler's.
 
 use std::fs;
-use tock::dialect::to_plain;
 use tock::{guard::CHECKS, transpile, Options};
 
-/// (kind, source) for every ```shi,fail and ```shi,pass block, plain ones included.
+/// (kind, source) for every ```shi,fail and ```shi,pass block. No other `shi` block is on a page, so
+/// nothing a reader sees there goes unchecked.
 fn examples(doc: &str) -> Vec<(&str, String)> {
-    tagged(doc).into_iter().map(|(k, _, src)| (k, src)).collect()
-}
-
-/// (kind, plain, source) for every example block.
-fn tagged(doc: &str) -> Vec<(&str, bool, String)> {
     let mut out = vec![];
-    let mut cur: Option<(&str, bool, String)> = None;
+    let mut cur: Option<(&str, String)> = None;
     for line in doc.lines() {
         match (&mut cur, line.trim()) {
-            (None, l)
-                if matches!(
-                    l,
-                    "```shi,fail" | "```shi,pass" | "```shi,fail,plain" | "```shi,pass,plain"
-                ) =>
-            {
-                cur = Some((&l[7..11], l.ends_with(",plain"), String::new()))
-            }
+            (None, "```shi,fail") => cur = Some(("fail", String::new())),
+            (None, "```shi,pass") => cur = Some(("pass", String::new())),
+            (None, l) => assert!(!l.starts_with("```shi"), "`{l}` is neither shi,fail nor shi,pass"),
             (Some(_), "```") => out.push(cur.take().unwrap()),
-            (Some((_, _, src)), _) => {
+            (Some((_, src)), _) => {
                 src.push_str(line);
                 src.push('\n');
             }
-            _ => {}
         }
     }
     assert!(cur.is_none(), "an unclosed example");
@@ -62,13 +48,6 @@ fn every_check_page_holds() {
             "{}: needs a fixed example",
             c.code
         );
-        for kind in ["fail", "pass"] {
-            assert!(
-                tagged(c.doc).iter().any(|(k, plain, _)| *k == kind && *plain),
-                "{}: needs a ```shi,{kind},plain example",
-                c.code
-            );
-        }
         for (i, (kind, src)) in ex.iter().enumerate() {
             let r = transpile(src, &Options::default());
             if *kind == "fail" {
@@ -93,79 +72,6 @@ fn every_check_page_holds() {
             }
         }
     }
-}
-
-/// The Rust an example compiles to, or the line and code of every error it is refused with.
-fn verdict(src: &str) -> Result<String, Vec<String>> {
-    match transpile(src, &Options::default()) {
-        Ok(o) => Ok(o.rust),
-        Err(d) => {
-            let mut codes: Vec<String> = d
-                .iter()
-                .filter(|x| x.is_error())
-                .map(|x| {
-                    format!(
-                        "{}:{}",
-                        x.line,
-                        x.code.map(str::to_string).unwrap_or_else(|| x.msg.clone())
-                    )
-                })
-                .collect();
-            codes.sort();
-            Err(codes)
-        }
-    }
-}
-
-#[test]
-fn every_plain_example_is_what_tock_plain_writes() {
-    for c in CHECKS {
-        let ex = tagged(c.doc);
-        let slang: Vec<_> = ex.iter().filter(|(_, plain, _)| !plain).collect();
-        let plain: Vec<_> = ex.iter().filter(|(_, plain, _)| *plain).collect();
-        // the first refused example and the first fix, in that order
-        let firsts: Vec<_> = ["fail", "pass"]
-            .iter()
-            .map(|kind| slang.iter().find(|(k, _, _)| k == kind).unwrap())
-            .collect();
-        assert_eq!(
-            plain.len(),
-            2,
-            "{}: one plain refused example and one plain fix",
-            c.code
-        );
-        for ((kind, _, src), (pkind, _, psrc)) in firsts.iter().zip(&plain) {
-            assert_eq!(kind, pkind, "{}: the plain examples are out of order", c.code);
-            let want = to_plain(src).unwrap();
-            assert_ne!(&want, src, "{}: the plain rewrite changed nothing", c.code);
-            assert_eq!(
-                psrc, &want,
-                "{}: the plain {kind} example is not what `tock plain` writes",
-                c.code
-            );
-        }
-    }
-}
-
-#[test]
-fn every_example_gets_the_same_verdict_in_plain_words() {
-    let mut n = 0;
-    for c in CHECKS {
-        for (i, (_, plain, src)) in tagged(c.doc).iter().enumerate() {
-            if *plain {
-                continue;
-            }
-            let p = to_plain(src).unwrap();
-            assert_eq!(
-                verdict(src),
-                verdict(&p),
-                "{} example {i}: the dialects disagree\n{p}",
-                c.code
-            );
-            n += 1;
-        }
-    }
-    assert!(n >= 27, "only {n} examples");
 }
 
 #[test]

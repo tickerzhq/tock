@@ -1,0 +1,41 @@
+fn main(input) {
+  let people = input["people"]
+  let balance = {}
+  for name in people {
+    balance[name] = 0
+  }
+  for cost in input["costs"] {
+    let shared = cost["for"] ?? people
+    let amount = cost["amount"]
+    let each = amount / len(shared)
+    let extra = amount % len(shared)
+    balance[cost["by"]] += amount
+    for name at i in shared {
+      balance[name] -= each + (i < extra ? 1 : 0)
+    }
+  }
+  let names = sort(people)
+  let payments = []
+  while true {
+    let payer = null
+    let payee = null
+    let owes = 0
+    let owed = 0
+    for name in names {
+      let b = balance[name]
+      if b < owes {
+        payer = name
+        owes = b
+      }
+      if b > owed {
+        payee = name
+        owed = b
+      }
+    }
+    if payer == null or payee == null { return payments }
+    let cents = min(-owes, owed)
+    balance[payer] = owes + cents
+    balance[payee] = owed - cents
+    push(payments, [payer, payee, cents])
+  }
+}

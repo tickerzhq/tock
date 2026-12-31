@@ -54,7 +54,7 @@ export function localReplay(dates: string[]): LeanReplayRequest {
   const since = ordered[0];
   const today = new Date(Date.parse(ordered.at(-1)!) + 86_400_000).toISOString().slice(0, 10);
   const csv = "day\n" + dates.join("\n") + "\n";
-  const src = `no_cap LOCAL {
+  const src = `rule LOCAL {
     version 1 from "${since}";
     rulebook "Local daily count, v1";
     counts "Count each row once on the calendar date in the day column.";

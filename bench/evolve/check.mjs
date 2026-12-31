@@ -9,13 +9,13 @@ import { join } from "node:path";
 import { sh, typeshiBin } from "../lib/common.mjs";
 import { CORPUS, NEGATIVES, renderCode, BASE } from "./tree.mjs";
 
-/** Run `typeshi check` on one source. Returns { ok, codes, out }. */
+/** Run `tock check` on one source. The trees are written in the words tock had when the studies ran, so it reads them with `--old-words`. Returns { ok, codes, out }. */
 export function checkSource(src, bin = typeshiBin()) {
   const dir = mkdtempSync(join(tmpdir(), "typeshi-bench-"));
   try {
     const file = join(dir, "lib.shi");
     writeFileSync(file, src);
-    const r = sh(bin, ["check", file, "--json"]);
+    const r = sh(bin, ["check", file, "--json", "--old-words"]);
     const diags = r.out.split("\n").filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
     const codes = [...new Set(diags.filter((d) => d.severity === "error").map((d) => d.code ?? "error"))];
     return { ok: r.ok, codes, out: (r.out + r.err).trim().slice(0, 600) };

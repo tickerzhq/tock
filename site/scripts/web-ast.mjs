@@ -30,7 +30,7 @@ function items(text, filename) {
   return children(tree.topNode);
 }
 
-// The compiler always supplies the Anchor prelude and its Cope error enum. Compare them
+// The compiler always supplies the Anchor prelude and its ErrorCode enum. Compare them
 // to the empty program rather than silently discarding arbitrary imports, enums or attributes.
 const boilerplate = (rust, nodes) => nodes.filter((n) => n.name !== "ConstItem").map((n) => rust.slice(n.from, n.to)).join("\n");
 const empty = compile("", "empty.shi");
@@ -38,11 +38,11 @@ const generated = boilerplate(empty, items(empty, "empty.shi"));
 
 export function readShi(source, filename) {
   const rust = compile(source, filename);
-  // Some non-web declarations (no_cap, pocket_money) disappear during transpilation.
-  // Check the input's top-level boundaries too, preserving offsets for the original keyword.
-  const declarations = items(source.replace(/\bdeadass\b/g, "const  "), filename);
-  if (!declarations.length || declarations.some((n) => n.name !== "ConstItem" || !source.startsWith("deadass", n.from)))
-    throw new Error(`${filename}: expected only deadass declarations`);
+  // Some non-web declarations (rule, allowance) disappear during transpilation.
+  // Check the input's top-level boundaries too.
+  const declarations = items(source, filename);
+  if (!declarations.length || declarations.some((n) => n.name !== "ConstItem" || !source.startsWith("pub const ", n.from)))
+    throw new Error(`${filename}: expected only pub const declarations`);
 
   const nodes = items(rust, filename);
   const constants = nodes.filter((n) => n.name === "ConstItem");
@@ -78,7 +78,7 @@ export function readShi(source, filename) {
     const parts = children(item);
     const [, , id, , type, , expression] = parts;
     if (parts.length !== 8 || text(parts[0]) !== "pub" || id.name !== "BoundIdentifier" || type.name !== "TypeIdentifier")
-      throw new Error(`${filename}: expected deadass NAME: Type = value;`);
+      throw new Error(`${filename}: expected pub const NAME: Type = value;`);
     const name = text(id);
     if (names.has(name)) throw new Error(`${filename}: duplicate declaration ${name}`);
     names.add(name);

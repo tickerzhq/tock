@@ -1,0 +1,57 @@
+namespace prog
+
+@derive(std.Json)
+pub struct In {
+    seats: i64
+    votes: Map<str, i64>
+    bar: i64
+}
+
+struct Party {
+    name: str
+    votes: i64
+    seats: i64
+}
+
+@derive(std.Json)
+pub struct Won {
+    name: str
+    seats: i64
+}
+
+pub fn solve(x: In) -> Vec<Won> {
+    let all: i64 = 0
+    x.votes.for_each { _, n => all += n }
+    let parties: Vec<Party> = []
+    x.votes.for_each { name, n =>
+        if n * 100 >= x.bar * all {
+            parties.push(Party { name: name.clone(), votes: n, seats: 0 })
+        }
+    }
+    if parties.is_empty() { return [] }
+    parties.sort_by { a, b => a.name.cmp(b.name) }
+    for _ in 0..x.seats {
+        let best: u64 = 0
+        for j in 1..parties.len() {
+            let l = parties[j].votes * (parties[best].seats + 1)
+            let r = parties[best].votes * (parties[j].seats + 1)
+            if l > r || (l == r && parties[j].votes > parties[best].votes) {
+                best = j
+            }
+        }
+        parties[best].seats += 1
+    }
+    let out: Vec<Won> = []
+    for p in move parties {
+        if p.seats > 0 {
+            out.push(Won { name: p.name, seats: p.seats })
+        }
+    }
+    out.sort_by { a, b =>
+        match b.seats.cmp(a.seats) {
+            .Equal => a.name.cmp(b.name),
+            o => o,
+        }
+    }
+    out
+}

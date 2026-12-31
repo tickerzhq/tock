@@ -1,0 +1,39 @@
+fn main(moves) {
+  let stock = []
+  let head = 0
+  let held = 0
+  let profit = 0
+  let missed = 0
+  for what, n, price in moves {
+    let left = n
+    if what == "buy" {
+      push(stock, [n, price])
+      held += n
+    } else if what == "sell" {
+      if held < n {
+        missed += 1
+        continue
+      }
+      held -= n
+      while left > 0 {
+        let lot = stock[head]
+        let took = min(left, lot[0])
+        profit += took * (price - lot[1])
+        lot[0] -= took
+        left -= took
+        if lot[0] == 0 { head += 1 }
+      }
+    } else {
+      while left > 0 and len(stock) > head {
+        let lot = stock[-1]
+        let took = min(left, lot[0])
+        profit -= took * lot[1]
+        lot[0] -= took
+        left -= took
+        held -= took
+        if lot[0] == 0 { pop(stock) }
+      }
+    }
+  }
+  return {"profit": profit, "missed": missed, "left": stock[head:]}
+}

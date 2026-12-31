@@ -1,67 +1,55 @@
 # tock.tickerz.com: design
 
 The source of truth for how the site looks and why. Change it in the same pull request as the look.
-For the brand (the `fn` mark, the compiler's own output, the voice) see [`brand/README.md`](../brand/README.md).
+For the brand (the mark, the compiler's own output, the voice) see [`brand/README.md`](../brand/README.md).
 
 ## The idea
 
-The homepage opens with a failed exchange between agents. The page uses Tickerz’s live
-system: Petrol (the teal-black ground, its text tones and lines, one teal accent, its down red), Geist
-for words and Geist Mono for what you would type or what the compiler prints, headlines light (weight
-300 to 400 at -0.03em and tighter), pill controls, 12 px cards and 8 px inner corners, the same spacing steps (4, 8, 12, 16, 24, 32, 48, 64, 96 px) and type steps (12, 13, 14, 16 px and up) as tickerz.com (Dec 15 2026), a solid bar with a hairline, and no glows, gradients or
-blur. The values are read from tickerz.com's own tokens (`palette.petrol` and `palette.paper` in
-`tokens/tokens.json` say which variable each came from), not redrawn. What stays tock's is the
-register: the slang, the `fn` mark, and the compiler's colors, each with a job: teal means it worked
-(wagmi) and is the one action, red means it didn't (ngmi), amber is a warning. Every number, error and
-code sample on the site comes from the real compiler or the repo (`scripts/sync.mjs`), never typed.
+A clock makes one sound and people hear tick, tock: the meaning is in the listener. tock is a language that doesn't say
+anything, so the site shows objects before it says anything about them.
 
-## The home
+**One carved object per page.** Each is a thing whose shape is the page's point, cut with the language's own marks
+(`src/lib/marks.ts`), and rendered with Blender from code (`brand/objects`). Nothing is a stock picture and no mark is
+decoration: the programs on the ball are the twelve in `bench/wordless`.
 
-The first screen leads with the question behind the language. Its primary action opens the signal experiment.
-On /lab, the first section pairs a short introduction with three diagrams on the same grid.
-The sender and receiver show each light as a filled or hollow circle. The middle diagram reads
-eight bits clockwise from the top. Every mark below the diagrams represents a held-out pattern. The second section shows a
-small model learning which four examples to ask for, with a chart and numeric comparisons.
-The live page runs locally. Visitors can pause it, inspect past exchanges and save the weights. The home links directly to both experiments.
+| page | object | why |
+|---|---|---|
+| home | a sealed ball covered in marks | writing began as [clay balls with the count sealed inside](https://sites.utexas.edu/dsb/tokens/the-evolution-of-writing/) |
+| /origin | tablets, pressed as you type | the page is the experiment |
+| /genesis | a cylinder rolling out clay | the pattern is Wolfram's rule 30: a small rule, a large world |
+| /world | dark and pale stones meeting | two populations |
+| /live | one bone split in two | a tally stick: only the right halves agree |
+| /lab | four pointed tools | what presses a mark |
+| /scoreboard | four pillars | their heights are the page's four numbers (0.35% is drawn as the thinnest slab that shows) |
+| /roadmap | standing stones going into the dark | five, ten, twenty, forty years |
+| /play/lean | two pieces cut to fit | a proof holds by its shape |
+| /built | an arch | it stands on its own middle stone |
+| /history | an old coin | it started with money |
+| /tour | a tablet a lesson | |
+| /exploits | a tablet broken in two | |
+| /opinions | a heavy stamp | the compiler says no |
+| /keywords | a tray of small tablets | |
 
-1. **First contact.** The question and the experiment split the grid evenly from 900px.
-   The headline is one tone at weight 300 and scales with the space left after the column padding.
-   The controls and the question share the first grid row. Opening the proof adds a second
-   row under the controls so the question stays in place. Small panels use shorter labels.
-   Four signal keys pair a source number with an output number and waveform. Pick two
-   keys to swap their outputs. The hint reveals three examples and leaves west hidden.
-   Each change updates the route, scores 38,400 attempts and compiles the translator
-   locally. A shared link carries just the world and permutation. On request a worker
-   runs the same two histories as the published study with this map held fixed.
-   Two point clouds, drawn with three.js, stand for the populations. The right cloud lines up with the
-   mirror of the left one by the share of routes completed, so the links between them run parallel only
-   when the translation works. The arrows trace the first pair's actual two-step routes.
-   Amber shows disagreement, teal agreement. Translate applies the selected world's permutation to
-   the signal. The percentage covers every pair in that world. The chart below pools all 128 worlds.
-   The follow-up compares fresh and inherited translators over nine snapshots. The underlying tables, program and proof are available at /api/contact/results.
-2. **Symbols.** Each small mark is the 32 answers of an evolved predictor, read across then down.
-   Pick one of eight functions to run it on the same 97 cells. Each row is one step and the last
-   row is amber. Readers control playback. /api/symbols supplies the same programs to machines.
-3. **The language prototype.** The next split holds an editor with three views. The benchmark's
-   own parsers and renderers convert structured English, code and JSON to and from one program tree.
-   A short SHA-256 prefix identifies its serialized structure. Changing views preserves the tree.
-   Invalid drafts remain in the editor alongside the last valid translation. Change syntax replays a
-   selected grammar from the agent pilot followed by candidates from three dry generations. Each
-   switch checks the edited tree. The scoreboard links the prompts, replies, scoring code and limits.
-   The draft and the translation are sized in lines (`lh`), with their padding outside the scrolling
-   box, so each ends on a whole line on every screen instead of a half line.
-   The prototype runs locally without calling a model.
-4. **Tickerz.** Another split puts the working examples on the right. The first tab pairs an interactive
-   bar chart with the code that Tickerz runs. A line at the baseline means a missing record. The reader
-   can recount the October snapshot, drop one row locally and restore it. A failed comparison names the
-   date and both values. The other tabs check an edit to the weekly claims rule, explain the archived
-   permit proof, show Solana output and display an agent's transfer limit.
-5. **Vision.** One open question leads to a roadmap and three expandable project ideas.
-   The roadmap explains which pieces exist today, which are targets and which are long-term projections.
-6. **History.** One row leads to `/history`, where tock's first life as a Solana language is archived:
-   the playground, the exploits, the checks and the tour, the same blocks the homepage used to end on. The
-   home no longer leads with crypto; the archive is labelled as history, not hidden.
-   The homepage leaves 48px before each section rule on desktop and 32px on phones. Cases, checks, tour chapters and footer groups expand in place to keep the experiment within the existing page budget. A phone stacks each interactive example below its introduction.
+## How a page is laid out
+
+Built for a phone first; a wide screen puts the object beside the words instead of above them. `src/components/Plate.tsx`
+and `src/app/objects.css` are the whole system.
+
+1. **Plate.** The object fills the window. One line at `--step-heading`, one sentence, one button. Words stand on the ground,
+   never on the stone. `field` is for objects with no edge (stones, a tray, a horizon).
+2. **Scene.** The part of the page that works, the width of the phone, with no box round it.
+3. **Drawers.** Everything else the page knows, closed, one large line each. A link to anything inside opens it (`Reveal`).
+   Nothing was deleted to get here: the Markdown twins and the HTML still hold every word.
+4. **Onward.** The way out is the next page's object and its name.
+
+The menu is the collection itself. The home's ball turns when dragged: sixty photographs a degree and a half apart, fetched
+after the page has settled, skipped with data saver, still with reduced motion.
+
+Signals in the demos are `Tablet`s: the eight lights a network sees are eight pits, what it sends is one mark. Bone is the
+first of two peoples and what works; clay is the second and what is sent; black stone is a stranger or a failure. Red is still an error and a loss.
+
+The ground, text tones, spacing and radii are Tickerz's Petrol, read from tickerz.com's tokens. Both themes work: the objects
+have no background of their own, except the horizon, which is always night.
 
 ## Structure
 
@@ -108,8 +96,8 @@ provide rendering and interaction. The source view on `/built` reads its own pro
   another). The brand mark and the four
   language diagrams are original artwork. Status icons always accompany readable text.
 
-Before Nov 22 2026 the home also held every banned move, three error transcripts, the escalation, the
-error codes, the confessions, the keyword table and how it works: 5,879 px at 1440 and 8,412 px on a
+Before Nov 22 2026 the home also held three error transcripts, the
+error codes, the keyword table and how it works: 5,879 px at 1440 and 8,412 px on a
 phone. Those now live on `/opinions` and `/keywords`; `tests/site.spec.ts` holds the home to 5,000 px on desktop and 6,400 on a phone. The research behind this, with screenshots of
 bun.sh, gleam.run, ziglang.org, deno.com, roc-lang.org, astro.build, svelte.dev, biomejs.dev,
 tailwindcss.com, Geist and linear.app, is in the pull request that made the change.
@@ -125,55 +113,101 @@ Scoreboard displays dated measurements from `bench/` and labels comparisons that
 
 ## The mark
 
-The mark is the header's `fn` tile: `fn` in Geist Mono Bold, dark (`text-on-accent`) on a brand-teal tile
-(`accent-fill`) with corners a sixth of its side, before the mono name (`.tile` in `SiteHeader.module.css`).
-Every site in the research leads with a mark the eye can find. Since Nov 22 2026 it is also every icon
-and the corner of every share card (below), so a tab, a home screen and a link preview all show the
-same tile. `brand/README.md` has the rules for using it.
+A disk, cut once into two pieces that fit: a T, and the socket it came out of. `brand/mark.tock` is the logo. It is a
+program in the language of `bench/`, it runs on every build, and what it answers (`src/generated/mark.json`) is what the
+header, every icon, every share card and the pictures in `brand/` draw. `npm test` runs it twice, on the interpreter and
+compiled to a native program where rustc is installed, and fails if the two answers differ.
+
+- **Whole numbers.** The language has no decimals, so every length in the mark is a Fibonacci number: disk 89, socket 55, peg 34,
+  cut 21, the peg's center 13 below the middle. 55 - 34 is the cut, and so is the floor under the socket, 89 - 55 - 13.
+  Neighbors in that series are close to the golden ratio apart. Only the points where the cut meets the rim are rounded.
+- **One cut.** It is 21 wide along its whole length, which is why the pieces fit. A test measures it.
+- **Two colors.** The T is bone and the socket is clay (`mark-piece`, `mark-socket`); on a pale page, ink and deep clay.
+  In one color the space between them reads as a U first, so use two wherever two are possible.
+- **No tile**, except where a platform needs one: then the site's own page color.
+- **Motion.** The T lifts out of its socket and drops back in. Nothing else moves.
+
+The language has six kinds of value, and each has its own cut of the same disk: `null`, `bool`, `number`, `text`, `list`
+and `map`. A piece fits only its own socket. `/built` shows them, and `<Sign cut="list" />` draws one. Use a cut only for
+the kind of value it stands for.
+
+Any value can be written in those cuts, one disk for each value inside it, in reading order: a list or a map first, then what
+it holds. `brand/tablet.tock` does it and is the pattern (`brand/x-header.png`). The runner writes each answer that way under its
+JSON (`src/lib/tablet.ts`), and a test holds the two together. A disk says the kind of a value, never which one.
+
+Where it comes from: before writing, people in Mesopotamia kept accounts with small clay tokens, each shape standing for
+one kind of thing, and later sealed them in a clay ball with their shapes pressed on the outside, so anyone could check
+the inside without breaking it (Denise Schmandt-Besserat, sites.utexas.edu/dsb; how far each shape can be read is
+still argued over). The ball on the home page is one of those.
+
+How it was chosen, Dec 28 2026: it came out of five rounds of
+drawings made by programs, compared with 3,480 real marks (simple-icons), then shown unnamed among known ones to AI
+judges, who are not people. In black, the last judge gave it 27 of 40: above Umbraco (25), Zig (23) and Railway (20),
+below Supabase (32), Deno (31), Linear (30) and Svelte (29), and called it well made but close to a transit sign. The nearest real mark is Umbraco's, a U inside a disk. None of this is a trademark search.
 
 ## Icons
 
-One drawing, `scripts/icons.mjs` (`npm run icons`), makes all of them. The letters are Geist Mono's own
-outlines, read out of `src/fonts/static/GeistMono-700.woff` by `scripts/glyphs.mjs`, so the icon never
-depends on a font the reader has; the colors are the tokens. Research (Vercel, Linear, Bun, Gleam) is in
-the pull request that added them.
+Nothing is copied by hand. `npm run icons` draws all of them from the program and the tokens, and it runs before every
+`npm run dev` and `npm run build`. `npm test` fails when a committed file is not what it draws.
 
 | file | size | why |
 |---|---|---|
-| `src/app/icon.svg` | any | the tab. Linear's filled tile: it holds on a dark or a light tab bar. With a light scheme it gets a hairline in the light theme's dark teal, because teal on white has about 1.5:1 of edge |
+| `src/app/icon.svg` | any | the tab: the bare disk, in the colors of the reader's light or dark tab bar |
 | `src/app/favicon.ico` | 16, 32, 48 | for crawlers, feed readers and anything that asks for `/favicon.ico` without reading the page |
 | `src/app/apple-icon.png` | 180 | iOS reads neither SVG nor the manifest. Full bleed: iOS rounds the corners and paints transparent ones black |
-| `public/icons/icon-192.png`, `icon-512.png` | 192, 512 | the manifest (`src/app/manifest.ts`), the tile as the tab shows it |
-| `public/icons/icon-maskable-512.png` | 512 | full bleed, `fn` at 46% of the side, inside the middle 80% that Android's circles and squircles keep |
+| `public/icons/icon-192.png`, `icon-512.png` | 192, 512 | the manifest (`src/app/manifest.ts`) |
+| `public/icons/icon-maskable-512.png` | 512 | full bleed, the mark inside the middle 80% that Android's circles and squircles keep |
 
-At tab size `fn` spans two thirds of the tile so it reads at 16 px; the app icons give it more room.
-Each PNG carries a hash of the drawing it came from (a `tEXt` chunk), and `scripts/icons.test.mjs` fails
-when a drawing changes and its pictures weren't redrawn, without failing when a Next.js update renders
-the same drawing a pixel differently.
+On a tile the mark spans 72% of it, and 88% below 64 px so it reads at 16.
+
+## The signal
+
+`#teach` is the first thing under the hero: a language with no words in it. A visitor sets eight lights. One small network
+turns them into a signal, eight marks each up or down, its partner reads it back, and a stranger gets it wrong until it is
+shown four examples. It runs in the browser (`src/lib/teach.ts`, about 10 ms a round) on the code the loop at
+labs.tickerz.com runs, and opens on the round the film shows. `scripts/teach.test.mjs` pins that round: 0, 0, 0, 6 and then
+64 of 64. A wrong light is red and is also counted in words. A light that is on takes the mark's own color, so it reads in
+both themes. The 64 marks are eight wide on a desktop and sixteen on a phone, where the buttons sit above them.
+
+The older scene, four signals that mean different things to two groups, opens inside "Can they learn to understand?".
+Its shared links (`#contact`) open that row.
+
+## The race
+
+`#race` on the home page draws `bench/compiler/hand/wide/wide.json`: 23 languages on the same 14 programs, best first, with
+one menu for the eight measures and for the speed on any one program. The first six show, and tock with its place when it
+is not among them. A button shows the rest. tock's bar is clay and every other bar is one gray, so color only says which
+one is ours. The sentence under it comes from the numbers and says who is first when it is not tock. The headline is
+typed, and `scripts/icons.test.mjs` fails when a new timing makes it untrue. No measure and no program is left out. Each
+language is one line, on a phone too, so the home page stays within its height limit (`tests/site.spec.ts`).
+
+## The loop
+
+`#loop` on the home page is the experiment at labs.tickerz.com, live: the biggest saving so far as two programs, then its last
+32 rounds, newest first. A round that found a shorter program is the mark. One that did not is a disk nobody has cut. The
+server reads the feed at most every two minutes (`src/lib/loop.ts`). When the feed does not answer, the page shows
+`src/data/loop.json` with that copy's own date (`npm run loop` renews it). Rows are 8, 16 or 32 disks wide, so the last
+one is never short.
 
 ## Share cards
 
-Every page has its own 1200 x 630 card, drawn at build by `next/og` (Satori and resvg) from one template,
-`src/lib/card.tsx`, the way Linear and Bun template theirs: the mark and wordmark with the version, the
-page's path, where you are (`tour · basics · lesson 2 of 25`), the title in Geist 700, and real compiler
-output in a terminal on the ground. Each route has an `opengraph-image.tsx`; the 25 lessons
-share one with `generateStaticParams`, so every card is a static file.
+A card is the page seen from far away: its carved object, its own headline and the mark. Nothing else. A feed shows a
+card about 350 px wide, so anything smaller than the headline is not read there.
 
-| card | the terminal shows |
-|---|---|
-| `/` | The Friday sentence, Saturday period binding and actual SHI009 diagnostic from the altered `$LAYOFFS` example |
-| `/play`, `/keywords` | lines of `gm_counter` beside the Rust the compiler writes for them (the phrasebook and `keywordPairs`, both checked by `sync.mjs`) |
-| `/tour` | the five chapters and their lesson counts |
-| `/exploits` | `tock check` refusing the biggest exploit, with its name and loss in the caption |
-| `/history` | `tock check` refusing the last exploit in the ledger, with its name and loss in the caption |
-| `/opinions` | `tock check` on a Friday deploy |
-| `/tour/<lesson>` | the line of `lib.rs` the solution writes that the lesson checks for, or the error or warning it is about (`proof` in `content.json`, from `sync.mjs`) |
-| `/built` | `.shi` to `lib.rs` to the wasm, its gzipped size, and the page count |
+- Every page has its own 1200 x 630 card, drawn at build by `src/lib/card.tsx`. Each route has an
+  `opengraph-image.tsx` with two facts: the page, which picks the object (`src/lib/objects.ts`), and the line, which is
+  the page's own h1. The lessons share one route (`tour/[slug]/card`) and each
+  shows a tablet.
+- The line is as large as the ground beside the stone allows. The template draws it, reads the pixels, and steps down
+  until no letter comes within 20 px of the stone. A line that fits at no size fails the build, so a card can't ship
+  with its words on the object. Objects with no edge (the stones, the tray, the horizon) cover the card and fade under
+  the words, as they do on the page.
+- `/p/<code>`, a shared program, shows its name and what the compiler said about it.
+- Cards are JPEG at quality 90, 27 to 131 KB. Meta asks for under 600 KB on WhatsApp, and a PNG of a photograph is about a megabyte.
 
-Satori can't read the site's variable WOFF2, so `src/fonts/static/` holds static WOFF instances (400 and
-700) cut from those same files with fontTools. The title steps down with its length (136 px for a short
-one, 80 for a long one) so it never takes more than two lines; a long line of Rust shrinks to fit, down to
-17 px, and is never cut. `pageMeta()` (`src/lib/meta.ts`) gives every page its own `og:title`,
+Satori can't read the site's variable WOFF2, so `src/fonts/static/` holds static WOFF instances cut from those same files
+with fontTools.
+`pageMeta()` (`src/lib/meta.ts`) gives every page its own `og:title`,
 description, canonical address and `twitter:card` `summary_large_image`; before, every page inherited the
 home's.
 
@@ -183,11 +217,11 @@ home's.
 |---|---|
 | `/` | the home, above |
 | `/play` | the playground, full screen |
-| `/p/<code>` | a shared program: the playground opened on it. Share makes these (the program is in the path, compressed), so the server can run the compiler and the link preview shows the program's first error as the CLI prints it, or its first lines and wagmi. Rendered per request, the card cached at the edge, kept out of search. Old `/play#code=` links still open |
+| `/p/<code>` | a shared program: the playground opened on it. Share makes these (the program is in the path, compressed), so the server can run the compiler and the link preview shows the program's first error as the CLI prints it, or its first lines and ok. Rendered per request, the card cached at the edge, kept out of search. Old `/play#code=` links still open |
 | `/tour`, `/tour/<lesson>` | the tour index and its 25 lessons |
 | `/exploits` | the exploit benchmark: every file in `docs/exploits`, biggest loss first. A hairline ledger (name, loss in red, year, check), then one case per exploit: the facts and the source beside the error the compiler prints for it, and a try-it link. `sync.mjs` fails the build if the wasm accepts one or refuses it with another check. It ends on what no compiler stops (stolen keys, prices) |
 | `/history` | the archive of the Solana language: playground, exploits, checks and tour, as the home once ended |
-| `/opinions` | banned moves (each with a try-it link), three real error transcripts, the escalation, codes 0x1 to 0x6, the confessions |
+| `/opinions` | the checks (each with the program it refuses, the error and a try-it link), three real transcripts, codes 0x1 to 0x6 |
 | `/keywords` | the keyword table with search, and how the compiler works |
 | `/built` | how it's built: from `.shi` to the screen, the stack with versions read at build, the design system, the checks, the open files |
 | any other path | our own 404 (`not-found.tsx`): the site's header, tokens and theme, and every page as a row |
@@ -238,7 +272,7 @@ build on the same values.
   bright teal fails contrast as text on paper; the bright teal stays as the button fill.
 - **More contrast** follows the system (`prefers-contrast: more`): secondary and tertiary text move to
   near-primary, borders darken, the error red lightens.
-- **Display P3**: `red-290` (ngmi) is mapped into sRGB as its token value; screens with P3 get its full
+- **Display P3**: `red-290` (failed) is mapped into sRGB as its token value; screens with P3 get its full
   chroma from the token's extension (`@media (color-gamut: p3)`). Everything else already fits sRGB, so
   nothing else changes on a P3 screen.
 
@@ -257,15 +291,16 @@ Geist and Geist Mono (SIL OFL 1.1), self-hosted, variable, cut to Latin (`src/fo
 Sans has next/font's metric-matched Arial fallback; the mono fallbacks share Geist Mono's 0.6 em advance,
 so lines keep their length while the font loads.
 
-Two roles. **Geist Sans** is the reading and display face: headings at 700 (`--weight-heavy`) with tight
-tracking (-0.02 to -0.06 em, tighter as they grow), body, navigation, buttons and labels. **Geist Mono** is
-for code: code samples, the terminal, the editor, the `tock` wordmark, `--gigamaxx`, file names. Before
+Three roles. **Marcellus** (SIL OFL 1.1, one weight, 14 KB) sets every headline and any number set as large as one: its
+letters come from Roman inscriptions, cut with the same flare as the marks. **Geist Sans** is the reading face: body,
+navigation, buttons and labels. **Geist Mono** is
+for code: code samples, the terminal, the editor, the `tock` wordmark, `--fastest`, file names. Before
 Nov 22 2026 mono did every job and the site read as a terminal printout; Vercel's Geist, Bun, Deno and
 Biome all keep mono for what you type.
 
 A fluid scale in the manner of [Utopia](https://utopia.fyi/blog/designing-with-fluid-type-scales/): each
 step has a size at 320 px and at 1240 px, and `clamp()` moves between them. The three biggest also have
-a `fit`, the most of the screen's width they may take (title 11vw, heading 13vw, display 19vw), so with
+a `fit`, the most of the screen's width they may take (title 11vw, heading 15.5vw, display 30vw), so with
 large system text a word still fits on a phone. It never binds at the default text size. Ten steps, named
 for their job:
 
@@ -278,9 +313,10 @@ for their job:
 | `--step-input` | 16 | every field you type in or pick from on a touch screen, and the keyword search everywhere |
 | `--step-lede` | 17 to 19 | the lede, the name in the header |
 | `--step-subhead` | 20 to 24 | sections on a page |
-| `--step-title` | 30 to 46 | section headings, the statement, lesson titles |
-| `--step-heading` | 38 to 64 | page headings |
-| `--step-display` | 60 to 132 | lock in fn., one line from 320 px up |
+| `--step-title` | 32 to 60 | section headings, the statement, lesson titles |
+| `--step-heading` | 46 to 112 | the one line that opens a page |
+| `--step-display` | 84 to 240 | the next page's name, over its object |
+| `--step-amount` | 44 to 112 | a sum lost, on /exploits |
 
 Headings use `text-wrap: balance`; paragraphs and list items use `text-wrap: pretty` (Firefox falls back
 to normal wrapping). Numbers that change use `tabular-nums`, and number columns in tables align right. Body copy is held to 56 to 72 characters.
@@ -300,17 +336,16 @@ keeps pinch zoom: no `maximum-scale`, no `user-scalable=no`. `--step-input` neve
 ## Space and layout
 
 Space steps are multiples of 4 px; the larger ones grow from 320 px to 1240 px (`--space-3xs` 4 px up to
-`--space-3xl` 72 to 112 px). Three layout primitives in `globals.css`, after Every Layout: `.stack`
-(a column with one gap), `.cluster` (a row that wraps) and `.grid` (as many columns as fit, no
-breakpoints). The banned-move cards and the how-it-works steps use `subgrid`, so each card's name, joke
-and link line up with their neighbours.
+`--space-3xl` 72 to 112 px). One layout primitive in `globals.css`, after Every Layout: `.stack`
+(a column with one gap). The how-it-works steps use `subgrid`, so each step's name
+and text line up with their neighbours.
 
 Components fit their box, not the viewport: the header and the playground use container queries
 (`container: header`, `container: playground`). The header gives way in order (the section links, then
 the version, then the word ground and the GitHub label, then the GitHub icon, which is in the footer
-too, then the name beside the `fn` tile) so it fits at 320 px. Its breakpoints are in em, so they move
+too, then the name beside the mark) so it fits at 320 px. Its breakpoints are in em, so they move
 with the reader's text size. Long words wrap: the body sets `overflow-wrap: break-word`, so a word longer
-than its line (a lesson name like `golden_parachute`, a move like `deploy_on_friday!`) breaks where it
+than its line (a lesson name, or a word like `transfer_lamports!`) breaks where it
 must and nowhere else, and a one-column grid is `minmax(0, 1fr)`, never `auto`, so its longest word can't
 widen it. Buttons, the lesson tabs and a chapter's progress meter wrap to a second line before they leave
 the screen. On a touch screen its targets are 44 px, so below 400 px its gaps close up: with them, the row
@@ -323,7 +358,7 @@ check misses.
 
 ## Copy
 
-Every line earns its place. No all caps anywhere; headings are lowercase, prose is sentence case. Cut any
+Every line earns its place. No all caps anywhere; headings and prose are sentence case. Cut any
 sentence that repeats a heading, a label, a count already on screen, or another line on the page, and any
 reassurance that only describes the site. Counts, real compiler output, links and the install command
 stay. `tests/share.spec.ts` fails if a page renders all-caps text outside code.
@@ -331,18 +366,17 @@ stay. `tests/share.spec.ts` fails if a page renders all-caps text outside code.
 ## Analytics
 
 Vercel Web Analytics and Speed Insights, on Vercel only (no cookies, nothing to consent to). Events:
-`build` (with `ok`), `share`, `example`, `dialect` (with `slang` or `plain`), `lesson_passed` (with the
+`build` (with `ok`), `share`, `example`, `lesson_passed` (with the
 lesson), `solution_shown`, `tour_finished`. Both have to be turned on in the Vercel project.
 
 ## Color with a job
 
 | color | token | means | where |
 |---|---|---|---|
-| teal (Tickerz's brand) | `accent-*` | wagmi: it worked, and go | the one button per page, `fn` in the headline, passes, the slang in the editor, the tour's door |
-| red (Tickerz's down) | `state-error` | ngmi: it didn't | errors, banned moves, `rug!()` in the lede, the opinions door |
-| amber | `state-warning` | a warning | warnings, the first strike of the escalation |
-| amber to red | `color-mix` of the two | it's getting worse | the escalation on the home, one step per failure |
-| plain text | `syntax-keyword` | a Rust keyword | keywords stay plain so the slang carries the color. No violet: Tickerz has no purple (Nov 6 2026) |
+| bone | `accent-*` | it worked, and go | the one button per page, `fn` in the headline, passes, tock's words in the editor, the tour's door |
+| red (Tickerz's down) | `state-error` | it didn't | errors, the opinions door |
+| amber | `state-warning` | a warning | warnings |
+| plain text | `syntax-keyword` | a Rust keyword | keywords stay plain so tock's own words carry the color. No violet: Tickerz has no purple (Nov 6 2026) |
 
 Nothing is colored for decoration. A new color needs a job first.
 
@@ -354,18 +388,7 @@ Nothing is colored for decoration. A new color needs a job first.
 - One tabs primitive (`src/components/Tabs.tsx`) for the playground and the lesson, after the WAI-ARIA
   tabs pattern: one tab in the tab order, arrow keys and Home and End move, each tab names its panel.
 - Native elements first: `select`, `button`, `details` where it's enough.
-- One slang/plain switch (`src/components/DialectSwitch.tsx`) wherever the site edits a program: the
-  playground (home, `/play`, `/p/<code>`, every example and every exploit's "try it") and each tour
-  lesson. A switch holding two mono words, `slang` and `plain`, the chosen one on `overlay-strong`; after
-  the WAI-ARIA radio group pattern (one option in the tab order, arrow keys and Home and End move and
-  choose, `aria-checked`). In the playground it sits beside the example picker and takes the rest of that
-  row on a narrow box; in a lesson it ends the `lib.shi` bar, where a touch screen drops the `⌘↵` hint
-  to make room. Plain words come from the compiler's own rewrite (`plain()` in the wasm), so the Rust
-  never changes. Back without an edit gives the exact slang; after an edit `src/lib/dialect.ts` puts the
-  slang words back and keeps them only if the compiler's plain rewrite agrees, else the text stays as
-  typed, which compiles the same. The choice is kept in `localStorage` (`tock:dialect`, like the
-  theme) and every program the reader opens follows it. The editor colors a plain keyword like the slang
-  it stands for, only where the compiler reads it as one (`program vault {`, `instruction fn`, not a
+- The editor colors a tock word only where the compiler reads it as one (`program vault {`, `instruction fn`, not a
   field called `unit`), from `WORDS` in `src/dialect.rs` via `sync.mjs`. `tests/dialect.spec.ts` checks it.
 - Every control has hover, `:focus-visible` (a 2 px accent outline), active (pressed buttons scale to
   0.97) and disabled. The playground is `aria-busy` and its build button is disabled until the compiler
@@ -381,12 +404,13 @@ Durations (`--dur-press` 120 ms, `--dur-hover` 150 ms, `--dur-state` 200 ms, `--
 easings (`--ease-out`, `--ease-in-out`) are tokens. Back and next in the tour are cross-document
 navigations with `@view-transition { navigation: auto }`: the lesson text slides left going forward and
 right going back, 56 to 72 px, and the header stays put. Other page loads skip the transition.
-`prefers-reduced-motion` turns every transition and animation off.
+An object arrives in 1.1 s (`--dur-arrive`), the words follow, and it comes closer as you scroll past it (a scroll timeline,
+where the browser has one). `prefers-reduced-motion` turns every transition and animation off.
 
 ## Agents
 
 `/llms.txt` is built from the same `content.json` as the pages: what tock is, every keyword and the
-Rust it becomes, the banned moves, the fixed error codes, a whole program and the tour. The tokens are at
+Rust it becomes, the checks, the fixed error codes, a whole program and the tour. The tokens are at
 `/tokens/`. This file is the design source of truth.
 
 ## Checks
@@ -407,13 +431,18 @@ Rust it becomes, the banned moves, the fixed error codes, a whole program and th
 
 ## Changes
 
-- **Dec 14 2026, plain words**: the compiler reads a plain dialect (`program`, `instruction fn`,
-  `transfer!`) as well as the slang, to the same Rust. The playground and the tour gained one slang/plain
-  switch (Components and states). On a narrow playground the example picker keeps at least 9rem, the
-  switch sits beside it, and `/play`'s Lean replay link takes its own row when the three don't fit.
+- **Dec 29 2026, one set of words**: the slang is gone from the language, so the slang/plain switch is gone from the
+  playground and the tour. A link or a draft in the old words opens in today's, through the compiler's own rewrite
+  (`plain()` in the wasm, `src/lib/plain.ts`). `/opinions` shows the checks instead of the banned moves.
+- **Dec 25 2026, one object a page**: every page rebuilt round a carved object, phone first, with the long text closed. Headlines
+  are Marcellus, the demos are bone and clay instead of teal, the clay shader is gone, and the menu is the collection.
+
+- **Dec 14 2026, plain words**: the playground and the tour gained a switch between two spellings of the language.
+  Removed on Dec 29 2026. On a narrow playground the example picker keeps at least 9rem, and `/play`'s Lean replay link
+  takes its own row when they don't fit.
 
 - **Nov 23 2026, large text**: with 200% system text (Android's largest) on a 320 px phone, 30 pages
-  scrolled sideways, and three lessons did at 150%: one-word names like `golden_parachute` didn't fit
+  scrolled sideways, and three lessons did at 150%: one-word names like `close` didn't fit
   their column, buttons didn't wrap, and the lesson tabs, the playground's buttons and a chapter's meter
   stayed on one row. The layout test checked one lesson and stopped at 150%, so it never saw them. It now
   checks every page and lesson up to 200%, 34 pages at 15 sizes. Making it fit wasn't enough: words broke
@@ -468,6 +497,14 @@ Rust it becomes, the banned moves, the fixed error codes, a whole program and th
   pill for the 4 px control radius, cards go from 12 to 6 px, tags are 4 px, and meters and result bars
   are square. The palette and Geist stay, shared with tickerz.com. Three directions were compared as
   previews (research paper, instrument, editorial) and B was chosen.
+
+## Origin
+
+`/origin` is the experiment itself. Type anything. Two networks invent a mark for each letter when the page opens
+(`src/lib/tongue.ts`) and the word is pressed into tablets as large as the window allows. The partner reads it back; a network
+that never met them reads nonsense. Then the visitor reads two marks of a language an AI invented, and sees twelve programs
+another AI wrote in it. A tablet is black stone while a pair is still learning, or when its program does not work.
+A mark is its message: eight bits, eight strokes, each always in the same place (`src/lib/marks.ts`).
 
 ## First contact
 

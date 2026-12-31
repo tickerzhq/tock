@@ -5,11 +5,11 @@ import content from "../src/generated/content.json" with { type: "json" };
 
 // No page may ever scroll sideways: every page and every lesson, phone to desktop, and with large
 // system text on phones (where text grows and the screen doesn't), up to 200%, Android's largest.
-// Lesson names like golden_parachute are one long word, so every lesson is checked, not a sample.
+// A lesson name can be one long word, so every lesson is checked, not a sample.
 // Lists what sticks out when it fails.
-const shared = deflateRawSync(readFileSync("../tests/fixtures/friday.shi")).toString("base64url");
+const shared = deflateRawSync(readFileSync("../tests/fixtures/moves_money.shi")).toString("base64url");
 const pages = [
-  "/", "/genesis", "/world", "/lab", "/live", "/play", "/play/lean", "/roadmap", "/scoreboard", "/tour", ...content.tour.map((l) => `/tour/${l.slug}`),
+  "/", "/origin", "/genesis", "/world", "/lab", "/live", "/play", "/play/lean", "/roadmap", "/scoreboard", "/tour", ...content.tour.map((l) => `/tour/${l.slug}`),
   "/history", "/exploits", "/opinions", "/keywords", "/built", "/tokens", `/p/${shared}`, "/not-a-page",
 ];
 const runs: [number, number][] = [

@@ -60,6 +60,14 @@ export type TokenVar =
   | "paper-text"
   | "paper-brand"
   | "paper-down"
+  | "stone-bone"
+  | "stone-bone-hover"
+  | "stone-clay"
+  | "stone-clay-deep"
+  | "stone-copper"
+  | "stone-cut"
+  | "stone-glint"
+  | "stone-shade"
   | "surface-page"
   | "surface-raised"
   | "surface-sunk"
@@ -84,7 +92,7 @@ export type TokenVar =
   | "syntax-type"
   | "syntax-function"
   | "syntax-macro"
-  | "syntax-slang"
+  | "syntax-word"
   | "syntax-comment"
   | "overlay-subtle"
   | "overlay-hover"
@@ -93,7 +101,10 @@ export type TokenVar =
   | "contrast-text"
   | "contrast-border"
   | "contrast-error"
+  | "mark-piece"
+  | "mark-socket"
   | "font-sans"
+  | "font-display"
   | "font-mono"
   | "step-label"
   | "step-code"
@@ -106,6 +117,7 @@ export type TokenVar =
   | "step-title"
   | "step-heading"
   | "step-display"
+  | "step-amount"
   | "leading-display"
   | "leading-heading"
   | "leading-snug"
@@ -115,7 +127,6 @@ export type TokenVar =
   | "weight-medium"
   | "weight-bold"
   | "weight-heavy"
-  | "weight-mark"
   | "space-3xs"
   | "space-2xs"
   | "space-xs"
@@ -140,6 +151,8 @@ export type TokenVar =
   | "dur-hover"
   | "dur-state"
   | "dur-page"
+  | "dur-arrive"
+  | "dur-wait"
   | "ease-out"
   | "ease-in-out";
 
@@ -157,23 +170,23 @@ export const colors = {
     "text-secondary": "#a8b8b8",
     "text-tertiary": "#839797",
     "text-on-accent": "#060e0f",
-    "text-on-accent-soft": "#0a3535",
+    "text-on-accent-soft": "#1b2829",
     "text-on-state": "#060e0f",
     "border-default": "#1b2829",
     "border-strong": "#304143",
-    "accent-text": "#41d3ce",
-    "accent-fill": "#41d3ce",
-    "accent-fill-hover": "#71e4df",
+    "accent-text": "#eadcc5",
+    "accent-fill": "#eadcc5",
+    "accent-fill-hover": "#f9f1e3",
     "accent-selection": "#41d3ce40",
     "state-error": "#fd736d",
     "state-warning": "#f8c655",
     "syntax-keyword": "#eaf2f1",
-    "syntax-string": "#edc388",
+    "syntax-string": "#e0976d",
     "syntax-number": "#fba587",
     "syntax-type": "#98daea",
     "syntax-function": "#b5e3d9",
     "syntax-macro": "#97e4c2",
-    "syntax-slang": "#41d3ce",
+    "syntax-word": "#eadcc5",
     "syntax-comment": "#839797",
     "overlay-subtle": "#ffffff08",
     "overlay-hover": "#ffffff0d",
@@ -181,7 +194,9 @@ export const colors = {
     "overlay-strong": "#ffffff14",
     "contrast-text": "#eaf2f1",
     "contrast-border": "#839797",
-    "contrast-error": "#f8a49d"
+    "contrast-error": "#f8a49d",
+    "mark-piece": "#eadcc5",
+    "mark-socket": "#e0976d"
   },
   "light": {
     "surface-page": "#f1f6f6",
@@ -191,14 +206,14 @@ export const colors = {
     "text-primary": "#07191d",
     "text-secondary": "#48595c",
     "text-tertiary": "#596a6b",
-    "text-on-accent": "#060e0f",
-    "text-on-accent-soft": "#0a3535",
+    "text-on-accent": "#f1f6f6",
+    "text-on-accent-soft": "#f1f6f6",
     "text-on-state": "#f1f6f6",
     "border-default": "#d7e0e0",
     "border-strong": "#b4c1c1",
-    "accent-text": "#006c6e",
-    "accent-fill": "#41d3ce",
-    "accent-fill-hover": "#71e4df",
+    "accent-text": "#804224",
+    "accent-fill": "#07191d",
+    "accent-fill-hover": "#48595c",
     "accent-selection": "#006c6e33",
     "state-error": "#be3313",
     "state-warning": "#895916",
@@ -208,7 +223,7 @@ export const colors = {
     "syntax-type": "#046f87",
     "syntax-function": "#1b7269",
     "syntax-macro": "#117555",
-    "syntax-slang": "#006c6e",
+    "syntax-word": "#804224",
     "syntax-comment": "#596a6b",
     "overlay-subtle": "#00000006",
     "overlay-hover": "#0000000a",
@@ -216,7 +231,9 @@ export const colors = {
     "overlay-strong": "#00000012",
     "contrast-text": "#07191d",
     "contrast-border": "#596a6b",
-    "contrast-error": "#be3313"
+    "contrast-error": "#be3313",
+    "mark-piece": "#07191d",
+    "mark-socket": "#804224"
   }
 } as const;
 

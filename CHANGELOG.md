@@ -4,6 +4,45 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 
 ## [Unreleased]
 
+### One set of words
+
+- A person now reads and writes every `.shi` program in one set of plain words: `program`, `account`, `instruction fn`, `transfer!`, `pub const`, `rule` ([docs/words.md](docs/words.md)). They are how a person reads tock, not the point of it ([docs/DIRECTION.md](docs/DIRECTION.md)). The slang it started with no longer compiles. An old word is `error[SHI011]`, which names the word to write.
+- `tock plain <path> --write` rewrites an old file or folder. The Rust does the same thing. Accounts that had no type (`ser`, `cabal`) get new names, the error enum is `ErrorCode` and its messages are plain, and four macros no longer write a joke to the log.
+- A record keeps its words. `--old-words` on a command, or `plain()` in the WebAssembly build, reads one in memory, and [docs/old-words.md](docs/old-words.md) lists who does. A counting rule's hash is over its meaning, so all 11 rules keep theirs.
+- The compiler's messages say what is wrong and how to fix it, and nothing else. It answers `ok` or `failed`. The moves that existed only to be refused are gone.
+- The playground, the tour and every page show one language, with no switch. Old links, drafts and lesson addresses still open. `/opinions` shows the ten checks and the program each one refuses.
+
+
+### A month counts every row or none
+
+- A rule with `period month` or `period week ending ...`, whether it counts rows or sums over members, now refuses a file with a row dated any other day than the one that names the period, with `source_row_on_another_day`. Before, it skipped those rows in silence: over a file of daily dates it printed the 1st as the whole month. The Rust, TypeScript and Blood counters all refuse, and RULE.md says so. Files keyed by month or week give the same numbers, and every committed rule keeps its rule hash and code hash. $LAYOFFS counts the same: all 113,074 rows of the Labor Department's file, 1984 to 2026-12-19, are dated on a Saturday.
+- The teaching loop's answers were written for the rule as it was, so `bench/teach/compiler.sh` pins the compiler that grades them. Its ledger is unchanged.
+
+### Learning from its own programs
+
+- `bench/result`: Qwen2.5-Coder-1.5B copied right programs, then went on by more copying or by learning from which of its own programs were right, for the same GPU time. In tock results lost, 11.0% of new tasks against 19.8%, and fell below the start at 14.3%. In TypeScript the two were level. The pass mark was pushed before any training.
+
+### One object a page
+
+- Every page of [tock.tickerz.com](https://tock.tickerz.com) and [labs.tickerz.com](https://labs.tickerz.com) is rebuilt for a phone first, round one carved object cut with the language's own marks. `brand/objects` draws them with Blender from code. One line, one way in, the part that works, and everything else closed until asked for.
+- [tock.tickerz.com/origin](https://tock.tickerz.com/origin): type anything, and two networks that invented a script when the page opened press it into tablets. One reads it back, a stranger hears nonsense, and the visitor then reads two marks of a language an AI invented, its symbols swapped for random marks (`bench/wordless`).
+- Labs opens on a wall of agents with no shared language, talking to their neighbours in the visitor's browser. Touch the wall to teach them another.
+
+### A model trained on tock
+
+- `bench/train`: Qwen2.5-Coder-14B practised the redesigned language and TypeScript on the same 957 tasks, then sat 199 new ones. tock went from 33.4% to 47.6% and TypeScript from 46.3% to 54.6%. Practice helped tock more, and TypeScript is still ahead by 7.0 points (p = 0.0004).
+- A second round with twice the practice moved neither score beyond noise on the same exam. On 208 new tasks tock got 45.3% and TypeScript 52.3%, again 7.0 points apart (p = 0.0005), and tock's larger gain did not repeat.
+
+### Native speed for the redesigned language
+
+- `bench/compiler/tock.mjs quick` keeps the runtime between builds. On six tasks a program built in 230 to 374 milliseconds in place of about 2,200, and ran 5 to 34% slower. `run` uses it.
+- `bench/compiler` compiles the language a model redesigned to native code through Rust. On programs gpt-oss-20b wrote for 14 tasks it took 0.76 microseconds an input, against 246 in the interpreter, 0.93 for Rust and 1.43 for TypeScript. 217,427 results of 3,370 programs are the same as the interpreter's. It covers the experimental language in `bench/`, not `.shi`.
+- `bench/loop`: on 24 new tasks gpt-oss-20b solved 134 of 384 programs in the redesigned language against 60 in the starting one, and 253 against 192 with more thinking. TypeScript got 200 and 294. Python 185, Ruby 171, Rust 162 and Go 131, all at low effort. A loop that redesigns the language with no person in it ran for nine rounds and did not improve it.
+
+### Open models
+
+- `bench/gpu/BEDROCK.md`: 50 learners of each of three open models wrote 18,000 programs. The redesigned language beat the starting one on gpt-oss-20b (37.0% against 17.0%) and changed nothing on the other two, so it is not shown to help. TypeScript scored highest on all three.
+
 ### The name
 
 - typeshi is now **tock**: the command, the crate, the site at [tock.tickerz.com](https://tock.tickerz.com), the repository, the editor grammar and the environment variables (`TOCK_LEAN`, `TOCK_BLOOD`, `TOCK_PROVEN`, `TOCK_BIN`). Reinstall to get the `tock` command. Programs keep the `.shi` ending and need no change.

@@ -1,0 +1,520 @@
+{
+ "date": "2026-12-29",
+ "started": "2026-12-29T06:59:00.930Z",
+ "what": "One algorithm for each task, written by hand by one author (an AI) in every language. tock is the experimental language of bench/, compiled through Rust, not the .shi language.",
+ "machine": {
+  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "cores": 4,
+  "memory_gb": 16,
+  "os": "Linux 6.18.44-fc-v5796",
+  "shared": true
+ },
+ "load": [
+  {
+   "before": 0.82,
+   "after": 1.03,
+   "seconds": 33
+  },
+  {
+   "before": 0.95,
+   "after": 0.84,
+   "seconds": 33
+  },
+  {
+   "before": 0.84,
+   "after": 0.91,
+   "seconds": 33
+  }
+ ],
+ "versions": {
+  "tock": "sha256 of compile.mjs, types.mjs, rt.rs: 24149b6aac88",
+  "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "blood": "blood 0.0.26 (#9278c48e, store vintage #33f2e756)",
+  "go": "go version go1.27.5 linux/amd64",
+  "typescript": "node v22.24.0, types stripped"
+ },
+ "flags": {
+  "tock": "rustc --edition=2024 -O -Awarnings -Ctarget-cpu=x86-64-v3",
+  "rust": "rustc --edition=2024 -O -Awarnings -Ctarget-cpu=x86-64-v3",
+  "blood": "blood build",
+  "go": "GOAMD64=v3 go build",
+  "typescript": "none"
+ },
+ "method": {
+  "inputs_per_task": 63,
+  "repeats": 1000,
+  "untimed_repeats": 200,
+  "rounds": 7,
+  "runs": 3,
+  "kept": "best round of each run, median of the runs; low and high are the runs"
+ },
+ "languages": {
+  "tock": {
+   "geomean_us": 0.098,
+   "geomean_us_each_run": [
+    0.0964,
+    0.0985,
+    0.0982
+   ],
+   "times_tock": 1,
+   "fastest_on": [
+    "parking",
+    "auction",
+    "bowling",
+    "knight",
+    "chat",
+    "relay",
+    "budget",
+    "loan"
+   ],
+   "slower_than_tock_on": 0,
+   "build_ms": 1706,
+   "binary_bytes": 4820736,
+   "stripped_bytes": 609552
+  },
+  "rust": {
+   "geomean_us": 0.1146,
+   "geomean_us_each_run": [
+    0.1131,
+    0.1147,
+    0.1153
+   ],
+   "times_tock": 1.1693,
+   "fastest_on": [
+    "seats",
+    "mastermind"
+   ],
+   "slower_than_tock_on": 9,
+   "build_ms": 362,
+   "binary_bytes": 4655376,
+   "stripped_bytes": 460056
+  },
+  "blood": {
+   "geomean_us": 0.102,
+   "geomean_us_each_run": [
+    0.1003,
+    0.1021,
+    0.1026
+   ],
+   "times_tock": 1.0414,
+   "fastest_on": [
+    "batches",
+    "triage",
+    "deck",
+    "coins"
+   ],
+   "slower_than_tock_on": 8,
+   "build_ms": 509,
+   "binary_bytes": 274512,
+   "stripped_bytes": 274504
+  },
+  "go": {
+   "geomean_us": 0.2021,
+   "geomean_us_each_run": [
+    0.1983,
+    0.2032,
+    0.2018
+   ],
+   "times_tock": 2.0628,
+   "fastest_on": [],
+   "slower_than_tock_on": 14,
+   "build_ms": 157,
+   "binary_bytes": 3929656,
+   "stripped_bytes": 2583544
+  },
+  "typescript": {
+   "geomean_us": 0.2656,
+   "geomean_us_each_run": [
+    0.2625,
+    0.2665,
+    0.266
+   ],
+   "times_tock": 2.7106,
+   "fastest_on": [],
+   "slower_than_tock_on": 14,
+   "build_ms": null,
+   "binary_bytes": null,
+   "stripped_bytes": null
+  }
+ },
+ "tasks": {
+  "parking": {
+   "tock": {
+    "us": 0.0451,
+    "low": 0.0442,
+    "high": 0.0452
+   },
+   "rust": {
+    "us": 0.0457,
+    "low": 0.0455,
+    "high": 0.0475
+   },
+   "blood": {
+    "us": 0.065,
+    "low": 0.0639,
+    "high": 0.0651
+   },
+   "go": {
+    "us": 0.1323,
+    "low": 0.1307,
+    "high": 0.1331
+   },
+   "typescript": {
+    "us": 0.1839,
+    "low": 0.1785,
+    "high": 0.1852
+   }
+  },
+  "auction": {
+   "tock": {
+    "us": 0.0694,
+    "low": 0.0688,
+    "high": 0.0695
+   },
+   "rust": {
+    "us": 0.1718,
+    "low": 0.169,
+    "high": 0.1733
+   },
+   "blood": {
+    "us": 0.1325,
+    "low": 0.1299,
+    "high": 0.1334
+   },
+   "go": {
+    "us": 0.1132,
+    "low": 0.1127,
+    "high": 0.1134
+   },
+   "typescript": {
+    "us": 0.1092,
+    "low": 0.1085,
+    "high": 0.11
+   }
+  },
+  "bowling": {
+   "tock": {
+    "us": 0.0361,
+    "low": 0.0355,
+    "high": 0.0369
+   },
+   "rust": {
+    "us": 0.0652,
+    "low": 0.0643,
+    "high": 0.0655
+   },
+   "blood": {
+    "us": 0.0401,
+    "low": 0.0399,
+    "high": 0.0403
+   },
+   "go": {
+    "us": 0.1043,
+    "low": 0.0987,
+    "high": 0.1049
+   },
+   "typescript": {
+    "us": 0.064,
+    "low": 0.0633,
+    "high": 0.0645
+   }
+  },
+  "batches": {
+   "tock": {
+    "us": 0.0399,
+    "low": 0.0394,
+    "high": 0.0403
+   },
+   "rust": {
+    "us": 0.0365,
+    "low": 0.0357,
+    "high": 0.0366
+   },
+   "blood": {
+    "us": 0.0344,
+    "low": 0.033,
+    "high": 0.0346
+   },
+   "go": {
+    "us": 0.0663,
+    "low": 0.0663,
+    "high": 0.0675
+   },
+   "typescript": {
+    "us": 0.0756,
+    "low": 0.0733,
+    "high": 0.0764
+   }
+  },
+  "seats": {
+   "tock": {
+    "us": 0.0817,
+    "low": 0.0793,
+    "high": 0.0826
+   },
+   "rust": {
+    "us": 0.0647,
+    "low": 0.0633,
+    "high": 0.0654
+   },
+   "blood": {
+    "us": 0.0753,
+    "low": 0.0734,
+    "high": 0.0754
+   },
+   "go": {
+    "us": 0.3045,
+    "low": 0.2965,
+    "high": 0.3077
+   },
+   "typescript": {
+    "us": 0.2656,
+    "low": 0.2614,
+    "high": 0.2688
+   }
+  },
+  "triage": {
+   "tock": {
+    "us": 0.0751,
+    "low": 0.0739,
+    "high": 0.0774
+   },
+   "rust": {
+    "us": 0.0812,
+    "low": 0.0795,
+    "high": 0.0813
+   },
+   "blood": {
+    "us": 0.0573,
+    "low": 0.0558,
+    "high": 0.0573
+   },
+   "go": {
+    "us": 0.1574,
+    "low": 0.1527,
+    "high": 0.1589
+   },
+   "typescript": {
+    "us": 0.2004,
+    "low": 0.1962,
+    "high": 0.2027
+   }
+  },
+  "mastermind": {
+   "tock": {
+    "us": 0.6367,
+    "low": 0.6196,
+    "high": 0.6445
+   },
+   "rust": {
+    "us": 0.2469,
+    "low": 0.2423,
+    "high": 0.2507
+   },
+   "blood": {
+    "us": 0.2639,
+    "low": 0.2637,
+    "high": 0.2725
+   },
+   "go": {
+    "us": 0.7646,
+    "low": 0.7333,
+    "high": 0.7656
+   },
+   "typescript": {
+    "us": 3.5787,
+    "low": 3.5781,
+    "high": 3.6527
+   }
+  },
+  "knight": {
+   "tock": {
+    "us": 0.1511,
+    "low": 0.1507,
+    "high": 0.152
+   },
+   "rust": {
+    "us": 0.1778,
+    "low": 0.1771,
+    "high": 0.178
+   },
+   "blood": {
+    "us": 0.1559,
+    "low": 0.1554,
+    "high": 0.1597
+   },
+   "go": {
+    "us": 0.2869,
+    "low": 0.2781,
+    "high": 0.2891
+   },
+   "typescript": {
+    "us": 0.904,
+    "low": 0.8961,
+    "high": 0.909
+   }
+  },
+  "chat": {
+   "tock": {
+    "us": 0.0849,
+    "low": 0.0834,
+    "high": 0.0866
+   },
+   "rust": {
+    "us": 0.123,
+    "low": 0.1224,
+    "high": 0.1242
+   },
+   "blood": {
+    "us": 0.1043,
+    "low": 0.1025,
+    "high": 0.1058
+   },
+   "go": {
+    "us": 0.2868,
+    "low": 0.2856,
+    "high": 0.2918
+   },
+   "typescript": {
+    "us": 0.1652,
+    "low": 0.1599,
+    "high": 0.1663
+   }
+  },
+  "deck": {
+   "tock": {
+    "us": 0.0918,
+    "low": 0.091,
+    "high": 0.0924
+   },
+   "rust": {
+    "us": 0.091,
+    "low": 0.0906,
+    "high": 0.0923
+   },
+   "blood": {
+    "us": 0.0874,
+    "low": 0.0874,
+    "high": 0.088
+   },
+   "go": {
+    "us": 0.1624,
+    "low": 0.1613,
+    "high": 0.1643
+   },
+   "typescript": {
+    "us": 0.2127,
+    "low": 0.2116,
+    "high": 0.214
+   }
+  },
+  "relay": {
+   "tock": {
+    "us": 0.4051,
+    "low": 0.401,
+    "high": 0.4058
+   },
+   "rust": {
+    "us": 0.5822,
+    "low": 0.574,
+    "high": 0.5833
+   },
+   "blood": {
+    "us": 0.4743,
+    "low": 0.4625,
+    "high": 0.4748
+   },
+   "go": {
+    "us": 0.598,
+    "low": 0.5659,
+    "high": 0.5984
+   },
+   "typescript": {
+    "us": 0.605,
+    "low": 0.5826,
+    "high": 0.6076
+   }
+  },
+  "budget": {
+   "tock": {
+    "us": 0.1433,
+    "low": 0.142,
+    "high": 0.1436
+   },
+   "rust": {
+    "us": 0.3481,
+    "low": 0.3363,
+    "high": 0.3489
+   },
+   "blood": {
+    "us": 0.2901,
+    "low": 0.2775,
+    "high": 0.2906
+   },
+   "go": {
+    "us": 0.3401,
+    "low": 0.3235,
+    "high": 0.3474
+   },
+   "typescript": {
+    "us": 0.3334,
+    "low": 0.3329,
+    "high": 0.335
+   }
+  },
+  "coins": {
+   "tock": {
+    "us": 0.1073,
+    "low": 0.1029,
+    "high": 0.108
+   },
+   "rust": {
+    "us": 0.0883,
+    "low": 0.0862,
+    "high": 0.0889
+   },
+   "blood": {
+    "us": 0.0824,
+    "low": 0.0791,
+    "high": 0.0832
+   },
+   "go": {
+    "us": 0.1821,
+    "low": 0.1819,
+    "high": 0.1835
+   },
+   "typescript": {
+    "us": 0.4085,
+    "low": 0.4031,
+    "high": 0.4092
+   }
+  },
+  "loan": {
+   "tock": {
+    "us": 0.0582,
+    "low": 0.0564,
+    "high": 0.0584
+   },
+   "rust": {
+    "us": 0.0778,
+    "low": 0.0776,
+    "high": 0.0779
+   },
+   "blood": {
+    "us": 0.0609,
+    "low": 0.0607,
+    "high": 0.062
+   },
+   "go": {
+    "us": 0.1011,
+    "low": 0.0978,
+    "high": 0.1033
+   },
+   "typescript": {
+    "us": 0.1794,
+    "low": 0.1787,
+    "high": 0.1833
+   }
+  }
+ }
+}

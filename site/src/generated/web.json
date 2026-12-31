@@ -1,7 +1,7 @@
 {
-  "sourceHash": "594dfe08dd67be7d5be06e4d9927d01f20f5a0a10686ff7edf340d04eb090b43",
+  "sourceHash": "05465bb51471c925cc320a1e50580efb24d84a5bf43750d41e34d575144081ec",
   "home": {
-    "title": "tock · What if AI could redesign its own programming language?",
+    "title": "tock · A language that doesn’t say anything",
     "description": "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data."
   },
   "pages": [
@@ -14,7 +14,7 @@
     {
       "path": "/",
       "priority": 1,
-      "title": "tock · What if AI could redesign its own programming language?",
+      "title": "tock · A language that doesn’t say anything",
       "description": "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data."
     },
     {
@@ -68,10 +68,16 @@
       "description": "Watch agents turn a shared discovery into a working program. Change the world, test what survives and pass it on."
     },
     {
+      "path": "/origin",
+      "priority": 0.95,
+      "title": "Origin",
+      "description": "Type anything. Two AIs invent marks for it in your browser. One reads it back. A stranger hears nonsense."
+    },
+    {
       "path": "/opinions",
       "priority": 0.6,
       "title": "opinions",
-      "description": "The compiler has opinions: banned moves that don't compile, six error codes that never change, and what tock build says when you fail again."
+      "description": "The checks tock runs on every program: what each one refuses, the program it stops, and the six error codes that never change."
     },
     {
       "path": "/exploits",
@@ -83,7 +89,7 @@
       "path": "/keywords",
       "priority": 0.6,
       "title": "keywords",
-      "description": "Every tock keyword, and the Rust or Anchor it becomes. Plus how the compiler works."
+      "description": "Every word of tock, and the Rust or Anchor it becomes. Plus how the compiler works."
     },
     {
       "path": "/roadmap",
@@ -101,11 +107,17 @@
       "path": "/history",
       "priority": 0.5,
       "title": "history",
-      "description": "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind 8 real exploits. Archived, and it still compiles."
+      "description": "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind 8 real exploits. The slang is gone, and one command rewrites an old program in the words of today."
     }
   ],
   "nav": {
     "main": [
+      {
+        "href": "/origin",
+        "label": "Origin",
+        "line": "A language that doesn’t say anything",
+        "icon": "Route"
+      },
       {
         "href": "/#recount",
         "label": "Tickerz",
@@ -199,6 +211,10 @@
       {
         "label": "Learn",
         "links": [
+          {
+            "href": "/origin",
+            "label": "Origin"
+          },
           {
             "href": "/genesis",
             "label": "Genesis"

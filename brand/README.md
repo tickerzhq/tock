@@ -1,37 +1,44 @@
 # brand
 
-tock's mark is the `fn` tile: `fn` in Geist Mono Bold, dark on a teal tile with corners a sixth of its side.
-It sits beside the name in the site's header, and it is every icon: the browser tab, the home screen, the
-share cards, the pictures here. Nothing is drawn by hand. The letters are Geist Mono's own outlines, read out of
-the font by [`site/scripts/glyphs.mjs`](../site/scripts/glyphs.mjs), and every color is a design token. The rest
-of the look is the compiler: what `tock check` really prints, set in Geist Mono.
+tock's mark is a disk cut once into two pieces that fit: a T and its socket. [`mark.tock`](mark.tock) is a program in
+tock's own language, and it is the logo: the site's build runs it and draws the header, the icons and the
+share cards from its answer, and so do the pictures here. Nothing is drawn by hand, and every color is a design token.
 
 | File | Size | For |
 |---|---|---|
 | `social-preview.png` | 1280×640, under 1 MB | GitHub's social preview (Settings → Social preview), and any link card. The site's home share card, at GitHub's size |
-| `readme-dark.png`, `readme-light.png` | 1660×760, shown at 830 | The README header, on GitHub's light and dark pages |
-| `preview.txt` | | The exact compiler output the pictures show |
+| `mark-live-dark.svg`, `mark-live-light.svg` | 664×300 | The README header, on GitHub's dark and light pages: the logo while someone edits its program. `site/scripts/icons.mjs` draws it |
+| `x-header.png` | 1500×500 | The header of an X profile: what the home page's two small programs are given and answer, one disk a value. [`tablet.tock`](tablet.tock) lays it out |
+| `readme-dark.png`, `readme-light.png` | 1660×760, shown at 830 | The compiler refusing a program, as a still. The README showed it before the logo took its place |
+| `preview.txt` | | The exact compiler output in that still |
 | `playground-dark.png`, `playground-light.png` | 2560×1406, shown at 830 | The README's demo: the real playground compiling the starter program, retaken by `site/scripts/readme-shot.mjs` |
 
-`mark.svg` and `brand.tokens.json` here are the brand kit's sources: `fn` exactly as the tab icon draws it, and its
-two colors and sizes. From `site/`, `npm run brand` ([`site/scripts/brand-kit.mjs`](../site/scripts/brand-kit.mjs))
-makes `favicon.ico` (16, 32, 48), a 180 px `apple-icon.png`, the manifest's 192, 512 and maskable 512, and the
-whole kit in [`site/public/brand/kit`](../site/public/brand/kit): profile pictures, Icon Composer layers, and the
-bare mark in color, black and white (its README says which file goes where). The tab's `icon.svg` and the VS Code
-icon are drawn by [`site/scripts/icons.mjs`](../site/scripts/icons.mjs) (`npm run icons`).
+`mark.svg` and `brand.tokens.json` here are the brand kit's sources, and
+[`site/scripts/icons.mjs`](../site/scripts/icons.mjs) writes both from what `mark.tock` answers and the tokens. From `site/`,
+`npm run icons` draws those, the tab's `icon.svg` and the VS Code icon, then runs
+[`site/scripts/brand-kit.mjs`](../site/scripts/brand-kit.mjs), which makes `favicon.ico` (16, 32, 48), a 180 px
+`apple-icon.png`, the manifest's 192, 512 and maskable 512, and the whole kit in
+[`site/public/brand/kit`](../site/public/brand/kit): profile pictures, Icon Composer layers, and the bare mark in
+color, black and white (its README says which file goes where). It runs before every build of the site.
 Every page's share card is drawn at build by `site/src/lib/card.tsx`. Both are in [`site/DESIGN.md`](../site/DESIGN.md).
 
 ## The mark
 
-- The tile is teal (`accent-fill`, `#41d3ce`) in both themes, and `fn` on it is `text-on-accent` (`#060e0f`), the
-  same pair as the one button on every page. `fn` is the word the teal already sets in the headline of the README
-  header and the social preview, `lock in fn.`
-- Beside it, the name: `tock` in Geist Mono Bold. Nothing else: no tagline in the lockup, no gradient, no outline.
-- In a tab with a light theme the tile gets a hairline in the light theme's dark teal (`#006c6e`), because the
-  teal on white has little edge (about 1.5:1). That is the only variant.
-- Don't redraw it, recolor it or set `fn` in another face. Change the tokens or `icons.mjs` and run `npm run icons`,
-  then copy the new `fn` into `mark.svg` and the colors into `brand.tokens.json` and run `npm run brand`
-  (`npm test` fails until you do).
+- Two colors: the T in bone (`mark-piece`) and the socket in clay (`mark-socket`); ink and deep clay on a pale ground.
+- One color, black or white, only where print or a platform allows no more.
+- Beside it, the name: `tock` in Marcellus. Nothing else: no tagline in the lockup, no gradient, no tile unless a
+  platform needs one.
+- Leave at least the width of the T's stem free on every side.
+- Don't redraw it. Change `mark.tock` or the tokens and run `npm run icons` in `site/`; `npm test` fails until you do.
+
+`mark.tock` also draws the cut of each kind of value in the language (null, bool, number, text, list, map).
+[`site/DESIGN.md`](../site/DESIGN.md) says what they mean and how the mark was chosen.
+
+## The pattern
+
+[`tablet.tock`](tablet.tock) takes any value and writes it in the cuts, one disk for each value in reading order. Use real
+values, never disks picked for their looks. Keep the gap between two disks; a pattern may run off the edge, a mark may not.
+On the home page every answer of the runner is written this way under its JSON.
 
 ## Colors
 
@@ -43,8 +50,7 @@ the social preview, is a token from `site/tokens/`:
 | page | `#0d1117` (GitHub), `#060e0f` on the social preview (`surface-page`) | `#ffffff` (GitHub) |
 | text (`text-primary`) | `#eaf2f1` | `#07191d` |
 | quiet: `$`, rustc's gutter (`text-tertiary`) | `#839797` | `#596a6b` |
-| error and ngmi (`state-error`) | `#fd736d` | `#be3313` |
-| `fn` in the headline (`accent-text`) | `#41d3ce` | `#006c6e` |
+| errors and the verdict (`state-error`) | `#fd736d` | `#be3313` |
 
 ## Keeping it true
 
@@ -53,17 +59,16 @@ cargo build --release
 node brand/make.mjs
 ```
 
-`make.mjs` runs the compiler on `tests/fixtures/rug.shi` and redraws all three pictures from what it says, in
-Geist and Geist Mono from `site/src/fonts`, with the tile from `site/scripts/icons.mjs` and the colors from
+`make.mjs` runs the compiler on `tests/fixtures/open_vault.shi` and redraws the pictures: the README header from what it says, the social preview from the home page, in
+Marcellus and Geist Mono from `site/src/fonts`, with the mark from `site/scripts/icons.mjs` and the colors from
 `site/scripts/tokens.mjs`.
 `tests/brand.rs` compares today's output with `preview.txt`, so when a message changes, `cargo test` fails
 until the pictures are redrawn. On a new machine: `cd brand && npm install && npx playwright install chromium`.
 
 ## Voice
 
-The compiler is the voice: lowercase, deadpan, short, trench slang that is always precise about what went
-wrong. A joke that hides the error is a bad joke. Every message still says the file, the line and the reason.
+The compiler is the voice: plain and short. Every message says what is wrong, where, and what to write instead.
 
-- Do: `error: not on our watch, anon` then the exact line and `` `rug!` is a banned move``.
-- Don't: a joke with no location, or a location with no joke.
-- Do: name the real Rust it becomes (`declare_id!`, `Result<()>`). Don't: hide the generated code.
+- Do: ``error[SHI001]: anyone can write `vault` ``, then the exact line, then the fix.
+- Don't: a message with no location, or a location with no reason.
+- Do: name the real Rust it becomes (`#[account]`, `Result<()>`). Don't: hide the generated code.

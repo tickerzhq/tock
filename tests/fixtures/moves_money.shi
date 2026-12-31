@@ -1,0 +1,19 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program shill {
+    account Vault { tvl: u64 }
+
+    accounts Promote {
+        #[account(mut)]
+        vault: Account<Vault>,
+        caller,
+        recipient,
+        system_program,
+    }
+
+    instruction fn promote(ctx, fee: u64) -> Result<()> {
+        transfer_lamports!(caller => recipient, fee);
+        set!(vault.tvl = 0);
+        Ok(())
+    }
+}

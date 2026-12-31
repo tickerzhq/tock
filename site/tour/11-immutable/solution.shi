@@ -1,0 +1,25 @@
+declare_id!("7PxhmDuhhe394QJgKyW1P7Ce4dPCfFPN2yKq4KCCj7Vj");
+
+program print_feed {
+    #[immutable]
+    account PrintRecord {
+        value: u64,
+    }
+
+    account Feed {
+        edits: u64,
+    }
+
+    accounts Edit {
+        #[account(mut)]
+        print: Account<PrintRecord>,
+        #[account(mut)]
+        feed: Account<Feed>,
+        caller,
+    }
+
+    instruction fn edit(ctx, value: u64) -> Result<()> {
+        add!(feed.edits);
+        Ok(())
+    }
+}

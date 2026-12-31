@@ -1,218 +1,158 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import sharp from "sharp";
 import content from "@/generated/content.json";
+import drawing from "@/generated/mark.json";
+import { thing } from "@/lib/objects";
 import { colors } from "@/lib/tokens";
 
-// The share card every page gets: 1200 x 630, rendered at build time by next/og (Satori and resvg), one
-// template like Linear's and Bun's (research in the PR). The mark and the wordmark, where you are, the page's
-// title big in Geist, light as Tickerz sets it, and real compiler output in a terminal on the ground.
-// Every color is a token; every line in the terminal comes from content.json, which scripts/sync.mjs fills
-// from the real compiler.
+// The share card every page gets: 1200 x 630, made at build time. A card is the page's opening (components/Plate.tsx)
+// seen from far away: its carved object, one line in Marcellus and the mark. A feed shows a card about 350 px wide,
+// so nothing else is on it; the page's description goes in og:description, where the app sets it in its own type.
+//
+// next/og (Satori and resvg) draws the words. It cannot read AVIF, so sharp lays them over the object and writes a JPEG:
+// a PNG of a photograph is about a megabyte, and WhatsApp drops a picture that heavy.
 
 export const CARD = { width: 1200, height: 630 } as const;
+export const CARD_TYPE = "image/jpeg";
 
 const c = colors.dark;
 const PAD = 64;
+const MONO = "Geist Mono";
+const DISPLAY = "Marcellus";
 
-// Satori reads TrueType or WOFF, not the site's variable WOFF2, so these are static instances of the
-// same two fonts (src/fonts/static), cut from the WOFF2 files the site serves with fontTools:
-//   fonttools varLib.instancer src/fonts/Geist-Latin.woff2 wght=700 --remove-overlaps --flavor woff -o Geist-700.woff
+// Satori reads TrueType or WOFF, not the site's WOFF2, so these are the same fonts written as WOFF with fontTools
+// (Geist Mono cut to one weight with varLib.instancer).
 const font = (file: string) => readFile(join(process.cwd(), "src/fonts/static", file));
 const fonts = Promise.all([
-  font("Geist-400.woff").then((data) => ({ name: "Geist", data, weight: 400 as const })),
-  font("Geist-700.woff").then((data) => ({ name: "Geist", data, weight: 700 as const })),
-  font("GeistMono-400.woff").then((data) => ({ name: "Geist Mono", data, weight: 400 as const })),
-  font("GeistMono-700.woff").then((data) => ({ name: "Geist Mono", data, weight: 700 as const })),
+  font("Marcellus-400.woff").then((data) => ({ name: DISPLAY, data, weight: 400 as const })),
+  font("GeistMono-400.woff").then((data) => ({ name: MONO, data, weight: 400 as const })),
+  font("GeistMono-700.woff").then((data) => ({ name: MONO, data, weight: 700 as const })),
 ]);
 
-const MONO = "Geist Mono";
-const SANS = "Geist";
-
-/** A line in the card's terminal: a gutter (line numbers, rustc's bars) in the quiet color, then the text,
- * colored by its job, as on the site. */
-export type Tone = "error" | "warning" | "muted" | "code" | "slang";
-export type Line = { gutter?: string; text: string | { text: string; tone?: Tone }[]; tone?: Tone };
-const plain = (l: Line) => (typeof l.text === "string" ? l.text : l.text.map((p) => p.text).join(""));
-export type Terminal = { caption: string; lines: Line[]; verdict?: "wagmi" | "ngmi"; size?: number };
-
-const TONE: Record<Tone, string> = {
-  slang: c["syntax-slang"],
-  error: c["state-error"],
-  warning: c["state-warning"],
-  muted: c["text-tertiary"],
-  code: c["text-primary"],
+/** Where an object stands: its square's side and its left and top edge, in card px. */
+type Place = { size: number; left: number; top: number };
+const REST: Place = { size: 780, left: 540, top: -75 };
+const PLACE: Record<string, Place> = {
+  bulla: { size: 900, left: 492, top: -150 },
+  seal: { size: 780, left: 560, top: -75 },
+  pillars: { size: 700, left: 510, top: -35 },
+  circle: { size: 680, left: 530, top: -25 },
+  tiles: { size: 780, left: 600, top: -75 },
 };
+const TILE: Place = { size: 500, left: 636, top: 65 };
+/** Objects with no edge (stones, a tray, a horizon) cover the card and fade under the words, as on the page. */
+const FIELD = new Set(["contact", "tray", "horizon"]);
 
-/** The header's mark: fn on a brand-teal tile, the corner 1/6 of the side (DESIGN.md, "The mark"). */
+const ground = { create: { ...CARD, channels: 4 as const, background: c["surface-page"] } };
+const clear = { create: { ...CARD, channels: 4 as const, background: { r: 0, g: 0, b: 0, alpha: 0 } } };
+const fade = Buffer.from(
+  `<svg width="1200" height="630"><linearGradient id="g"><stop offset="0.3" stop-color="${c["surface-page"]}"/><stop offset="0.85" stop-color="${c["surface-page"]}" stop-opacity="0"/></linearGradient><path fill="url(#g)" d="M0 0h1200v630H0z"/></svg>`,
+);
+const alpha = (png: Buffer) => sharp(png).ensureAlpha().extractChannel(3).raw().toBuffer();
+
+/** The object alone, card-sized. `tile` is one of the 21 tablets on the tour's sheet, in the order of lib/tile.ts. */
+async function carving(object: string, tile?: number) {
+  const file = join(process.cwd(), "public/objects", `${object}-1500.avif`);
+  if (FIELD.has(object)) return sharp(file).resize({ width: 1200 }).extract({ left: 0, top: 300, ...CARD }).png().toBuffer();
+  const { size, left, top } = tile === undefined ? (PLACE[object] ?? REST) : TILE;
+  const art = tile === undefined ? sharp(file) : sharp(await sharp(file).extract({ left: (tile % 3) * 250, top: Math.floor(tile / 3) * 250, width: 250, height: 250 }).png().toBuffer());
+  const x = Math.max(0, -left), y = Math.max(0, -top);
+  const input = await sharp(await art.resize(size, size, { fit: "cover" }).png().toBuffer())
+    .extract({ left: x, top: y, width: Math.min(size - x, CARD.width - Math.max(0, left)), height: Math.min(size - y, CARD.height - Math.max(0, top)) })
+    .png()
+    .toBuffer();
+  return sharp(clear).composite([{ input, left: Math.max(0, left), top: Math.max(0, top) }]).png().toBuffer();
+}
+
+const draw = async (words: React.ReactElement) => Buffer.from(await new ImageResponse(words, { ...CARD, fonts: await fonts }).arrayBuffer());
+
+async function respond(layers: Buffer[]) {
+  const flat = await sharp(ground).composite(layers.map((input) => ({ input }))).png().toBuffer();
+  const jpeg = await sharp(flat).flatten({ background: c["surface-page"] }).jpeg({ quality: 90, chromaSubsampling: "4:4:4", mozjpeg: true }).toBuffer();
+  return new Response(new Uint8Array(jpeg), { headers: { "Content-Type": CARD_TYPE } });
+}
+
+/** The mark and the name, the corner of every card (DESIGN.md, "The mark"). */
 function Mark() {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: 50,
-          height: 50,
-          borderRadius: 8,
-          background: c["accent-fill"],
-          color: c["text-on-accent"],
-          fontFamily: MONO,
-          fontWeight: 700,
-          fontSize: 25,
-          letterSpacing: "-0.04em",
-        }}
-      >
-        fn
-      </div>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
-        <span style={{ fontFamily: MONO, fontWeight: 700, fontSize: 34, letterSpacing: "-0.02em", color: c["text-primary"] }}>tock</span>
-        <span style={{ fontFamily: MONO, fontSize: 20, color: c["text-tertiary"] }}>v{content.version}</span>
-      </div>
+      <svg width={60} height={60} viewBox={`0 0 ${drawing.side} ${drawing.side}`}>
+        <path d={drawing.cuts.mark.piece} fill={c["mark-piece"]} />
+        <path d={drawing.cuts.mark.socket} fill={c["mark-socket"]} />
+      </svg>
+      <span style={{ fontFamily: DISPLAY, fontSize: 46, letterSpacing: "-0.02em", color: c["text-primary"] }}>tock</span>
     </div>
   );
 }
 
-/** The longest line decides the code size, so real output never gets cut: 26 px, down to 17 for long lines. */
-function codeSize(t: Terminal) {
-  if (t.size) return t.size;
-  const inner = CARD.width - 2 * PAD - 2 * 30;
-  const longest = Math.max(...t.lines.map((l) => (l.gutter ?? "").length + plain(l).length));
-  return Math.max(17, Math.min(26, Math.floor(inner / (longest * 0.6))));
+const AIR = 20;
+const SIZES = [144, 132, 120, 108, 96, 84, 72, 64];
+
+/** True when no pixel of the words comes within AIR of the stone, or runs up into the mark. */
+function stands(words: Buffer, stone: Buffer | null) {
+  for (let y = 0; y < CARD.height; y++)
+    for (let x = 0; x < CARD.width; x++) {
+      if (words[y * CARD.width + x] < 32) continue;
+      if (y < 160 || x > CARD.width - PAD) return false;
+      if (stone) for (let d = 0; d <= AIR && x + d < CARD.width; d++) if (stone[y * CARD.width + x + d] > 32) return false;
+    }
+  return true;
 }
 
-function TerminalBox({ t }: { t: Terminal }) {
-  const size = codeSize(t);
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        background: c["surface-terminal"],
-        border: `1px solid ${c["border-strong"]}`,
-        borderRadius: 18,
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "11px 30px",
-          borderBottom: `1px solid ${c["border-default"]}`,
-          fontFamily: MONO,
-          fontSize: 20,
-          color: c["text-tertiary"],
-        }}
-      >
-        <span>{t.caption}</span>
-        {t.verdict ? (
-          <span style={{ fontWeight: 700, fontSize: 22, color: t.verdict === "wagmi" ? c["accent-text"] : c["state-error"] }}>
-            {t.verdict}
-          </span>
-        ) : null}
+/** A page's card. `page` picks the object (lib/objects.ts); `line` is the page's own headline, as large as the ground
+ * beside the stone allows. A line that fits at no size fails the build. */
+export async function card({ page, line, tile }: { page: string; line: string; tile?: number }) {
+  const { object } = thing(page);
+  const field = FIELD.has(object);
+  const art = await carving(object, tile);
+  const stone = field ? null : await alpha(art);
+  const frame = { width: "100%", height: "100%", display: "flex", padding: `${PAD - 8}px ${PAD}px` } as const;
+  const mark = await draw(<div style={{ ...frame, alignItems: "flex-start" }}><Mark /></div>);
+  for (const width of [520, 580])
+    for (const fontSize of SIZES) {
+      const words = await draw(
+        <div style={{ ...frame, alignItems: "flex-end" }}>
+          <div style={{ display: "flex", width, fontFamily: DISPLAY, fontSize, lineHeight: 0.98, letterSpacing: "-0.03em", color: c["text-primary"] }}>{line}</div>
+        </div>,
+      );
+      if (stands(await alpha(words), stone)) return respond([art, ...(field ? [fade] : []), mark, words]);
+    }
+  throw new Error(`${page}: "${line}" does not fit beside its object at any size`);
+}
+
+/** What a card shows, in words, for a reader who can't see it. */
+export const about = (page: string, line: string) => `tock. ${line.replace(/([^.?])$/, "$1.")} ${thing(page).about}.`;
+
+/** A line in a program card's terminal: a gutter (line numbers, rustc's bars) in the quiet color, then the text. */
+export type Line = { gutter?: string; text: string; tone?: "error" | "warning" | "muted" | "code" };
+const TONE = { error: c["state-error"], warning: c["state-warning"], muted: c["text-tertiary"], code: c["text-primary"] };
+
+/** A shared program's card: what the compiler said about it is the picture. */
+export async function programCard({ name, ok, lines }: { name: string; ok: boolean; lines: Line[] }) {
+  // The longest line decides the size, so real output never gets cut: 30 px, down to 17 for long lines.
+  const longest = Math.max(...lines.map((l) => (l.gutter ?? "").length + l.text.length), 1);
+  const size = Math.max(17, Math.min(30, Math.floor((CARD.width - 2 * PAD) / (longest * 0.6))));
+  return respond([await draw(
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "space-between", padding: `${PAD - 8}px ${PAD}px` }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <Mark />
+        <span style={{ fontFamily: MONO, fontWeight: 700, fontSize: 40, color: ok ? c["accent-text"] : c["state-error"] }}>{ok ? "ok" : "failed"}</span>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", padding: "16px 30px 18px", fontFamily: MONO, fontSize: size, lineHeight: 1.4 }}>
-        {t.lines.map((l, i) => (
-          <div key={i} style={{ display: "flex", whiteSpace: "pre", color: TONE[l.tone ?? "code"] }}>
-            {l.gutter ? <span style={{ color: c["text-tertiary"] }}>{l.gutter}</span> : null}
-            {typeof l.text === "string" ? (
+      <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
+        <div style={{ display: "flex", fontFamily: DISPLAY, fontSize: Math.min(120, Math.floor(1072 / (name.length * 0.52))), lineHeight: 0.98, letterSpacing: "-0.03em", color: c["text-primary"] }}>{name}</div>
+        <div style={{ display: "flex", flexDirection: "column", fontFamily: MONO, fontSize: size, lineHeight: 1.4 }}>
+          {lines.map((l, i) => (
+            <div key={i} style={{ display: "flex", whiteSpace: "pre", color: TONE[l.tone ?? "code"] }}>
+              {l.gutter ? <span style={{ color: c["text-tertiary"] }}>{l.gutter}</span> : null}
               <span>{l.text}</span>
-            ) : (
-              l.text.map((p, j) => (
-                <span key={j} style={{ color: TONE[p.tone ?? l.tone ?? "code"] }}>
-                  {p.text}
-                </span>
-              ))
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-export type CardProps = {
-  /** The page's path, shown top right: where the link goes. None on the home. */
-  path?: string;
-  /** Where you are, above the title: "tour · basics · lesson 2 of 25". */
-  kicker?: string;
-  /** The page's title. Strings are set in Geist. */
-  title: React.ReactNode;
-  /** How long the title is, in characters, when it isn't a string. */
-  titleLength?: number;
-  /** The title's size in px, when the length rule isn't right. */
-  titleSize?: number;
-  lede?: string;
-  terminal: Terminal;
-};
-
-/** The title's size: big when it's short, never more than two lines. */
-function titleSize(len: number) {
-  if (len <= 11) return 136;
-  if (len <= 16) return 112;
-  if (len <= 22) return 96;
-  if (len <= 30) return 80;
-  return 68;
-}
-
-export async function card({ path, kicker, title, titleLength, titleSize: fixed, lede, terminal }: CardProps) {
-  const len = titleLength ?? (typeof title === "string" ? title.length : 12);
-  const size = fixed ?? titleSize(len);
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: "100%",
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          padding: `52px ${PAD}px ${PAD - 8}px`,
-          background: c["surface-page"],
-          color: c["text-primary"],
-          fontFamily: SANS,
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 }}>
-          <Mark />
-          {path ? <div style={{ fontFamily: MONO, fontSize: 24, color: c["text-tertiary"] }}>{path}</div> : null}
+            </div>
+          ))}
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: "auto", marginBottom: 36 }}>
-          {kicker ? <div style={{ fontSize: 28, color: c["text-secondary"], letterSpacing: "-0.01em" }}>{kicker}</div> : null}
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "baseline",
-              fontWeight: 400,
-              fontSize: size,
-              lineHeight: 1,
-              letterSpacing: "-0.03em",
-              maxWidth: CARD.width - 2 * PAD,
-            }}
-          >
-            {title}
-          </div>
-          {lede ? (
-            <div style={{ fontSize: 29, lineHeight: 1.3, color: c["text-secondary"], maxWidth: 1000, marginTop: 4 }}>{lede}</div>
-          ) : null}
-        </div>
-        <TerminalBox t={terminal} />
       </div>
-    ),
-    { ...CARD, fonts: await fonts },
-  );
-}
-
-/** Lines of tock beside the lines of Rust the compiler writes for them, the arrows in one column,
- * colored as on the home: the slang in its editor color, the Rust plain. */
-export function pairLines(pairs: string[][]): Line[] {
-  const w = Math.max(...pairs.map(([shi]) => shi.length));
-  return pairs.map(([shi, rs]) => ({
-    text: [{ text: shi.padEnd(w), tone: "slang" }, { text: "  →  ", tone: "muted" }, { text: rs }],
-  }));
+    </div>,
+  )]);
 }
 
 /** A rustc-style diagnostic as the compiler rendered it: the gutter quiet, the message and the carets in

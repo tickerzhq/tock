@@ -5,8 +5,8 @@ export function handoff(map: string) {
   const forward = [...map].map(Number);
   const reverse = forward.map((_, i) => forward.indexOf(i));
   const source = `// tock / Translate signals 0 through 3 in either direction.
-deadass FORWARD: [u8; 4] = [${forward.join(", ")}];
-deadass REVERSE: [u8; 4] = [${reverse.join(", ")}];
+pub const FORWARD: [u8; 4] = [${forward.join(", ")}];
+pub const REVERSE: [u8; 4] = [${reverse.join(", ")}];
 
 pub fn a_to_b(signal: u8) -> Option<u8> {
     FORWARD.get(usize::from(signal)).copied()

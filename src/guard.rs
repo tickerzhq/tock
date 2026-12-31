@@ -1,22 +1,22 @@
 //! The checks that guard money.
 //!
-//! tock's other errors are jokes with real line numbers. These are not: each one is a bug class
-//! that has drained real programs. Every check has a stable code, `tock explain <code>` prints
-//! what it catches, the exploit behind it and the fix, and `docs/checks/<code>.md` is that text,
-//! tested: its failing example must raise the code and its fixed example must compile clean.
+//! Each one is a bug class that has drained real programs. Every check has a stable code,
+//! `tock explain <code>` prints what it catches, the exploit behind it and the fix, and
+//! `docs/checks/<code>.md` is that text, tested: its failing example must raise the code and its
+//! fixed example must compile clean.
 
 use crate::diag::Diag;
 use proc_macro2::{Delimiter, Spacing, Span, TokenStream, TokenTree};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-/// One account in a `cap_table`, as the checks see it.
+/// One account in an `accounts` block, as the checks see it.
 #[derive(Clone, Debug)]
 pub struct Account {
     pub name: String,
     /// The field's name in the `.shi`, where a finding points.
     pub span: Span,
     /// `Some("Vault")` for `Account<Vault>`.
-    pub frame: Option<String>,
+    pub data: Option<String>,
     pub signer: bool,
     /// `mut`, `close` or `realloc`, and not being created by this instruction.
     pub writes: bool,
@@ -30,9 +30,9 @@ pub struct Account {
     pub constraints: Vec<String>,
     /// Where `init_if_needed` was written, if it was.
     pub reinit: Option<Span>,
-    /// The inside of its `seeds = [...]`, as written, if it is a PDA. `send_it!` signs with it.
+    /// The inside of its `seeds = [...]`, as written, if it is a PDA. `transfer!` signs with it.
     pub seeds: Option<Vec<TokenTree>>,
-    /// Created by this instruction (`rent_free`/`init`): its balances start at zero.
+    /// Created by this instruction (`init`): its balances start at zero.
     pub created: bool,
 }
 
@@ -48,7 +48,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    /// The kind of a cap_table field's type, as written in the `.shi`.
+    /// The kind of an `accounts` field's type, as written in the `.shi`.
     pub fn of(ty: &[TokenTree]) -> Kind {
         let first = match ty.first() {
             Some(TokenTree::Ident(i)) => i.to_string(),
@@ -138,6 +138,11 @@ pub const CHECKS: &[Check] = &[
         title: "a market that settles on a number that can still change",
         doc: include_str!("../docs/checks/SHI010.md"),
     },
+    Check {
+        code: "SHI011",
+        title: "an old word the language no longer reads",
+        doc: include_str!("../docs/checks/SHI011.md"),
+    },
 ];
 
 /// The check with this code, any case (`shi001` works).
@@ -145,21 +150,30 @@ pub fn explain(code: &str) -> Option<&'static Check> {
     CHECKS.iter().find(|c| c.code.eq_ignore_ascii_case(code.trim()))
 }
 
-/// Names that mean "whoever controls this account", when a frame stores one as a `Pubkey`.
-const OWNER_NAMES: [&str; 12] = [
+/// Names that mean "whoever controls this account", when an account stores one as a `Pubkey`.
+const OWNER_NAMES: [&str; 11] = [
     "authority",
     "admin",
     "owner",
-    "cabal",
     "creator",
     "manager",
     "operator",
     "controller",
     "governor",
     "maker",
-    "ser",
-    "anon",
+    "caller",
+    "signer",
 ];
+
+/// An account on chain keeps the field names it was made with, so an owner stored under its name from before
+/// December 2026 is still an owner.
+fn is_owner(name: &str) -> bool {
+    let now = crate::old::ACCOUNTS
+        .iter()
+        .find(|(old, _)| *old == name)
+        .map_or(name, |(_, now)| now);
+    OWNER_NAMES.contains(&now)
+}
 
 /// Every identifier in `t`, groups included.
 pub fn idents(t: &[TokenTree], out: &mut Vec<String>) {
@@ -173,7 +187,7 @@ pub fn idents(t: &[TokenTree], out: &mut Vec<String>) {
 }
 
 /// `Vault` for `Account<Vault>` or `Box<Account<Vault>>`.
-pub fn frame_of(ty: &[TokenTree]) -> Option<String> {
+pub fn data_of(ty: &[TokenTree]) -> Option<String> {
     let i = ty
         .iter()
         .position(|t| matches!(t, TokenTree::Ident(i) if i == "Account"))?;
@@ -190,7 +204,7 @@ fn at(span: Span) -> (usize, usize) {
 
 /// The accounts tied to a signer: signers themselves, then any account whose `has_one`,
 /// `constraint`, `seeds` or `address` names one already tied (`bag.desk == desk` and
-/// `desk.cabal == cabal` ties the bag), until nothing changes.
+/// `desk.admin == admin` ties the bag), until nothing changes.
 fn anchored(t: &Table) -> Vec<&str> {
     let mut tied: Vec<&str> = t
         .accounts
@@ -215,7 +229,7 @@ fn anchored(t: &Table) -> Vec<&str> {
 
 /// SHI001: an instruction can write an account whose data names an owner, and nothing ties that
 /// account to a signer of the instruction. Anyone who signs anything passes.
-fn unbound_owner(t: &Table, frame_keys: &HashMap<String, Vec<String>>, out: &mut Vec<Diag>) {
+fn unbound_owner(t: &Table, data_keys: &HashMap<String, Vec<String>>, out: &mut Vec<Diag>) {
     let signers: Vec<&str> = t
         .accounts
         .iter()
@@ -224,7 +238,7 @@ fn unbound_owner(t: &Table, frame_keys: &HashMap<String, Vec<String>>, out: &mut
         .collect();
     let tied = anchored(t);
     for a in t.accounts.iter().filter(|a| a.writes && !a.public) {
-        let Some(keys) = a.frame.as_ref().and_then(|f| frame_keys.get(f)) else {
+        let Some(keys) = a.data.as_ref().and_then(|f| data_keys.get(f)) else {
             continue;
         };
         if tied.contains(&a.name.as_str()) || keys.iter().any(|k| a.binds.contains(k)) {
@@ -253,7 +267,7 @@ fn unbound_owner(t: &Table, frame_keys: &HashMap<String, Vec<String>>, out: &mut
             );
             continue;
         }
-        if let Some(k) = keys.iter().find(|k| OWNER_NAMES.contains(&k.as_str())) {
+        if let Some(k) = keys.iter().find(|k| is_owner(k)) {
             out.push(
                 Diag::error(
                     format!("anyone can write `{}`: nothing checks `{}.{k}`.", a.name, a.name),
@@ -333,19 +347,17 @@ fn reinit(t: &Table, out: &mut Vec<Diag>) {
                     "on a later call the account already holds state",
                 )
                 .with_code("SHI005")
-                .with_help(
-                    "create it with `rent_free` in its own instruction, and write it with `mut` everywhere else",
-                ),
+                .with_help("create it with `init` in its own instruction, and write it with `mut` everywhere else"),
             );
         }
     }
 }
 
-/// Every money check over every cap_table.
-pub fn check(tables: &[Table], frame_keys: &HashMap<String, Vec<String>>) -> Vec<Diag> {
+/// Every money check over every `accounts` block.
+pub fn check(tables: &[Table], data_keys: &HashMap<String, Vec<String>>) -> Vec<Diag> {
     let mut out = vec![];
     for t in tables {
-        unbound_owner(t, frame_keys, &mut out);
+        unbound_owner(t, data_keys, &mut out);
         unchecked(t, &mut out);
         reinit(t, &mut out);
     }
@@ -355,24 +367,24 @@ pub fn check(tables: &[Table], frame_keys: &HashMap<String, Vec<String>>) -> Vec
 // ---------------------------------------------------------------------------------------------
 // SHI002: money units
 
-/// What one instruction body knows about units: the tickers, which account holds which frame,
-/// and which params and locals are typed with a ticker.
+/// What one instruction body knows about units: their decimals, which account holds which data,
+/// and which params and locals are typed with a unit.
 pub struct Units<'a> {
-    /// ticker -> decimals
-    pub tickers: &'a HashMap<String, u8>,
-    /// price ticker -> (quote, base)
+    /// unit -> decimals
+    pub units: &'a HashMap<String, u8>,
+    /// price -> (quote, base)
     pub prices: &'a HashMap<String, (String, String)>,
-    /// (frame, field) marked `#[iou]`: owed to the program, so it counts against its balances
+    /// (account, field) marked `#[owed]`: owed to the program, so it counts against its balances
     pub owed: &'a HashSet<(String, String)>,
-    /// frame -> field -> type
-    pub frame_fields: &'a HashMap<String, HashMap<String, String>>,
-    /// account name in this instruction's cap_table -> its frame
+    /// account -> field -> type
+    pub data_fields: &'a HashMap<String, HashMap<String, String>>,
+    /// account name in this instruction -> its data
     pub accounts: HashMap<String, String>,
-    /// param or `let` name -> its ticker
+    /// param or `let` name -> its unit
     pub locals: HashMap<String, String>,
 }
 
-/// One value with a unit: what to call it in a message, and its ticker.
+/// One value with a unit: what to call it in a message, and its unit.
 #[derive(Clone)]
 struct Valued {
     shown: String,
@@ -407,14 +419,6 @@ fn ops(t: &[TokenTree]) -> Vec<Op> {
                 end: i,
                 span,
             });
-        } else if matches!(&t[i], TokenTree::Ident(x) if x == "mogs") {
-            out.push(Op {
-                text: ">".into(),
-                start: i,
-                end: i + 1,
-                span: t[i].span(),
-            });
-            i += 1;
         } else {
             i += 1;
         }
@@ -526,10 +530,10 @@ fn ten_power(lit: &str) -> Option<i32> {
 }
 
 impl Units<'_> {
-    /// An amount ticker is its asset; a price ticker is quote per base. Either way, `scale` is minus
+    /// An amount's unit is its asset; a price is quote per base. Either way, `scale` is minus
     /// its decimals.
     fn dim_of(&self, ticker: &str) -> Dim {
-        let d = self.tickers.get(ticker).copied().unwrap_or(0) as i32;
+        let d = self.units.get(ticker).copied().unwrap_or(0) as i32;
         let mut units = BTreeMap::new();
         match self.prices.get(ticker) {
             Some((q, b)) => {
@@ -563,7 +567,7 @@ impl Units<'_> {
                 TokenTree::Ident(id) => {
                     let name = id.to_string();
                     let ticker = name.strip_suffix("_DECIMALS")?;
-                    total += sign * *self.tickers.get(ticker)? as i32;
+                    total += sign * *self.units.get(ticker)? as i32;
                 }
                 TokenTree::Group(g) if g.delimiter() == Delimiter::Parenthesis => {
                     total += sign * self.whole(&g.stream().into_iter().collect::<Vec<_>>())?;
@@ -697,9 +701,7 @@ impl Units<'_> {
                 units: BTreeMap::new(),
                 scale: -k,
             }),
-            [TokenTree::Ident(m), TokenTree::Punct(b), TokenTree::Group(g)]
-                if m == "per_my_last_email" && b.as_char() == '!' =>
-            {
+            [TokenTree::Ident(m), TokenTree::Punct(b), TokenTree::Group(g)] if m == "get" && b.as_char() == '!' => {
                 self.dim(&g.stream().into_iter().collect::<Vec<_>>())
             }
             _ => {
@@ -787,9 +789,9 @@ impl Units<'_> {
     }
 
     fn field_ticker(&self, account: &str, field: &str) -> Option<String> {
-        let frame = self.accounts.get(account)?;
-        let ty = self.frame_fields.get(frame)?.get(field)?;
-        self.tickers.contains_key(ty).then(|| ty.clone())
+        let data = self.accounts.get(account)?;
+        let ty = self.data_fields.get(data)?.get(field)?;
+        self.units.contains_key(ty).then(|| ty.clone())
     }
 
     /// The unit of one operand, if it has exactly one. `x as u64` and anything scaled with `*`,
@@ -807,7 +809,7 @@ impl Units<'_> {
         found.iter().all(|v| v.ticker == first.ticker).then_some(first)
     }
 
-    /// Every value with a unit in `t`: `acc.field` for a cap_table account, `ctx.accounts.acc.field`,
+    /// Every value with a unit in `t`: `acc.field` for an account of the instruction, `ctx.accounts.acc.field`,
     /// or a typed param or local.
     fn refs(&self, t: &[TokenTree], out: &mut Vec<Valued>) {
         let mut i = 0;
@@ -867,7 +869,7 @@ impl Units<'_> {
     }
 
     fn mismatch(&self, a: &Valued, b: &Valued, span: Span, width: usize, what: &str, out: &mut Vec<Diag>) {
-        let (da, db) = (self.tickers[&a.ticker], self.tickers[&b.ticker]);
+        let (da, db) = (self.units[&a.ticker], self.units[&b.ticker]);
         let label = if da == db {
             format!("{} and {} are different assets", a.ticker, b.ticker)
         } else {
@@ -896,14 +898,14 @@ impl Units<'_> {
     }
 
     /// Walk an instruction body: every `+`, `-`, comparison or assignment between two values with
-    /// different units is a finding; `number_go_up!(acc.field, n)` and friends count as `+=`.
+    /// different units is a finding; `add!(acc.field, n)` counts as `+=`.
     pub fn check(&mut self, t: &[TokenTree], out: &mut Vec<Diag>) {
         // `let x: USDC = ...` types a local for the rest of the body
         for w in t.windows(4) {
             if let (TokenTree::Ident(l), TokenTree::Ident(x), TokenTree::Punct(c), TokenTree::Ident(ty)) =
                 (&w[0], &w[1], &w[2], &w[3])
             {
-                if l == "let" && c.as_char() == ':' && self.tickers.contains_key(&ty.to_string()) {
+                if l == "let" && c.as_char() == ':' && self.units.contains_key(&ty.to_string()) {
                     self.locals.insert(x.to_string(), ty.to_string());
                 }
             }
@@ -943,10 +945,10 @@ impl Units<'_> {
                 self.mismatch(&a, &b, op.span, op.text.chars().count(), what, out);
             }
         }
-        // macros that add to a field: number_go_up!(acc.field, n), aura_farm!(acc.field, n)
+        // add!(acc.field, n)
         for (i, tok) in t.iter().enumerate() {
             let TokenTree::Ident(m) = tok else { continue };
-            if !matches!(m.to_string().as_str(), "number_go_up" | "aura_farm") {
+            if m != "add" || !is_punct_at(t, i + 1, '!') {
                 continue;
             }
             let Some(TokenTree::Group(g)) = t.get(i + 2) else {
@@ -1059,27 +1061,27 @@ fn render(l: &Linear) -> String {
 /// What tock can't follow in one instruction.
 #[derive(Default)]
 struct Flows {
-    /// tickers changed where tock can't sum them (a loop, a `match`, a closure)
+    /// units changed where tock can't sum them (a loop, a `match`, a closure)
     unknown: HashSet<String>,
-    /// a transfer whose amount has no ticker: nothing can be checked
+    /// a transfer whose amount has no unit: nothing can be checked
     untyped_move: bool,
 }
 
 /// An instruction's money, in order: an amount moving, or a branch with one list of steps per arm.
 #[derive(Clone)]
 enum Step {
-    /// `ledger`: how much balances of `ticker` go up. `moved`: money in (+) or out (-) of the
+    /// `ledger`: how much balances in `ticker` go up. `moved`: money in (+) or out (-) of the
     /// program, minted (+) or burned (-).
     Effect {
         ticker: String,
         ledger: Linear,
         moved: Linear,
     },
-    /// `bull c { } bear { }`: each arm with what it takes (`` `c` ``, ``not `c` ``).
+    /// `if c { } else { }`: each arm with what it takes (`` `c` ``, ``not `c` ``).
     Choice(Vec<(String, Vec<Step>)>),
 }
 
-/// One way through an instruction, and what it does to each ticker.
+/// One way through an instruction, and what it does to each unit.
 #[derive(Clone, Default)]
 struct Path {
     when: Vec<String>,
@@ -1120,7 +1122,7 @@ fn walk(steps: &[Step], from: Vec<Path>) -> Option<Vec<Path>> {
     Some(paths)
 }
 
-/// The tickers a branch changes, for when there are too many ways through to follow.
+/// The units a branch changes, for when there are too many ways through to follow.
 fn in_branches(steps: &[Step], inside: bool, out: &mut HashSet<String>) {
     for step in steps {
         match step {
@@ -1144,15 +1146,7 @@ fn word(t: Option<&TokenTree>) -> String {
     }
 }
 
-const MONEY_MACROS: [&str; 7] = [
-    "number_go_up",
-    "aura_farm",
-    "mark_to_market",
-    "send_it",
-    "full_send",
-    "printer_go_brrr",
-    "lp_burned",
-];
+const MONEY_MACROS: [&str; 6] = ["add", "set", "transfer", "transfer_lamports", "mint", "burn"];
 
 impl Units<'_> {
     /// Read an amount as a sum of named quantities. Anything that isn't `+`/`-` of names, fields
@@ -1230,9 +1224,7 @@ impl Units<'_> {
             [TokenTree::Group(g)] if g.delimiter() == Delimiter::Parenthesis => {
                 self.linear(&g.stream().into_iter().collect::<Vec<_>>())
             }
-            [TokenTree::Ident(m), TokenTree::Punct(b), TokenTree::Group(g)]
-                if m == "per_my_last_email" && b.as_char() == '!' =>
-            {
+            [TokenTree::Ident(m), TokenTree::Punct(b), TokenTree::Group(g)] if m == "get" && b.as_char() == '!' => {
                 self.term(&g.stream().into_iter().collect::<Vec<_>>())
             }
             _ => {
@@ -1243,13 +1235,13 @@ impl Units<'_> {
         }
     }
 
-    /// A change to `acc.field` as the books see it: money owed to the program (`#[iou]`) counts
+    /// A change to `acc.field` as the books see it: money owed to the program (`#[owed]`) counts
     /// against its balances, so a loan going out is debt up and money out, and adds up.
     fn signed(&self, acc: &str, field: &str, l: Linear) -> Linear {
         let owed = self
             .accounts
             .get(acc)
-            .map(|frame| self.owed.contains(&(frame.clone(), field.to_string())))
+            .map(|data| self.owed.contains(&(data.clone(), field.to_string())))
             .unwrap_or(false);
         if !owed {
             return l;
@@ -1259,7 +1251,7 @@ impl Units<'_> {
         out
     }
 
-    /// The ticker of `acc.field` (or `ctx.accounts.acc.field`, or `per_my_last_email!(acc.field)`).
+    /// The unit of `acc.field` (or `ctx.accounts.acc.field`, or `get!(acc.field)`).
     fn target(&self, t: &[TokenTree]) -> Option<(String, String, String)> {
         let l = self.term(t);
         let (name, c) = l.iter().next()?;
@@ -1271,9 +1263,9 @@ impl Units<'_> {
         Some((acc.to_string(), field.to_string(), ticker))
     }
 
-    /// Collect an instruction body's money as steps. `bull`/`bear` (and `if`/`else`) chains become
+    /// Collect an instruction body's money as steps. `if`/`else` chains become
     /// choices, so each way through is checked on its own. Money changed inside a loop, a `match`
-    /// or a closure can't be summed, so its ticker becomes unknown and is not checked.
+    /// or a closure can't be summed, so its unit becomes unknown and is not checked.
     fn flows(&self, t: &[TokenTree], table: &Table, path: bool, f: &mut Flows, steps: &mut Vec<Step>) {
         let account = |name: &str| table.accounts.iter().find(|a| a.name == name);
         let mut i = 0;
@@ -1292,7 +1284,7 @@ impl Units<'_> {
                 continue;
             }
             let w = word(t.get(i));
-            if path && (w == "if" || w == "bull") {
+            if path && w == "if" {
                 if let Some((arms, next)) = self.branch(t, i, table, f) {
                     steps.push(Step::Choice(arms));
                     i = next;
@@ -1308,16 +1300,16 @@ impl Units<'_> {
             }
             if let TokenTree::Group(g) = &t[i] {
                 let inner: Vec<TokenTree> = g.stream().into_iter().collect();
-                // `bundled! { }` runs once, in order; any other block (a closure, say) may not
-                let bundled = i >= 2 && word(t.get(i - 2)) == "bundled";
-                let keep = g.delimiter() != Delimiter::Brace || bundled;
+                // a bare `{ }` after a `;` or a block runs once, in order; any other (a closure, say) may not
+                let bare = i == 0 || is_punct_at(t, i - 1, ';') || is_brace(&t[i - 1]);
+                let keep = g.delimiter() != Delimiter::Brace || bare;
                 self.flows(&inner, table, path && keep, f, steps);
             }
             i += 1;
         }
     }
 
-    /// `bull c { } bear bull d { } bear { }` (or `if`/`else`) starting at `t[i]`: each arm's steps,
+    /// `if c { } else if d { } else { }` starting at `t[i]`: each arm's steps,
     /// and the index just past the chain. None when it isn't shaped like one.
     #[allow(clippy::type_complexity)]
     fn branch(
@@ -1351,12 +1343,12 @@ impl Units<'_> {
             arms.push((format!("`{cond}`"), block(&t[k], f)));
             conds.push(cond);
             j = k + 1;
-            if !matches!(word(t.get(j)).as_str(), "else" | "bear") {
+            if word(t.get(j)) != "else" {
                 arms.push((none_of(&conds), vec![]));
                 return Some((arms, j));
             }
             match t.get(j + 1) {
-                Some(TokenTree::Ident(w)) if w == "if" || w == "bull" => j += 2,
+                Some(TokenTree::Ident(w)) if w == "if" => j += 2,
                 Some(g) if is_brace(g) => {
                     arms.push((none_of(&conds), block(g, f)));
                     return Some((arms, j + 2));
@@ -1409,7 +1401,7 @@ impl Units<'_> {
                 });
             };
         match m {
-            "number_go_up" | "aura_farm" => {
+            "add" => {
                 if let Some((acc, field, ticker)) = parts.first().and_then(|p| self.target(p)) {
                     let by = parts
                         .get(1)
@@ -1418,7 +1410,7 @@ impl Units<'_> {
                     note(ticker, Some(self.signed(&acc, &field, by)), None, f, steps);
                 }
             }
-            "mark_to_market" => {
+            "set" => {
                 let Some(eq) = args.iter().position(
                     |x| matches!(x, TokenTree::Punct(p) if p.as_char() == '=' && p.spacing() == Spacing::Alone),
                 ) else {
@@ -1442,7 +1434,7 @@ impl Units<'_> {
                     }
                 }
             }
-            "send_it" | "full_send" => {
+            "transfer" | "transfer_lamports" => {
                 let (Some((from, to)), Some(amount)) = (parts.first().and_then(|p| arrow(p)), parts.get(1)) else {
                     return;
                 };
@@ -1452,12 +1444,12 @@ impl Units<'_> {
                 };
                 let program = |name: &str| {
                     account(name)
-                        .map(|a| a.seeds.is_some() || a.frame.is_some())
+                        .map(|a| a.seeds.is_some() || a.data.is_some())
                         .unwrap_or(false)
                 };
                 // who signs decides the direction: the user paying in, or the program paying out
                 let signer = |name: &str| account(name).map(|a| a.signer).unwrap_or(false);
-                let dir = if m == "send_it" {
+                let dir = if m == "transfer" {
                     match parts.get(2).and_then(|p| match p.as_slice() {
                         [TokenTree::Ident(i)] => Some(i.to_string()),
                         _ => None,
@@ -1477,14 +1469,10 @@ impl Units<'_> {
                     note(unit.ticker, None, Some(l), f, steps);
                 }
             }
-            "printer_go_brrr" | "lp_burned" => {
+            "mint" | "burn" => {
                 if let Some(unit) = parts.get(1).and_then(|p| self.unit_of(p)) {
                     let mut l = Linear::new();
-                    add_into(
-                        &mut l,
-                        &self.linear(&parts[1]),
-                        if m == "printer_go_brrr" { 1 } else { -1 },
-                    );
+                    add_into(&mut l, &self.linear(&parts[1]), if m == "mint" { 1 } else { -1 });
                     note(unit.ticker, None, Some(l), f, steps);
                 }
             }
@@ -1492,14 +1480,14 @@ impl Units<'_> {
         }
     }
 
-    /// SHI006: for every ticker the program keeps balances in, an instruction's balances must change
+    /// SHI006: for every unit the program keeps balances in, an instruction's balances must change
     /// by exactly what comes in, minus what goes out, plus what is minted, minus what is burned.
     pub fn conservation(&self, body: &[TokenTree], table: &Table, fn_name: &str, at_fn: Span, out: &mut Vec<Diag>) {
         let ledgers: HashSet<&String> = self
-            .frame_fields
+            .data_fields
             .values()
             .flat_map(|fields| fields.values())
-            .filter(|ty| self.tickers.contains_key(*ty))
+            .filter(|ty| self.units.contains_key(*ty))
             .collect();
         let mut f = Flows::default();
         let mut steps = vec![];
@@ -1557,19 +1545,19 @@ impl Units<'_> {
                 (
                     format!("`{fn_name}` pays out `{r}` {ticker} and no balance goes down."),
                     "lower the balance it's paid from by the same amount, \
-                     e.g. `mark_to_market!(acc.field = per_my_last_email!(acc.field) - amount)`",
+                     e.g. `set!(acc.field = get!(acc.field) - amount)`",
                 )
             } else if all_pos {
                 (
                     format!("`{fn_name}` creates `{r}` {ticker} out of nothing: balances go up by more than comes in."),
-                    "take it in with `send_it!(from => vault, amount, payer)`, move it from another balance, \
-                     or mark the fn `#[printer_go_brrr]` if it mints on purpose",
+                    "take it in with `transfer!(from => vault, amount, payer)`, move it from another balance, \
+                     or mark the fn `#[mints]` if it mints on purpose",
                 )
             } else if all_neg {
                 (
                     format!("`{fn_name}` loses track of `{abs}` {ticker}: it ends up in no balance."),
                     "credit it to a balance (a fee account, say), or take in only what you credit; \
-                     mark the fn `#[printer_go_brrr]` if it burns on purpose",
+                     mark the fn `#[mints]` if it burns on purpose",
                 )
             } else {
                 (

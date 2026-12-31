@@ -1,0 +1,44 @@
+fn fits(letters, secret, turn) {
+  let guess, black, white = turn
+  let exact = 0
+  for i in range(0, 3) {
+    if guess[i] == secret[i] { exact += 1 }
+  }
+  if exact != black { return false }
+  let shared = 0
+  for c in letters {
+    let g = 0
+    let s = 0
+    for i in range(0, 3) {
+      if guess[i] == c { g += 1 }
+      if secret[i] == c { s += 1 }
+    }
+    shared += min(g, s)
+  }
+  return shared - exact == white
+}
+
+fn main(input) {
+  let guesses = input["guesses"]
+  let letters = sort(input["colors"])
+  let left = 0
+  let first = null
+  for a in letters {
+    for b in letters {
+      for c in letters {
+        let secret = [a, b, c]
+        let ok = true
+        for turn in guesses {
+          if not fits(letters, secret, turn) {
+            ok = false
+            break
+          }
+        }
+        if not ok { continue }
+        left += 1
+        if first == null { first = a + b + c }
+      }
+    }
+  }
+  return {"left": left, "first": first}
+}

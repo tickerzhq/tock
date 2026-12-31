@@ -22,12 +22,12 @@ fn lands_on<'a>(o: &tock::Output, src: &'a str, gen: &str) -> &'a str {
 
 #[test]
 fn rustc_columns_land_on_the_shi_token() {
-    let src = fixture("rustc/gm_counter.shi");
+    let src = fixture("rustc/counter.shi");
     let o = ok(&src);
     // (generated text, the token in it, the .shi text, the token in it)
     for (gen, tok, shi, shi_tok) in [
         ("= \"lots\";", "\"lots\"", "= \"lots\")", "\"lots\""),
-        ("counter.vibes;", "vibes", "counter.vibes)", "vibes"),
+        ("counter.step;", "step", "counter.step)", "step"),
         ("pub name: String", "String", "name: String", "String"),
     ] {
         let (gl, gc) = find(&o.rust, gen);
@@ -48,27 +48,27 @@ fn every_kind_of_item_maps_home() {
     // the examples are a separate Cargo workspace, so a packaged crate doesn't have them
     let example =
         |name: &str| std::fs::read_to_string(root().join(format!("examples/trenches/programs/{name}/src/lib.shi")));
-    let (Ok(src), Ok(desk)) = (example("print_feed"), example("degen_desk")) else {
+    let (Ok(src), Ok(desk)) = (example("print_feed"), example("desk")) else {
         return;
     };
     let o = ok(&src);
     for (gen, shi) in [
-        ("declare_id!", "gm!(\""),
-        ("pub type Ticker", "type_shi Ticker"),
+        ("declare_id!", "declare_id!(\""),
+        ("pub type Ticker", "pub type Ticker"),
         ("pub const MAX_PRINT", "const MAX_PRINT"),
-        ("pub struct Feed", "frame Feed"),
+        ("pub struct Feed", "account Feed"),
         ("pub printed_at: i64", "printed_at: i64,"),
-        ("pub struct Printed {", "alpha_leak Printed"),
-        ("pub struct ListTicker", "cap_table ListTicker"),
-        ("init,", "rent_free"),
-        ("pub cabal: Signer", "cabal,"),
-        ("pub fn print(", "lock_in fn print"),
-        ("require!(value > 0", "trust_me_bro!(value mogs 0"),
-        ("checked_add(1)", "number_go_up!(feed.prints)"),
-        ("emit!(", "probably_nothing!(Printed"),
-        ("if prints > 0", "bull prints mogs 0"),
-        ("err!(Cope::NobodyCanEditItSkillIssue)", "L(\"nobody can edit it"),
-        ("fn nobody_can_edit_it", "fn nobody_can_edit_it"),
+        ("pub struct Printed {", "event Printed"),
+        ("pub struct ListTicker", "accounts ListTicker"),
+        ("init,", "init"),
+        ("pub admin: Signer", "admin,"),
+        ("pub fn print(", "instruction fn print"),
+        ("require!(value > 0", "require!(value > 0"),
+        ("checked_add(1)", "add!(feed.prints)"),
+        ("emit!(", "log!(Printed"),
+        ("msg!(\"ticker listed\"", "log!(\"ticker listed\""),
+        ("err!(ErrorCode::APrintIsWrittenOnce)", "err!(\"a print is written once"),
+        ("fn a_print_cannot_be_edited", "fn a_print_cannot_be_edited"),
     ] {
         let line = lands_on(&o, &src, gen);
         assert!(line.contains(shi), "`{gen}` landed on `{line}`, wanted `{shi}`");
@@ -76,13 +76,12 @@ fn every_kind_of_item_maps_home() {
     let src = desk;
     let o = ok(&src);
     for (gen, shi) in [
-        ("#ad not financial advice", "kol_promo!(fee)"),
-        ("anchor_spl::token::burn", "lp_burned!"),
-        ("we're a family. was.", "layoffs!"),
-        ("realloc =", "graduate ="),
-        ("close = cabal", "golden_parachute"),
-        ("panic!(\"fired.", "fired!("),
-        ("this is actually bullish", "bullish!("),
+        ("system_program::transfer", "transfer_lamports!(caller"),
+        ("anchor_spl::token::burn", "burn!"),
+        ("realloc =", "resize ="),
+        ("close = admin", "close"),
+        ("panic!(\"the desk", "panic!("),
+        ("try_from(fee)", "or_fail!("),
     ] {
         let line = lands_on(&o, &src, gen);
         assert!(line.contains(shi), "`{gen}` landed on `{line}`, wanted `{shi}`");
@@ -91,11 +90,11 @@ fn every_kind_of_item_maps_home() {
 
 #[test]
 fn tock_s_own_lines_map_nowhere() {
-    let o = ok(&fixture("rustc/gm_counter.shi"));
+    let o = ok(&fixture("rustc/counter.shi"));
     for gen in [
         "use anchor_lang::prelude::*;",
-        "pub enum Cope",
-        "#[msg(\"skill issue\")]",
+        "pub enum ErrorCode",
+        "#[msg(\"failed\")]",
     ] {
         let (l, c) = find(&o.rust, gen);
         assert_eq!(o.map.lookup(l, c), None, "{gen}");
@@ -104,12 +103,12 @@ fn tock_s_own_lines_map_nowhere() {
 
 #[test]
 fn real_rustc_errors_point_at_the_shi() {
-    let src = fixture("rustc/gm_counter.shi");
+    let src = fixture("rustc/counter.shi");
     let o = ok(&src);
     let stderr = resync(&fixture("rustc/cargo_check.stderr"), &o.rust);
     let files = vec![Generated {
-        rs: "programs/gm_counter/src/lib.rs".into(),
-        shi: "programs/gm_counter/src/lib.shi".into(),
+        rs: "programs/counter/src/lib.rs".into(),
+        shi: "programs/counter/src/lib.shi".into(),
         src: src.clone(),
         map: o.map.clone(),
     }];
@@ -129,28 +128,28 @@ fn real_rustc_errors_point_at_the_shi() {
     }
     // and each error also points at the .shi
     let (l, c) = find(&src, "\"lots\"");
-    let (vl, vc) = find(&src, "counter.vibes");
+    let (vl, vc) = find(&src, "counter.step");
     let (nl, nc) = find(&src, "String");
     for want in [
-        format!("  --> programs/gm_counter/src/lib.shi:{l}:{}", c + 1),
-        "        mark_to_market!(counter.aura = \"lots\");".to_string(),
+        format!("  --> programs/counter/src/lib.shi:{l}:{}", c + 1),
+        "        set!(counter.total = \"lots\");".to_string(),
         "^^^^^^ expected `u64`, found `&str`".to_string(),
-        format!("  --> programs/gm_counter/src/lib.shi:{vl}:{}", vc + 9),
-        "^^^^^ unknown field".to_string(),
-        format!("  --> programs/gm_counter/src/lib.shi:{nl}:{}", nc + 1),
-        "fix it in the .shi. nobody can edit the .rs.".to_string(),
+        format!("  --> programs/counter/src/lib.shi:{vl}:{}", vc + "counter.".len() + 1),
+        "^^^^ unknown field".to_string(),
+        format!("  --> programs/counter/src/lib.shi:{nl}:{}", nc + 1),
+        "fix it in the .shi: the .rs is written over.".to_string(),
     ] {
         assert!(text.contains(&want), "missing `{want}` in:\n{text}");
     }
     assert_eq!(text.matches("lib.shi:").count(), 3, "{text}");
-    assert_eq!(text.matches("mapped from programs/gm_counter/src/lib.rs:").count(), 3);
+    assert_eq!(text.matches("mapped from programs/counter/src/lib.rs:").count(), 3);
 }
 
 #[test]
 fn errors_in_tock_s_own_code_say_so() {
-    let src = fixture("rustc/gm_counter.shi");
+    let src = fixture("rustc/counter.shi");
     let o = ok(&src);
-    let (l, _) = find(&o.rust, "pub enum Cope");
+    let (l, _) = find(&o.rust, "pub enum ErrorCode");
     let files = vec![Generated {
         rs: "src/lib.rs".into(),
         shi: "src/lib.shi".into(),

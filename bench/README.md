@@ -13,13 +13,14 @@ node bench/run.mjs tools        # which comparison toolchains exist on this mach
 node bench/run.mjs fixrate  [--live] [--budget 1]   # one-try fixes from the error message alone
 node bench/run.mjs verify   [--live] [--budget 1]   # AlgoVeri and VerifyThisBench
 node bench/run.mjs evolve   [--live] [--budget 1]   # the syntax evolution loop
+node bench/evolve/teach.mjs plan # the teaching loop: a model changes the language and a cold model is examined on it
 node bench/publish.mjs          # newest publishable run of each suite to site/src/app/scoreboard/runs.json
 node --test bench/test/*.test.mjs   # the harness's own tests
 ```
 
 Each run is written to `bench/results/<suite>-<date>.json` with the commit and whether the tree was dirty. `publish.mjs` takes only measured runs (`mode: "real"`) and live model runs (`mode: "live"`) from a clean tree. To put a new number on the site: commit the code, run the suite, commit the result, run `publish.mjs`, commit `runs.json`.
 
-Open models on free GPUs, as learners of the languages in bench/solve: [gpu/](gpu/README.md).
+Open models on free GPUs, as learners of the languages in bench/solve: [gpu/](gpu/README.md). Three open models have run on Amazon Bedrock instead: [the result](gpu/BEDROCK.md).
 
 ## Model calls
 
@@ -39,7 +40,7 @@ On 2026-12-09 no key was provisioned in this environment, so every model suite h
 | source size | measured: tock source against the Rust it emits (a stand-in for hand-written Rust), in lexical tokens |
 | targets from one source | measured: `tock rule --emit` on every `rules/*.shi` |
 | owners, units, conservation | measured: 6 sound bench programs pass `tock check`, 7 broken ones are refused with the expected code |
-| one-try fix rate | harness ready: 14 tasks, with the grader checked against reference fixes. Needs a key |
+| one-try fix rate | harness ready: 12 tasks, with the grader checked against reference fixes. Needs a key |
 | agent success, AlgoVeri | harness ready: the 77 tasks for each of Dafny, Verus and Lean are fetched from the [published dataset](https://huggingface.co/datasets/zzzzzhy/algoveri) into `bench/data/` (gitignored). Needs a key and the verifiers |
 | VerifyThisBench, test plus judge | harness ready (`attempt()` with `judge: true`). No public dataset URL was found; set `BENCH_VERIFYTHIS` to a JSONL file. Best published result: 21 of 1,078 tool-task pairs |
 | Rust, TypeScript, Solidity, Lean, Dafny, Verus | `tools` reports which are installed. Only rustc and tsc were found here |
@@ -50,11 +51,11 @@ On 2026-12-09 no key was provisioned in this environment, so every model suite h
 
 `evolve/tree.mjs` holds one canonical money tree and three views of it: code (real tock), English and machine (JSON). The tree holds what tock checks and nothing else:
 
-- **units**: tickers with their decimals, and prices with their quote and base (`ticker USDC = 6;`, `ticker SOL_USDC = 8 USDC / SOL;`);
+- **units**: units with their decimals, and prices with their quote and base (`unit USDC = 6;`, `price SOL_USDC = 8 USDC / SOL;`);
 - **owners**: for each function, its signer and the accounts it reads or writes, each tied to the signer (`has_one`), `public`, or neither;
-- **conservation**: money in and out (`send_it!`), balance steps (add, subtract, set), a priced cover check, `#[printer_go_brrr]` for a function that mints on purpose, and `#[iou]` for money owed.
+- **conservation**: money in and out (`transfer!`), balance steps (add, subtract, set), a priced cover check, `#[mints]` for a function that mints on purpose, and `#[owed]` for money owed.
 
-The code view writes `gm!(...)`, `stealth_launch`, `frame`, one `cap_table` per function and `lock_in fn f(ctx, ...) -> W { ... were_so_back!() }`, and parses that tock back to the tree. `node bench/run.mjs roundtrip` checks, with no model:
+The code view writes a whole program, with one accounts table per function, in the words tock had at the time ([old words](../docs/old-words.md)), and parses that tock back to the tree. `node bench/run.mjs roundtrip` checks, with no model:
 
 1. every view reads back to the same tree, on every program;
 2. English to tree to code to tree to JSON to tree gives the same tree;
@@ -62,17 +63,48 @@ The code view writes `gm!(...)`, `stealth_launch`, `frame`, one `cap_table` per 
 
 Each generation (`evolve/evolve.mjs`):
 
-1. mutates the current view of each kind into candidates. Code views change only keywords the compiler accepts and layout (`CODE_CHOICES`: `frame` or `term_sheet`, `W` or `ebitda`, `number_go_up!` or `aura_farm!`, indent, inline fields, blank lines, signer first, `cuz` messages),
+1. mutates the current view of each kind into candidates. Code views change only keywords the compiler accepts and layout (`CODE_CHOICES`: which of two words for the same thing, indent, inline fields, blank lines, signer first, where a message goes),
 2. drops any candidate that does not round-trip losslessly, and any code candidate the checker disagrees with,
 3. has the model write every corpus task, given as prose intent, in the candidate's syntax, shown one reference program that is not in the corpus,
 4. scores correct answers per thousand tokens (prompt, syntax spec and reply). An answer counts only if it parses to the exact tree, and a code answer only if `tock check` also passes it,
 5. ships a candidate only if its score is strictly higher than the current view's.
 
-The gate is `lossless(view, check)` in `evolve.mjs`. `check` is any checker from `evolve/check.mjs`: the native binary by default, or the wasm build the site ships (`site/experiments/compiler.mjs`), which a test holds to the same verdicts. The published syntax pilot (`site/experiments/syntax`) runs this gate before any agent sees a grammar, and the homepage only offers grammars that pass it.
+The gate is `lossless(view, check)` in `evolve.mjs`. `check` is any checker from `evolve/check.mjs`: the native binary by default, or the wasm build the site ships (`site/experiments/compiler.mjs`), which a test holds to the same verdicts. The published syntax pilot (`site/experiments/syntax`) runs this gate before any agent sees a grammar, and the homepage only offers grammars that pass it, with their words in today's spelling (`site/scripts/tree.mjs`).
 
 Every generation is logged to `bench/generations/gen-NNN.json`, dry or live, with its mode, seed, commit and spend.
 
 ## The teaching loop
+
+### Scripted teaching harness
+
+`evolve/teach.mjs` puts a model in both seats: one changes tock, and one that has never seen it learns the result. **It has not been run with a model.** No key was set on 2026-12-24, so there is no score to report. Its tests use a scripted model and show only that the machinery works.
+
+Each generation:
+
+1. **Propose.** A model sees the current words, what they mean and why earlier proposals failed, and changes up to 8 of them. It may invent words.
+2. **Keep the meaning.** The compiler must emit byte-identical Rust for every corpus program it accepts and the same codes for every one it refuses. A failed proposal goes back with its reason, three tries at most.
+3. **Write the primer.** A model writes it from the word table and one example program that is not a task.
+4. **Examine a cold model.** Each of the 6 held-out tasks is its own call that holds the primer and the task, nothing else. An answer passes if it compiles to the task's exact Rust, ignoring comments and the text of error messages.
+5. **Decide.** The change ships if it passes at least as many tasks as its parent and scores more correct answers per 1,000 tokens.
+6. **Record.** Shipped or not, the generation is saved with its parent's hash, every proposal, the primer, every reply and the scores.
+
+```
+node bench/evolve/teach.mjs plan
+node bench/evolve/teach.mjs run --live --budget 1
+node bench/evolve/teach.mjs verify bench/generations/teach-<date>.json   # replays gates, grades and decisions, no key
+```
+
+Three generations make at most 37 calls. `plan` prints the most they can cost: $11.09 at the bench's deliberately high default prices, so set `BENCH_PRICE_IN` and `BENCH_PRICE_OUT` to the model's real ones or a $1 run stops early. A stop keeps the finished generations. Without a key nothing runs and no file is written.
+
+What it does not do yet:
+
+- It changes words and Rust forms, not grammar. A new construct needs a Lean statement of its meaning first.
+- It has no plain Rust or TypeScript baseline. The grader compares against tock's own Rust output, which would be unfair to hand-written Rust. The comparison is each generation against its parent and against tock as it ships.
+- Six tasks asked once is a small exam. `--repeats` asks more, and costs more.
+- A shipped generation is a record. It does not edit the compiler's own table or make a commit.
+- `verify` proves the arithmetic and the grades. It cannot prove which model wrote the replies.
+
+### Model-based teaching experiments
 
 [`teach/`](teach/README.md) runs the loop with models: one proposes any change to the counting rules' language, another writes a primer, and a fresh one with no tools learns it from the primer alone. It uses Claude Code agents, so it needs no API key. Three generations ran on 2026-12-24. All 48 programs written in the evolved versions passed first try, at 123.0 tokens each in the last one against 268.7 for tock as it is and 561.9 for TypeScript. Its limits, and what failed, are in its README.
 

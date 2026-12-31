@@ -29,6 +29,10 @@ inductive Expr
   | isZero (a : Expr)
   /-- The smaller of the two. -/
   | cap (a : Expr) (most : Nat)
+  /-- Bitwise exclusive or. -/
+  | xor (a b : Expr)
+  /-- Variable `base + i`, where `i` is the value of the expression. -/
+  | get (base : Nat) (i : Expr)
 
 def Expr.eval (env : Env) : Expr → Nat
   | const n => n
@@ -38,6 +42,8 @@ def Expr.eval (env : Env) : Expr → Nat
   | mul a b => a.eval env * b.eval env
   | isZero a => if a.eval env = 0 then 1 else 0
   | cap a most => min (a.eval env) most
+  | xor a b => a.eval env ^^^ b.eval env
+  | get base i => env (base + i.eval env)
 
 inductive Stmt
   | skip
@@ -45,12 +51,15 @@ inductive Stmt
   | seq (a b : Stmt)
   /-- `a` if the value is not zero, else `b`. -/
   | ite (e : Expr) (a b : Stmt)
+  /-- Variable `base + i`, where `i` is the value of the expression, takes the value of `e`. -/
+  | setAt (base : Nat) (i e : Expr)
 
 def Stmt.run : Stmt → Env → Env
   | skip, env => env
   | set i e, env => env.set i (e.eval env)
   | seq a b, env => b.run (a.run env)
   | ite e a b, env => if e.eval env = 0 then b.run env else a.run env
+  | setAt base i e, env => env.set (base + i.eval env) (e.eval env)
 
 /-- Variable 0 holds the byte that was just read. -/
 structure Machine where
@@ -82,6 +91,19 @@ end Machine
 
 abbrev limit : Nat := 2 ^ 63
 
+/-- All ones, as wide as `m`: no exclusive or of two numbers up to `m` is larger. -/
+def wide (m : Nat) : Nat := 2 ^ (m.log2 + 1) - 1
+
+/-- The largest bound of variables `base` to `base + k`. -/
+def mostFrom (most : Env) (base : Nat) : Nat → Nat
+  | 0 => most base
+  | k + 1 => max (mostFrom most base k) (most (base + (k + 1)))
+
+/-- The smallest bound of variables `base` to `base + k`. -/
+def leastFrom (most : Env) (base : Nat) : Nat → Nat
+  | 0 => most base
+  | k + 1 => min (leastFrom most base k) (most (base + (k + 1)))
+
 def Expr.bound (most : Env) : Expr → Nat
   | const n => n
   | var i => most i
@@ -90,6 +112,8 @@ def Expr.bound (most : Env) : Expr → Nat
   | mul a b => a.bound most * b.bound most
   | isZero _ => 1
   | cap a c => min (a.bound most) c
+  | xor a b => wide (max (a.bound most) (b.bound most))
+  | get base i => mostFrom most base (i.bound most)
 
 def Expr.ok (n : Nat) (most : Env) : Expr → Bool
   | const c => c <ᵇ limit
@@ -99,12 +123,16 @@ def Expr.ok (n : Nat) (most : Env) : Expr → Bool
   | mul a b => a.ok n most && b.ok n most && (a.bound most * b.bound most) <ᵇ limit
   | isZero a => a.ok n most
   | cap a c => a.ok n most && c <ᵇ limit
+  | xor a b => a.ok n most && b.ok n most && wide (max (a.bound most) (b.bound most)) <ᵇ limit
+  | get base i => i.ok n most && base + i.bound most <ᵇ n && mostFrom most base (i.bound most) <ᵇ limit
 
 def Stmt.ok (n : Nat) (most : Env) : Stmt → Bool
   | skip => true
   | set i e => i <ᵇ n && e.ok n most && e.bound most ≤ᵇ most i
   | seq a b => a.ok n most && b.ok n most
   | ite e a b => e.ok n most && a.ok n most && b.ok n most
+  | setAt base i e => i.ok n most && e.ok n most && base + i.bound most <ᵇ n &&
+      e.bound most ≤ᵇ leastFrom most base (i.bound most)
 
 def Machine.ok (p : Machine) : Bool :=
   let n := p.vars.length
@@ -122,8 +150,18 @@ def above (i : Nat) : U64 := .ofNat 64 (stackTop - 8 * i)
 def load (dst : Gpr) (i : Nat) : Code :=
   [mov rdx rsp, movImm rsp (above (i + 1)), pop dst, mov rsp rdx]
 
+/-- Reads variable `base + rax`, into `rax`. -/
+def loadAt (base : Nat) : Code :=
+  [movImm rcx 8, BinOp.mul.instr rax rcx, movImm rcx (above (base + 1)), alu .sub rcx rax,
+    mov rdx rsp, mov rsp rcx, pop rax, mov rsp rdx]
+
 def store (src : Gpr) (i : Nat) : Code :=
   [mov rdx rsp, movImm rsp (above i), push src, mov rsp rdx]
+
+/-- Writes the value on top of the stack to variable `base + rax`, and takes it off the stack. -/
+def storeAt (base : Nat) : Code :=
+  [movImm rcx 8, BinOp.mul.instr rax rcx, movImm rcx (above base), alu .sub rcx rax, pop rax,
+    mov rdx rsp, mov rsp rcx, push rax, mov rsp rdx]
 
 def ifNonzero (r : Gpr) (body : Code) : Code :=
   [test r, jumpIf .equal (codeSize body)] ++ body
@@ -139,6 +177,8 @@ def Expr.code : Expr → Code
   | isZero a => a.code ++ [mov rcx rax, movImm rax 1] ++ ifNonzero rcx [movImm rax 0]
   | cap a c => a.code ++ [movImm rcx (.ofNat 64 c), alu .sub rcx rax] ++
       ifNegative rcx [movImm rax (.ofNat 64 c)]
+  | xor a b => b.code ++ [push rax] ++ a.code ++ [pop rcx, alu .xor rax rcx]
+  | get base i => i.code ++ loadAt base
 
 /-- Jumps over `body`. -/
 def skipOver (body : Code) : Code := [movImm rcx 0, test rcx, jumpIf .equal (codeSize body)]
@@ -148,22 +188,34 @@ def Stmt.code : Stmt → Code
   | set i e => e.code ++ store rax i
   | seq a b => a.code ++ b.code
   | ite e a b => e.code ++ ifNonzero rax (a.code ++ skipOver b.code) ++ b.code
+  | setAt base i e => e.code ++ [push rax] ++ i.code ++ storeAt base
 
-/-- `read(0, rsp, 1)` into a fresh slot. The byte goes to `rcx`, the count to `rax`. -/
-def readByte : Code :=
-  [movImm rdx 0, push rdx, movSysno .read, movImm rdi 0, mov rsi rsp, movImm rdx 1, syscall, pop rcx]
+/-- `read(0, rsp, 8)` into a fresh slot, which stays on the stack. The count goes to `rax`. -/
+def readWord : Code :=
+  [movImm rdx 0, push rdx, movSysno .read, movImm rdi 0, mov rsi rsp, movImm rdx 8, syscall]
 
 /-- As `repeatUntilZero`, for bodies that need the jump of six bytes. -/
 def repeatLong (r : Gpr) (body : Code) : Code :=
   let loop := body ++ [test r]
   loop ++ [jumpIf .notEqual (-(codeSize loop + 6))]
 
+/-- Takes the count and then the word off the stack, divides the word by 256, and puts back the rest of
+the word and the count less one. The byte that was the lowest of the word ends in `rax`. -/
+def nextByte : Code :=
+  [pop rsi, pop rax, movImm rdx 0, movImm rcx 256, div rcx, push rax, movImm rcx 1, alu .sub rsi rcx,
+    push rsi, mov rax rdx]
+
 namespace Machine
 variable (p : Machine)
 
-/-- One byte of the input. `rax` is zero at the end of it. A read that fails ends the program at once,
-with status 1 and before it has printed anything. -/
-def body : Code := readByte ++ ifNegative rax (exit 1) ++ ifNonzero rax (store rcx 0 ++ p.step.code ++ [movImm rax 1])
+/-- One byte of the word that a read brought. Above the frame are how many of its bytes are left and the
+word, which holds them lowest first. `rax` ends as the count that is left. -/
+def byte : Code := nextByte ++ store rax 0 ++ p.step.code ++ [pop rax, push rax]
+
+/-- Up to eight bytes of the input. `rax` is zero at the end of it. A read that fails ends the program at
+once, with status 1 and before it has printed anything. -/
+def body : Code := readWord ++ ifNegative rax (exit 1) ++
+  ifNonzero rax ([push rax] ++ repeatLong rax p.byte ++ [pop rcx, movImm rax 1]) ++ [pop rcx]
 
 def pushStart (vars : List (Nat × Nat)) : Code :=
   vars.flatMap fun v => [movImm rdx (.ofNat 64 v.1), push rdx]
@@ -173,10 +225,11 @@ def code : Code :=
     p.minus.code ++ [push rax] ++ p.plus.code ++ [pop rcx, alu .sub rax rcx] ++
     [movImm rsp (.ofNat 64 stackTop)] ++ print ++ exit 0
 
-/-- Every instruction has an encoding, and the jump back has the size it counts on. -/
+/-- Every instruction has an encoding, and both jumps back have the size they count on. -/
 def encodable : Bool :=
   p.code.all (fun i => (encodePortably (Encode.baseline .long64 []) i).isSome)
     && codeSize (repeatLong rax p.body) == codeSize (p.body ++ [test rax]) + 6
+    && codeSize (repeatLong rax p.byte) == codeSize (p.byte ++ [test rax]) + 6
 
 /-- The executable file, or nothing if a check fails. -/
 def compile : Option (List Byte) :=

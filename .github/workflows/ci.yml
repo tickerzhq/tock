@@ -42,7 +42,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-      - run: node --test bench/test/wordless.test.mjs
+      - run: node --test bench/test/wordless.test.mjs bench/test/nested.test.mjs bench/test/families.test.mjs bench/test/unfenced.test.mjs bench/test/unknown.test.mjs bench/test/depth.test.mjs bench/test/grammar.test.mjs bench/test/woven.test.mjs
       # The harder test of the language loop: every committed raw answer graded again gives the committed results. No model is asked.
       - run: |
           npm ci --prefix site --ignore-scripts
@@ -91,10 +91,11 @@ jobs:
       # The teaching loop: every committed raw answer graded again gives the committed ledger. No model is asked.
       - run: |
           # bench/teach/lib.mjs is hashed in its protocol, so it still asks for the binary by its old variable.
-          export LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean" TYPESHI_BIN="$PWD/target/release/tock"
+          # The answers are graded with the compiler they were written for, pinned in bench/teach/compiler.sh.
+          # bench/old/teach.sh runs it on the rules of that day, in a copy.
+          export LEAN="$RUNNER_TEMP/lean-4.36.0-linux/bin/lean"
           npm ci --prefix site --ignore-scripts
-          node bench/teach/loop.mjs regrade
-          node --test bench/test/teach-loop.test.mjs
+          bench/old/teach.sh
 
   # The open-model learners (bench/gpu): no model and no GPU. Prompts and rules are as frozen, the committed CPU run
   # grades to its results, and programs a model wrote stay in bubblewrap, which Ubuntu's AppArmor stops by default.
@@ -112,7 +113,19 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           npm ci --prefix site --ignore-scripts
-          node --test bench/test/gpu.test.mjs
+          node --test --test-concurrency=1 bench/test/gpu.test.mjs bench/test/bedrock.test.mjs # one at a time: each may fetch the pinned commit
+          # The compiler of the redesigned language does what its interpreter does, on programs written to be hard.
+          node --test bench/test/loop.test.mjs
+          node --test bench/test/learn.test.mjs
+          node bench/compiler/check.mjs cases
+          # Training from a program's own result: the reward cannot be had without the solution, and the exam is not practised.
+          node --test bench/test/result.test.mjs
+          node --test bench/test/quick.test.mjs
+          node --test bench/test/film.test.mjs
+          # The second scorer of Tickerz's forecasts, compiled, against the interpreter and against decimals.
+          node --test bench/test/judge.test.mjs
+          # The race on the home page: 23 languages, and every table and place follows from what was measured.
+          node --test bench/test/wide.test.mjs
 
   blood:
     name: blood counter (pre-alpha)
@@ -164,9 +177,9 @@ jobs:
         with:
           workspaces: examples/trenches
       # The Rust tock writes for every example, checked against the real Anchor 1.2 crates, so
-      # "compiles to plain Anchor" is tested on every pull request (the vault covers send_it!).
+      # "compiles to plain Anchor" is tested on every pull request (the vault covers transfer!).
       - run: cargo check --locked --manifest-path examples/trenches/Cargo.toml
-      # The settlement program a no_cap rule compiles to: its own tests build feed bytes and check
+      # The settlement program a rule compiles to: its own tests build feed bytes and check
       # it settles only on a final print under the rule it was written against.
       - run: cargo test --locked --manifest-path examples/trenches/Cargo.toml -p layoffs_settle -p jobs_first_settle -p jobs_as_of_2026_12_13_settle
       # The paper record's rules in tock, run on the golden tables tickerz's rules.ts wrote.
@@ -199,8 +212,10 @@ jobs:
       # The design tokens: the generated CSS and TS match tokens/*.json, no hand-set colors, sizes or
       # space, and every text pair passes WCAG 2.2 AA in every theme.
       - run: npm test
+      # The teaching loop's gates, grader and replay, with a scripted model. No model is called.
+      - run: node --test ../bench/test/teach.test.mjs
       # The prebuild sync fails if the committed wasm no longer writes the committed example .rs,
-      # or if the editor grammar and the compiler disagree on the banned moves.
+      # or if a check in docs/checks no longer refuses its own example.
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e

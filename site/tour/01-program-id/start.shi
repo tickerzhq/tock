@@ -1,0 +1,5 @@
+// Every program starts with its address.
+declare_id!();
+
+program hello {
+}

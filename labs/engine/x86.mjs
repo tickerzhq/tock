@@ -95,15 +95,16 @@ export function run({code, start, top, stack}, input, {most = 4e9, failAt = Infi
       case "syscall": {
         const what = r[RAX];
         if (what === 231) return {printed, status: r[RDI], steps, read: taken};
-        if (r[RDX] !== 1 || r[RSI] !== r[RSP]) throw Error("a call this page does not know");
+        if (r[RSI] !== r[RSP]) throw Error("a call this page does not know");
         const i = slot(r[RSI]);
-        if (what === 0 && r[RDI] === 0) {
-          // One byte over the low byte of the slot, or nothing at the end of the file.
-          // A failed read gives minus 5, Linux's number for an input or output error.
+        if (what === 0 && r[RDI] === 0 && r[RDX] >= 1) {
+          // One byte over the low byte of the slot, or nothing at the end of the file. A program may ask for
+          // eight; Linux may give fewer, and the theorem covers that, so the page gives one, which a number
+          // here holds exactly. A failed read gives minus 5, Linux's number for an input or output error.
           if (++reads === failAt) r[RAX] = -5;
           else if (taken < input.length) { memory[i] += input[taken++] - low(i); r[RAX] = 1; }
           else r[RAX] = 0;
-        } else if (what === 1 && r[RDI] === 1) {
+        } else if (what === 1 && r[RDI] === 1 && r[RDX] === 1) {
           printed += String.fromCharCode(low(i)); r[RAX] = 1;
         } else throw Error("a call this page does not know");
         // The kernel leaves its own values in these two.

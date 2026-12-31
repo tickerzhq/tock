@@ -1,0 +1,17 @@
+# Any value, written in tock's own cuts: one disk for each value, in reading order. This program is tock's pattern.
+# rules: a list or a map comes first, then what it holds. The names in a map are not values, so they are not drawn.
+# rules: a row holds `columns` disks and there are `rows` rows. What does not fit is left out.
+fn walk(v, out) {
+  push(out, kind(v))
+  if kind(v) == "list" { for x in v { walk(x, out) } }
+  if kind(v) == "map" { for k, x in v { walk(x, out) } }
+  return out
+}
+fn main(input) {
+  let wide = input["columns"]
+  let disks = []
+  for cut at i in walk(input["value"], [])[:wide * input["rows"]] {
+    push(disks, {"cut": cut, "column": i % wide, "row": i / wide})
+  }
+  return disks
+}

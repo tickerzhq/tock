@@ -1,6 +1,6 @@
 // corecpi.shi. The US Bureau of Labor Statistics, CUSR0000SA0L1E.
 // Compile with tock rule rules/corecpi.shi --emit json
-no_cap CORECPI {
+rule CORECPI {
     version 1 from "2026-10-07";
     rulebook "Rulebook v0.2, 2026-10-04";
     counts "The month over month percent change in the US Consumer Price Index for all items less food and energy, seasonally adjusted, one decimal, computed from the published index.";

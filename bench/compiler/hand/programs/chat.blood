@@ -1,0 +1,42 @@
+namespace prog
+
+@derive(std.Json)
+pub struct Message {
+    at: i64
+    who: str
+    text: str
+}
+
+@derive(std.Json)
+pub struct Block {
+    who: str
+    first: i64
+    last: i64
+    text: str
+    reply: Option<str>
+}
+
+pub fn solve(messages: Vec<Message>) -> Vec<Block> {
+    let blocks: Vec<Block> = []
+    for m in messages {
+        let start: u64 = 0
+        let reply: Option<str> = .None
+        if m.text.starts_with("@") {
+            let space = m.text.find(" ") ?? 0
+            if space > 1 {
+                reply = .Some(m.text[1..space].clone())
+                start = space + 1
+            }
+        }
+        let text: view str = m.text[start..]
+        let n = blocks.len()
+        if reply is .None && n > 0 && blocks[n - 1].who == m.who && m.at - blocks[n - 1].last <= 5 {
+            blocks[n - 1].last = m.at
+            blocks[n - 1].text.push(" / ")
+            blocks[n - 1].text.push(text)
+        } else {
+            blocks.push(Block { who: m.who.clone(), first: m.at, last: m.at, text: text.to_owned(), reply: move reply })
+        }
+    }
+    blocks
+}
