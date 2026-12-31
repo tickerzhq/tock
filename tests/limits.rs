@@ -2511,6 +2511,24 @@ fn what_is_put_off_is_done_where_it_is_asked_for() {
             "it.next();",
         ),
         (format!("let _g = other::guard((), |_| {{ {low} }});"), ""),
+        // done at once, and after the check
+        (String::new(), &*format!("let xs: [u64; 2] = core::array::from_fn(|_| {{ {low} 1 }});")),
+        // each one in it is still to be called
+        (format!("let mut fs: [_; 1] = core::array::from_fn(|_| || {{ {low} }});"), "fs[0]();"),
+        // somebody else's
+        (format!("let f = other::array::from_fn(|_| {{ {low} 1 }});"), "f.run();"),
+        // a copy of a `&mut` writes what it did
+        (
+            "let r = &mut ctx.accounts.loan.collateral;".into(),
+            "let q: &mut u64 = unsafe { core::ptr::read(&r) }; *q -= amount;",
+        ),
+        ("let p = &mut **ctx.accounts.loan as *mut Loan;".into(), "unsafe { core::ptr::write(p, new) };"),
+        (format!("let p = &mut **ctx.accounts.loan as *mut Loan; {low}"), "let _was = unsafe { other::ptr::read(p) };"),
+        // what it was before the move is no check of what it is
+        (
+            "let was = unsafe { core::ptr::read(&**ctx.accounts.loan as *const Loan) };".into(),
+            "ctx.accounts.loan.collateral -= amount; require!(was.debt <= bps!(was.collateral, 9_000), \"under water\");",
+        ),
         (format!("let _g = other::guard((), |_| {{ {low} }});"), "return Ok(());"),
     ] {
         let items = "internal fn run(it: impl Iterator<Item = ()>) { it.for_each(drop); }
@@ -2543,6 +2561,12 @@ fn what_is_put_off_is_done_where_it_is_asked_for() {
         format!("let mut o = Some(1u64); let _ = o.take_if(|_| {{ {low} false }}); {check} msg!(\"{{}}\", o.is_some());"),
         format!("let mut o = Some(1u64); let _ = o.filter(|_| {{ {low} true }}); {check} msg!(\"{{}}\", o.is_some());"),
         format!("let b = (amount > 1).then(|| {{ {low} 1u64 }}); {check} msg!(\"{{}}\", b.is_some());"),
+        format!("let xs: [u64; 2] = core::array::from_fn(|_| {{ {low} 1 }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("use std::array::from_fn; let xs: [u64; 2] = from_fn(|_| {{ {low} 1 }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let n = core::cmp::max_by_key(1u64, 2, |n| {{ {low} *n }}); {check} msg!(\"{{}}\", n);"),
+        // it only looks
+        format!("let p = &mut **ctx.accounts.loan as *mut Loan; {low} {check} let was = unsafe {{ core::ptr::read(p) }}; msg!(\"{{}}\", was.debt);"),
+        format!("let p = &mut ctx.accounts.loan.collateral as *mut u64; {low} {check} let n = unsafe {{ std::ptr::read_volatile(p) }}; let more = n / 2; msg!(\"{{}}\", more);"),
         // it checks for itself
         format!("let it = [1u64].iter().map(|_| {{ {low} assert!(ctx.accounts.loan.debt <= ctx.accounts.loan.collateral / 10 * 9); }}); it.for_each(drop);"),
         // more collateral is fine whenever it comes

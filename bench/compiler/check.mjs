@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // The compiled program must do what the interpreter does: the same answer, or a stop where it stops.
-//   node bench/compiler/check.mjs cases               programs written to be hard (cases.mjs)
+//   node bench/compiler/check.mjs cases [from] [to]   programs written to be hard (cases.mjs)
 //   node bench/compiler/check.mjs models [from] [to]  programs models wrote in the thinking test and in bench/gpu's run, on every hidden input
 // Everything runs in bubblewrap. Exits 1 on any difference. On Linux for x86-64 the programs are made without Rust's standard library, as tock.mjs makes them; TOCK_STD=1 checks the ones made with it.
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { gunzipSync } from "node:zlib";
-import { tmpdir } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
 import { SOLVE } from "../gpu/lib.mjs";
@@ -15,7 +15,7 @@ import { taskOf } from "../loop/kit.mjs";
 import cases from "./cases.mjs";
 import { parserOf } from "./compile.mjs";
 import { BARE, BARE_FLAGS, INTERPRETER, compile, runtime, rustcPath } from "./tock.mjs";
-const HERE = new URL("./", import.meta.url).pathname, { execute, hidden, same } = await import(join(SOLVE, "lib.mjs"));
+const BATCH = 150, HERE = new URL("./", import.meta.url).pathname, { execute, hidden, same } = await import(join(SOLVE, "lib.mjs"));
 
 /** Every program of the redesigned language in the saved answers that parses, once: [name, program, inputs]. */
 export function models() {
@@ -62,8 +62,20 @@ fn say(out: &mut Vec<u8>, i: usize, what: &[u8]) { out.extend_from_slice(&rt::to
     return out;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
+/** The cases, 150 programs at a time, a process for each core: every batch is compiled and run by itself anyway. */
+async function parts(n) {
+  const sum = { programs: 0, same: 0, stops: 0, different: 0 }, starts = Array.from({ length: Math.ceil(n / BATCH) }, (_, i) => i * BATCH);
+  const one = (from) => new Promise((ok, no) => { const p = spawn(process.execPath, [new URL(import.meta.url).pathname, "cases", from, from + BATCH], { stdio: ["ignore", "pipe", "inherit"] }); let out = ""; p.stdout.on("data", (x) => (out += x)); p.on("close", () => {
+    const m = out.match(/^(\d+) programs: (\d+) results the same, (\d+) of them stops, (\d+) different$/m); if (!m) return no(new Error(`the cases from ${from} were not all checked\n${out}`));
+    process.stdout.write(out.slice(0, m.index)); Object.keys(sum).forEach((k, i) => (sum[k] += +m[i + 1])); ok(); }); });
+  await Promise.all(Array.from({ length: availableParallelism() }, async () => { while (starts.length) await one(starts.shift()); }));
+  if (sum.programs !== n) throw new Error(`${sum.programs} of ${n} cases were checked`);
+  return sum;
+}
 if (process.argv[1] === new URL(import.meta.url).pathname) {
-  const [cmd, from = 0, to] = process.argv.slice(2), list = cmd === "cases" ? cases : models().slice(+from, to && +to).map(([t, p]) => [t, p, hidden(taskOf(t)).map((h) => h[0])]), sum = { programs: 0, same: 0, stops: 0, different: 0 };
-  for (let i = 0; i < list.length; i += 150) { const r = check(list.slice(i, i + 150)); sum.programs += r.programs; sum.same += r.same; sum.stops += r.stops; sum.different += r.different.length; for (const d of r.different.slice(0, 5)) console.log(JSON.stringify(d).slice(0, 500)); }
+  const [cmd, from, to] = process.argv.slice(2), list = cmd === "cases" ? cases.slice(+(from ?? 0), to && +to) : models().slice(+(from ?? 0), to && +to).map(([t, p]) => [t, p, hidden(taskOf(t)).map((h) => h[0])]);
+  let sum = { programs: 0, same: 0, stops: 0, different: 0 };
+  if (cmd === "cases" && from === undefined) sum = await parts(list.length);
+  else for (let i = 0; i < list.length; i += BATCH) { const r = check(list.slice(i, i + BATCH)); sum.programs += r.programs; sum.same += r.same; sum.stops += r.stops; sum.different += r.different.length; for (const d of r.different.slice(0, 5)) console.log(JSON.stringify(d).slice(0, 500)); }
   console.log(`${sum.programs} programs: ${sum.same} results the same, ${sum.stops} of them stops, ${sum.different} different`); process.exitCode = sum.different ? 1 : 0;
 }

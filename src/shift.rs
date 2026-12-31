@@ -1517,8 +1517,13 @@ impl Walk<'_> {
             (None, 2) => p.path.segments[0].ident.to_string(),
             _ => return None,
         };
-        // a module is in small letters
-        if p.qself.is_none() && !of.starts_with(char::is_uppercase) {
+        // a module is in small letters, whatever name it was brought in under: `use std::primitive as P;`
+        let real = self
+            .world
+            .uses
+            .standard(std::slice::from_ref(&of))
+            .and_then(|p| p.last().cloned());
+        if p.qself.is_none() && !real.as_ref().unwrap_or(&of).starts_with(char::is_uppercase) {
             return None;
         }
         let of = if of == "Self" { self.home.ty.clone()? } else { of };

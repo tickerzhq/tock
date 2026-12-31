@@ -17,7 +17,7 @@
 //   node compression/sequences.mjs --check   fail if a committed file differs from a fresh run
 
 import { readFileSync, writeFileSync } from "node:fs";
-import { BANDS, DIRECTIONS, generator, mean, round, sha256, snapshot, tickers } from "./readings.mjs";
+import { BANDS, DIRECTIONS, generator, mean, round, sha256, snapshot, tickers, cross } from "./readings.mjs";
 
 const here = new URL("./", import.meta.url);
 const WINDOWS = [1, 2, 4, 8, "whole"];
@@ -120,20 +120,34 @@ const designed = WINDOWS.map(k => {
 
 // --- 3. evolved codes, with and without memory ------------------------------------------
 
-const trainSeqs = train.map(s => s.values);
-const testSeqs = test.map(s => s.values);
+const trainSeqs = train.map(s => Uint8Array.from(s.values));
+const testSeqs = test.map(s => Uint8Array.from(s.values));
 const freq = new Array(VALUES).fill(0);
 for (const v of flat) freq[v]++;
+const counts = new Map([trainSeqs, testSeqs].map(seqs => {
+  const n = new Array(VALUES).fill(0);
+  for (const seq of seqs) for (const v of seq) n[v]++;
+  return [seqs, n];
+}));
 const drawValue = next => { let x = next() * flat.length; for (let v = 0; v < VALUES; v++) if ((x -= freq[v]) < 0) return v; return VALUES - 1; };
 
-// Steps decoded right when the receiver uses its own last answer as context.
+// A table as one block, a context's row after the one before it, so a step is two reads.
+const flatten = rows => { const n = rows[0].length, out = new Uint8Array(rows.length * n); rows.forEach((row, r) => out.set(row, r * n)); return out; };
+
+// Steps decoded right when the receiver uses its own last answer as context. Both tables are flat.
 function run(sender, receiver, seqs, memory) {
   let h = 0;
+  const codes = receiver.length / (VALUES + 1);
+  if (!memory) {
+    // Every step reads the same two rows, so each value is right every time or never: count it once.
+    const count = counts.get(seqs);
+    for (let v = 0; v < VALUES; v++) if (receiver[START * codes + sender[START * VALUES + v]] === v) h += count[v];
+    return h;
+  }
   for (const seq of seqs) {
     let mine = START, theirs = START;
-    for (const v of seq) {
-      const code = sender[memory ? mine : START][v];
-      const got = receiver[memory ? theirs : START][code];
+    for (let i = 0; i < seq.length; i++) {
+      const v = seq[i], got = receiver[theirs * codes + sender[mine * VALUES + v]];
       if (got === v) h++;
       mine = v; theirs = got;
     }
@@ -168,7 +182,7 @@ function evolve(bits, memory, seed) {
     const out = [...keep];
     while (out.length < POPULATION) {
       const a = pick(), b = pick();
-      const child = a.map((row, r) => Int32Array.from(row, (x, i) => (next() < 0.5 ? x : b[r][i])));
+      const child = a.map((row, r) => cross(row, b[r], next));
       mutate(child);
       out.push(child);
     }
@@ -176,9 +190,10 @@ function evolve(bits, memory, seed) {
   };
   for (let g = 0; g < GENERATIONS; g++) {
     sScore.fill(0); rScore.fill(0); rSeen.fill(0);
+    const says = senders.map(flatten), hears = receivers.map(flatten);
     for (let i = 0; i < POPULATION; i++) for (let k = 0; k < PARTNERS; k++) {
       const j = Math.floor(next() * POPULATION);
-      const h = run(senders[i], receivers[j], trainSeqs, memory);
+      const h = run(says[i], hears[j], trainSeqs, memory);
       sScore[i] += h; rScore[j] += h; rSeen[j]++;
     }
     for (let j = 0; j < POPULATION; j++) rScore[j] = rSeen[j] ? rScore[j] / rSeen[j] : -1;
@@ -186,11 +201,12 @@ function evolve(bits, memory, seed) {
     receivers = breed(receivers, rScore, c => { c[rowOf()][Math.floor(next() * codes)] = drawValue(next); });
   }
   let best = -1, pair = [0, 0];
+  const says = senders.map(flatten), hears = receivers.map(flatten);
   for (let i = 0; i < POPULATION; i++) for (let j = 0; j < POPULATION; j++) {
-    const h = run(senders[i], receivers[j], trainSeqs, memory);
+    const h = run(says[i], hears[j], trainSeqs, memory);
     if (h > best) { best = h; pair = [i, j]; }
   }
-  return { train: best, test: run(senders[pair[0]], receivers[pair[1]], testSeqs, memory) };
+  return { train: best, test: run(says[pair[0]], hears[pair[1]], testSeqs, memory) };
 }
 
 const evolved = BUDGETS.flatMap(bits => [false, true].map(memory => {
