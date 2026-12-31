@@ -32,6 +32,7 @@ signal means something?
 | Was that the grammar, or too few examples of depth? | Too few, it suggests (2026-12-26). In the same two languages, six nested programs more gave 47 of those 64. Six flat ones gave 25. One language carries most of the gap: in the other, two of the four nested learners ran out of time. One model family | [bench/depth](../bench/depth/README.md) |
 | Can an AI invent a grammar that matches no known way, when every way we listed is named and banned? | Not by the rules we set (2026-12-26). All six inventors wove their parts through each other, which was not on our list. A search found that rule already described for an esoteric language. So no learner was asked in that run. One model family | [bench/grammar](../bench/grammar/README.md) |
 | Can a woven grammar be learned from examples? | Yes, it suggests (2026-12-26). Eight fresh learners solved 124 of 128 in two of those languages, and 29 of the 32 questions for which no answer without a weave inside a weave was found. With the marks of each program in another order, 4 of 64. The grammar is not new, and learners and inventors are one model family | [bench/woven](../bench/woven/README.md) |
+| Can a language models of two companies grow be learned by a company that took no part? | Yes, by the bar set first, for a code and not a grammar (2026-12-31). OpenAI's and Alibaba's small models grew one mark a step, chose it by reading each other, and wrote messages for 20 new meanings. Four fresh Claude learners read 92 of 160 right, all 92 of those that kept the book's rule, and 0 of 80 with the book scrambled. The inventors read each other 22 of 80. The winning book was written by OpenAI's model alone, Alibaba's kept its rule in 3 of 20 messages, and Ministral was too weak to tell | [bench/world](../bench/world/README.md) |
 | Can models redesign tock and teach each version on? | Yes, three times. All 48 programs passed. Only size improved | [bench/teach](../bench/teach/README.md) |
 | Does a redesigned language make a model better at hard tasks? | Not shown: 32 of 72 against 22, p = 0.051. Plain TypeScript got 28 | [bench/solve](../bench/solve/README.md) |
 | Does it hold for other model families? | Not shown. The redesigned language beat the starting one on one open model of three, 444 of 1,200 programs against 204, and changed nothing on the other two. TypeScript solved 687 on that same model | [bench/gpu](../bench/gpu/BEDROCK.md) |
@@ -57,8 +58,9 @@ Counting public numbers is a use of tock, not the point of it. New language work
 
 1. The woven grammar again, with a large model from another company. One model family invented it and learned it, so nobody knows whether another can
    ([bench/woven](../bench/woven/README.md)). Its rules have to be set first.
-2. The harder tasks with enough learners to settle the 32 against 22, on several model families.
-3. Then the gain itself: a language that lets a model solve what it could not solve before.
+2. A world whose meanings need a grammar and not one mark a step, where both companies must write the book, with the control of results no step computes ([bench/world](../bench/world/README.md)).
+3. The harder tasks with enough learners to settle the 32 against 22, on several model families.
+4. Then the gain itself: a language that lets a model solve what it could not solve before.
 
 ## Names
 
