@@ -23,6 +23,23 @@ null to every question and one tried four, so the 0 shows there was nothing to l
 control, below, broke and stays on record. Next: a learner's program proved equal to the asked behaviour on every list,
 with its rules written before it runs.
 
+## The proof step, fixed before it ran (2026-12-31)
+
+- **What is proved:** for each of the three Lean inventions and each of the 12 questions a veiled learner solved, that the
+  learner's program does what was asked on every list: `∀ l : List Int, run "<program>" l = refQk l`. Learner 1's program
+  where it solved the question, otherwise learner 2's.
+- **The statements are ours.** `refQk` is written by us from `bench/wordless/world.mjs` (`REFS` in `prove.mjs`). A prover
+  writes only lemmas and proofs, and every theorem is checked by `theorem check : <our statement> := <its theorem>`, so a
+  weaker statement fails.
+- **Accepted:** Lean 4.33.1's kernel accepts it, and `#print axioms` names nothing beyond `propext`, `Classical.choice` and
+  `Quot.sound`. `sorry`, `admit`, `axiom`, `#eval`, macros and IO are refused before Lean reads the answer.
+- **The prover:** one fresh mind for each invention, with no tools, writing one Lean file for all of its theorems. It gets up
+  to four rounds, and every round after the first gets Lean's errors from the one before. 12 model calls at most.
+- **Expected to be hard:** `birch` has one `partial def` and `cedar` two. Lean says nothing about what a `partial def`
+  computes, so a theorem that needs one cannot be proved. How many AI-invented languages can be reasoned about at all is part
+  of the result.
+- **It worked if** at least half of the theorems are proved, over the three inventions.
+
 ## The first control broke
 
 | | Lean | JavaScript, same day |
