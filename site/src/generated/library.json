@@ -1071,7 +1071,7 @@
   "summary": "Four AIs each invented a language with no words and wrote what it means in Lean. Fresh AIs learned each one from examples alone and wrote 96 of 96 new programs that work.",
   "date": "2026-12-31",
   "open": false,
-  "minutes": 10,
+  "minutes": 11,
   "file": "bench/meaning/README.md",
   "data": [
    {

@@ -64,6 +64,26 @@ Answers are graded here by each inventor's own Lean, as before. The spending cap
 - **The scrambled control is broken for a family** if its scrambled learners solve more than one in ten, and that is said
   plainly, with the pairing result beside it.
 
+### Result: too weak to tell, for both companies (2026-12-31)
+
+| | gpt-oss-20b | qwen3-coder-30b |
+|---|---|---|
+| veiled learners, the result | 0 of 96 | 0 of 96 |
+| `foreign` learners, the control | 0 of 96 | 0 of 96 |
+| `scrambled` learners, the first control | 0 of 240 | 0 of 240 |
+| replies with no text, cut off at the token limit | 34 of 36 | 0 of 36 |
+
+- **By the bar fixed before it ran, both families are too weak to tell:** their veiled learners solve under one in ten. This
+  says nothing either way about whether a learner from another company can learn these languages.
+- **gpt-oss-20b mostly never answered.** 34 of its 36 calls used all 32,000 output tokens and returned no text. Of the two
+  that answered, one gave 12 nulls and the other listed the program blocks back.
+- **qwen3-coder-30b answered every time and mostly copied the question.** 323 of its 365 entries that were not null are
+  program blocks shown above, and 30 of 36 replies were not the array asked for. Read after the fact in whatever shape they
+  came, which is not the frozen grade, they still solve 0.
+- **No phase 2:** none of the 40 scrambled learners solved half, so there was no pairing to ask about.
+- 72 calls, 0.37 USD of the 1 USD cap (`families/calls-1.json`). Replies are in `families/replies/`, unedited, and
+  `families/results.json` is written from them. Grading needs Lean 4.33.1 installed first: without it every program fails.
+
 ## Total definitions: it worked (2026-12-31)
 
 All three bars hold: 4 of 4 through the gate, 96 of 96 veiled against 0 of 96 foreign, and 48 of 48 proved. The

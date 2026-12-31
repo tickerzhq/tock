@@ -1,0 +1,696 @@
+{
+ "phase": 1,
+ "summary": {
+  "gpt-oss-20b": {
+   "veiled": {
+    "solved": 0,
+    "of": 96,
+    "learners": 8,
+    "solvers": 0
+   },
+   "foreign": {
+    "solved": 0,
+    "of": 96,
+    "learners": 8,
+    "solvers": 0
+   },
+   "scrambled": {
+    "solved": 0,
+    "of": 240,
+    "learners": 20,
+    "solvers": 0
+   }
+  },
+  "qwen3-coder-30b": {
+   "veiled": {
+    "solved": 0,
+    "of": 96,
+    "learners": 8,
+    "solvers": 0
+   },
+   "foreign": {
+    "solved": 0,
+    "of": 96,
+    "learners": 8,
+    "solvers": 0
+   },
+   "scrambled": {
+    "solved": 0,
+    "of": 240,
+    "learners": 20,
+    "solvers": 0
+   }
+  }
+ },
+ "pairings": [],
+ "rows": [
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "gale",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "heath",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "isle",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "gpt-oss-20b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "foreign",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 3,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 4,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "scrambled",
+   "learner": 5,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 1,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  },
+  {
+   "name": "juniper",
+   "family": "qwen3-coder-30b",
+   "arm": "veiled",
+   "learner": 2,
+   "solved": 0,
+   "of": 12,
+   "ok": "000000000000"
+  }
+ ]
+}
