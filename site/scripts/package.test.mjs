@@ -48,11 +48,13 @@ it("answers as the interpreter the model wrote does", async () => {
 
 it("a hostile program ends itself and nothing else", async () => {
   const grow = (n, then) => `fn main(n) {\n let s = "aaaaaaaaaaaaaaaa"\n for i in ${n} { s = s + s }\n return ${then}\n}`;
-  assert.equal(await reason(tock.run("fn main(n) { while true { } }")), "stopped");
+  // Which limit it meets first depends on the machine: steps and size, the clock or the memory. Meeting none is the fault.
+  const ends = async (program, limits) => assert.match(await reason(tock.run(program, null, limits)), /^(stopped|time|memory)$/, program);
+  await ends("fn main(n) { while true { } }");
   // Unbounded, this one ends the whole process: V8 will not make a list that long.
-  assert.equal(await reason(tock.run(grow(24, 'len(split(s, ""))'))), "stopped");
-  assert.equal(await reason(tock.run(grow(24, "s"))), "stopped");
-  assert.equal(await reason(tock.run('fn main(n) {\n let l = [1]\n for i in 60 { l = [l, l] }\n return l\n}', null, { ms: 5000 })), "stopped");
+  await ends(grow(24, 'len(split(s, ""))'));
+  await ends(grow(24, "s"));
+  await ends("fn main(n) {\n let l = [1]\n for i in 60 { l = [l, l] }\n return l\n}", { ms: 5000 });
   assert.equal(await reason(tock.run("fn main(n) { while true { } }", null, { ms: 1 })), "time");
   assert.equal(await reason(tock.run("fn main(n) { return ")), "syntax");
   assert.equal(await reason(tock.run('fn main(n) { return fetch("https://example.com") }')), "stopped");

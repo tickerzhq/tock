@@ -26,8 +26,10 @@ test("the API runs a program, checks all three kinds of file and refuses the res
   const r = await run({ program: "fn main(n) { return n * 2 }", input: 21 });
   expect(await r.json()).toEqual({ ok: true, answer: 42 });
   expect(r.headers()["access-control-allow-origin"]).toBe("*");
-  expect(await (await run({ program: "fn main(n) { while true { } }" })).json()).toMatchObject({ ok: false, reason: "stopped" });
-  expect(await (await run({ program: 'fn main(n) {\n let s = "aaaaaaaaaaaaaaaa"\n for i in 24 { s = s + s }\n return len(split(s, ""))\n}' })).json()).toMatchObject({ ok: false, reason: "stopped" });
+  // Which limit a program meets first depends on the server: steps and size, the clock or the memory.
+  const ended = { ok: false, reason: expect.stringMatching(/^(stopped|time|memory)$/) };
+  expect(await (await run({ program: "fn main(n) { while true { } }" })).json()).toMatchObject(ended);
+  expect(await (await run({ program: 'fn main(n) {\n let s = "aaaaaaaaaaaaaaaa"\n for i in 24 { s = s + s }\n return len(split(s, ""))\n}' })).json()).toMatchObject(ended);
   expect((await run({ program: 7 })).status()).toBe(400);
   expect((await run([1])).status()).toBe(400);
   expect((await run({ program: "#".repeat(70_000) })).status()).toBe(413);
