@@ -7,7 +7,7 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 ### One site that writes itself
 
 - [tock.tickerz.com](https://tock.tickerz.com) has five places: Docs, Playground, Benchmarks, Research and Proofs, with search on every page. Labs is its Research section now. Every old address still opens, and Labs' data and API stay where they were.
-- Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page.
+- Every write-up in the repository is a page, made at each build with its share card, its Markdown and its place in the search, the site map, `llms.txt` and [library.json](https://tock.tickerz.com/library.json). A test fails when a run has results and no page. A new one changes no other file: the index is made at each build and test, and the site's Lean proof covers the pages and the links in the menu.
 - Get started is one page: [install, first program, first count](docs/start.md).
 
 ### Spot the hack

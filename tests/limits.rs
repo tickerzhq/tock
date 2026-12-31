@@ -2497,6 +2497,19 @@ fn what_is_put_off_is_done_where_it_is_asked_for() {
             "let mut f = low(&mut ctx.accounts.loan.collateral, amount);".into(),
             "f();",
         ),
+        // what the method gave back is still to be done
+        (
+            "let o = Some(1u64);".to_string() + &format!("let mut f = o.map(|_| || {{ {low} }}).unwrap();"),
+            "f();",
+        ),
+        (
+            format!("let mut fs = vec![]; fs.resize_with(1, || Box::new(|| {{ {low} }}));"),
+            "fs[0]();",
+        ),
+        (
+            format!("let mut it = Some(1u64).and_then(|_| Some([1u64].iter().map(|_| {{ {low} }}))).unwrap();"),
+            "it.next();",
+        ),
         (format!("let _g = other::guard((), |_| {{ {low} }});"), ""),
         (format!("let _g = other::guard((), |_| {{ {low} }});"), "return Ok(());"),
     ] {
@@ -2513,6 +2526,23 @@ fn what_is_put_off_is_done_where_it_is_asked_for() {
         format!("{boxed} f(); {check}"),
         format!("let n: u64 = [1u64].iter().map(|n| {{ {low} *n }}).sum(); {check} msg!(\"{{}}\", n.max(1));"),
         format!("let v: Vec<u64> = [1u64].iter().map(|n| {{ {low} *n }}).collect(); {check} msg!(\"{{}}\", v.len());"),
+        // done by the time the method is, whatever is read of it after
+        format!("let mut xs = vec![2u64, 1]; xs.sort_by(|a, b| {{ {low} a.cmp(b) }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.sort_by_key(|a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.sort_unstable_by_key(|a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.dedup_by(|a, b| {{ {low} a == b }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.dedup_by_key(|a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.retain_mut(|_| {{ {low} true }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.resize_with(3, || {{ {low} 1 }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; xs.fill_with(|| {{ {low} 1 }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; let _ = xs.binary_search_by_key(&1, |a| {{ {low} *a }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut xs = vec![2u64, 1]; let _ = xs.partition_point(|_| {{ {low} true }}); {check} msg!(\"{{}}\", xs.len());"),
+        format!("let mut o = Some(1u64); let _ = o.map(|_| {{ {low} }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.and_then(|n| {{ {low} Some(n) }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.get_or_insert_with(|| {{ {low} 1 }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.take_if(|_| {{ {low} false }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let mut o = Some(1u64); let _ = o.filter(|_| {{ {low} true }}); {check} msg!(\"{{}}\", o.is_some());"),
+        format!("let b = (amount > 1).then(|| {{ {low} 1u64 }}); {check} msg!(\"{{}}\", b.is_some());"),
         // it checks for itself
         format!("let it = [1u64].iter().map(|_| {{ {low} assert!(ctx.accounts.loan.debt <= ctx.accounts.loan.collateral / 10 * 9); }}); it.for_each(drop);"),
         // more collateral is fine whenever it comes

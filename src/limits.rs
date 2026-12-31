@@ -1188,6 +1188,30 @@ const TAKES: [&str; 53] = [
     "try_collect",
 ];
 
+/// The rest of Rust's own methods that call what they are given before they are done: `xs.sort_by(..)`.
+#[rustfmt::skip]
+const NOW: [&str; 60] = [
+    "and_modify", "and_then", "binary_search_by", "binary_search_by_key", "call_once", "call_once_force",
+    "cmp_by", "eq_by", "fetch_update", "fill_with", "get_mut_or_init", "get_or_init",
+    "get_or_insert_with", "get_or_try_init", "inspect_err", "is_err_and", "map_addr", "map_break",
+    "map_continue", "map_or_default", "next_if", "next_if_map", "ok_or_else", "or_else",
+    "or_insert_with", "or_insert_with_key", "partial_cmp_by", "partition_dedup_by", "partition_dedup_by_key", "partition_point",
+    "pop_back_if", "pop_front_if", "pop_if", "replace_with", "resize_with", "retain_mut",
+    "rsplit_once", "select_nth_unstable_by", "select_nth_unstable_by_key", "sort_by", "sort_by_cached_key", "sort_by_key",
+    "sort_unstable_by", "sort_unstable_by_key", "split_once", "take_if", "then", "then_with",
+    "trim_end_matches", "trim_matches", "trim_start_matches", "try_find", "try_map", "try_reduce",
+    "try_rfold", "try_update", "try_with", "with_borrow", "with_borrow_mut", "zip_with",
+];
+
+/// And those whose answer may call it later, `iter.map(..)`. What they are called on never does: `opt` after `opt.map(..)`.
+#[rustfmt::skip]
+const ANSWERS: [&str; 22] = [
+    "chunk_by", "chunk_by_mut", "dedup_by", "dedup_by_key", "extract_if", "filter",
+    "filter_map", "flat_map", "inspect", "intersperse_with", "map", "map_ok",
+    "map_while", "map_windows", "scan", "skip_while", "split", "split_inclusive",
+    "split_mut", "splitn", "take_while", "update",
+];
+
 /// How the names of the methods start or end that move a pointer along.
 const ALONG: [&str; 7] = ["add", "sub", "offset", "map_addr", "with_addr", "mask", "cast_mut"];
 
@@ -3288,7 +3312,7 @@ impl<'w> Reader<'w> {
     /// What a method of Rust's `Option`, `Result` or `bool` gives, for the ones whose failing can be followed.
     fn may_fail(&mut self, name: &str, recv: &Val, m: &syn::ExprMethodCall) -> Option<Val> {
         if matches!(name, "then" | "then_some") && !recv.tests.is_empty() {
-            let v = self.all(m.args.iter());
+            let v = self.args_of(recv, name, m).pop()?;
             return Some(v.when(aimed(recv.holds())));
         }
         if recv.full.is_none() && recv.call.is_none() {
@@ -3367,7 +3391,7 @@ impl<'w> Reader<'w> {
                 }
                 f => me.called_by(f, vec![one.clone(); 1 + usize::from(two)], f.span()),
             };
-            let takes = self.takes(name);
+            let takes = self.takes(name) || (NOW.contains(&name) && !self.owns(name));
             let (v, steps) = self.aside(|me| match takes {
                 true => read(me),
                 // one of the program's own may keep it for anything
@@ -3462,7 +3486,11 @@ impl<'w> Reader<'w> {
         let found = mine.iter().find(|m| m.1).copied();
         // an account takes no other in, but an `Option` of one does
         if found.is_none() && (matches!(recv.thing, Thing::Value) || PUTS.contains(&name.as_str())) {
-            self.stored(Some(&m.receiver), &recv, &args.iter().collect::<Vec<_>>());
+            let mut put = args.clone();
+            if ANSWERS.contains(&name.as_str()) && mine.is_empty() {
+                put.iter_mut().for_each(|v| v.later.clear());
+            }
+            self.stored(Some(&m.receiver), &recv, &put.iter().collect::<Vec<_>>());
         }
         if let (Some(v), true) = (self.made_from(&name, &recv), mine.is_empty()) {
             return v;

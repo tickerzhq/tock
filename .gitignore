@@ -8,3 +8,4 @@
 __pycache__/
 /bench/woven/printed
 /site/src/generated/library/
+/site/src/generated/library.json

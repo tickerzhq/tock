@@ -314,7 +314,9 @@ test("/built is linked from the footer and names what the site really ships", as
   await expect(page.getByRole("link", { name: "Download the Lean proof" })).toHaveAttribute("href", "/site.lean");
   const certificate = await (await page.request.get("/site.lean")).text();
   const paths = certificate.match(/def publicPaths : List String := (\[[\s\S]+?\])/);
-  expect(JSON.parse(paths![1])).toEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname));
+  // every page of the site map but the write-ups no menu links to, in its order
+  const linked = JSON.stringify(web.nav), writeUps = new Set<string>(library.map((e) => e.path).filter((path) => !linked.includes(`"${path}"`) && !linked.includes(`"${path}#`)));
+  expect(JSON.parse(paths![1])).toEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(([, url]) => new URL(url).pathname).filter((path) => !writeUps.has(path)));
   expect(certificate).toContain("theorem navigationResolves");
 });
 

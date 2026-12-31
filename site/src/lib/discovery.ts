@@ -74,7 +74,7 @@ export function machineDirectory() {
       SITE + path, nav?.line ?? (path === "/" ? web.home.description : "Project documentation")]);
   }
   for (const { url, title } of TEXT_GUIDES) rows.push(["Language", url.slice(1), SITE + url, title]);
-  rows.push(["Compiler", "Route certificate", SITE + "/site.lean", "Lean proof of the public page list and navigation"],
+  rows.push(["Compiler", "Route certificate", SITE + "/site.lean", "Lean proof that every menu link goes to a page, and no page is listed twice"],
     ["Compiler", "WebAssembly", SITE + WASM_URL, "Browser compiler for tock " + content.version],
     ["Language", "library.json", SITE + "/library.json", "Every doc, benchmark and study with its answer, day, text and data"],
     ["Compiler", "Counting rules", languageRules, "Grammar and commands"],
