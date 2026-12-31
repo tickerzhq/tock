@@ -67,6 +67,8 @@ npm run wasm        # rebuild the browser compiler, then sync
 - `anchor (1.2)`: `cargo check --locked --manifest-path examples/trenches/Cargo.toml`, so the Rust tock writes for every example compiles against the real Anchor 1.2 crates, then the tests of the settlement program a `rule` rule writes and of `paper_rules` on its golden tables. A new macro belongs in an example.
 - `site (wasm, build, e2e)`: `cargo test --locked --manifest-path site/wasm/Cargo.toml`, then in `site/`: `npm ci`, `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`.
 
+`.github/workflows/dependency-review.yml` refuses a pull request that adds a dependency with a known high or critical vulnerability, and `.github/workflows/scorecard.yml` scores the repository's security habits with OpenSSF Scorecard on each push to main.
+
 Every cargo step uses `--locked`, so commit `Cargo.lock` (and `site/wasm/Cargo.lock`) with any dependency change.
 
 ## Release and deploy
