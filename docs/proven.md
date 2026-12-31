@@ -429,12 +429,13 @@ For each code with d from 3 to 7 on at most 256 qubits and rows it writes the ce
 
 The checker's 0 proves nothing, so every 0 goes to `collide`, which is not proved: it multiplies every two Paulis of weight at most `t` that share a syndrome. Each product has weight at most `2t` and commutes with every row. If every product is a product of the rows, the code is degenerate and no logical operator is lighter than `2t + 1`. If one is not, it is a logical operator lighter than the claimed d, and it goes to the proved witness checker (up to 62 rows), whose 1 makes the claim false. `python3 Distance/week.py --exact` then takes every pass with an odd d and at most 62 rows, the record's own logical operator of weight d where it gives one, and runs the witness checker at the same `t`, so that `exact_distance` makes the distance exactly d.
 
-**In progress, as of this commit** (`week.json` will be updated as the rest finishes). Of 6,698 codes, 1,471 claim d of 1 or 2 and 1,524 have more than 256 qubits or rows, so the checker has nothing to show for them. Of the rest:
+Of the 6,698 codes, 1,471 claim d of 1 or 2 and 1,687 have more than 256 qubits or rows, so the checker has nothing to show for them. Of the other 3,540:
 
-- **3,174 print 1.** For the 1,148 with an odd d and at most 62 rows, the witness checker also printed 1, so the distance is exactly the claimed one: all 20 of Lyle's binary codes and 1,128 of the leaderboard's.
-- **349 are degenerate**, so the pure-distance checker cannot pass them: `collide` finds that every product of two Paulis with one syndrome is a product of rows, so nothing lighter than `2t + 1` is logical, by a program that is not proved.
-- **No code has a logical operator lighter than its claim.** No claimed distance was refuted.
-- **180 are still running**, among them Lyle's three of distance 7, with certificates of up to 22 GB each.
+- **3,186 print 1.** For all 1,151 with an odd d and at most 62 rows, the witness checker also printed 1, so the distance is exactly the claimed one: all 20 of Lyle's binary codes, his three of distance 7 ([[252,214,7]], [[253,215,7]] and [[255,219,7]], certificates of 20 to 22 GB each), and 1,128 of the leaderboard's. For 3,062 of the leaderboard's 3,163 passes, the board's own certificate, from a SAT solver, already called the distance exact; this is a second route, through a proved program.
+- **354 are degenerate**, so the pure-distance checker cannot pass them: `collide` finds that every product of two Paulis with one syndrome is a product of rows, so nothing lighter than `2t + 1` is logical, by a program that is not proved.
+- **No code has a logical operator lighter than its claim.** No claimed distance was refuted, so there is no failing certificate to show.
+
+The certificates came to 675 GB, streamed into the checker and hashed, never stored.
 
 ### What you still trust
 

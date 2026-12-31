@@ -17,7 +17,7 @@ const SHA256 = {
   exact: "a0fb35bae797721d217b1462a8fa5f12612414ec48760ba3530122342ee8dc0c",
   witness_differential: "3f3608712a80eb82316ed3f183bada5d6efc02ae48fbfcf6321a70fec229471d",
   witness_refusals: "ecf05513fee920b67022fac8089a63e8e00e32fdc82ef22438219a7318264746",
-  week: "68d75019dc4dbae1b92d997aa4d61de363b306e2dc6568ca7ca5d8f9380dd220",
+  week: "38af70e971b8142545fac267909370f6d2400a752fc88ff01791afcd3acd30f7",
 };
 const read = (name) => readFileSync(new URL(`../public/distance/${name}.json`, import.meta.url));
 const records = JSON.parse(read("records"));

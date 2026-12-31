@@ -725,7 +725,7 @@
   "summary": "tock prove turns one day of a counting rule into a small Linux program and a theorem about it. Lean's kernel checks the theorem.",
   "date": null,
   "open": false,
-  "minutes": 49,
+  "minutes": 50,
   "file": "docs/proven.md",
   "data": [],
   "headings": [
