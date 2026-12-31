@@ -1141,15 +1141,15 @@
   "slug": "distance",
   "path": "/research/distance",
   "title": "Can a published quantum code record be checked by a program whose own machine code is proved correct?",
-  "summary": "126 of 126 published quantum codes pass a checker with a proof of its machine code.",
+  "summary": "148 of 148 published quantum codes pass a checker with a proof of its machine code.",
   "date": "2026-12-30",
   "open": false,
-  "minutes": 25,
+  "minutes": 29,
   "file": "labs/app/results.ts",
   "data": [
    {
     "file": "labs/public/distance/records.json",
-    "bytes": 65706
+    "bytes": 76938
    }
   ],
   "headings": [

@@ -371,6 +371,9 @@ def main():
     for r in rows:
         r["sha256_as_listed"] = by_author.get((r["source"], r["file"].rsplit("/", 1)[-1])) == r["sha256"]
     skipped = {s: sum(1 for c in codes() if c[0] == s and c[5] not in (5, 7)) for s in SOURCES}
+    # Girard's files are fetched only for d of 5 or 7, so his own table counts the rest.
+    if "girard" in skipped:
+        skipped["girard"] = sum(1 for r in girard_table() if int(r["d"]) not in (5, 7))
     out = {
         "note": "Written by Distance/recount.py. Each code with an odd distance d of 5 or 7, recounted at "
         "t = (d - 1) / 2 by the proved checker. verdict 1 proves that every Pauli of weight at most t has its own "
@@ -379,7 +382,7 @@ def main():
         "(SHA256SUMS.txt or codes.csv in the record).",
         "budget_gb": a.budget,
         "sources": SOURCES,
-        "left_out": {s: f"{v} with an even d or d = 9" for s, v in skipped.items()},
+        "left_out": {s: f"{v} with an even d or d = 9" if s != "girard" else f"{v} with an even d or d of 9 or more" for s, v in skipped.items()},
         "codes": rows,
     }
     (here / "records.json").write_text(json.dumps(out, indent=1) + "\n")
