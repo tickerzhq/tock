@@ -425,7 +425,7 @@ Distcert ([arXiv 2612.45820](https://arxiv.org/abs/2612.45820), December 29, 202
 - Lyle, [three codes of distance 7 on 252 to 255 qubits](https://github.com/waydelyle/qecc-stabilizer-records-255) (December 29, `6721230`, MIT).
 - The Unitary Foundation's [QEC Challenge](https://github.com/unitaryfoundation/qldpc-challenge) leaderboard (`96c32be`, Apache 2.0): every code with a claimed distance of at most 7.
 
-For each code with d from 3 to 7 on at most 256 qubits and rows it writes the certificate at `t = (d - 1) / 2` and streams it into the checker, hashing it. A 1 shows the pure distance is at least `2t + 1`: d when d is odd, d - 1 when it is even. For `t = 3` the certificate is written by `Distance/fast.c` (not trusted, byte for byte what `certify.py` writes on 60 random codes), which first lists every two Paulis that share a syndrome: if there are any the checker must print 0, and the certificate is not streamed.
+For each code with d from 3 to 7 on at most 256 qubits and rows it writes the certificate at `t = (d - 1) / 2` and streams it into the checker, hashing it. A 1 shows the pure distance is at least `2t + 1`: d when d is odd, d - 1 when it is even. For `t = 3` the certificate is written by `Distance/fast.c` (build it first: `cc -O2 -o Distance/out/fast Distance/fast.c` in `lean/proven`) (not trusted, byte for byte what `certify.py` writes on 60 random codes), which first lists every two Paulis that share a syndrome: if there are any the checker must print 0, and the certificate is not streamed.
 
 The checker's 0 proves nothing, so every 0 goes to `collide`, which is not proved: it multiplies every two Paulis of weight at most `t` that share a syndrome. Each product has weight at most `2t` and commutes with every row. If every product is a product of the rows, the code is degenerate and no logical operator is lighter than `2t + 1`. If one is not, it is a logical operator lighter than the claimed d, and it goes to the proved witness checker (up to 62 rows), whose 1 makes the claim false. `python3 Distance/week.py --exact` then takes every pass with an odd d and at most 62 rows, the record's own logical operator of weight d where it gives one, and runs the witness checker at the same `t`, so that `exact_distance` makes the distance exactly d.
 
@@ -433,9 +433,9 @@ Of the 6,698 codes, 1,471 claim d of 1 or 2 and 1,687 have more than 256 qubits 
 
 - **3,186 print 1.** For all 1,151 with an odd d and at most 62 rows, the witness checker also printed 1, so the distance is exactly the claimed one: all 20 of Lyle's binary codes, his three of distance 7 ([[252,214,7]], [[253,215,7]] and [[255,219,7]], certificates of 20 to 22 GB each), and 1,128 of the leaderboard's. For 3,062 of the leaderboard's 3,163 passes, the board's own certificate, from a SAT solver, already called the distance exact; this is a second route, through a proved program.
 - **354 are degenerate**, so the pure-distance checker cannot pass them: `collide` finds that every product of two Paulis with one syndrome is a product of rows, so nothing lighter than `2t + 1` is logical, by a program that is not proved.
-- **No code has a logical operator lighter than its claim.** No claimed distance was refuted, so there is no failing certificate to show.
+- **No claim was refuted, within what was searched.** For the 2,126 codes checked with an odd claimed d, no logical operator lighter than d was found; for the 1,414 with an even d, none lighter than d - 1, so one of weight d - 1 is not ruled out. The other 3,158 were not searched. There is no failing certificate to show.
 
-The certificates came to 675 GB, streamed into the checker and hashed, never stored.
+The certificates came to 675 GB, streamed into the checker and hashed, never stored. Each row names the sha256 of the checker that gave it, and `week.py` reuses a row only from that same checker. This run's rows did not record it as they were written; one checker gave them all, `3c21b10a…`, built at 00:50 UTC before the first row at 00:52 and not rebuilt, and its hash was added to them afterwards.
 
 ### What you still trust
 

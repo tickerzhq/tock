@@ -517,7 +517,7 @@ def dump(doc):
 
 def work(args):
     code, budget, checker_sha = args
-    row = one(code, budget, checker_sha)
+    row = one(code, budget, checker_sha) | {"checker_sha256": checker_sha}
     with progress.open("a") as f:
         f.write(json.dumps(row) + "\n")
     print(f"{row['source']} {row['file']} {row['n']} {row['k']} {row['d']}: {row.get('verdict')} "
@@ -566,6 +566,9 @@ def main():
     if progress.exists():
         for line in progress.read_text().splitlines():
             r = json.loads(line)
+            # A verdict is kept only from the checker that runs now, as in recount.py.
+            if r.get("checker_sha256") != checker_sha:
+                continue
             if r.get("verdict") is not None or "finding" in r or r.get("reason") != "past the budget":
                 done[(r["source"], r["file"], r["sha256"])] = r
     todo, rows = [], []
@@ -587,10 +590,12 @@ def main():
             rows += list(pool.map(work, [(c, a.budget * 1e9, checker_sha) for c in todo], chunksize=1))
     rows.sort(key=lambda r: (list(SOURCES).index(r["source"]), r["n"], r["k"], r["d"], r["file"]))
     found = {}
+    witness_sha = hashlib.sha256(witness_checker.read_bytes()).hexdigest()
     if uppers.exists():
         for line in uppers.read_text().splitlines():
             x = json.loads(line)
-            found[(x.pop("file"), x.pop("sha256"))] = x
+            if x.get("witness_checker_sha256") == witness_sha:
+                found[(x.pop("file"), x.pop("sha256"))] = x
     for r in rows:
         if r["source"] == "unitary":
             r.update(board(r["file"]))

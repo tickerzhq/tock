@@ -14,12 +14,13 @@ A draft issue for [unitaryfoundation/qldpc-challenge](https://github.com/unitary
 
 **Hard limits.** Qubit codes, CSS or not, of at most 256 qubits and 256 rows; t at most 7, and in practice 3, since certificates at t = 3 and n = 256 are 22 GB. Only odd distances 2t + 1 are shown. It shows the pure distance, so a degenerate code cannot pass, even when its distance is right. The witness checker reads at most 62 rows.
 
-**What it found on the board at commit `96c32be`.** `lean/proven/Distance/week.py` (pinned commit and tree of `codes/`), every code with a claimed d of at most 7: the counts are in `lean/proven/Distance/week.json`, summary `python3 lean/proven/Distance/week.py --summary`. 3,163 board codes pass at t = (d - 1) / 2, and for all 1,128 of them with an odd d and at most 62 rows, the witness checker accepts the board's own witness, so the distance is exactly the listed one. 354 are degenerate: the checker cannot pass them, and a separate, unproved search finds no logical operator lighter than 2t + 1. **No board code at d ≤ 7 has a logical operator lighter than its listed distance.** Codes past 256 qubits or rows were not read.
+**What it found on the board at commit `96c32be`.** `lean/proven/Distance/week.py` (pinned commit and tree of `codes/`), every code with a claimed d of at most 7: the counts are in `lean/proven/Distance/week.json`, summary `python3 lean/proven/Distance/week.py --summary`. 3,163 board codes pass at t = (d - 1) / 2, and for all 1,128 of them with an odd d and at most 62 rows, the witness checker accepts the board's own witness, so the distance is exactly the listed one. 354 are degenerate: the checker cannot pass them, and a separate, unproved search finds no logical operator lighter than 2t + 1. **No listed distance was refuted, within what was searched:** for the board codes checked with an odd d, no logical operator lighter than d was found; for those with an even d, none lighter than d - 1, so one of weight d - 1 is not ruled out. Codes past 256 qubits or rows, and those with d of 1 or 2, were not searched.
 
 **Command on one code.** In a checkout of tock, after `sh lean/proven/build.sh` and the two `lake build` lines in `docs/proven.md`:
 
 ```sh
 cd lean/proven
+cc -O2 -o Distance/out/fast Distance/fast.c    # the certificate writer for t = 3, not trusted
 python3 Distance/week.py            # fetches the board at the pinned commit, recounts, writes Distance/week.json
 python3 Distance/week.py --exact    # adds the witness checker's verdict for each pass with an odd d
 ```

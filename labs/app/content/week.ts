@@ -34,6 +34,10 @@ export const overBudget = codes.filter((c) => c.reason === "past the budget");
 export const notYet = codes.filter((c) => c.reason === "not yet run");
 export const lightRow = codes.filter((c) => c.verdict === null && c.finding);
 export const reached = codes.length - lowD.length - tooBig.length;
+// What the search rules out: a pass or a degenerate code with an odd d leaves no logical operator lighter than d; with
+// an even d, t = (d - 2) / 2 reaches only d - 1, so one of weight d - 1 is not ruled out.
+const looked = codes.filter((c) => c.verdict === 1 || c.finding);
+const oddLooked = looked.filter((c) => c.d % 2 === 1).length, evenLooked = looked.length - oddLooked;
 const odd = passed.filter((c) => c.d % 2 === 1).length;
 const bytes = ran.reduce((s, c) => s + (c.certificate_bytes ?? 0), 0);
 const size = (b: number) => (b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : (b / 1e6).toFixed(1) + " MB");
@@ -83,7 +87,7 @@ export const blocks: Block[] = [
   {p: `The checker reached ${format(reached)} of them. The other ${format(lowD.length + tooBig.length)} it cannot read or has nothing to show for: ${format(lowD.length)} claim a distance of 1 or 2, where t is 0, and ${format(tooBig.length)} have more than 256 qubits or rows.${overBudget.length ? ` ${format(overBudget.length)} were left for a later run, their certificates past the budget.` : ""}${notYet.length ? ` ${format(notYet.length)}, with certificates of up to 22 GB each, are still running; this page will say what they give.` : ""}`},
   {p: `${format(passed.length)} passed: the pure distance is at least d, or d - 1 for an even d. ${format(odd)} of them have an odd d, and for ${format(exact.length)} of those, with at most 62 rows, the witness checker also accepted a logical operator of weight d, so the distance is exactly the claimed one. The certificates came to ${size(bytes)}, streamed and never stored.`},
   {p: `${format(degenerate.length)} did not pass because they are degenerate: two Paulis of weight at most t share a syndrome, so the pure-distance checker prints 0${lightRow.length ? `, or, for ${format(lightRow.length)} with a row of weight at most 2t, must print 0 and was not run` : ""}. A 0 proves nothing, so each was looked at again by a separate program, not proved, that multiplies every pair with one syndrome. For all ${format(degenerate.length)} every product is a product of the rows, so nothing lighter than 2t + 1 is a logical operator and the claimed distance holds as far as that program sees. These distances are not shown by a proof.`},
-  {p: lighter.length ? `${format(lighter.length)} codes have a logical operator lighter than their claimed distance, so the claim is wrong. Each is in the table below, with the witness kept in the repository.` : "No code has a logical operator lighter than its claimed distance. No claim was refuted."},
+  {p: lighter.length ? `${format(lighter.length)} codes have a logical operator lighter than their claimed distance, so the claim is wrong. Each is in the table below, with the witness kept in the repository.` : `No claim was refuted, within what was searched. For the ${format(oddLooked)} codes checked with an odd claimed d, no logical operator lighter than d was found. For the ${format(evenLooked)} with an even d, none lighter than d - 1, so one of weight d - 1 is not ruled out. The other ${format(codes.length - looked.length)} were not searched.`},
   ...(lighter.length ? [lighterTable] : []),
   sourceTable,
   {p: `Of the ${format(boardPassed)} leaderboard codes that passed, the board's own certificate, from a SAT solver, already calls the distance exact for ${format(boardExact)}. The proved checker is a second route to the same lower bound, through a program whose machine code is proved rather than a solver that is trusted.`},
