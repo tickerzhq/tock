@@ -102,6 +102,8 @@ pub struct Declared {
     /// The variants of every `enum` the program writes.
     variants: HashSet<String>,
     impls: HashMap<String, HashSet<String>>,
+    /// type -> what each `impl .. for` it says a name of the trait's is: `Item` with `type Item = u8;`
+    items: HashMap<String, HashMap<String, Option<Type>>>,
 }
 
 /// Traits from outside whose methods take no part in arithmetic, so a type with one still means its own methods.
@@ -252,6 +254,18 @@ impl Declared {
             Item::Impl(i) => {
                 let of = i.trait_.as_ref().and_then(|(path, _)| path.segments.last());
                 if let (Some(of), Some(ty)) = (of.map(|s| s.ident.to_string()), type_name(&i.self_ty)) {
+                    let items = self.items.entry(ty.clone()).or_default();
+                    let mut names = body::generics(&i.generics);
+                    names.push("Self".into());
+                    for t in &i.items {
+                        let syn::ImplItem::Type(t) = t else { continue };
+                        let name = t.ident.to_string();
+                        // `type Item = T;` is another one each time
+                        match mentions_any(&t.ty, &names) {
+                            true => drop(items.insert(name, None)),
+                            false => keep(items, &name, again(&t.ty), text),
+                        }
+                    }
                     self.impls.entry(ty).or_default().insert(of);
                 }
             }
@@ -480,6 +494,8 @@ enum Holds {
     Unsaid,
     Each,
     Pairs,
+    /// `None`
+    One,
 }
 
 impl PartialEq for Holds {
@@ -1263,6 +1279,9 @@ impl Walk<'_> {
             }
             _ => {}
         }
+        if let Some(k) = self.item_of(t) {
+            return k;
+        }
         let Some(name) = self.type_name(t) else {
             return Known::default();
         };
@@ -1486,6 +1505,26 @@ impl Walk<'_> {
         }
         let alias = self.world.declared.aliases.get(name)?.as_ref()?;
         self.deeper(|| self.typed(alias))
+    }
+
+    /// What `Self::Item`, `Byte::Item` or `<Byte as Packs>::Item` is, by the `impl` that says so. It is never some other
+    /// type of the program's called `Item`.
+    fn item_of(&self, t: &Type) -> Option<Known> {
+        let Type::Path(p) = t else { return None };
+        let name = p.path.segments.last()?.ident.to_string();
+        let of = match (&p.qself, p.path.segments.len()) {
+            (Some(q), _) => type_name(&q.ty)?,
+            (None, 2) => p.path.segments[0].ident.to_string(),
+            _ => return None,
+        };
+        // a module is in small letters
+        if p.qself.is_none() && !of.starts_with(char::is_uppercase) {
+            return None;
+        }
+        let of = if of == "Self" { self.home.ty.clone()? } else { of };
+        let to = self.world.declared.items.get(&of).and_then(|i| i.get(&name));
+        let to = to.and_then(Option::as_ref);
+        Some(to.and_then(|t| self.deeper(|| self.typed(t))).unwrap_or_default())
     }
 
     /// `f`, unless it is already too many names deep.
@@ -1760,6 +1799,7 @@ impl Walk<'_> {
                 let fixed = now.fixed;
                 let holds = match now.holds {
                     Holds::Unsaid => value.holds,
+                    Holds::One if !matches!(value.holds, Holds::Unsaid) => value.holds,
                     said => said,
                 };
                 now.fixed = false;
@@ -1810,6 +1850,10 @@ impl Walk<'_> {
                 let [k, v] = self.known(x).both();
                 (k.copy(), v.copy())
             }
+            (Holds::One, _, _) => match self.put_in(m) {
+                Some(one) => (Known::default(), one),
+                None => return,
+            },
             _ => return,
         };
         let Some(now) = self.scopes.iter_mut().rev().find_map(|s| s.get_mut(&list)) else {
@@ -1822,7 +1866,24 @@ impl Walk<'_> {
                 let [k, v] = now.both();
                 now.map = Known::pairs(first(k, key), first(v, one)).map;
             }
+            Holds::One if *now == Known::default() => {
+                *now = Known {
+                    loose: now.loose,
+                    holds: now.holds,
+                    ..one.widest()
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// What a method puts in an `Option`.
+    fn put_in(&self, m: &syn::ExprMethodCall) -> Option<Known> {
+        let one = m.args.first().filter(|_| m.args.len() == 1)?;
+        match m.method.to_string().as_str() {
+            "insert" | "get_or_insert" | "replace" => Some(self.known(one).widest()),
+            "get_or_insert_with" => Some(self.unasked(one).widest()),
+            _ => None,
         }
     }
 
@@ -1897,6 +1958,12 @@ impl Walk<'_> {
             let name = m.method.to_string();
             if CELLS.contains(&of.as_str()) && GIVES_BACK.contains(&name.as_str()) {
                 return held.widest();
+            }
+        }
+        // the first thing put in it says what it is
+        if let (Holds::One, true) = (recv.holds, recv == Known::default()) {
+            if let Some(one) = self.put_in(m) {
+                return one;
             }
         }
         let place = || Int::named("usize").map(Known::of).unwrap_or_default();
@@ -2297,6 +2364,11 @@ impl Walk<'_> {
         }
     }
 
+    fn is_none(&self, p: &syn::Path) -> bool {
+        let own = |n: &str| self.world.declared.variants.contains(n);
+        p.is_ident("None") && !own("None") && self.local("None").is_none()
+    }
+
     fn known(&self, e: &Expr) -> Known {
         match e {
             Expr::Lit(l) => literal(&l.lit),
@@ -2327,6 +2399,10 @@ impl Walk<'_> {
                     },
                 }
             }
+            Expr::Path(p) if self.is_none(&p.path) => Known {
+                holds: Holds::One,
+                ..Known::default()
+            },
             Expr::Path(p) => self.path(&p.path),
             Expr::Cast(c) => {
                 let Some(to) = self.typed(&c.ty).int else {

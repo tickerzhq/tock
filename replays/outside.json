@@ -33,6 +33,6 @@
     {"path":"replays/unemp.lean","sha256":"11796234c52e9a978646573a8c9cc049c85a7eee57f19b8507ffd9d1a6627cb8","theorems":1,"axioms":["Classical.choice","Quot.sound","propext"]},
     {"path":"rules/hours70/Intent.lean","sha256":"92478e0fc85c1d5f082dc0ea6179d55ccbd11b0b867d527e456a063b7ac760c8","theorems":59,"axioms":["Classical.choice","Quot.sound","propext"]},
     {"path":"site/public/recount/october.lean","sha256":"7ef6f1403140c564fe9c1c86450f7a9c3d530ecead142d40c58e696dd81d6d23","theorems":7,"axioms":["Classical.choice","Quot.sound","propext"]},
-    {"path":"site/public/site.lean","sha256":"4511af83649fb747a531665d01c59632ef3413dc21b83c035cf9371dec277cb2","theorems":2,"axioms":["Classical.choice","Quot.sound","propext"]}
+    {"path":"site/public/site.lean","sha256":"85cc0c82e507a589418ee494b628afe82100dac84a3604d3977c88637a423f09","theorems":2,"axioms":["Classical.choice","Quot.sound","propext"]}
   ]
 }

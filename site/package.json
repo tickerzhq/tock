@@ -8,7 +8,7 @@
     "brand": "node scripts/brand-kit.mjs --tokens ../brand/brand.tokens.json",
     "brand:check": "node scripts/brand-kit.mjs --tokens ../brand/brand.tokens.json --check",
     "library": "node scripts/library.mjs",
-    "web": "node scripts/web.mjs",
+    "web": "node scripts/library.mjs && node scripts/web.mjs",
     "loop": "node scripts/loop.mjs",
     "voice": "node scripts/voice.mjs",
     "films": "node scripts/films.mjs",
@@ -19,7 +19,9 @@
     "prebuild": "node scripts/tokens.mjs && npm run icons && npm run sync",
     "build": "next build",
     "start": "next start",
+    "pretypecheck": "node scripts/library.mjs",
     "typecheck": "tsc --noEmit",
+    "pretest": "node scripts/library.mjs",
     "test": "node --test scripts/*.test.mjs",
     "e2e": "playwright test --trace off",
     "wasm": "./scripts/build-wasm.sh && npm run sync"
