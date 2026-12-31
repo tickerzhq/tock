@@ -2,7 +2,53 @@
 
 Can a language that AIs from two companies grow together be learned by fresh AIs of a company that took no part? Here the answer is judged by programs: a learner reads a message, names the steps it stands for, and those steps are run on lists nobody showed it.
 
-**No result yet.** The rules below were committed and pushed on 2026-12-31, before any model answered under them. The result will be written here whatever it shows.
+**Yes, by the bar set before the run, with one large catch.** Run on 2026-12-31: 183 Bedrock calls, 0.47 USD, and 7 Claude calls. Four fresh Claude learners read 92 of 160 new messages right with the book the world grew, and 0 of 80 with the same book scrambled. Every message they missed was one an inventor wrote against the book's own rule. The catch: the book that won was founded by OpenAI's model in the first round and never rewritten by Alibaba's. So the two companies chose the language together, and one of them wrote it.
+
+| right, of all answers | the grown book (`veiled`) | the same book scrambled | plain examples, no language |
+|---|---|---|---|
+| Claude (Anthropic), 4 and 2 learners | **92 of 160** | 0 of 80 | 19 of 20 |
+| Ministral 3 8B (Mistral), 10 and 5 learners | 53 of 400 | 2 of 200 | 1 of 20 |
+| the inventors, reading each other (`natives`) | 22 of 80 | | |
+
+| | verdict by the rules below |
+|---|---|
+| Claude | **learned as well as its makers**: 57.5% against the natives' 27.5%, scrambled 0%, all 20 exam meanings, p < 0.0001 |
+| Ministral | too weak to tell: 1 of 20 from plain examples |
+| the question | **yes**, from the one family that could be told |
+
+## What the world grew
+
+The last best book spells each step with one mark and a meaning of two steps with two marks, in order. `◇` is sort, `◑` keep positives, so `◇◑` is sort then keep positives. Ten entries give the ten marks, and ten give pairs that show the order. Nothing in the book says so. The pilot's world, with another seed, came to the same kind of code with other marks.
+
+That is the plainest language there could be: a word for each step and one rule for joining them. Both worlds found it, and the selection kept it, because it is what the other company could read.
+
+## Where the messages were lost
+
+| exam messages | written by the book's rule | Claude right |
+|---|---|---|
+| by gpt-oss-20b (OpenAI) | 20 of 20 | **80 of 80** |
+| by qwen3-coder-30b (Alibaba) | 3 of 20 | 12 of 80, which is those 3, four times |
+
+Alibaba's model wrote 17 of its 20 exam messages with marks the book never uses, such as `★` for "add up, then keep positives". No reader could know them. The Claude learners said so: "The marks △ ✚ ♠ ☆ ▽ ★ ♣ ✖ ♦ ♥ never appear in the examples, and all ten steps are already taken by other marks. Their meaning can't be determined" (`veiled-1`). Over the 23 messages that keep the rule, the four learners were right on all 92 answers.
+
+So the stranger learned the language completely, and one of its two makers did not keep to it. That is also why the natives score low. qwen3-coder-30b read 21 of OpenAI's 40 messages right. gpt-oss-20b read 1 of Alibaba's 40, most of them in marks it had never seen, and 2 of its 4 reading calls ran out of 32,000 tokens.
+
+## Read these numbers with care
+
+- **One company wrote the language.** Book 3 came from gpt-oss-20b in round 1 and scored 62.5% in every round. Alibaba's children of it (book 7, 50%) and OpenAI's grandchildren never beat it. Alibaba took part as a reader, a judge and a writer of exam messages. The language was grown in the sense that both companies chose it. Its marks came from one.
+- **The language is a code, not a grammar.** One mark a step and a fixed order. A learner that finds the ten marks has it all. This says that a language invented by models of one company and chosen by two can pass to a third. It says nothing about languages with more structure (bench/woven).
+- **One family could be told.** Ministral named 1 of 20 meanings from plain examples, with no language at all. That fails the bar, though with the book it got 53 of 400 against 2 of 200 scrambled. So it picked up a little. As in bench/gpu and bench/nested, it is near the floor.
+- **The learners are the same family as the one that set this up.** The Claude learners had no tools and saw only their prompt. The rules, the exam and the grader were written in a session of a Claude model too.
+- **The scrambled control held here, and it can fail.** In bench/meaning a scramble of real pairs was undone by 4 of 10 learners (24 of 120). Here both Claude learners saw that "the example pairs do not equal their two marks joined together" and answered only what single marks supported: 0 of 80. A control whose results come from steps the language never has (abs, triple and so on) scored 0 of 120 there, and is the better control for the next run.
+- **gpt-oss-20b ran out of room** on 11 of 183 calls, 2 of them natives reads. That lowers the natives' share, which the "as well as its makers" line is measured against. The pilot showed it, and the rules allowed no change after a pass.
+
+## The pilot
+
+58 calls, 0.17 USD. All five rules held: every round and the exam ran, the last book had 20 entries, 88% to 100% of each model's calls came back readable, both inventors wrote all 10 messages, and the natives were right twice. Its answers do not count. They are in `runs/pilot`.
+
+The rules below were committed and pushed on 2026-12-31, before any model answered under them. They are unchanged.
+
+# The rules
 
 ## Why ask
 

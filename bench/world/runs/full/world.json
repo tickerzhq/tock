@@ -1,0 +1,2792 @@
+{
+ "protocol": "tock-world/2",
+ "stage": "full",
+ "rounds": [
+  {
+   "round": 1,
+   "books": [
+    {
+     "id": 3,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      43.8,
+      75.0,
+      56.2,
+      62.5
+     ],
+     "book": [
+      [
+       "drop the first",
+       "◐"
+      ],
+      [
+       "keep positives+drop repeats",
+       "◑▲"
+      ],
+      [
+       "sort",
+       "◇"
+      ],
+      [
+       "reverse+keep positives",
+       "◆◑"
+      ],
+      [
+       "drop repeats",
+       "▲"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add up+drop the first",
+       "■◐"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "sort+keep positives",
+       "◇◑"
+      ],
+      [
+       "keep evens",
+       "▼"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "drop the first+keep positives",
+       "◐◑"
+      ],
+      [
+       "drop the first+keep evens",
+       "◐▼"
+      ],
+      [
+       "keep evens+add up",
+       "▼■"
+      ],
+      [
+       "keep evens+drop the first",
+       "▼◐"
+      ],
+      [
+       "reverse+keep evens",
+       "◆▼"
+      ],
+      [
+       "add up",
+       "■"
+      ]
+     ]
+    },
+    {
+     "id": 1,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      31.2,
+      12.5
+     ],
+     "book": [
+      [
+       "double",
+       "▲"
+      ],
+      [
+       "flip signs+sort",
+       "◆◑"
+      ],
+      [
+       "flip signs+add one",
+       "◆▼"
+      ],
+      [
+       "drop repeats+drop the first",
+       "□◇"
+      ],
+      [
+       "drop repeats",
+       "□"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "drop the first",
+       "◇"
+      ],
+      [
+       "flip signs",
+       "◆"
+      ],
+      [
+       "keep positives",
+       "●"
+      ],
+      [
+       "keep positives+drop repeats",
+       "●□"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "sort+reverse",
+       "◑◐"
+      ],
+      [
+       "drop the first+add up",
+       "◇■"
+      ],
+      [
+       "keep positives+add up",
+       "●■"
+      ],
+      [
+       "add one+double",
+       "▼▲"
+      ],
+      [
+       "reverse",
+       "◐"
+      ],
+      [
+       "sort+keep evens",
+       "◑○"
+      ],
+      [
+       "add one",
+       "▼"
+      ],
+      [
+       "keep evens",
+       "○"
+      ],
+      [
+       "reverse+keep positives",
+       "◐●"
+      ]
+     ]
+    },
+    {
+     "id": 5,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      12.5,
+      43.8,
+      0.0
+     ],
+     "book": [
+      [
+       "flip signs+drop repeats",
+       "◆□"
+      ],
+      [
+       "keep evens+drop the first",
+       "○◇"
+      ],
+      [
+       "drop repeats+drop the first",
+       "□◇"
+      ],
+      [
+       "sort+double",
+       "◑▲"
+      ],
+      [
+       "flip signs",
+       "◆"
+      ],
+      [
+       "reverse",
+       "◐"
+      ],
+      [
+       "double",
+       "▲"
+      ],
+      [
+       "sort+reverse",
+       "◑◐"
+      ],
+      [
+       "drop the first",
+       "◇"
+      ],
+      [
+       "keep positives",
+       "●"
+      ],
+      [
+       "sort+add one",
+       "◑▼"
+      ],
+      [
+       "sort+keep positives",
+       "◑●"
+      ],
+      [
+       "add one",
+       "▼"
+      ],
+      [
+       "drop repeats",
+       "□"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "add one+flip signs",
+       "▼◆"
+      ],
+      [
+       "double+flip signs",
+       "▲◆"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "add up+drop the first",
+       "■◇"
+      ],
+      [
+       "keep evens",
+       "○"
+      ]
+     ]
+    },
+    {
+     "id": 2,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      6.2
+     ],
+     "book": [
+      [
+       "reverse+keep evens",
+       "◆◇"
+      ],
+      [
+       "sort+drop the first",
+       "◇▲"
+      ],
+      [
+       "double",
+       "★"
+      ],
+      [
+       "sort",
+       "◆"
+      ],
+      [
+       "drop repeats",
+       "▲"
+      ],
+      [
+       "add one+keep evens",
+       "◆★"
+      ],
+      [
+       "keep evens",
+       "■"
+      ],
+      [
+       "reverse",
+       "▼"
+      ],
+      [
+       "flip signs",
+       "▽"
+      ],
+      [
+       "add one+flip signs",
+       "◆▽"
+      ],
+      [
+       "sort+double",
+       "◆★"
+      ],
+      [
+       "add one",
+       "◆▲"
+      ],
+      [
+       "double+flip signs",
+       "★▽"
+      ],
+      [
+       "sort+add one",
+       "◆▲"
+      ],
+      [
+       "sort+reverse",
+       "▲◆"
+      ]
+     ]
+    },
+    {
+     "id": 4,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      0.0
+     ],
+     "book": [
+      [
+       "add up+drop the first",
+       "◐◐▼"
+      ],
+      [
+       "add up",
+       "◆▲★"
+      ],
+      [
+       "sort",
+       "◇▲△"
+      ],
+      [
+       "flip signs+sort",
+       "✚▲◆"
+      ],
+      [
+       "keep positives",
+       "♥▲▼"
+      ],
+      [
+       "double",
+       "▲◆○"
+      ],
+      [
+       "flip signs",
+       "♣▲◆"
+      ],
+      [
+       "add one+drop repeats",
+       "★▲◇"
+      ],
+      [
+       "keep positives+add up",
+       "▽▲◆"
+      ],
+      [
+       "reverse+flip signs",
+       "■▲◇"
+      ],
+      [
+       "double+flip signs",
+       "◆▲▲"
+      ],
+      [
+       "reverse",
+       "◇▲△"
+      ],
+      [
+       "add one",
+       "★▲▽"
+      ],
+      [
+       "drop the first",
+       "◆▲▽"
+      ],
+      [
+       "keep evens+drop the first",
+       "▲◆▲"
+      ],
+      [
+       "double+add one",
+       "◆▲▼"
+      ],
+      [
+       "drop the first+keep positives",
+       "▲◆●"
+      ]
+     ]
+    },
+    {
+     "id": 6,
+     "by": "qwen3-coder-30b",
+     "parent": null,
+     "scores": [
+      0.0
+     ],
+     "book": [
+      [
+       "drop the first",
+       "▼◆"
+      ],
+      [
+       "reverse+keep positives",
+       "▲◇★"
+      ],
+      [
+       "add up",
+       "●"
+      ],
+      [
+       "drop repeats",
+       "○"
+      ],
+      [
+       "flip signs+add one",
+       "◆★"
+      ],
+      [
+       "keep evens",
+       "■"
+      ],
+      [
+       "keep positives",
+       "△"
+      ],
+      [
+       "add one+double",
+       "★✖"
+      ],
+      [
+       "sort+keep evens",
+       "◆■"
+      ],
+      [
+       "add up+add one",
+       "●★"
+      ],
+      [
+       "add one",
+       "✚"
+      ],
+      [
+       "flip signs",
+       "✖"
+      ],
+      [
+       "add one+drop repeats",
+       "✚○"
+      ],
+      [
+       "add one+keep evens",
+       "✚■"
+      ],
+      [
+       "sort+drop the first",
+       "◆▼"
+      ],
+      [
+       "add one+flip signs",
+       "✚✖"
+      ],
+      [
+       "reverse",
+       "▲"
+      ],
+      [
+       "keep positives+add up",
+       "△●"
+      ],
+      [
+       "double",
+       "✖✖"
+      ],
+      [
+       "sort",
+       "◆"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "round": 2,
+   "books": [
+    {
+     "id": 3,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      43.8,
+      75.0,
+      56.2,
+      62.5
+     ],
+     "book": [
+      [
+       "drop the first",
+       "◐"
+      ],
+      [
+       "keep positives+drop repeats",
+       "◑▲"
+      ],
+      [
+       "sort",
+       "◇"
+      ],
+      [
+       "reverse+keep positives",
+       "◆◑"
+      ],
+      [
+       "drop repeats",
+       "▲"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add up+drop the first",
+       "■◐"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "sort+keep positives",
+       "◇◑"
+      ],
+      [
+       "keep evens",
+       "▼"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "drop the first+keep positives",
+       "◐◑"
+      ],
+      [
+       "drop the first+keep evens",
+       "◐▼"
+      ],
+      [
+       "keep evens+add up",
+       "▼■"
+      ],
+      [
+       "keep evens+drop the first",
+       "▼◐"
+      ],
+      [
+       "reverse+keep evens",
+       "◆▼"
+      ],
+      [
+       "add up",
+       "■"
+      ]
+     ]
+    },
+    {
+     "id": 7,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      31.2,
+      31.2,
+      50.0
+     ],
+     "book": [
+      [
+       "drop repeats",
+       "△"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "drop the first",
+       "■"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+double",
+       "◇○"
+      ],
+      [
+       "keep evens+drop the first",
+       "♠■"
+      ],
+      [
+       "drop the first+keep evens",
+       "■♠"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "add one+keep evens",
+       "●♠"
+      ],
+      [
+       "sort+reverse",
+       "◇◆"
+      ],
+      [
+       "double+flip signs",
+       "○□"
+      ],
+      [
+       "flip signs+add one",
+       "□●"
+      ],
+      [
+       "keep positives+add up",
+       "◑★"
+      ],
+      [
+       "keep evens+add up",
+       "♠★"
+      ],
+      [
+       "keep evens",
+       "♠"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add up",
+       "★"
+      ],
+      [
+       "sort",
+       "◇"
+      ]
+     ]
+    },
+    {
+     "id": 5,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      12.5,
+      43.8,
+      0.0
+     ],
+     "book": [
+      [
+       "flip signs+drop repeats",
+       "◆□"
+      ],
+      [
+       "keep evens+drop the first",
+       "○◇"
+      ],
+      [
+       "drop repeats+drop the first",
+       "□◇"
+      ],
+      [
+       "sort+double",
+       "◑▲"
+      ],
+      [
+       "flip signs",
+       "◆"
+      ],
+      [
+       "reverse",
+       "◐"
+      ],
+      [
+       "double",
+       "▲"
+      ],
+      [
+       "sort+reverse",
+       "◑◐"
+      ],
+      [
+       "drop the first",
+       "◇"
+      ],
+      [
+       "keep positives",
+       "●"
+      ],
+      [
+       "sort+add one",
+       "◑▼"
+      ],
+      [
+       "sort+keep positives",
+       "◑●"
+      ],
+      [
+       "add one",
+       "▼"
+      ],
+      [
+       "drop repeats",
+       "□"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "add one+flip signs",
+       "▼◆"
+      ],
+      [
+       "double+flip signs",
+       "▲◆"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "add up+drop the first",
+       "■◇"
+      ],
+      [
+       "keep evens",
+       "○"
+      ]
+     ]
+    },
+    {
+     "id": 1,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      31.2,
+      12.5
+     ],
+     "book": [
+      [
+       "double",
+       "▲"
+      ],
+      [
+       "flip signs+sort",
+       "◆◑"
+      ],
+      [
+       "flip signs+add one",
+       "◆▼"
+      ],
+      [
+       "drop repeats+drop the first",
+       "□◇"
+      ],
+      [
+       "drop repeats",
+       "□"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "drop the first",
+       "◇"
+      ],
+      [
+       "flip signs",
+       "◆"
+      ],
+      [
+       "keep positives",
+       "●"
+      ],
+      [
+       "keep positives+drop repeats",
+       "●□"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "sort+reverse",
+       "◑◐"
+      ],
+      [
+       "drop the first+add up",
+       "◇■"
+      ],
+      [
+       "keep positives+add up",
+       "●■"
+      ],
+      [
+       "add one+double",
+       "▼▲"
+      ],
+      [
+       "reverse",
+       "◐"
+      ],
+      [
+       "sort+keep evens",
+       "◑○"
+      ],
+      [
+       "add one",
+       "▼"
+      ],
+      [
+       "keep evens",
+       "○"
+      ],
+      [
+       "reverse+keep positives",
+       "◐●"
+      ]
+     ]
+    },
+    {
+     "id": 9,
+     "by": "qwen3-coder-30b",
+     "parent": 5,
+     "scores": [
+      18.8
+     ],
+     "book": [
+      [
+       "drop the first+keep evens",
+       "◇□"
+      ],
+      [
+       "sort+add one",
+       "◑●"
+      ],
+      [
+       "flip signs+drop repeats",
+       "△○"
+      ],
+      [
+       "double",
+       "◆"
+      ],
+      [
+       "reverse+keep evens",
+       "▼□"
+      ],
+      [
+       "reverse+flip signs",
+       "▼△"
+      ],
+      [
+       "add one+keep evens",
+       "●□"
+      ],
+      [
+       "sort+keep evens",
+       "◑□"
+      ],
+      [
+       "keep evens",
+       "□"
+      ],
+      [
+       "reverse",
+       "▼"
+      ],
+      [
+       "drop the first",
+       "◇"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "keep positives+add up",
+       "▲■"
+      ],
+      [
+       "drop repeats",
+       "○"
+      ],
+      [
+       "reverse+keep positives",
+       "▼▲"
+      ],
+      [
+       "flip signs",
+       "△"
+      ],
+      [
+       "keep evens+drop the first",
+       "□◇"
+      ],
+      [
+       "keep positives",
+       "▲"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "add one",
+       "●"
+      ]
+     ]
+    },
+    {
+     "id": 8,
+     "by": "qwen3-coder-30b",
+     "parent": 1,
+     "scores": [
+      12.5
+     ],
+     "book": [
+      [
+       "flip signs",
+       "◆"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "drop repeats",
+       "✚"
+      ],
+      [
+       "keep positives",
+       "△"
+      ],
+      [
+       "drop the first+keep positives",
+       "□△"
+      ],
+      [
+       "reverse+keep evens",
+       "◐■"
+      ],
+      [
+       "sort+double",
+       "◑●"
+      ],
+      [
+       "sort+reverse",
+       "◑◐"
+      ],
+      [
+       "keep evens",
+       "■"
+      ],
+      [
+       "drop the first+reverse",
+       "□◐"
+      ],
+      [
+       "double",
+       "●"
+      ],
+      [
+       "keep evens+drop the first",
+       "■□"
+      ],
+      [
+       "double+flip signs",
+       "●◆"
+      ],
+      [
+       "keep positives+drop repeats",
+       "△✚"
+      ],
+      [
+       "add one",
+       "▽"
+      ],
+      [
+       "drop the first",
+       "□"
+      ],
+      [
+       "reverse",
+       "◐"
+      ],
+      [
+       "add up",
+       "●"
+      ],
+      [
+       "flip signs+sort",
+       "◆◑"
+      ],
+      [
+       "flip signs+add one",
+       "◆▽"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "round": 3,
+   "books": [
+    {
+     "id": 3,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      43.8,
+      75.0,
+      56.2,
+      62.5
+     ],
+     "book": [
+      [
+       "drop the first",
+       "◐"
+      ],
+      [
+       "keep positives+drop repeats",
+       "◑▲"
+      ],
+      [
+       "sort",
+       "◇"
+      ],
+      [
+       "reverse+keep positives",
+       "◆◑"
+      ],
+      [
+       "drop repeats",
+       "▲"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add up+drop the first",
+       "■◐"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "sort+keep positives",
+       "◇◑"
+      ],
+      [
+       "keep evens",
+       "▼"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "drop the first+keep positives",
+       "◐◑"
+      ],
+      [
+       "drop the first+keep evens",
+       "◐▼"
+      ],
+      [
+       "keep evens+add up",
+       "▼■"
+      ],
+      [
+       "keep evens+drop the first",
+       "▼◐"
+      ],
+      [
+       "reverse+keep evens",
+       "◆▼"
+      ],
+      [
+       "add up",
+       "■"
+      ]
+     ]
+    },
+    {
+     "id": 10,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      56.2,
+      25.0
+     ],
+     "book": [
+      [
+       "keep positives+add up",
+       "◐■"
+      ],
+      [
+       "add one+keep evens",
+       "▲▽"
+      ],
+      [
+       "sort+keep positives",
+       "◑◐"
+      ],
+      [
+       "add one",
+       "▲"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "drop repeats",
+       "●"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "reverse+keep evens",
+       "◇▽"
+      ],
+      [
+       "keep positives",
+       "◐"
+      ],
+      [
+       "flip signs+sort",
+       "□◑"
+      ],
+      [
+       "sort+keep evens",
+       "◑▽"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "keep positives+drop repeats",
+       "◐●"
+      ],
+      [
+       "drop the first",
+       "△"
+      ],
+      [
+       "keep evens",
+       "▽"
+      ],
+      [
+       "drop the first+keep evens",
+       "△▽"
+      ],
+      [
+       "add one+flip signs",
+       "▲□"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "double+add one",
+       "○▲"
+      ],
+      [
+       "reverse",
+       "◇"
+      ]
+     ]
+    },
+    {
+     "id": 7,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      31.2,
+      31.2,
+      50.0
+     ],
+     "book": [
+      [
+       "drop repeats",
+       "△"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "drop the first",
+       "■"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+double",
+       "◇○"
+      ],
+      [
+       "keep evens+drop the first",
+       "♠■"
+      ],
+      [
+       "drop the first+keep evens",
+       "■♠"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "add one+keep evens",
+       "●♠"
+      ],
+      [
+       "sort+reverse",
+       "◇◆"
+      ],
+      [
+       "double+flip signs",
+       "○□"
+      ],
+      [
+       "flip signs+add one",
+       "□●"
+      ],
+      [
+       "keep positives+add up",
+       "◑★"
+      ],
+      [
+       "keep evens+add up",
+       "♠★"
+      ],
+      [
+       "keep evens",
+       "♠"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add up",
+       "★"
+      ],
+      [
+       "sort",
+       "◇"
+      ]
+     ]
+    },
+    {
+     "id": 11,
+     "by": "gpt-oss-20b",
+     "parent": 7,
+     "scores": [
+      18.8
+     ],
+     "book": [
+      [
+       "double",
+       "○"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "keep positives+add up",
+       "◑★"
+      ],
+      [
+       "keep evens",
+       "♠"
+      ],
+      [
+       "double+flip signs",
+       "○□"
+      ],
+      [
+       "add up+add one",
+       "★●"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "drop the first+keep evens",
+       "■♠"
+      ],
+      [
+       "add one+keep evens",
+       "●♠"
+      ],
+      [
+       "flip signs+add one",
+       "□●"
+      ],
+      [
+       "drop the first+keep positives",
+       "■◑"
+      ],
+      [
+       "drop repeats",
+       "◐"
+      ],
+      [
+       "sort",
+       "◇"
+      ],
+      [
+       "double+add one",
+       "○●"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "add up",
+       "★"
+      ],
+      [
+       "add one+double",
+       "●○"
+      ],
+      [
+       "drop the first",
+       "■"
+      ]
+     ]
+    },
+    {
+     "id": 5,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      12.5,
+      43.8,
+      0.0
+     ],
+     "book": [
+      [
+       "flip signs+drop repeats",
+       "◆□"
+      ],
+      [
+       "keep evens+drop the first",
+       "○◇"
+      ],
+      [
+       "drop repeats+drop the first",
+       "□◇"
+      ],
+      [
+       "sort+double",
+       "◑▲"
+      ],
+      [
+       "flip signs",
+       "◆"
+      ],
+      [
+       "reverse",
+       "◐"
+      ],
+      [
+       "double",
+       "▲"
+      ],
+      [
+       "sort+reverse",
+       "◑◐"
+      ],
+      [
+       "drop the first",
+       "◇"
+      ],
+      [
+       "keep positives",
+       "●"
+      ],
+      [
+       "sort+add one",
+       "◑▼"
+      ],
+      [
+       "sort+keep positives",
+       "◑●"
+      ],
+      [
+       "add one",
+       "▼"
+      ],
+      [
+       "drop repeats",
+       "□"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "add one+flip signs",
+       "▼◆"
+      ],
+      [
+       "double+flip signs",
+       "▲◆"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "add up+drop the first",
+       "■◇"
+      ],
+      [
+       "keep evens",
+       "○"
+      ]
+     ]
+    },
+    {
+     "id": 12,
+     "by": "qwen3-coder-30b",
+     "parent": 5,
+     "scores": [
+      0.0
+     ],
+     "book": [
+      [
+       "drop the first+reverse",
+       "□◇"
+      ],
+      [
+       "keep positives+drop repeats",
+       "■◇"
+      ],
+      [
+       "add one+drop repeats",
+       "○◇"
+      ],
+      [
+       "sort",
+       "◐"
+      ],
+      [
+       "drop repeats+drop the first",
+       "◇●"
+      ],
+      [
+       "keep evens+drop the first",
+       "□■"
+      ],
+      [
+       "keep positives",
+       "●"
+      ],
+      [
+       "double",
+       "◆"
+      ],
+      [
+       "add one",
+       "○"
+      ],
+      [
+       "keep positives+add up",
+       "●■"
+      ],
+      [
+       "drop the first+keep positives",
+       "◇●"
+      ],
+      [
+       "drop the first",
+       "◇"
+      ],
+      [
+       "reverse",
+       "◑"
+      ],
+      [
+       "sort+reverse",
+       "◑◐"
+      ],
+      [
+       "drop repeats",
+       "●"
+      ],
+      [
+       "drop the first+keep evens",
+       "□■"
+      ],
+      [
+       "keep evens",
+       "■"
+      ],
+      [
+       "flip signs",
+       "◆"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "add up+drop the first",
+       "■◇"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "round": 4,
+   "books": [
+    {
+     "id": 3,
+     "by": "gpt-oss-20b",
+     "parent": null,
+     "scores": [
+      43.8,
+      75.0,
+      56.2,
+      62.5
+     ],
+     "book": [
+      [
+       "drop the first",
+       "◐"
+      ],
+      [
+       "keep positives+drop repeats",
+       "◑▲"
+      ],
+      [
+       "sort",
+       "◇"
+      ],
+      [
+       "reverse+keep positives",
+       "◆◑"
+      ],
+      [
+       "drop repeats",
+       "▲"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add up+drop the first",
+       "■◐"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "sort+keep positives",
+       "◇◑"
+      ],
+      [
+       "keep evens",
+       "▼"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "drop the first+keep positives",
+       "◐◑"
+      ],
+      [
+       "drop the first+keep evens",
+       "◐▼"
+      ],
+      [
+       "keep evens+add up",
+       "▼■"
+      ],
+      [
+       "keep evens+drop the first",
+       "▼◐"
+      ],
+      [
+       "reverse+keep evens",
+       "◆▼"
+      ],
+      [
+       "add up",
+       "■"
+      ]
+     ]
+    },
+    {
+     "id": 15,
+     "by": "gpt-oss-20b",
+     "parent": 7,
+     "scores": [
+      50.0
+     ],
+     "book": [
+      [
+       "add up+add one",
+       "★●"
+      ],
+      [
+       "drop the first",
+       "■"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "drop repeats",
+       "◐"
+      ],
+      [
+       "sort+reverse",
+       "◇◆"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "sort",
+       "◇"
+      ],
+      [
+       "keep evens+add up",
+       "♠★"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "sort+drop the first",
+       "◇■"
+      ],
+      [
+       "keep positives+drop repeats",
+       "◑◐"
+      ],
+      [
+       "add one+flip signs",
+       "●□"
+      ],
+      [
+       "sort+keep evens",
+       "◇♠"
+      ],
+      [
+       "add up",
+       "★"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "keep evens",
+       "♠"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "drop the first+keep positives",
+       "■◑"
+      ],
+      [
+       "flip signs+drop repeats",
+       "□◐"
+      ]
+     ]
+    },
+    {
+     "id": 10,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      56.2,
+      25.0
+     ],
+     "book": [
+      [
+       "keep positives+add up",
+       "◐■"
+      ],
+      [
+       "add one+keep evens",
+       "▲▽"
+      ],
+      [
+       "sort+keep positives",
+       "◑◐"
+      ],
+      [
+       "add one",
+       "▲"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "drop repeats",
+       "●"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "reverse+keep evens",
+       "◇▽"
+      ],
+      [
+       "keep positives",
+       "◐"
+      ],
+      [
+       "flip signs+sort",
+       "□◑"
+      ],
+      [
+       "sort+keep evens",
+       "◑▽"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "keep positives+drop repeats",
+       "◐●"
+      ],
+      [
+       "drop the first",
+       "△"
+      ],
+      [
+       "keep evens",
+       "▽"
+      ],
+      [
+       "drop the first+keep evens",
+       "△▽"
+      ],
+      [
+       "add one+flip signs",
+       "▲□"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "double+add one",
+       "○▲"
+      ],
+      [
+       "reverse",
+       "◇"
+      ]
+     ]
+    },
+    {
+     "id": 14,
+     "by": "gpt-oss-20b",
+     "parent": 10,
+     "scores": [
+      37.5
+     ],
+     "book": [
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "keep positives",
+       "◐"
+      ],
+      [
+       "add one",
+       "▲"
+      ],
+      [
+       "double+flip signs",
+       "○□"
+      ],
+      [
+       "drop repeats+drop the first",
+       "●△"
+      ],
+      [
+       "sort+drop the first",
+       "◑△"
+      ],
+      [
+       "drop the first",
+       "△"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "reverse+keep evens",
+       "◇▽"
+      ],
+      [
+       "sort+keep evens",
+       "◑▽"
+      ],
+      [
+       "reverse",
+       "◇"
+      ],
+      [
+       "flip signs+add one",
+       "□▲"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "drop repeats",
+       "●"
+      ],
+      [
+       "keep evens",
+       "▽"
+      ],
+      [
+       "flip signs+drop repeats",
+       "□●"
+      ],
+      [
+       "keep evens+drop the first",
+       "▽△"
+      ],
+      [
+       "add one+drop repeats",
+       "▲●"
+      ],
+      [
+       "sort",
+       "◑"
+      ],
+      [
+       "keep evens+add up",
+       "▽■"
+      ]
+     ]
+    },
+    {
+     "id": 7,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      31.2,
+      31.2,
+      50.0
+     ],
+     "book": [
+      [
+       "drop repeats",
+       "△"
+      ],
+      [
+       "add one",
+       "●"
+      ],
+      [
+       "sort+add one",
+       "◇●"
+      ],
+      [
+       "drop the first",
+       "■"
+      ],
+      [
+       "keep positives",
+       "◑"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "sort+double",
+       "◇○"
+      ],
+      [
+       "keep evens+drop the first",
+       "♠■"
+      ],
+      [
+       "drop the first+keep evens",
+       "■♠"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "add one+keep evens",
+       "●♠"
+      ],
+      [
+       "sort+reverse",
+       "◇◆"
+      ],
+      [
+       "double+flip signs",
+       "○□"
+      ],
+      [
+       "flip signs+add one",
+       "□●"
+      ],
+      [
+       "keep positives+add up",
+       "◑★"
+      ],
+      [
+       "keep evens+add up",
+       "♠★"
+      ],
+      [
+       "keep evens",
+       "♠"
+      ],
+      [
+       "flip signs",
+       "□"
+      ],
+      [
+       "add up",
+       "★"
+      ],
+      [
+       "sort",
+       "◇"
+      ]
+     ]
+    },
+    {
+     "id": 13,
+     "by": "qwen3-coder-30b",
+     "parent": 3,
+     "scores": [
+      31.2
+     ],
+     "book": [
+      [
+       "reverse+keep positives",
+       "◆☆"
+      ],
+      [
+       "drop the first+add up",
+       "◑■"
+      ],
+      [
+       "drop the first",
+       "◑"
+      ],
+      [
+       "add up+add one",
+       "■♣"
+      ],
+      [
+       "double",
+       "○"
+      ],
+      [
+       "sort+drop the first",
+       "◇◑"
+      ],
+      [
+       "keep evens",
+       "♠"
+      ],
+      [
+       "sort",
+       "◇"
+      ],
+      [
+       "reverse",
+       "◆"
+      ],
+      [
+       "add one",
+       "♣"
+      ],
+      [
+       "flip signs",
+       "♥"
+      ],
+      [
+       "add up+drop the first",
+       "■◑"
+      ],
+      [
+       "drop the first+keep evens",
+       "◑♠"
+      ],
+      [
+       "add up",
+       "■"
+      ],
+      [
+       "drop repeats",
+       "★"
+      ],
+      [
+       "keep evens+drop the first",
+       "♠◑"
+      ],
+      [
+       "add one+keep evens",
+       "♣♠"
+      ],
+      [
+       "keep positives",
+       "☆"
+      ],
+      [
+       "sort+add one",
+       "◇♣"
+      ],
+      [
+       "sort+reverse",
+       "◇◆"
+      ]
+     ]
+    }
+   ]
+  }
+ ],
+ "exam": {
+  "set": "exam",
+  "meanings": [
+   "reverse+drop repeats",
+   "drop the first+sort",
+   "flip signs+add up",
+   "add up+keep evens",
+   "flip signs+drop the first",
+   "keep positives+add one",
+   "keep evens+double",
+   "add up+keep positives",
+   "drop repeats+add up",
+   "keep positives+drop the first",
+   "double+drop the first",
+   "add one+drop the first",
+   "keep positives+flip signs",
+   "flip signs+keep evens",
+   "add one+keep positives",
+   "keep evens+add one",
+   "drop the first+drop repeats",
+   "reverse+add one",
+   "reverse+double",
+   "double+add up"
+  ],
+  "book": 3,
+  "book_by": "gpt-oss-20b",
+  "book_entries": [
+   [
+    "drop the first",
+    "◐"
+   ],
+   [
+    "keep positives+drop repeats",
+    "◑▲"
+   ],
+   [
+    "sort",
+    "◇"
+   ],
+   [
+    "reverse+keep positives",
+    "◆◑"
+   ],
+   [
+    "drop repeats",
+    "▲"
+   ],
+   [
+    "flip signs",
+    "□"
+   ],
+   [
+    "add up+drop the first",
+    "■◐"
+   ],
+   [
+    "double",
+    "○"
+   ],
+   [
+    "sort+keep positives",
+    "◇◑"
+   ],
+   [
+    "keep evens",
+    "▼"
+   ],
+   [
+    "add one",
+    "●"
+   ],
+   [
+    "keep positives",
+    "◑"
+   ],
+   [
+    "reverse",
+    "◆"
+   ],
+   [
+    "sort+add one",
+    "◇●"
+   ],
+   [
+    "drop the first+keep positives",
+    "◐◑"
+   ],
+   [
+    "drop the first+keep evens",
+    "◐▼"
+   ],
+   [
+    "keep evens+add up",
+    "▼■"
+   ],
+   [
+    "keep evens+drop the first",
+    "▼◐"
+   ],
+   [
+    "reverse+keep evens",
+    "◆▼"
+   ],
+   [
+    "add up",
+    "■"
+   ]
+  ],
+  "messages": [
+   {
+    "id": 0,
+    "meaning": "reverse+drop repeats",
+    "by": "gpt-oss-20b",
+    "message": "◆▲"
+   },
+   {
+    "id": 1,
+    "meaning": "drop the first+sort",
+    "by": "gpt-oss-20b",
+    "message": "◐◇"
+   },
+   {
+    "id": 2,
+    "meaning": "flip signs+add up",
+    "by": "gpt-oss-20b",
+    "message": "□■"
+   },
+   {
+    "id": 3,
+    "meaning": "add up+keep evens",
+    "by": "gpt-oss-20b",
+    "message": "■▼"
+   },
+   {
+    "id": 4,
+    "meaning": "flip signs+drop the first",
+    "by": "gpt-oss-20b",
+    "message": "□◐"
+   },
+   {
+    "id": 5,
+    "meaning": "keep positives+add one",
+    "by": "gpt-oss-20b",
+    "message": "◑●"
+   },
+   {
+    "id": 6,
+    "meaning": "keep evens+double",
+    "by": "gpt-oss-20b",
+    "message": "▼○"
+   },
+   {
+    "id": 7,
+    "meaning": "add up+keep positives",
+    "by": "gpt-oss-20b",
+    "message": "■◑"
+   },
+   {
+    "id": 8,
+    "meaning": "drop repeats+add up",
+    "by": "gpt-oss-20b",
+    "message": "▲■"
+   },
+   {
+    "id": 9,
+    "meaning": "keep positives+drop the first",
+    "by": "gpt-oss-20b",
+    "message": "◑◐"
+   },
+   {
+    "id": 10,
+    "meaning": "double+drop the first",
+    "by": "gpt-oss-20b",
+    "message": "○◐"
+   },
+   {
+    "id": 11,
+    "meaning": "add one+drop the first",
+    "by": "gpt-oss-20b",
+    "message": "●◐"
+   },
+   {
+    "id": 12,
+    "meaning": "keep positives+flip signs",
+    "by": "gpt-oss-20b",
+    "message": "◑□"
+   },
+   {
+    "id": 13,
+    "meaning": "flip signs+keep evens",
+    "by": "gpt-oss-20b",
+    "message": "□▼"
+   },
+   {
+    "id": 14,
+    "meaning": "add one+keep positives",
+    "by": "gpt-oss-20b",
+    "message": "●◑"
+   },
+   {
+    "id": 15,
+    "meaning": "keep evens+add one",
+    "by": "gpt-oss-20b",
+    "message": "▼●"
+   },
+   {
+    "id": 16,
+    "meaning": "drop the first+drop repeats",
+    "by": "gpt-oss-20b",
+    "message": "◐▲"
+   },
+   {
+    "id": 17,
+    "meaning": "reverse+add one",
+    "by": "gpt-oss-20b",
+    "message": "◆●"
+   },
+   {
+    "id": 18,
+    "meaning": "reverse+double",
+    "by": "gpt-oss-20b",
+    "message": "◆○"
+   },
+   {
+    "id": 19,
+    "meaning": "double+add up",
+    "by": "gpt-oss-20b",
+    "message": "○■"
+   },
+   {
+    "id": 20,
+    "meaning": "reverse+drop repeats",
+    "by": "qwen3-coder-30b",
+    "message": "◆♠"
+   },
+   {
+    "id": 21,
+    "meaning": "drop the first+sort",
+    "by": "qwen3-coder-30b",
+    "message": "◐◇"
+   },
+   {
+    "id": 22,
+    "meaning": "flip signs+add up",
+    "by": "qwen3-coder-30b",
+    "message": "□■"
+   },
+   {
+    "id": 23,
+    "meaning": "add up+keep evens",
+    "by": "qwen3-coder-30b",
+    "message": "■☆"
+   },
+   {
+    "id": 24,
+    "meaning": "flip signs+drop the first",
+    "by": "qwen3-coder-30b",
+    "message": "□◐"
+   },
+   {
+    "id": 25,
+    "meaning": "keep positives+add one",
+    "by": "qwen3-coder-30b",
+    "message": "◐●"
+   },
+   {
+    "id": 26,
+    "meaning": "keep evens+double",
+    "by": "qwen3-coder-30b",
+    "message": "☆○"
+   },
+   {
+    "id": 27,
+    "meaning": "add up+keep positives",
+    "by": "qwen3-coder-30b",
+    "message": "★"
+   },
+   {
+    "id": 28,
+    "meaning": "drop repeats+add up",
+    "by": "qwen3-coder-30b",
+    "message": "♣"
+   },
+   {
+    "id": 29,
+    "meaning": "keep positives+drop the first",
+    "by": "qwen3-coder-30b",
+    "message": "♥"
+   },
+   {
+    "id": 30,
+    "meaning": "double+drop the first",
+    "by": "qwen3-coder-30b",
+    "message": "♦"
+   },
+   {
+    "id": 31,
+    "meaning": "add one+drop the first",
+    "by": "qwen3-coder-30b",
+    "message": "✚"
+   },
+   {
+    "id": 32,
+    "meaning": "keep positives+flip signs",
+    "by": "qwen3-coder-30b",
+    "message": "✖"
+   },
+   {
+    "id": 33,
+    "meaning": "flip signs+keep evens",
+    "by": "qwen3-coder-30b",
+    "message": "△"
+   },
+   {
+    "id": 34,
+    "meaning": "add one+keep positives",
+    "by": "qwen3-coder-30b",
+    "message": "▽"
+   },
+   {
+    "id": 35,
+    "meaning": "keep evens+add one",
+    "by": "qwen3-coder-30b",
+    "message": "▲"
+   },
+   {
+    "id": 36,
+    "meaning": "drop the first+drop repeats",
+    "by": "qwen3-coder-30b",
+    "message": "▼"
+   },
+   {
+    "id": 37,
+    "meaning": "reverse+add one",
+    "by": "qwen3-coder-30b",
+    "message": "●"
+   },
+   {
+    "id": 38,
+    "meaning": "reverse+double",
+    "by": "qwen3-coder-30b",
+    "message": "◆"
+   },
+   {
+    "id": 39,
+    "meaning": "double+add up",
+    "by": "qwen3-coder-30b",
+    "message": "■"
+   }
+  ],
+  "unwritten": {
+   "gpt-oss-20b": 0,
+   "qwen3-coder-30b": 0
+  }
+ },
+ "natives": {
+  "gpt-oss-20b/1": {
+   "20": [
+    "reverse",
+    "double"
+   ],
+   "21": [
+    "drop first",
+    "sort"
+   ],
+   "22": [
+    "flip signs",
+    "add up"
+   ],
+   "23": [
+    "add up",
+    "double"
+   ],
+   "24": [
+    "flip signs",
+    "drop first"
+   ],
+   "25": [
+    "drop first",
+    "add one"
+   ],
+   "26": [
+    "double",
+    "double"
+   ],
+   "27": [
+    "double"
+   ],
+   "28": [
+    "double"
+   ],
+   "29": [
+    "double"
+   ],
+   "30": null,
+   "31": null,
+   "32": null,
+   "33": null,
+   "34": null,
+   "35": null,
+   "36": null,
+   "37": null,
+   "38": null,
+   "39": null
+  },
+  "gpt-oss-20b/2": {
+   "20": null,
+   "21": null,
+   "22": null,
+   "23": null,
+   "24": null,
+   "25": null,
+   "26": null,
+   "27": null,
+   "28": null,
+   "29": null,
+   "30": [
+    "drop repeats"
+   ],
+   "31": [
+    "add up"
+   ],
+   "32": [
+    "double"
+   ],
+   "33": [
+    "reverse"
+   ],
+   "34": [
+    "keep evens"
+   ],
+   "35": [],
+   "36": [
+    "keep evens"
+   ],
+   "37": [
+    "add one"
+   ],
+   "38": [
+    "reverse"
+   ],
+   "39": [
+    "add up"
+   ]
+  },
+  "qwen3-coder-30b/1": {
+   "0": [
+    "reverse",
+    "keep positives"
+   ],
+   "1": [
+    "drop the first",
+    "sort"
+   ],
+   "2": [
+    "flip signs",
+    "add up"
+   ],
+   "3": [
+    "add up",
+    "drop the first"
+   ],
+   "4": [
+    "flip signs",
+    "drop the first"
+   ],
+   "5": [
+    "keep evens",
+    "add one"
+   ],
+   "6": [
+    "keep positives",
+    "double"
+   ],
+   "7": [
+    "add up",
+    "reverse"
+   ],
+   "8": [
+    "keep positives",
+    "add up"
+   ],
+   "9": [
+    "keep evens",
+    "drop the first"
+   ],
+   "10": [
+    "double",
+    "drop the first"
+   ],
+   "11": [
+    "add one",
+    "drop the first"
+   ],
+   "12": [
+    "keep evens",
+    "flip signs"
+   ],
+   "13": [
+    "flip signs",
+    "keep positives"
+   ],
+   "14": [
+    "add one",
+    "keep evens"
+   ],
+   "15": [
+    "keep positives",
+    "add one"
+   ],
+   "16": [
+    "drop the first",
+    "reverse"
+   ],
+   "17": [
+    "reverse",
+    "add one"
+   ],
+   "18": [
+    "reverse",
+    "double"
+   ],
+   "19": [
+    "double",
+    "add up"
+   ]
+  },
+  "qwen3-coder-30b/2": {
+   "0": [
+    "reverse"
+   ],
+   "1": [
+    "drop the first",
+    "sort"
+   ],
+   "2": [
+    "flip signs",
+    "add up"
+   ],
+   "3": [
+    "add up",
+    "keep positives"
+   ],
+   "4": [
+    "flip signs",
+    "drop the first"
+   ],
+   "5": [
+    "keep positives",
+    "add one"
+   ],
+   "6": [
+    "keep positives",
+    "double"
+   ],
+   "7": [
+    "add up",
+    "keep positives"
+   ],
+   "8": [
+    "add up"
+   ],
+   "9": [
+    "keep positives",
+    "drop the first"
+   ],
+   "10": [
+    "double",
+    "drop the first"
+   ],
+   "11": [
+    "add one",
+    "drop the first"
+   ],
+   "12": [
+    "keep positives",
+    "flip signs"
+   ],
+   "13": [
+    "flip signs",
+    "keep positives"
+   ],
+   "14": [
+    "add one",
+    "keep positives"
+   ],
+   "15": [
+    "keep positives",
+    "add one"
+   ],
+   "16": [
+    "drop the first"
+   ],
+   "17": [
+    "reverse",
+    "add one"
+   ],
+   "18": [
+    "reverse",
+    "double"
+   ],
+   "19": [
+    "double",
+    "add up"
+   ]
+  }
+ },
+ "usd": 0.4734,
+ "calls": 183,
+ "stopped": null
+}
