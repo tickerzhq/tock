@@ -1,13 +1,288 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "tock experiments",
-    "version": "1.0.0",
-    "description": "Free, read-only replays. All inputs are public. Requests need no credentials and do not store entries."
+    "title": "tock",
+    "version": "1.1.0",
+    "description": "Run and check tock from any language, and read the public experiments. No key and no account. Programs sent here are run and dropped, never stored."
   },
   "servers": [{"url":"https://tock.tickerz.com"}],
   "security": [],
   "paths": {
+    "/api/run": {
+      "post": {
+        "operationId": "runProgram",
+        "summary": "Run a tock program",
+        "description": "Runs a program of the experimental language on one JSON value. It has no files, network, clock or randomness, and stops after one second.",
+        "externalDocs": {
+          "url": "https://tock.tickerz.com/docs/use"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "program"
+                ],
+                "properties": {
+                  "program": {
+                    "type": "string",
+                    "maxLength": 65536,
+                    "description": "The program, with fn main(input)."
+                  },
+                  "input": {
+                    "description": "Any JSON value, up to 256 KB. null when left out."
+                  }
+                }
+              },
+              "example": {
+                "program": "fn main(n) { return n * 2 }",
+                "input": 21
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the program or the check answered. ok is false when the program is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "answer"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "const": true
+                        },
+                        "answer": {
+                          "description": "Any JSON value"
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/Trouble"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not the JSON object described here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The program, the input or the answer is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many programs at once. Try again in a second.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/check": {
+      "post": {
+        "operationId": "checkSource",
+        "summary": "Check a .tock file",
+        "description": "A program runs the examples written in it. A Solana contract is compiled to Anchor Rust. A counting rule is read back in plain English with its hash.",
+        "externalDocs": {
+          "url": "https://tock.tickerz.com/docs/use"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "source"
+                ],
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "maxLength": 65536,
+                    "description": "The text of the file"
+                  }
+                }
+              },
+              "example": {
+                "source": "example 21 -> 42\nfn main(n) { return n * 2 }"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the program or the check answered. ok is false when the program is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "language",
+                        "problems"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "language": {
+                          "enum": [
+                            "program",
+                            "contract",
+                            "rule"
+                          ]
+                        },
+                        "problems": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "line",
+                              "column",
+                              "code",
+                              "message",
+                              "help",
+                              "text"
+                            ],
+                            "properties": {
+                              "line": {
+                                "type": "integer",
+                                "description": "From 1. 0 is no place."
+                              },
+                              "column": {
+                                "type": "integer",
+                                "description": "From 0"
+                              },
+                              "code": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "help": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "text": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        },
+                        "examples": {
+                          "type": "array",
+                          "description": "Programs only"
+                        },
+                        "program": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Contracts only"
+                        },
+                        "rust": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Contracts only"
+                        },
+                        "ticker": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Rules only"
+                        },
+                        "hash": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Rules only"
+                        },
+                        "text": {
+                          "type": "string",
+                          "description": "Rules only"
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/Trouble"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is not the JSON object described here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The program, the input or the answer is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many programs at once. Try again in a second.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Trouble"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/contact": {
       "get": {
         "operationId": "firstContact",
@@ -168,6 +443,33 @@
   },
   "components": {
     "schemas": {
+      "Trouble": {
+        "type": "object",
+        "required": [
+          "ok",
+          "reason",
+          "error"
+        ],
+        "properties": {
+          "ok": {
+            "const": false
+          },
+          "reason": {
+            "enum": [
+              "request",
+              "syntax",
+              "stopped",
+              "time",
+              "memory",
+              "size",
+              "busy"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
       "ContactSeed": {"type":"integer","minimum":1,"maximum":128},
       "SignalMap": {
         "type": "string",

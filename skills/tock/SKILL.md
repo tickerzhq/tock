@@ -85,6 +85,10 @@ tock count rules/jobs.tock tests/fixtures/rules/bls-2026-12-13.json --since 2026
 
 `rule` prints the words a person approves. The hash changes when the rule does. `count --json` gives scaled integers: divide by 10 to the rule's `decimals`. A source revises its past, so say which version of a number the rule means (`vintage`). Matching a count does not make it settle a market.
 
+## Run a program with no install
+
+The experimental language, for exact work such as dates, prices and parsing: JSON in, JSON out, nothing else in reach. The MCP server at `https://tock.tickerz.com/mcp` has `learn_tock`, `run_tock` and `check_tock`. [In your own code and over HTTP](https://tock.tickerz.com/docs/use).
+
 ## Read next
 
 - [Every word and where it counts](https://github.com/tickerzhq/tock/blob/main/docs/words.md)

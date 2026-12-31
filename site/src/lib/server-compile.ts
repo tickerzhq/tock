@@ -2,8 +2,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
-import { initSync, lean_replay, plain, transpile } from "../wasm/tock_wasm.js";
-import type { CompileResult, LeanReplayRequest, LeanReplayResult } from "./types";
+import { initSync, lean_replay, plain, rule, transpile } from "../wasm/tock_wasm.js";
+import type { CompileResult, Diag, LeanReplayRequest, LeanReplayResult } from "./types";
 
 let ready = false;
 
@@ -17,6 +17,12 @@ function ensureReady() {
 export function compileOnServer(src: string): Omit<CompileResult, "ms"> {
   ensureReady();
   return JSON.parse(transpile(src, false));
+}
+
+/** A counting rule in plain English, with the hash of its canonical form. */
+export function ruleOnServer(src: string): { ok: boolean; ticker: string | null; hash: string | null; text: string; diags: Diag[] } {
+  ensureReady();
+  return JSON.parse(rule(src, "rule.tock"));
 }
 
 /** A program in today's words, through the compiler's own rewrite. A program it cannot read stays as it is. */

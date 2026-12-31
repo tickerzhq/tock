@@ -1,0 +1,13 @@
+{
+  "name": "@tickerz/tock",
+  "version": "0.1.0",
+  "description": "A small language an AI can write and your app can run: no files, no network, no clock, the same answer every time.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://tock.tickerz.com/use",
+  "repository": { "type": "git", "url": "git+https://github.com/tickerzhq/tock.git", "directory": "js" },
+  "exports": { ".": { "types": "./tock.d.ts", "default": "./tock.js" } },
+  "types": "./tock.d.ts",
+  "sideEffects": false,
+  "engines": { "node": ">=22.3" }
+}

@@ -73,7 +73,7 @@ Every cargo step uses `--locked`, so commit `Cargo.lock` (and `site/wasm/Cargo.l
 ## Release and deploy
 
 - `release.yml` runs on a pushed tag `v*`. The tag must equal `version` in `Cargo.toml` (v0.1.0 today) or the build fails. It builds binaries for Linux x86_64, macOS (Apple silicon and Intel) and Windows x86_64 and publishes a GitHub release with SHA256 checksums. Nothing publishes to crates.io.
-- The site deploys on Vercel with root directory `site`: static pages, no server code. Vercel has no Rust toolchain, which is why the wasm build is committed.
+- The site deploys on Vercel with root directory `site`: static pages, and server code only for `/mcp` and `/api/*` (`site/src/lib/use.ts` holds the limits: what is sent is run and dropped, never stored or logged). Vercel has no Rust toolchain, which is why the wasm build is committed.
 
 ## Generated files: regenerate, never hand edit
 
@@ -87,6 +87,7 @@ Every cargo step uses `--locked`, so commit `Cargo.lock` (and `site/wasm/Cargo.l
 - `bench/solve/results.json`: written by `node bench/solve/run.mjs regrade --write` from the raw answers in `bench/solve/runs/`, which are records of model runs and never edited. The files hashed in `bench/solve/protocol.json` change only with an entry in `amendments.json`. CI regrades it.
 - `bench/gpu/runs/`: raw answers of open models, never edited; `results.json` beside them by `node bench/gpu/run.mjs grade cpu --write`. The files hashed in `bench/gpu/protocol.json` are frozen before the first GPU run (bench/gpu/README.md). The Bedrock run beside them (`bedrock-pilot/`, `bedrock-full/`) is frozen by `bench/gpu/bedrock.json`; its `results.json` by `node bench/gpu/bedrock.mjs grade full bench/gpu/runs/bedrock-full` (bench/gpu/BEDROCK.md).
 - `bench/result/holes.json`: written by `node bench/result/holes.mjs --write`. `bench/result/result.json` is the rule of the training on a program's own result: after a full run has started, a change to it is a new protocol. Answers of a run are never edited; `results.json` beside them by `node bench/result/grade.mjs <folder> --write`.
+- `js/tock.js`, `js/language.js`, `site/src/generated/tock.js` and `site/public/js/`: the JavaScript package, written by `node site/scripts/package.mjs` from the interpreter in `bench/compiler/tock.mjs` and `js/api.js`. A version that is out never changes: after a change raise `version` in `js/package.json` and in `docs/use.md` and `js/README.md`, and keep the old files. `npm test` fails otherwise.
 - `site/public/tock.wasm` and `site/src/wasm/`: written by `npm run wasm`. When the compiler changes, rebuild and commit them with `site/src/generated/`, or the site keeps running the old compiler.
 - `site/src/generated/content.json`: written by `scripts/sync.mjs` before every dev and build. The build fails if the committed wasm no longer produces the committed example `.rs`.
 - `site/src/app/tokens.css` and `site/src/lib/tokens.ts`: from `site/tokens/*.json` via `npm run tokens`. `npm test` fails on a color, size or space set by hand in a stylesheet.
