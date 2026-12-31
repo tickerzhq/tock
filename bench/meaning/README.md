@@ -8,6 +8,24 @@ language has a meaning Lean can reason about: two programs can be proved to do t
 be proved right on every list, not only the 27 it is run on. This run asks the first question that has to be answered
 before any of that: does writing the meaning in Lean make the language worse?
 
+## Result (2026-12-31): it did not work, because the control broke
+
+| | Lean | JavaScript, same day |
+|---|---|---|
+| inventions that passed the gate | 3 of 4 | 2 of 2 |
+| veiled learners, the result | 71 of 72 | 48 of 48 |
+| scrambled learners, the control | 24 of 72 | 24 of 48 |
+
+- **Bars 1 and 3 hold.** Writing the meaning in Lean cost one invention of four: `dune`'s Lean did not compile, because
+  it defined `cond`, a name Lean's core library already has. The languages that passed were as learnable as JavaScript's.
+- **Bar 2 fails, in both languages.** The scrambled arm shows each program beside another program's results. That is a
+  permutation of the right pairs, and 4 of 10 scrambled learners undid it and solved all 12 questions. In bench/wordless on
+  2026-12-24, scrambled learners gave up instead. So with today's model this control no longer separates learning a
+  language from solving a matching puzzle, and no learnability number from this task means what it was meant to.
+- **So the proof step does not run on this task.** A new control comes first, with its own rules written before it runs:
+  results from behaviours that no program in the language computes, so no permutation explains them.
+- One model family as inventor and learner. Six inventors, twenty learners.
+
 ## Fixed before the first run (2026-12-31)
 
 - **The task is bench/wordless's,** unchanged: the same 15 shown behaviours, the same 12 asked ones, the same lists, the same
