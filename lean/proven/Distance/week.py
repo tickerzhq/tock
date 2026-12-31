@@ -6,13 +6,12 @@
     python3 lean/proven/Distance/week.py --partial                    week.json from what has run so far
     python3 lean/proven/Distance/week.py --summary                    prints what week.json says
 
-Needs out/checker and out/witness (docs/proven.md) and `cc -O2 -o out/fast fast.c`. Four records, each fetched at a
-pinned commit or Zenodo version into Distance/out/week and checked there:
+Needs out/checker and out/witness (docs/proven.md) and `cc -O2 -o out/fast fast.c`. Three records, each fetched at a
+pinned commit into Distance/out/week and checked there:
 
 - Wayde Lyle's 740 codes over GF(2) to GF(5) (aiXiv aixiv.261230.000011, December 30), MIT: the 20 over GF(2).
 - Lyle's three codes of distance 7 on 252 to 255 qubits (December 29), MIT.
 - The QEC Challenge of the Unitary Foundation, Apache 2.0: every code with a claimed distance of at most 7.
-- Version 1.1.0 of Arda Turgut's record (December 26), CC BY 4.0: its codes with d up to 7.
 
 For each code with a claimed distance d of 3 to 7, on at most 256 qubits and 256 rows, it writes the certificate at
 t = (d - 1) / 2 and streams it into Distance/out/checker, as recount.py does; for t = 3 the certificate is written by
@@ -31,7 +30,6 @@ Nothing here is trusted but the checkers' 1. What is trusted is that the rows re
 
 import argparse
 import collections
-import csv
 import hashlib
 import itertools
 import json
@@ -39,8 +37,6 @@ import pathlib
 import subprocess
 import sys
 import time
-import urllib.request
-import zipfile
 from concurrent.futures import ProcessPoolExecutor
 from math import comb
 
@@ -97,16 +93,6 @@ SOURCES = {
         "tree": "c7f5b8ad938c876d2461830e4b63ebeb16f06206",
         "paths": ["codes", "certs"],
     },
-    "turgut11": {
-        "who": "Arda Turgut",
-        "title": "195 qubit stabilizer codes improving the lower bounds of codetables.de, version 1.1.0",
-        "date": "2026-12-26",
-        "record": "https://zenodo.org/records/25647439",
-        "doi": "10.5281/zenodo.25647439",
-        "licence": "CC BY 4.0",
-        # The md5 that Zenodo lists for each file. codes.csv lists the sha256 of each code file.
-        "files": {"matrices.zip": "f4226eb95f35220c13a6cb4c2da51819", "codes.csv": "99729c9423d108191670894bea3c791d"},
-    },
 }
 
 
@@ -118,16 +104,6 @@ def fetch():
     """Each repository at its pinned commit, into out/week/<source>: only the paths that are read."""
     for source, info in SOURCES.items():
         folder = store / source
-        if "files" in info:  # a Zenodo record: its files, each checked against the md5 Zenodo lists
-            folder.mkdir(parents=True, exist_ok=True)
-            for name, md5 in info["files"].items():
-                path = folder / name
-                if not path.exists():
-                    url = info["record"].replace("/records/", "/api/records/") + f"/files/{name}/content"
-                    with urllib.request.urlopen(url, timeout=120) as got:
-                        path.write_bytes(got.read())
-                assert hashlib.md5(path.read_bytes()).hexdigest() == md5, (source, name)
-            continue
         bare = store / f"{source}.git"
         if not bare.exists():
             git("init", "--quiet", "--bare", str(bare))
@@ -170,8 +146,6 @@ def rows_of(source, data, n):
     if source == "lyle":  # JSON: H_x and H_z, row r is (H_x[r] | H_z[r])
         d = json.loads(data)
         rows = ["".join("IXZY"[a + 2 * b] for a, b in zip(x, z)) for x, z in zip(d["H_x"], d["H_z"])]
-    elif source == "turgut11":  # as in version 1.0.0: 2n bits a line, X on qubits 1..n, then Z
-        return recount.rows_of("turgut", data, n)
     elif source == "lyle255":  # a Pauli string a line
         rows = data.decode("ascii").split()
     else:  # unitary: checks S as {X: qubits, Z: qubits}, or CSS checks X and Z as lists of qubits
@@ -185,7 +159,7 @@ def rows_of(source, data, n):
 
 
 def codes():
-    """Every code of the four records: source, file, bytes, n, k, d, and what the record says of d."""
+    """Every code of the three records: source, file, bytes, n, k, d, and what the record says of d."""
     out = []
     sums = listed("lyle")
     for path in sorted((store / "lyle" / "records").glob("q2_*.json")):
@@ -215,18 +189,6 @@ def codes():
         out.append({"source": "unitary", "file": f"codes/{path.name}", "data": data, "n": d["n"], "k": d["k"],
                     "d": dist["d"], "type": d["code_type"], "claim": "/".join(claim),
                     "date": d.get("provenance", {}).get("date")})
-    table = {r["file"].rsplit("/", 1)[-1]: r["sha256"] for r in csv.DictReader(
-        (store / "turgut11" / "codes.csv").read_text().splitlines())}
-    with zipfile.ZipFile(store / "turgut11" / "matrices.zip") as z:
-        for name in sorted(z.namelist()):
-            m = recount.NAMES["turgut"].fullmatch(name)
-            if not m or int(m.group(3)) > 7:
-                continue
-            data = z.read(name)
-            assert hashlib.sha256(data).hexdigest() == table[name.rsplit("/", 1)[-1]], name
-            n, k, d = map(int, m.groups())
-            out.append({"source": "turgut11", "file": name, "data": data, "n": n, "k": k, "d": d,
-                        "claim": "the author's verifier", "date": SOURCES["turgut11"]["date"]})
     return out
 
 
@@ -606,23 +568,12 @@ def main():
             r = json.loads(line)
             if r.get("verdict") is not None or "finding" in r or r.get("reason") != "past the budget":
                 done[(r["source"], r["file"], r["sha256"])] = r
-    # Version 1.1.0 of Turgut's record keeps the 112 codes of 1.0.0 unchanged: a code with the same bytes, the same t
-    # and the same checker in records.json keeps that verdict, marked as kept.
-    earlier = {(r["sha256"], r["t"]): r for r in json.loads((here / "records.json").read_text())["codes"]
-               if r["source"] == "turgut" and r.get("checker_sha256") == checker_sha}
     todo, rows = [], []
     for c in codes():
         sha = hashlib.sha256(c["data"]).hexdigest()
         key = (c["source"], c["file"], sha)
-        old = earlier.get((sha, (c["d"] - 1) // 2)) if c["source"] == "turgut11" else None
         if key in done:
             rows.append(done[key])
-        elif old:
-            rows.append({"source": c["source"], "file": c["file"], "sha256": sha, "n": c["n"], "k": c["k"], "d": c["d"],
-                         "claim": c["claim"], "date": c["date"], "t": old["t"], "rows": old["rows"],
-                         "verdict": old["verdict"], "certificate_bytes": old["certificate_bytes"],
-                         "certificate_sha256": old["certificate_sha256"], "seconds": old["seconds"],
-                         "shown": 2 * old["t"] + 1, "kept": f"records.json, {old['file']}"})
         else:
             todo.append(c)
     todo.sort(key=lambda c: recount.total(c["n"], (c["d"] - 1) // 2) * c["n"])

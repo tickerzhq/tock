@@ -1,5 +1,5 @@
 {
-  "sourceHash": "7b134436a50e3970aa1379ec830f49f13ff3a367ada8c34d420debd15f474dba",
+  "sourceHash": "31d189fd124151a436ceb79d45e56df3b08f56de6d8f78dc21b037c023e34803",
   "home": {
     "title": "tock · A language that doesn’t say anything",
     "description": "Can one AI teach another a discovery without words? Translate their signals, evolve a program and replay real Tickerz data."
@@ -138,6 +138,12 @@
       "priority": 0.5,
       "title": "history",
       "description": "Where tock started: a Solana language in crypto slang whose compiler refused the bugs behind 11 real exploits. The slang is gone, and one command rewrites an old program in the words of today."
+    },
+    {
+      "path": "/use",
+      "priority": 0.9,
+      "title": "use tock",
+      "description": "Run tock in your own code, give it to your AI agent, call it from any language, or check it on every push."
     }
   ],
   "nav": {
@@ -147,6 +153,12 @@
         "label": "Docs",
         "line": "Install it, learn it, look something up",
         "icon": "BookOpen"
+      },
+      {
+        "href": "/use",
+        "label": "Use it",
+        "line": "In your code, your agent or your checks",
+        "icon": "Code"
       },
       {
         "href": "/play",
@@ -194,6 +206,10 @@
           {
             "href": "/docs",
             "label": "Docs"
+          },
+          {
+            "href": "/use",
+            "label": "Use it"
           },
           {
             "href": "/tour",
@@ -291,6 +307,10 @@
       {
         "label": "For agents",
         "links": [
+          {
+            "href": "/use#agent",
+            "label": "MCP server"
+          },
           {
             "href": "/docs/agents",
             "label": "Agent skill"

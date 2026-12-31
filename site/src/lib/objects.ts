@@ -3,6 +3,7 @@ export type Thing = { href: string; name: string; object: string; about: string 
 export const THINGS: Thing[] = [
   { href: "/", name: "tock", object: "bulla", about: "A bone ball covered in marks" },
   { href: "/docs", name: "Docs", object: "drilled", about: "A clay tablet drilled with rows of holes" },
+  { href: "/use", name: "Use it", object: "wall", about: "One marked stone set in a plain black wall" },
   { href: "/benchmarks", name: "Benchmarks", object: "pillars", about: "Four stone pillars, one of them almost flat" },
   { href: "/research", name: "Research", object: "line", about: "Five marked stones in a line, each smaller and paler than the last" },
   { href: "/proofs", name: "Proofs", object: "weights", about: "A row of marked stone weights, large to small" },

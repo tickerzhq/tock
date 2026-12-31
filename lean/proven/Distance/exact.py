@@ -5,7 +5,7 @@ witness checker on it.
     python3 lean/proven/Distance/exact.py         writes lean/proven/Distance/exact.json, and the witnesses to Distance/out
 
 Needs the witness checker (`lake build witness && .lake/build/bin/witness Distance/out/witness
-Distance/out/Witness.lean` in lean/proven) and the three records that recount.py fetches. For each code it reads the
+Distance/out/Witness.lean` in lean/proven) and the records that recount.py fetches. For each code it reads the
 rows as recount.py does, searches for P and Q (witness.py, not trusted), writes the witness and streams it into the
 checker. witness_check.py checks the same witness again with nothing shared.
 
@@ -37,6 +37,10 @@ def main():
     kept.mkdir(exist_ok=True)
     out = []
     for r in records["codes"]:
+        # A file of version 1.1.0 with the bytes of a file of version 1.0.0 is that code, already here; a code whose
+        # certificate was not run has no lower bound to pair with.
+        if r.get("same_bytes_as") or r["verdict"] is None:
+            continue
         blob, n, k, d = data[(r["source"], r["file"])]
         assert hashlib.sha256(blob).hexdigest() == r["sha256"], r["file"]
         rows = recount.rows_of(r["source"], blob, n)
@@ -82,13 +86,14 @@ def main():
         "certificate written again and matched": sum(1 for x in out if x.get("certificate_matches")),
     }
     doc = {
-        "note": "Written by Distance/exact.py. For each code of records.json, a Pauli P of weight d that commutes with "
+        "note": "Written by Distance/exact.py. For each code of records.json with a verdict, once (a file of version 1.1.0 "
+        "with the bytes of one of version 1.0.0 is left out, as it is that code), a Pauli P of weight d that commutes with "
         "every row and a Pauli Q that commutes with every row and not with P, checked by the proved witness checker. "
         "verdict 1 proves the rows commute and P is a logical operator, so the distance is at most d; with the "
         "distance checker's 1 on a certificate with the same header and qubit lines (code_sha256), exact_distance in "
         "Proven/Exact.lean makes it exactly d. independent: witness_check.py agrees, sharing nothing with the checker. "
         "certificate_matches (t up to 2): the distance certificate, written again, has the sha256 in records.json and "
-        "starts with the witness's header and qubit lines; for t = 3 both are written by certify.columns from the same "
+        "starts with the witness's header and qubit lines; for t of 3 or 4 both are written by certify.columns from the same "
         "rows.",
         "summary": summary,
         "codes": out,

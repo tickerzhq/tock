@@ -1,0 +1,11 @@
+// Where tock works outside this site: other people's code, their agents, any language, their checks.
+pub const USE: Page = Page::new(
+    "/use", 90, "use tock",
+    "Run tock in your own code, give it to your AI agent, call it from any language, or check it on every push.",
+    &[
+        Block::Code("In your code.", "An AI writes the rule. Your app runs it, and nothing in it can reach your files, your network or your keys."),
+        Block::Agent("In your agent.", "Claude, Cursor or anything that speaks MCP learns tock, writes a program and runs it."),
+        Block::Anywhere("From any language.", "One request. Change the order and send it."),
+        Block::Checks("On every push.", "Each error lands on its own line of the pull request."),
+    ],
+);

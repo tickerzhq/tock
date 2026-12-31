@@ -66,8 +66,44 @@
     "text": "Count a number"
    },
    {
+    "id": "run-a-program-with-no-install",
+    "text": "Run a program with no install"
+   },
+   {
     "id": "read-next",
     "text": "Read next"
+   }
+  ]
+ },
+ {
+  "section": "docs",
+  "group": "Start",
+  "order": 3,
+  "slug": "use",
+  "path": "/docs/use",
+  "title": "Use it in your code",
+  "summary": "A program in tock can run inside your app, your AI agent or a pull request, and it cannot reach anything you did not hand it.",
+  "date": null,
+  "open": false,
+  "minutes": 3,
+  "file": "docs/use.md",
+  "data": [],
+  "headings": [
+   {
+    "id": "in-your-code",
+    "text": "In your code"
+   },
+   {
+    "id": "in-your-agent",
+    "text": "In your agent"
+   },
+   {
+    "id": "from-any-language",
+    "text": "From any language"
+   },
+   {
+    "id": "on-every-push",
+    "text": "On every push"
    }
   ]
  },
@@ -689,7 +725,7 @@
   "summary": "tock prove turns one day of a counting rule into a small Linux program and a theorem about it. Lean's kernel checks the theorem.",
   "date": null,
   "open": false,
-  "minutes": 32,
+  "minutes": 49,
   "file": "docs/proven.md",
   "data": [],
   "headings": [
@@ -744,7 +780,7 @@
   "summary": "Every release of tock. The format follows Keep a Changelog and versions follow Semantic Versioning. Until 1.0, a minor version can change the language.",
   "date": null,
   "open": false,
-  "minutes": 27,
+  "minutes": 28,
   "file": "CHANGELOG.md",
   "data": [],
   "headings": [
@@ -1105,15 +1141,15 @@
   "slug": "distance",
   "path": "/research/distance",
   "title": "Can a published quantum code record be checked by a program whose own machine code is proved correct?",
-  "summary": "126 of 126 published quantum codes pass a checker with a proof of its machine code.",
+  "summary": "156 of 156 published quantum codes pass a checker with a proof of its machine code.",
   "date": "2026-12-30",
   "open": false,
-  "minutes": 37,
+  "minutes": 42,
   "file": "labs/app/results.ts",
   "data": [
    {
     "file": "labs/public/distance/records.json",
-    "bytes": 65706
+    "bytes": 138929
    }
   ],
   "headings": [
