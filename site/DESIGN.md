@@ -206,6 +206,9 @@ server reads the feed at most every two minutes (`src/lib/loop.ts`). When the fe
 `src/data/loop.json` with that copy's own date (`npm run loop` renews it). Rows are 8, 16 or 32 disks wide, so the last
 one is never short.
 
+The programs in the loop and the studies under it change by themselves, and so does the height of the page. The home shows
+three studies, and two on a phone, to stay within its height limit whatever they are.
+
 ## Share cards
 
 A card is the page seen from far away: its carved object, its own headline and the mark. Nothing else. A feed shows a

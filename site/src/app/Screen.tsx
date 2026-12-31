@@ -72,7 +72,8 @@ export function Proofs({ title, description, all }: Words & { all: Action }) {
 
 /** The newest studies. A new write-up in the repository is on this list at the next build. */
 export function Research({ title, description, all }: Words & { all: Action }) {
-  return <Section id="research" label="Research" title={title} lead={description} more={[all]}><Studies list={inSection("research").filter((e) => !e.open).slice(0, 3)} /></Section>;
+  // Two on a phone: a study publishes itself, and three long ones make the home too tall there.
+  return <Section id="research" label="Research" title={title} lead={description} more={[all]}><div className="max-sm:[&_li:nth-child(n+3)]:hidden"><Studies list={inSection("research").filter((e) => !e.open).slice(0, 3)} /></div></Section>;
 }
 
 export function Start({ title, description, install, skill, links }: Words & { install: string; skill: string; links: Action[] }) {

@@ -31,6 +31,17 @@ fn args(t: &Type) -> Vec<String> {
     some.map(text).collect()
 }
 
+/// Whether a pattern is for what went wrong: `Err(e)`.
+fn says_err(p: &Pat) -> bool {
+    match p {
+        Pat::Paren(p) => says_err(&p.pat),
+        Pat::Reference(r) => says_err(&r.pat),
+        Pat::Or(o) => o.cases.iter().all(says_err),
+        Pat::TupleStruct(t) => t.path.segments.last().is_some_and(|s| s.ident == "Err"),
+        _ => false,
+    }
+}
+
 /// Whether a block comes to `None`, so what is in the other `Option` is all there can be.
 fn nothing(b: &Block) -> bool {
     matches!(b.stmts.last(), Some(Stmt::Expr(e, None)) if path_of(e).as_slice() == ["None"])
@@ -1158,7 +1169,11 @@ impl Walk<'_> {
         if let Some(m) = self.at_most(pat) {
             self.cap(on, m);
         }
-        self.bind(pat, known.clone());
+        let known = match says_err(pat) {
+            true => self.held(on, pat),
+            false => known.clone(),
+        };
+        self.bind(pat, known);
         if let Some(g) = guard {
             if aloud {
                 self.expr(g);
@@ -1691,7 +1706,7 @@ impl Walk<'_> {
 
     /// The names a `let` gives.
     fn local_is(&mut self, l: &syn::Local) {
-        let known = l.init.as_ref().map(|i| self.known(&i.expr)).unwrap_or_default();
+        let known = l.init.as_ref().map(|i| self.held(&i.expr, &l.pat)).unwrap_or_default();
         self.bind(&l.pat, known);
     }
 
@@ -1829,7 +1844,7 @@ impl Walk<'_> {
         let recv = self.known(&m.receiver);
         match name.as_str() {
             own if self.own(own, recv.int.is_some()) => self.method_gives(&recv, m),
-            "err" | "unwrap_err" | "expect_err" | "into_err" => recv.error(),
+            "err" | "unwrap_err" | "expect_err" | "into_err" => self.error_of(&m.receiver),
             // still the `Result` it was
             "as_ref" | "as_mut" | "clone" | "copied" | "cloned" | "to_owned" | "inspect" | "inspect_err" => Known {
                 err: recv.err.clone(),
@@ -2137,26 +2152,60 @@ impl Walk<'_> {
 
     /// What the function handed to it, last of all, makes of one.
     fn mapped(&self, m: &syn::ExprMethodCall) -> Known {
-        let to = m.args.last().map(bare);
-        match to {
+        let one = self.one(&m.receiver);
+        match m.method == "scan" {
+            true => self.makes(m, vec![self.known(&m.args[0]).widest().behind(), one]),
+            false => self.makes(m, vec![one]),
+        }
+    }
+
+    /// What the function handed to a method, last of all, makes of these.
+    fn makes(&self, m: &syn::ExprMethodCall, with: Vec<Known>) -> Known {
+        match m.args.last().map(bare) {
             Some(Expr::Closure(c)) => {
-                let mut here = self.aside();
-                let mut with = match m.method == "scan" {
-                    true => vec![self.known(&m.args[0]).widest().behind(), self.one(&m.receiver)],
-                    false => vec![self.one(&m.receiver)],
-                }
-                .into_iter();
                 if c.inputs.len() != with.len() {
                     return Known::default();
                 }
-                c.inputs
-                    .iter()
-                    .for_each(|p| here.bind(p, with.next().unwrap_or_default()));
+                let mut here = self.aside();
+                c.inputs.iter().zip(with).for_each(|(p, k)| here.bind(p, k));
                 here.made_by(c)
             }
             // `.map(u64::from)`, `.map(byte)`
-            Some(f @ Expr::Path(_)) => self.calling(f, 1 + usize::from(m.method == "scan"), &|_| self.one(&m.receiver)),
+            Some(f @ Expr::Path(_)) => self.calling(f, with.len(), &|i| with.get(i).cloned().unwrap_or_default()),
             _ => Known::default(),
+        }
+    }
+
+    /// What the `Err` of this holds, asked only where Rust takes it for a `Result`: it is one, and so is what `map`
+    /// or `and_then` was called on, whose error goes through unchanged. Anywhere else an `Option` around a `Result`
+    /// would look the same.
+    fn error_of(&self, e: &Expr) -> Known {
+        let Expr::MethodCall(m) = bare(e) else {
+            return self.known(e).error();
+        };
+        let name = m.method.to_string();
+        if self.own(&name, false) {
+            return self.known(e).error();
+        }
+        match (name.as_str(), m.args.first()) {
+            ("map" | "inspect" | "inspect_err", Some(_)) => self.error_of(&m.receiver),
+            ("and_then" | "and", Some(_)) => self.error_of(&m.receiver).widest(),
+            ("map_err", Some(_)) => self.makes(m, vec![self.error_of(&m.receiver).widest()]).taken_out(),
+            ("ok_or", Some(e)) => self.known(e).taken_out(),
+            ("ok_or_else", Some(f)) => self.unasked(f).taken_out(),
+            _ => self.known(e).error(),
+        }
+    }
+
+    /// What a pattern is held against. `Err(e)` says it is a `Result`.
+    fn held(&self, e: &Expr, p: &Pat) -> Known {
+        let known = self.known(e);
+        match says_err(p) {
+            true => Known {
+                err: Some(Box::new(self.error_of(e))),
+                ..known
+            },
+            false => known,
         }
     }
 
@@ -2649,7 +2698,7 @@ impl Walk<'_> {
                     continue;
                 };
                 if mentions_any(ty, params) {
-                    Self::stands(ty, &field(name).unwrap_or_default(), params, &mut all);
+                    self.stands(ty, &field(name).unwrap_or_default(), params, &mut all);
                 }
             }
             let one = |p: &String| all.get(p).map_or("_".to_string(), TokenStream::to_string);
@@ -2755,7 +2804,7 @@ impl Walk<'_> {
                 } else if let (Ok(mine), Ok(new)) = (syn::parse_str::<Type>(mine), syn::parse_str::<Type>(new)) {
                     // `impl<T> Byte<Option<T>>`, on a `Byte<Option<u8>>`
                     if mentions_any(&mine, &f.generics) {
-                        Self::stands(&mine, &self.typed(&new), &f.generics, &mut all);
+                        self.stands(&mine, &self.typed(&new), &f.generics, &mut all);
                     }
                 }
             }
@@ -2769,7 +2818,7 @@ impl Walk<'_> {
             .filter(|_| f.self_ty.is_none() || !on.is_empty())
         {
             if left(&all) && mentions_any(t, &f.generics) {
-                Self::stands(t, &arg(i), &f.generics, &mut all);
+                self.stands(t, &arg(i), &f.generics, &mut all);
             }
         }
         for g in &f.generics {
@@ -2779,36 +2828,51 @@ impl Walk<'_> {
     }
 
     /// What the names in a param's type stand for when it is handed this value.
-    fn stands(t: &Type, value: &Known, names: &[String], all: &mut HashMap<String, TokenStream>) {
+    fn stands(&self, t: &Type, value: &Known, names: &[String], all: &mut HashMap<String, TokenStream>) {
         let one = || value.item.as_deref().cloned().unwrap_or_default();
         match t {
-            Type::Reference(r) => return Self::stands(&r.elem, value, names, all),
-            Type::Paren(p) => return Self::stands(&p.elem, value, names, all),
+            Type::Reference(r) => return self.stands(&r.elem, value, names, all),
+            Type::Paren(p) => return self.stands(&p.elem, value, names, all),
             Type::Array(syn::TypeArray { elem, .. }) | Type::Slice(syn::TypeSlice { elem, .. }) => {
-                return Self::stands(elem, &one(), names, all)
+                return self.stands(elem, &one(), names, all)
             }
             Type::Tuple(t) if t.elems.len() == value.parts.len() => {
                 for (t, v) in t.elems.iter().zip(&value.parts) {
-                    Self::stands(t, v, names, all);
+                    self.stands(t, v, names, all);
                 }
                 return;
             }
             _ => {}
         }
         match (type_name(t), type_args(t).as_slice()) {
+            // a `Byte<T>` of the program's own, handed a `Byte<u8>`
+            (Some(n), args)
+                if !args.is_empty() && value.data.as_ref() == Some(&n) && args.len() == value.given.len() =>
+            {
+                for (mine, new) in args.iter().zip(&value.given) {
+                    let Ok(new) = syn::parse_str::<Type>(new) else { continue };
+                    match type_name(mine).filter(|n| names.contains(n)) {
+                        Some(_) if mentions_any(&new, [&"_".to_string()]) => {}
+                        Some(name) => {
+                            all.entry(name).or_insert_with(|| new.to_token_stream());
+                        }
+                        None => self.stands(mine, &self.typed(&new), names, all),
+                    }
+                }
+            }
             (Some(n), []) if names.contains(&n) => {
                 if let Some(t) = value.written() {
                     all.entry(n).or_insert(t);
                 }
             }
-            (Some(n), [inner, ..]) if LISTS.contains(&n.as_str()) => Self::stands(inner, &one(), names, all),
+            (Some(n), [inner, ..]) if LISTS.contains(&n.as_str()) => self.stands(inner, &one(), names, all),
             (Some(n), [key, of, ..]) if MAPS.contains(&n.as_str()) => {
                 let [k, v] = value.both();
-                Self::stands(key, &k, names, all);
-                Self::stands(of, &v, names, all);
+                self.stands(key, &k, names, all);
+                self.stands(of, &v, names, all);
             }
             (Some(n), [inner, ..]) if ["Option", "Box", "Rc", "Arc"].contains(&n.as_str()) => {
-                Self::stands(inner, value, names, all)
+                self.stands(inner, value, names, all)
             }
             _ => {}
         }
@@ -2875,7 +2939,7 @@ impl Walk<'_> {
     }
 
     fn path(&self, p: &syn::Path) -> Known {
-        let segs: Vec<String> = p.segments.iter().map(|s| s.ident.to_string()).collect();
+        let segs = body::names_in(p);
         if let [name] = segs.as_slice() {
             if let Some(k) = self.local(name) {
                 return k.clone();
@@ -3345,7 +3409,7 @@ impl Walk<'_> {
             }
             Expr::Let(l) => {
                 self.expr(&l.expr);
-                let known = self.known(&l.expr);
+                let known = self.held(&l.expr, &l.pat);
                 self.bind(&l.pat, known);
             }
             Expr::ForLoop(f) => {
@@ -3506,7 +3570,7 @@ impl Walk<'_> {
     fn lets(&mut self, e: &Expr) {
         match e {
             Expr::Let(l) => {
-                let known = self.known(&l.expr);
+                let known = self.held(&l.expr, &l.pat);
                 self.bind(&l.pat, known);
             }
             Expr::Binary(b) if matches!(b.op, BinOp::And(_)) => {

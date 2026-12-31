@@ -96,9 +96,18 @@ pub fn called(path: &[String], here: &Home, homes: &[&Home]) -> Vec<usize> {
 /// The names in the path a call is made by, or none.
 pub fn path_of(e: &Expr) -> Vec<String> {
     match bare(e) {
-        Expr::Path(p) => p.path.segments.iter().map(|s| s.ident.to_string()).collect(),
+        Expr::Path(p) => names_in(&p.path),
         _ => vec![],
     }
+}
+
+/// The names in a path. `core::primitive::u8::MAX` is `u8::MAX`, written out.
+pub fn names_in(p: &syn::Path) -> Vec<String> {
+    let mut all: Vec<String> = p.segments.iter().map(|s| s.ident.to_string()).collect();
+    if matches!(all.as_slice(), [of, on, _, ..] if (of == "core" || of == "std") && on == "primitive") {
+        all.drain(..2);
+    }
+    all
 }
 
 /// The types and numbers something is given, by the names it has for them. A lifetime is neither.

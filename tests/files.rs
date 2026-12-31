@@ -141,6 +141,9 @@ fn a_let_inside_a_program_is_not_the_other_language() {
         "fn helper(n /* a note */ : u8) -> u8 { n }",
         "fn helper( // a) note\n) -> u8 { 7 }",
         "fn helper(/* a note\nlet x = 1\n*/) -> u8 { 7 }",
+        "fn helper(#[allow(unused)] x: u8) -> u8 { x }",
+        "fn helper(#[cfg(all(unix, test))] x: u8, y: (u8, u8)) -> u8 { y.0 }",
+        "fn helper(#[doc = \"a) \\\" b)\"] x: u8) -> u8 { x }",
     ] {
         assert!(!is_experimental(src), "{src}");
     }
@@ -154,6 +157,7 @@ fn a_let_inside_a_program_is_not_the_other_language() {
         "# r\"\nlet x = 1",
         "const HELP: &str = r##\"\n{\n\"##;\nlet x = 1",
         "fn add(a /* a: u8 */, b) { a + b }",
+        "fn add(a, b) { let c: u8 = f(a) }",
     ] {
         assert!(is_experimental(src), "{src}");
     }

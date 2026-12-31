@@ -28,10 +28,28 @@ pub fn is_experimental(src: &str) -> bool {
                     .strip_prefix("fn ")
                     .and_then(|l| l.split_once('('))
                     .is_some_and(|(_, rest)| {
-                        (uncommented(rest).split_once(')'))
-                            .is_some_and(|(args, _)| !args.trim().is_empty() && !args.contains(':'))
+                        arguments(&uncommented(rest)).is_some_and(|args| !args.trim().is_empty() && !args.contains(':'))
                     }))
     })
+}
+
+/// What is between the bracket just opened and the one that closes it: `#[allow(unused)] x: u8` of `#[allow(unused)] x: u8) {`.
+/// None when it closes on another line.
+fn arguments(rest: &str) -> Option<&str> {
+    let (mut open, mut text, mut skip) = (0, false, false);
+    for (i, c) in rest.char_indices() {
+        match c {
+            _ if skip => skip = false,
+            '\\' if text => skip = true,
+            '"' => text = !text,
+            _ if text => {}
+            '(' | '[' | '{' => open += 1,
+            ')' if open == 0 => return Some(&rest[..i]),
+            ')' | ']' | '}' => open -= 1,
+            _ => {}
+        }
+    }
+    None
 }
 
 /// The rest of a line without the comments in it: `/* nothing */) {` is `) {`.
