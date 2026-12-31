@@ -82,6 +82,8 @@ Every release of tock. The format follows [Keep a Changelog](https://keepachange
 - A helper with an attribute on what it is handed, `fn f(#[allow(unused)] x: u8)`, is no longer taken for the experimental language.
 - `SHI013` follows a pointer made with `addr_of_mut!`, and takes a macro from another crate to change the account it is given. Both passed unread.
 - `SHI013` reads what Rust runs where no call is written: `drop`, operators, `next`, `from`. A fn or an `impl` that a macro writes no longer passes unread.
+- `SHI012` knows what `type Item = u8;` says in an `impl`, and what an `Option` made as `None` holds once something is put in it. It never takes `Self::Item` for another type of the program's called `Item`.
+- `SHI013` follows one field into something that writes it later: an `impl Drop` that holds a `&mut` to it, and a closure in `iter.map(..)` or a `Box`, which counts where it is run. A pointer made from a number, or moved along to the next field, can be to any account. All of these compiled without the check.
 - `SHI012` knows what is left of a signed number after `>>`, `/` and `%`, and what is in an `Option` behind `as_ref`, `take`, `ok` and the like.
 - `SHI003` and `SHI004` see an unchecked account inside `Option<..>` and `Box<..>` too.
 - `SHI004` no longer takes `address = to` as a pin when `to` is an argument of the instruction: the caller sends both.

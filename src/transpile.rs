@@ -1550,6 +1550,7 @@ impl<'a> Cx<'a> {
             unread: &unread,
             types: &self.types,
             declared: &world.declared,
+            lent: Default::default(),
         };
         found.extend(limits::check(&funcs, &world));
         found
