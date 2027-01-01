@@ -27,39 +27,39 @@
     "wasm": "./scripts/build-wasm.sh && npm run sync"
   },
   "dependencies": {
-    "@base-ui/react": "1.9.0",
+    "@base-ui/react": "1.10.0",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-rust": "6.0.2",
     "@codemirror/language": "6.13.1",
     "@codemirror/lint": "6.9.8",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.3",
+    "@codemirror/view": "6.44.4",
     "@lezer/highlight": "1.2.5",
     "@modelcontextprotocol/server": "2.6.0",
-    "@noble/post-quantum": "0.8.0",
+    "@noble/post-quantum": "0.8.1",
     "@phosphor-icons/react": "2.1.10",
     "@vercel/analytics": "2.0.1",
     "@vercel/speed-insights": "^2.1.1",
     "marked": "18.4.5",
     "mcp-handler": "2.6.0",
-    "next": "16.5.2",
+    "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "sharp": "0.35.6",
     "shiki": "4.8.3",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@resvg/resvg-js": "2.6.2",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "gpt-tokenizer": "4.1.2",
     "tailwindcss": "4.3.5",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
