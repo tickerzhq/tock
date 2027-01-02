@@ -9,7 +9,7 @@
   </a>
 </p>
 
-This logo is [a program](brand/mark.tock). [Change it in your browser](https://tock.tickerz.com/#run).
+This logo is [a program](brand/mark.tock) in an experimental version of tock that runs in the browser. [Change it in your browser](https://tock.tickerz.com/#run).
 
 [Watch the two films it drew](https://tock.tickerz.com/built#films) · [Fix a real hack](https://tock.tickerz.com/exploits#fix) · [See where it stands among 23 languages](https://tock.tickerz.com/benchmarks#places)
 
@@ -37,18 +37,18 @@ Give two populations four signals with no assigned meanings. Evolve them apart. 
 </p>
 
 <p align="center">
-  <a href="https://tock.tickerz.com/#views"><strong>Try the editor</strong></a> ·
-  <a href="https://tock.tickerz.com/#recount">Recount Tickerz</a> ·
+  <a href="https://tock.tickerz.com/docs#views"><strong>Try the editor</strong></a> ·
+  <a href="https://tock.tickerz.com/proofs#recount">Recount Tickerz</a> ·
   <a href="https://tock.tickerz.com/play/lean">Check a proof</a> ·
   <a href="https://tock.tickerz.com/play">Compile to Rust</a>
 </p>
 
-- **In production** · Tickerz uses tock counters for jobs, unemployment, inflation and city records. [Reproduce 44 monthly readings](site/public/recount/economy.json) from the Bureau of Labor Statistics. [Replay 1,292 filings](https://tock.tickerz.com/#recount) from New Orleans and remove one to see which day breaks.
+- **In production** · Tickerz uses tock counters for jobs, unemployment, inflation and city records. [Reproduce 44 monthly readings](site/public/recount/economy.json) from the Bureau of Labor Statistics. [Replay 1,292 filings](https://tock.tickerz.com/proofs#recount) from New Orleans and remove one to see which day breaks.
 - **Beyond code** · In [20 runs](site/scripts/translate.test.mjs), partners reproduced 1,258 of 1,280 unseen light patterns. Strangers matched 84 of 24,320 across 380 pairings. Four selected translations brought that to 23,902. Four randomly sampled translations scored 4,978 on the fixed shuffle. This tests one fixed eight-bit task.
 - **In the lab** · [Three agent sessions](https://tock.tickerz.com/research#evolution) each wrote the same 12 new programs, all exactly. A layout found by search, with a record’s fields on one line, used 1.2% fewer tokens than the original tock. Structured English used 41% fewer than tock, but `tock check` does not read it.
 - **Taught to a cold model** · Models redesigned the language of counting rules three times. Fresh models with no tools learned each version from a primer another model wrote, and all 48 programs passed first try. Every version solved every task, so [only size improved](bench/teach/README.md).
 - **Better, or only shorter?** · On 24 harder tasks, learners of a redesigned language solved 32 of 72 programs, against 22 in the starting one and 28 in TypeScript. That is [not enough to rule out noise](bench/solve/README.md) (p = 0.051).
-- **On the web** · [Six `.tock` files](site/web/) define the site’s routes, navigation and page composition. Next.js and React render them.
+- **On the web** · [The `.tock` files in `site/web`](site/web/) define the site’s routes, navigation and page composition. Next.js and React render them.
 
 ## Give it to your agent
 
@@ -110,12 +110,12 @@ The experimental tock, the one that draws the logo, compiled. It is not the one 
 
 ## Run the syntax search
 
-From a checkout with Node 22.18+, try 256 variants against the shipped compiler. Keep a shorter layout only when the accepted programs emit identical Rust and the rejected programs still fail their checks.
+From a checkout with Node 22.18+, try 256 layouts against the [compiler used in the study](bench/old/). The search checks that accepted programs emit identical Rust and rejected programs still fail the same checks. The example uses the original vocabulary, so pass `--old-words` to the current CLI.
 
 ```sh
 node bench/native/optimize.mjs
 node bench/native/optimize.mjs --emit vault > vault.tock
-tock expand vault.tock
+tock expand vault.tock --old-words
 ```
 
 ## Counting rules
@@ -155,8 +155,8 @@ For a daily CSV `count rows` rule, `tock count rule.tock data.csv --emit lean` e
 | command | what it does |
 |---|---|
 | `tock demo` | recount archived permit filings offline, then remove one row and count again. `--emit lean` prints the Lean proof |
-| `tock rule <file>` | a `rule` counting rule in plain English with its hash. `--emit json`, `hash`, `ts`, `anchor` or `manifest` for the other targets |
-| `tock count <file> <data>` | count a CSV or JSON source file under a `rule` rule: one line per closed period. `--since`, `--today`, `--json`, `--emit lean` for daily CSV row counts |
+| `tock rule <file>` | a `rule` counting rule in plain English with its hash. `--emit json`, `hash`, `bindings`, `code-hash`, `ts`, `anchor` or `manifest` for the other targets |
+| `tock count <file> <data>` | print one reading per closed period. Use `--since`, `--today` or `--json`. `--emit lean` supports daily CSV row counts, [whole-unit member sums and monthly BLS series](docs/rules.md#lean-replay-for-sums-and-monthly-series) |
 | `tock prove <file> <data> --day <date>` | a Linux program for one day of a counting rule, with a theorem Lean checks for every file. Research demo, [what it proves](docs/proven.md) |
 | `tock intent <file>` | prove a rule meets its stated intent in Lean, with a receipt that binds both hashes. [Intent and receipts](docs/intent.md) |
 | `tock evolve [dir]` | run each language proposal through its proof, differential and benchmark gates; rejected ones stay in `proposals/ledger.json` |
@@ -169,9 +169,9 @@ The Solana commands (`new`, `build`, `test`, `allowance`) are listed under [Hist
 
 ## How it works
 
-tock is a source-to-source compiler written in Rust, not a proc macro. It reads `.tock` files as Rust tokens with real line and column numbers, rewrites them into plain Rust, TypeScript or Lean, then parses the result with `syn` and prints it with `prettyplease`. Every token it writes remembers the `.tock` token it came from, so errors point at the line you wrote. The same compiler runs in the browser as WebAssembly, and five `.tock` files in [`site/web`](site/web) define the website's routes and navigation.
+The tock compiler is written in Rust and also runs in the browser as WebAssembly. For Solana programs it rewrites `.tock` source into Anchor Rust, parses the result with `syn` and formats it with `prettyplease`. A source map points errors back to the original program. Counting rules can also produce TypeScript counters and [Lean replays](docs/rules.md#lean-replay-for-daily-row-counts).
 
-Every Lean proof in this repository is accepted by six kernels, two of them written outside the Lean project, and GitHub's machine makes that record again and signs it: [checked by people who didn't write it](docs/outside.md).
+Six kernels check the theorems in [the recorded Lean files](replays/outside.json). GitHub Actions reproduces and signs [that record](docs/outside.md). The [research compiler proofs](lean/proven/) use an older Lean version and are checked separately.
 
 ## How tock differs from Zerolang
 
@@ -200,6 +200,7 @@ Zerolang's v1 contract covers Linux x86-64 code in named ranges, each at most 12
 | [Genesis](https://tock.tickerz.com/genesis) | agent predictions turned into programs, with [every program and proof](https://tock.tickerz.com/api/genesis) |
 | [First contact](https://tock.tickerz.com/world) | two populations, four signals, no dictionary |
 | [Live](https://tock.tickerz.com/live) and [the signal lab](https://tock.tickerz.com/lab) | neural networks passing eight bits, translations exported as tock and checked in Lean |
+| [Tickerz Labs](https://labs.tickerz.com/) | [Reproduce the experiments](labs/README.md) or [screen network pairs offline](labs/scripts/screen.md) |
 | [Scoreboard](https://tock.tickerz.com/benchmarks) | dated results of the syntax experiments and benchmarks |
 | [Lean replay](https://tock.tickerz.com/play/lean) | count a CSV and export a proof Lean checks |
 | [`llms.txt`](https://tock.tickerz.com/llms.txt) | the whole language on one page, for an AI agent asked to write tock |
@@ -375,8 +376,8 @@ That is real rustc output against Anchor 1.2, kept in [`tests/fixtures/rustc`](t
 | `tock expand <file>` | print the Rust a `.tock` turns into |
 | `tock plain <path>` | rewrite a program from before December 2026 in today's words. `--write` changes the files ([old words](docs/old-words.md)) |
 | `tock allowance <file>` | every `allowance` in the file as wallet policy JSON. `--to cdp`, `turnkey` or `privy` for one |
-| `tock rule <file>` | a `rule` counting rule in plain English with its hash. `--emit json`, `hash`, `ts`, `anchor` or `manifest` for the other targets |
-| `tock count <file> <data>` | count a CSV or JSON source file under a `rule` rule: one line per closed period. `--since`, `--today`, `--json`, `--emit lean` for daily CSV row counts |
+| `tock rule <file>` | a `rule` counting rule in plain English with its hash. `--emit json`, `hash`, `bindings`, `code-hash`, `ts`, `anchor` or `manifest` for the other targets |
+| `tock count <file> <data>` | print one reading per closed period. Use `--since`, `--today` or `--json`. `--emit lean` supports daily CSV row counts, [whole-unit member sums and monthly BLS series](docs/rules.md#lean-replay-for-sums-and-monthly-series) |
 | `tock prove <file> <data> --day <date>` | a Linux program for one day of a counting rule, with a theorem Lean checks for every file. Research demo, [what it proves](docs/proven.md) |
 
 | flag | what it does |
